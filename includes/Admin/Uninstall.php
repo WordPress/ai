@@ -15,6 +15,7 @@ use WordPress\AI\Embeddings\Sync\Sync_Queue_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Worker;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Writer;
+use WordPress\AI\Experiments\Agent_Users\Agent_Credentials;
 use WordPress\AI\Experiments\C2pa_Monitor\C2pa_Monitor;
 use WordPress\AI\Experiments\C2pa_Monitor\Sidecar_Writer;
 use WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation;
@@ -229,6 +230,9 @@ final class Uninstall {
 		foreach ( $option_names as $option_name ) {
 			delete_option( $option_name );
 		}
+
+		// Network options on multisite, which the prefix sweep above does not reach.
+		delete_site_option( Agent_Credentials::REISSUE_OPTION );
 
 		self::maybe_delete_secrets_master_key();
 	}

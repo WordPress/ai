@@ -27,6 +27,7 @@ use WordPress\AI\Experiments\AI_Workspace\Conversation_Privacy;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\Agent_Users\Agent_Authentication;
 use WordPress\AI\Experiments\Agent_Users\Agent_Capabilities;
+use WordPress\AI\Experiments\Agent_Users\Agent_Credentials;
 use WordPress\AI\Experiments\Experiments;
 use WordPress\AI\Features\Loader;
 use WordPress\AI\Features\Registry;
@@ -156,6 +157,7 @@ final class Main {
 		Agent_Capabilities::register_parent_capability();
 		( new Agent_Authentication() )->register();
 		( new Agent_Capabilities() )->register();
+		( new Agent_Credentials() )->register();
 	}
 
 	/**
