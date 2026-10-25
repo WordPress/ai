@@ -99,6 +99,9 @@ if ( WPAI_WORDPRESS_ABILITIES_AVAILABLE ) { // @phpstan-ignore if.alwaysTrue (Th
 	wordpress_abilities_register( '0.2.0', WPAI_PLUGIN_DIR . 'vendor/wordpress/abilities' );
 }
 
+// Load the public global helper functions.
+require_once WPAI_PLUGIN_DIR . 'includes/global-functions.php';
+
 // Register the vendored PHP AI Client SDK overlay before any AI operation runs.
 \WordPress\AI\SDK_Overlay::register();
 

@@ -275,6 +275,13 @@ final class Uninstall {
 	 * @since 1.3.0
 	 */
 	private static function delete_meta(): void {
+		/*
+		 * @todo Decide how agent accounts, their marker meta, and their Application
+		 *       Passwords should be handled on uninstall. They are intentionally
+		 *       left untouched until account ownership and content reassignment have
+		 *       a deliberate policy.
+		 */
+
 		// User meta: connector approval notice dismissal flag, and the Get
 		// started guide's hidden flag, which is kept under this site's own key.
 		$user_meta_keys = array(
