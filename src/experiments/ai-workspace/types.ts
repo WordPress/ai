@@ -11,7 +11,6 @@ export interface Availability {
 }
 
 export interface RestData {
-	nonce: string;
 	root: string;
 	routes: Record< string, string >;
 }

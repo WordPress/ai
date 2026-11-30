@@ -112,6 +112,39 @@ test.describe( 'AI Workspace tool loop', () => {
 		).toBeGreaterThanOrEqual( 3 );
 	} );
 
+	test( 'refreshes an expired nonce and still sends the message', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await activateMockScenario( requestUtils, 'workspace-search' );
+		await admin.visitAdminPage( WORKSPACE_PAGE );
+
+		// Stands in for a tab left open past the nonce's lifetime.
+		await page.evaluate( () => {
+			(
+				window as unknown as {
+					wp: { apiFetch: { nonceMiddleware: { nonce: string } } };
+				}
+			 ).wp.apiFetch.nonceMiddleware.nonce = 'expired';
+		} );
+
+		const refreshed = page.waitForResponse( ( response ) =>
+			response.url().includes( 'action=rest-nonce' )
+		);
+
+		await page
+			.getByLabel( 'Message', { exact: true } )
+			.fill( 'What sample content is on this site?' );
+		await page.getByRole( 'button', { name: 'Send' } ).click();
+
+		await refreshed;
+
+		await expect(
+			page.locator( '.ai-workspace__turn' ).first()
+		).toContainText( 'AI E2E Sample Content', { timeout: 30000 } );
+	} );
+
 	test( 'a stop on the first turn stays stopped rather than turning into an error', async ( {
 		admin,
 		page,

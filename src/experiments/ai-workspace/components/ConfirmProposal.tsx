@@ -43,6 +43,7 @@ import {
 	updateOutcomeLabel,
 	updatedLabel,
 } from '../utils/proposal-card';
+import { restFetch } from '../utils/rest';
 import type {
 	Proposal,
 	ProposalExecution,
@@ -357,12 +358,10 @@ export default function ConfirmProposal( {
 			let response: Response;
 
 			try {
-				response = await window.fetch( rest.root + url, {
+				response = await restFetch( rest.root + url, {
 					method,
-					credentials: 'same-origin',
 					headers: {
 						'Content-Type': 'application/json',
-						'X-WP-Nonce': rest.nonce,
 					},
 					...( undefined === body ? {} : { body } ),
 				} );
@@ -385,7 +384,7 @@ export default function ConfirmProposal( {
 				sent: true,
 			};
 		},
-		[ rest.nonce, rest.root ]
+		[ rest.root ]
 	);
 
 	// The waiting loop calls the latest `settle` without depending on itself.

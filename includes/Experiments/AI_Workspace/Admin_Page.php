@@ -242,7 +242,6 @@ final class Admin_Page {
 			'Workspace',
 			array(
 				'rest'          => array(
-					'nonce'  => wp_create_nonce( 'wp_rest' ),
 					'root'   => esc_url_raw( rest_url() ),
 					'routes' => array(
 						'messages'      => Turn_Controller::MESSAGES_ROUTE,

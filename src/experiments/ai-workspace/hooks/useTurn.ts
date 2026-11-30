@@ -19,6 +19,7 @@ import {
 	toOutcomes,
 	toStoredChat,
 } from '../utils/chat';
+import { restFetch } from '../utils/rest';
 import type {
 	ContextScope,
 	LocalizedData,
@@ -236,7 +237,6 @@ export function useTurn( data: LocalizedData ) {
 				error: failure,
 			};
 			const deadline = Date.now() + RECOVERY_WINDOW;
-			const headers = { 'X-WP-Nonce': data.rest.nonce };
 			let seen = false;
 			let unseen = 0;
 
@@ -244,11 +244,11 @@ export function useTurn( data: LocalizedData ) {
 				let state = '';
 
 				try {
-					const response = await window.fetch(
+					const response = await restFetch(
 						endpoint( 'messages' ) +
 							'/' +
 							encodeURIComponent( turnId ),
-						{ credentials: 'same-origin', signal, headers }
+						{ signal }
 					);
 
 					state = readString( await response.json(), 'state' );
@@ -272,11 +272,11 @@ export function useTurn( data: LocalizedData ) {
 
 				if ( 'done' === state ) {
 					try {
-						const response = await window.fetch(
+						const response = await restFetch(
 							endpoint( 'conversations' ) +
 								'/' +
 								encodeURIComponent( chatId ),
-							{ credentials: 'same-origin', signal, headers }
+							{ signal }
 						);
 
 						read = true;
@@ -323,7 +323,7 @@ export function useTurn( data: LocalizedData ) {
 
 			return { ...lost, aborted: signal.aborted };
 		},
-		[ data.rest.nonce, endpoint ]
+		[ endpoint ]
 	);
 
 	/**
@@ -354,14 +354,12 @@ export function useTurn( data: LocalizedData ) {
 			let response: Response;
 
 			try {
-				response = await window.fetch( endpoint( 'messages' ), {
+				response = await restFetch( endpoint( 'messages' ), {
 					method: 'POST',
-					credentials: 'same-origin',
 					signal: abort.signal,
 					headers: {
 						'Content-Type': 'application/json',
 						Accept: 'text/event-stream, application/json',
-						'X-WP-Nonce': data.rest.nonce,
 						// A host that cannot stream answers with plain JSON.
 						'X-WP-AI-Stream': '1',
 					},
@@ -573,7 +571,7 @@ export function useTurn( data: LocalizedData ) {
 				error: failure,
 			};
 		},
-		[ announceProgress, data.rest.nonce, endpoint, recoverTurn ]
+		[ announceProgress, endpoint, recoverTurn ]
 	);
 
 	/**
@@ -767,12 +765,10 @@ export function useTurn( data: LocalizedData ) {
 		let cancelled = false;
 
 		try {
-			const response = await window.fetch( endpoint( 'cancel' ), {
+			const response = await restFetch( endpoint( 'cancel' ), {
 				method: 'POST',
-				credentials: 'same-origin',
 				headers: {
 					'Content-Type': 'application/json',
-					'X-WP-Nonce': data.rest.nonce,
 				},
 				body: JSON.stringify( {
 					conversation_id: turnChatId.current,
@@ -788,7 +784,7 @@ export function useTurn( data: LocalizedData ) {
 		if ( ! cancelled ) {
 			controller.current?.abort();
 		}
-	}, [ data.rest.nonce, endpoint, isRunning ] );
+	}, [ endpoint, isRunning ] );
 
 	/**
 	 * Leaves the conversation on screen, stopping any turn still running in it.
@@ -797,19 +793,15 @@ export function useTurn( data: LocalizedData ) {
 		generation.current += 1;
 
 		if ( isRunning && '' !== turnChatId.current ) {
-			void window
-				.fetch( endpoint( 'cancel' ), {
-					method: 'POST',
-					credentials: 'same-origin',
-					headers: {
-						'Content-Type': 'application/json',
-						'X-WP-Nonce': data.rest.nonce,
-					},
-					body: JSON.stringify( {
-						conversation_id: turnChatId.current,
-					} ),
-				} )
-				.catch( () => undefined );
+			void restFetch( endpoint( 'cancel' ), {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+				},
+				body: JSON.stringify( {
+					conversation_id: turnChatId.current,
+				} ),
+			} ).catch( () => undefined );
 		}
 
 		controller.current?.abort();
@@ -818,7 +810,7 @@ export function useTurn( data: LocalizedData ) {
 		running.current = false;
 		setIsRunning( false );
 		setIsStopping( false );
-	}, [ data.rest.nonce, endpoint, isRunning ] );
+	}, [ endpoint, isRunning ] );
 
 	/**
 	 * Starts a new chat.
@@ -844,12 +836,8 @@ export function useTurn( data: LocalizedData ) {
 		async (
 			id: string
 		): Promise< { status: number; chat: StoredChat | null } > => {
-			const response = await window.fetch(
-				endpoint( 'conversations' ) + '/' + encodeURIComponent( id ),
-				{
-					credentials: 'same-origin',
-					headers: { 'X-WP-Nonce': data.rest.nonce },
-				}
+			const response = await restFetch(
+				endpoint( 'conversations' ) + '/' + encodeURIComponent( id )
 			);
 
 			return {
@@ -859,7 +847,7 @@ export function useTurn( data: LocalizedData ) {
 					: null,
 			};
 		},
-		[ data.rest.nonce, endpoint ]
+		[ endpoint ]
 	);
 
 	/**
@@ -943,16 +931,14 @@ export function useTurn( data: LocalizedData ) {
 			setIsDismissing( true );
 
 			try {
-				const response = await window.fetch(
+				const response = await restFetch(
 					endpoint( 'conversations' ) +
 						'/' +
 						encodeURIComponent( chatId ) +
 						'/dismiss',
 					{
 						method: 'POST',
-						credentials: 'same-origin',
 						headers: {
-							'X-WP-Nonce': data.rest.nonce,
 							'Content-Type': 'application/json',
 						},
 						body: JSON.stringify( { turn_id: turnId } ),
@@ -1018,7 +1004,7 @@ export function useTurn( data: LocalizedData ) {
 
 			return 'conflict';
 		},
-		[ data.rest.nonce, endpoint, readChat, scope ]
+		[ endpoint, readChat, scope ]
 	);
 
 	/**

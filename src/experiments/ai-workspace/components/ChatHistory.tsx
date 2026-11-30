@@ -24,6 +24,7 @@ import { addQueryArgs } from '@wordpress/url';
  * Internal dependencies
  */
 import { toChatList } from '../utils/chat';
+import { restFetch } from '../utils/rest';
 import type { ChatSummary, RestData } from '../types';
 
 /**
@@ -55,12 +56,10 @@ async function request(
 	);
 
 	try {
-		const response = await window.fetch( url, {
+		const response = await restFetch( url, {
 			method,
-			credentials: 'same-origin',
 			headers: {
 				'Content-Type': 'application/json',
-				'X-WP-Nonce': rest.nonce,
 			},
 			...( undefined === body ? {} : { body: JSON.stringify( body ) } ),
 		} );
