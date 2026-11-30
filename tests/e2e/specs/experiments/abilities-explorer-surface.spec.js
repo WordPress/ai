@@ -20,6 +20,7 @@ const {
 	row,
 	search,
 	setFixtures,
+	setSettings,
 	snackbar,
 } = require( '../../utils/abilities-explorer' );
 
@@ -29,10 +30,17 @@ const RESTORE = 'Restore to AI Workspace';
 test.describe( 'Abilities Explorer', () => {
 	test.beforeEach( async ( { requestUtils } ) => {
 		await enableExplorer( requestUtils );
+		// The Explorer shows AI Workspace state only while the Workspace is on.
+		await setSettings( requestUtils, {
+			'wpai_feature_ai-workspace_enabled': true,
+		} );
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
 		await setFixtures( requestUtils, false );
+		await setSettings( requestUtils, {
+			'wpai_feature_ai-workspace_enabled': false,
+		} );
 	} );
 
 	test.describe( 'AI Workspace', () => {

@@ -13,6 +13,7 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\Abilities_Explorer;
 
+use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Policy;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -55,7 +56,7 @@ class Ability_Handler {
 			return null;
 		}
 
-		return self::format_single_ability( $ability );
+		return self::format_single_ability( $ability, self::workspace_policy() );
 	}
 
 	/**
@@ -73,35 +74,52 @@ class Ability_Handler {
 
 		$formatted = array();
 
+		$policy = self::workspace_policy();
+
 		// Computed once: deriving reasons per row rebuilds the candidate map per ability.
-		$reasons = ( new Tool_Policy() )->get_exclusion_reasons();
+		$reasons = null === $policy ? null : $policy->get_exclusion_reasons();
 
 		foreach ( $abilities as $ability ) {
-			$formatted[] = self::format_single_ability( $ability, $reasons );
+			$formatted[] = self::format_single_ability( $ability, $policy, $reasons );
 		}
 
 		return $formatted;
 	}
 
 	/**
+	 * Returns the AI Workspace's tool policy, or null when the Workspace is off.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return \WordPress\AI\Experiments\AI_Workspace\Tool_Policy|null The policy, or null.
+	 */
+	public static function workspace_policy(): ?Tool_Policy {
+		return ( new AI_Workspace() )->is_enabled() ? new Tool_Policy() : null;
+	}
+
+	/**
 	 * Format a single ability.
 	 *
 	 * @since 0.2.0
-	 * @since x.x.x Added the `$reasons` parameter and the conversational-surface fields.
+	 * @since x.x.x Added the `$policy` and `$reasons` parameters and the conversational-surface fields.
 	 *
-	 * @param \WP_Ability                     $ability Ability object.
-	 * @param array<string,string|null>|null  $reasons Optional. `Tool_Policy::get_exclusion_reasons()` output. Default null.
+	 * @param \WP_Ability                                              $ability Ability object.
+	 * @param \WordPress\AI\Experiments\AI_Workspace\Tool_Policy|null $policy  Optional. The AI Workspace's tool policy, or null when the Workspace is off. Default null.
+	 * @param array<string,string|null>|null                           $reasons Optional. `Tool_Policy::get_exclusion_reasons()` output. Default null.
 	 * @return array<string,mixed> Formatted ability data.
 	 */
-	private static function format_single_ability( \WP_Ability $ability, ?array $reasons = null ): array {
-		$name   = $ability->get_name();
-		$meta   = $ability->get_meta();
-		$policy = new Tool_Policy();
+	private static function format_single_ability( \WP_Ability $ability, ?Tool_Policy $policy = null, ?array $reasons = null ): array {
+		$name = $ability->get_name();
+		$meta = $ability->get_meta();
 
-		if ( null !== $reasons && array_key_exists( $name, $reasons ) ) {
-			$reason = $reasons[ $name ];
-		} else {
-			$reason = $policy->get_exclusion_reason( $ability );
+		$reason   = null;
+		$used     = false;
+		$excluded = false;
+
+		if ( null !== $policy ) {
+			$reason   = null !== $reasons && array_key_exists( $name, $reasons ) ? $reasons[ $name ] : $policy->get_exclusion_reason( $ability );
+			$used     = null === $reason;
+			$excluded = $policy->is_owner_excluded( $name );
 		}
 
 		return array(
@@ -109,9 +127,9 @@ class Ability_Handler {
 			'name'                   => $ability->get_label(),
 			// Unescaped, so it matches the description the model is sent.
 			'description'            => $ability->get_description(),
-			'conversational_surface' => null === $reason,
+			'conversational_surface' => $used,
 			'surface_reason'         => $reason,
-			'owner_excluded'         => $policy->is_owner_excluded( $name ),
+			'owner_excluded'         => $excluded,
 			// Core resolves `show_in_rest` at registration; `mcp.public` must fall back to `meta.public` here.
 			'show_in_rest'           => true === ( $meta['show_in_rest'] ?? null ),
 			'show_in_mcp'            => true === ( $meta['mcp']['public'] ?? $meta['public'] ?? null ),

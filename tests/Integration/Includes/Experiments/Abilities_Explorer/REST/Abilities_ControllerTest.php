@@ -77,6 +77,8 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 		parent::setUp();
 
 		add_filter( 'wpai_workspace_tool_admission_enabled', '__return_true' );
+		// The Explorer shows AI Workspace state, and offers the surface route, only while the Workspace is on.
+		add_filter( 'wpai_feature_ai-workspace_enabled', '__return_true' );
 
 		$this->admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 
@@ -94,6 +96,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		remove_filter( 'wpai_workspace_tool_admission_enabled', '__return_true' );
+		remove_filter( 'wpai_feature_ai-workspace_enabled', '__return_true' );
 
 		foreach ( $this->registered as $name ) {
 			if ( ! wp_has_ability( $name ) ) {
@@ -760,6 +763,36 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 
 		$this->assertFalse( $row['conversational_surface'], 'An ability the owner removed must not be reported as one the assistant holds.' );
 		$this->assertTrue( $row['owner_excluded'], 'The row must carry the flag that offers "Restore to AI Workspace".' );
+	}
+
+	/**
+	 * With the AI Workspace off, the Explorer shows nothing about it and offers no way to change its tools.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_nothing_about_the_workspace_shows_while_it_is_off(): void {
+		$this->require_filtered_discovery();
+
+		$used    = $this->register_declared_fixture( 'wpai-test/table-workspace-off-used' );
+		$removed = $this->register_declared_fixture( 'wpai-test/table-workspace-off-removed' );
+
+		( new Tool_Policy() )->exclude_from_surface( $removed );
+
+		remove_filter( 'wpai_feature_ai-workspace_enabled', '__return_true' );
+
+		// A fresh server registers the routes again, now with the Workspace off.
+		$GLOBALS['wp_rest_server'] = null;
+
+		$this->assertArrayNotHasKey( '/' . Abilities_Controller::SURFACE_ROUTE, rest_get_server()->get_routes() );
+
+		$items = $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data()['items'];
+
+		foreach ( array( $used, $removed ) as $slug ) {
+			$row = $this->row( $items, $slug );
+
+			$this->assertFalse( $row['conversational_surface'], "{$slug} must not be shown as used by the AI Workspace." );
+			$this->assertFalse( $row['owner_excluded'], "{$slug} must not be shown as removed from the AI Workspace." );
+		}
 	}
 
 	/**
