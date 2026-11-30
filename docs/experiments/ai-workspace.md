@@ -4,6 +4,15 @@
 
 The AI Workspace experiment adds a conversation surface on a dedicated admin screen, the top-level **Workspace** menu, where a site owner can ask questions about their own site. The assistant is given a small allowlist of WordPress Abilities as callable tools; every call runs through `WP_Ability::execute()`, so it can never reach content the requesting user could not read. It cannot change anything on its own: creating drafts or a block template, and changing a post's title, excerpt or content or the site title and tagline, are two-step proposals that a person approves before the server writes. Replies arrive in the transcript whole, once the model has finished; token-by-token streaming from the provider is planned for a follow-up once the PHP AI Client ships streaming ([WordPress/php-ai-client#255](https://github.com/WordPress/php-ai-client/pull/255)).
 
+## At a Glance
+
+- **Type:** Experiment (may change or be removed in any release; try it on a staging site first)
+- **Runs without a user action:** No, only when you ask
+- **When it runs:** When you send a message in the Workspace, and once after you approve or discard a proposal. A Command Palette search that finds nothing also asks for suggested screens
+- **Sent to your AI provider:** Your message, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands
+- **Requests and data:** Up to five requests per message, one per tool round. One request per Command Palette search that finds nothing. Chats are saved on your site until you delete them
+- **Good to know:** Nothing is written until you approve a proposal. Requires `manage_options`, and supports [access controls](../admin/access-controls.md)
+
 ## Overview
 
 ### For End Users

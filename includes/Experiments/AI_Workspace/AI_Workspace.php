@@ -109,6 +109,12 @@ class AI_Workspace extends Abstract_Feature {
 			'category'       => Experiment_Category::ADMIN,
 			'access_control' => true,
 			'capability'     => 'text_generation',
+			'usage'          => array(
+				'trigger'  => 'on_demand',
+				'runs'     => __( 'When you send a message in the Workspace, and once after you approve or discard a proposal. A Command Palette search that finds nothing also asks for suggested screens', 'ai' ),
+				'sends'    => __( 'Your message, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands', 'ai' ),
+				'requests' => __( 'Up to five requests per message, one per tool round. One request per Command Palette search that finds nothing. Chats are saved on your site until you delete them', 'ai' ),
+			),
 		);
 	}
 
