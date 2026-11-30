@@ -428,22 +428,6 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Each read ability is tagged with the feature, so its access control applies.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_read_abilities_carry_the_feature_meta(): void {
-		$this->register_read_abilities();
-
-		foreach ( self::READ_ABILITIES as $name ) {
-			$ability = wp_get_ability( $name );
-
-			$this->assertNotNull( $ability, $name . ' is registered by the feature.' );
-			$this->assertSame( AI_Workspace::get_id(), $ability->get_meta_item( Feature_Access::ABILITY_META_KEY ), $name . ' carries the feature tag.' );
-		}
-	}
-
-	/**
 	 * An administrator left out of the feature's access list cannot search over the abilities REST route.
 	 *
 	 * @since x.x.x

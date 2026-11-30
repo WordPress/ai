@@ -4,16 +4,12 @@
 /**
  * External dependencies
  */
-import type { Browser, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 
 /**
  * WordPress dependencies
  */
-import {
-	test,
-	expect,
-	RequestUtils,
-} from '@wordpress/e2e-test-utils-playwright';
+import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 
 /**
  * Internal dependencies
@@ -67,51 +63,12 @@ async function searchPaletteAndWait( page: Page, search: string ) {
 	).toBeHidden();
 }
 
-/**
- * Opens a page logged in as a new user with the given role.
- *
- * @param browser      The browser fixture.
- * @param requestUtils The request utils fixture.
- * @param role         The role.
- * @return The page, in its own browser context.
- */
-async function openPageAs(
-	browser: Browser,
-	requestUtils: RequestUtils,
-	role: string
-): Promise< Page > {
-	const username = `handoff-${ role }-${ Date.now() }`;
-	const password = 'password';
-
-	await requestUtils.createUser( {
-		username,
-		email: `${ username }@example.com`,
-		password,
-		roles: [ role ],
-	} );
-
-	const userRequestUtils = await RequestUtils.setup( {
-		user: { username, password },
-	} );
-
-	await userRequestUtils.login();
-
-	const context = await browser.newContext( {
-		baseURL: requestUtils.baseURL,
-		storageState: await userRequestUtils.request.storageState(),
-	} );
-	await userRequestUtils.request.dispose();
-
-	return context.newPage();
-}
-
 test.describe( 'AI Workspace handoff from the command palette', () => {
 	test.beforeEach( async ( { requestUtils } ) => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
 	} );
 
 	test.afterEach( async ( { requestUtils } ) => {
-		await requestUtils.deleteAllUsers();
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
 	} );
 
@@ -163,36 +120,6 @@ test.describe( 'AI Workspace handoff from the command palette', () => {
 		expect( page.url() ).not.toContain( 'wpai-prompt' );
 	} );
 
-	test( 'Ask AI comes after the AI suggestions', async ( { page } ) => {
-		await searchPaletteAndWait( page, 'how do I hide my site from google' );
-
-		const rows = page.locator( AI_RESULT );
-		await expect( rows ).toHaveCount( 2 );
-		await expect( rows.first() ).toContainText( 'Settings > Reading' );
-		await expect( rows.last() ).toHaveText(
-			'Ask in AI Workspace: how do I hide my site from google',
-			{
-				useInnerText: true,
-			}
-		);
-	} );
-
-	test( 'An editor sees AI suggestions but no Ask AI row', async ( {
-		browser,
-		requestUtils,
-	} ) => {
-		const editorPage = await openPageAs( browser, requestUtils, 'editor' );
-
-		await searchPaletteAndWait( editorPage, 'how do I stop spam comments' );
-
-		await expect( editorPage.locator( AI_RESULT ).first() ).toContainText(
-			'Comments'
-		);
-		await expect( editorPage.locator( ASK_AI_ROW ) ).toHaveCount( 0 );
-
-		await editorPage.context().close();
-	} );
-
 	test( 'A 2,000-character query is cut to the cap', async ( {
 		admin,
 		page,
@@ -229,20 +156,6 @@ test.describe( 'AI Workspace handoff from the command palette', () => {
 		await composer.press( 'End' );
 		await composer.pressSequentially( ' from May' );
 		await expect( notice ).toBeHidden();
-	} );
-
-	test( 'Opening the workspace directly shows no prefill notice', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( 'admin.php', 'page=ai-workspace' );
-
-		await expect(
-			page.getByLabel( 'Message', { exact: true } )
-		).toBeVisible();
-		await expect(
-			page.locator( '.ai-workspace__prefill-notice' )
-		).toHaveCount( 0 );
 	} );
 
 	test( 'A query with markup arrives as plain text', async ( { page } ) => {

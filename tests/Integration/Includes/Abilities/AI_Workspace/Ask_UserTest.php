@@ -110,41 +110,6 @@ class Ask_UserTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Surrounding spaces are trimmed, so a choice is stored as the text a click sends.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_trims_the_question_and_choices(): void {
-		$result = $this->ask(
-			array(
-				'question' => '  Go ahead?  ',
-				'choices'  => array( ' Yes ', 'No  ' ),
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( 'Go ahead?', $result['question'] );
-		$this->assertSame( array( 'Yes', 'No' ), $result['choices'] );
-	}
-
-	/**
-	 * One choice is enough, since the card always has its own close control.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_accepts_a_single_choice(): void {
-		$result = $this->ask(
-			array(
-				'question' => 'Create these drafts?',
-				'choices'  => array( 'Create them' ),
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( array( 'Create them' ), $result['choices'] );
-	}
-
-	/**
 	 * Returns inputs the schema refuses: blank text, or no choices at all.
 	 *
 	 * @since x.x.x

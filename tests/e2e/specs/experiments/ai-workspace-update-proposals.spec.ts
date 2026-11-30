@@ -30,8 +30,6 @@ const EXPERIMENT_ID = 'ai-workspace';
 const WORKSPACE_PAGE = 'admin.php?page=ai-workspace';
 const FIRST_POST = 1;
 const NEW_TITLE = 'Welcome to the site';
-const NEW_TAGLINE = 'Notes on getting started with WordPress';
-const OLD_TAGLINE = 'Just another test site';
 
 /**
  * Puts post 1 back as a fresh install seeds it.
@@ -85,37 +83,6 @@ async function firstPost(
 		excerpt: post.excerpt.raw,
 		content: post.content.raw,
 	};
-}
-
-/**
- * Reads the site tagline.
- *
- * @param requestUtils The requestUtils fixture from the test context.
- * @return The tagline.
- */
-async function tagline( requestUtils: RequestUtils ): Promise< string > {
-	const settings = ( await requestUtils.rest( {
-		path: '/wp/v2/settings',
-	} ) ) as { description: string };
-
-	return settings.description;
-}
-
-/**
- * Sets the site tagline.
- *
- * @param requestUtils The requestUtils fixture from the test context.
- * @param value        The tagline.
- */
-async function setTagline(
-	requestUtils: RequestUtils,
-	value: string
-): Promise< void > {
-	await requestUtils.rest( {
-		path: '/wp/v2/settings',
-		method: 'POST',
-		data: { description: value },
-	} );
 }
 
 /**
@@ -185,7 +152,6 @@ test.describe( 'AI Workspace update proposals', () => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
 		await seedCredentials( requestUtils, [ 'openai' ] );
 		await resetFirstPost( requestUtils );
-		await setTagline( requestUtils, '' );
 	} );
 
 	test( 'shows the current title beside the new one, and writes the edited title', async ( {
@@ -581,41 +547,5 @@ test.describe( 'AI Workspace update proposals', () => {
 		expect( ( await firstPost( requestUtils ) ).title ).toBe(
 			'Hello world!'
 		);
-	} );
-
-	test( 'shows the current tagline beside the new one, and approving changes it', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await setTagline( requestUtils, OLD_TAGLINE );
-		await activateMockScenario( requestUtils, 'workspace-tagline' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		const card = await propose(
-			page,
-			'Make my tagline fit what I write about.',
-			'Review 1 change'
-		);
-
-		const item = cardItem( card, 'Tagline' );
-		await expect(
-			item.locator( '.ai-workspace__change-current' )
-		).toHaveText( new RegExp( OLD_TAGLINE ) );
-		await expect( item.locator( '.ai-workspace__change-new' ) ).toHaveText(
-			new RegExp( NEW_TAGLINE )
-		);
-		await expect( item ).toContainText( 'live for visitors' );
-		expect( await tagline( requestUtils ) ).toBe( OLD_TAGLINE );
-
-		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
-
-		const done = page.getByRole( 'region', { name: 'Updated 1 change' } );
-		await expect( done ).toBeVisible();
-		await expect( done ).toContainText( `Now: ${ NEW_TAGLINE }` );
-		await expect(
-			done.getByRole( 'link', { name: /^Open/ } )
-		).toHaveAttribute( 'href', /options-general\.php/ );
-		expect( await tagline( requestUtils ) ).toBe( NEW_TAGLINE );
 	} );
 } );

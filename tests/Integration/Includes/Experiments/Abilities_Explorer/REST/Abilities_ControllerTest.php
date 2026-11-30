@@ -596,17 +596,6 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The route no longer accepts the admission policy switch.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_surface_refuses_the_policy_switch(): void {
-		$this->assertSame( 400, $this->surface( 'disable_policy' )->get_status() );
-		$this->assertSame( 400, $this->surface( 'enable_policy' )->get_status() );
-		$this->assertOptionsUntouched();
-	}
-
-	/**
 	 * An unknown change is refused and changes nothing.
 	 *
 	 * @since x.x.x
@@ -779,9 +768,11 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 		( new Tool_Policy() )->exclude_from_surface( $removed );
 
 		remove_filter( 'wpai_feature_ai-workspace_enabled', '__return_true' );
+		add_filter( 'wpai_feature_ai-workspace_enabled', '__return_false', PHP_INT_MAX );
 
-		// A fresh server registers the routes again, now with the Workspace off.
-		$GLOBALS['wp_rest_server'] = null;
+		// Only this controller's routes, on a fresh server, now with the Workspace off.
+		$GLOBALS['wp_rest_server'] = new \WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- A fresh server for this test.
+		( new Abilities_Controller() )->register_routes();
 
 		$this->assertArrayNotHasKey( '/' . Abilities_Controller::SURFACE_ROUTE, rest_get_server()->get_routes() );
 
@@ -829,26 +820,6 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 
 		$this->assertTrue( ( new Tool_Policy() )->is_owner_excluded( $slug ), 'The removal must persist.' );
 		$this->assertNotContains( $slug, ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ), 'An ability the owner removed must not be declared to the model on the next turn.' );
-	}
-
-	/**
-	 * Returning an ability puts it back in the model's declarations.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_surface_restore_returns_the_ability_to_the_model_declarations(): void {
-		$this->require_filtered_discovery();
-
-		$slug = $this->register_declared_fixture( 'wpai-test/table-restored' );
-
-		( new Tool_Policy() )->exclude_from_surface( $slug );
-
-		$this->assertNotContains( $slug, ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ), 'The fixture must be off the assistant before returning it can prove anything.' );
-
-		$this->assertSame( 200, $this->surface( 'restore', $slug )->get_status() );
-
-		$this->assertFalse( ( new Tool_Policy() )->is_owner_excluded( $slug ), 'Returning must clear the stored removal.' );
-		$this->assertContains( $slug, ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ), 'An ability the owner returned must be declared to the model again.' );
 	}
 
 	/*

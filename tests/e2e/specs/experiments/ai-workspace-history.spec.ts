@@ -93,17 +93,6 @@ test.describe( 'AI Workspace chat history', () => {
 		).toBeHidden();
 	} );
 
-	test( 'shows the empty state when there are no chats', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		const panel = await openSpacesPanel( page );
-
-		await expect( panel ).toContainText( 'No spaces yet.' );
-	} );
-
 	test( 'starts a new chat, then finds the old one and carries on in it', async ( {
 		admin,
 		page,

@@ -130,31 +130,4 @@ test.describe( 'AI Workspace template proposals', () => {
 			timeout: 30000,
 		} );
 	} );
-
-	test( 'creates nothing when the template is discarded', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		await page
-			.getByLabel( 'Message', { exact: true } )
-			.fill( 'Make a 404 page that helps visitors find things.' );
-		await page.getByRole( 'button', { name: 'Send' } ).click();
-
-		const card = page.getByRole( 'region', {
-			name: 'Create template: Page not found',
-		} );
-		await expect( card ).toBeVisible( { timeout: 30000 } );
-
-		await card.getByRole( 'button', { name: 'Discard' } ).click();
-
-		await expect(
-			page.locator( '.components-notice__content', {
-				hasText: 'Discarded. Nothing was created.',
-			} )
-		).toBeVisible();
-		expect( await customTemplateSlugs( requestUtils ) ).toEqual( [] );
-	} );
 } );

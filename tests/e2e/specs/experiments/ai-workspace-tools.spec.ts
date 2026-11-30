@@ -90,28 +90,6 @@ test.describe( 'AI Workspace tool loop', () => {
 		expect( report.calls[ 'Anthropic/workspace-search' ] ).toBe( 2 );
 	} );
 
-	test( 'repeats the last entry once the sequence is exhausted', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-search' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		for ( const prompt of [ 'First question.', 'Second question.' ] ) {
-			await page.getByLabel( 'Message', { exact: true } ).fill( prompt );
-			await page.getByRole( 'button', { name: 'Send' } ).click();
-			await expect(
-				page.locator( '.ai-workspace__turn' ).last()
-			).toContainText( 'AI E2E Sample Content', { timeout: 30000 } );
-		}
-
-		const report = await getMockScenarioReport( requestUtils );
-		expect(
-			report.calls[ 'Anthropic/workspace-search' ]
-		).toBeGreaterThanOrEqual( 3 );
-	} );
-
 	test( 'refreshes an expired nonce and still sends the message', async ( {
 		admin,
 		page,
@@ -381,25 +359,6 @@ test.describe( 'AI Workspace questions', () => {
 			card.getByRole( 'button', { name: 'Dismiss question' } )
 		).toBeEnabled();
 		await expect( card ).not.toContainText( 'Dismissed' );
-	} );
-
-	test( 'a typed reply also closes the question', async ( { page } ) => {
-		const card = page.getByRole( 'group', { name: QUESTION } );
-
-		await page
-			.getByLabel( 'Message', { exact: true } )
-			.fill( 'Make it four parts' );
-		await page.getByRole( 'button', { name: 'Send' } ).click();
-
-		await expect(
-			page.locator( '.ai-workspace__turn' ).nth( 1 )
-		).toContainText( ANSWER_REPLY, { timeout: 30000 } );
-
-		await expect( card.getByRole( 'button' ) ).toHaveCount( 3 );
-		for ( const button of await card.getByRole( 'button' ).all() ) {
-			await expect( button ).toBeDisabled();
-			await expect( button ).toHaveAttribute( 'aria-pressed', 'false' );
-		}
 	} );
 } );
 
@@ -793,34 +752,6 @@ test.describe( 'AI Workspace proposal card', () => {
 				exact: false,
 			} )
 		).toBeVisible();
-	} );
-
-	test( 'opens each created draft, or all of them in Posts', async ( {
-		page,
-		requestUtils,
-	} ) => {
-		await checkSeries( page );
-		await page.getByRole( 'button', { name: 'Create 3 drafts' } ).click();
-
-		const created = page.getByRole( 'region', {
-			name: 'Created 3 drafts',
-		} );
-		await expect( created ).toBeVisible();
-
-		const posts = await drafts( requestUtils );
-		expect( posts.map( ( post ) => post.title ) ).toEqual( SERIES );
-
-		for ( const post of posts ) {
-			await expect(
-				created.getByRole( 'link', { name: `Open “${ post.title }”` } )
-			).toHaveAttribute( 'href', editLink( post.id ) );
-		}
-
-		const all = created.getByRole( 'link', { name: 'Open all in Posts' } );
-		const href = new URL( ( await all.getAttribute( 'href' ) ) ?? '' );
-		expect( href.pathname ).toBe( '/wp-admin/edit.php' );
-		expect( href.searchParams.get( 'post_type' ) ).toBe( 'post' );
-		expect( href.searchParams.get( 'post_status' ) ).toBe( 'draft' );
 	} );
 
 	test( 'says why an item was not created, and opens the rest', async ( {

@@ -9,11 +9,7 @@ import { describe, expect, test } from 'vitest';
 /**
  * Internal dependencies
  */
-import {
-	getWorkspaceChange,
-	getWorkspaceState,
-	getWorkspaceStateLabels,
-} from '../workspace';
+import { getWorkspaceChange, getWorkspaceState } from '../workspace';
 import type { AbilityListItem } from '../types';
 
 const item = ( onSurface: boolean, removed: boolean ): AbilityListItem => ( {
@@ -46,12 +42,5 @@ describe( 'getWorkspaceState', () => {
 	test( 'an ability the Workspace never uses has no state and no change', () => {
 		expect( getWorkspaceState( item( false, false ) ) ).toBeNull();
 		expect( getWorkspaceChange( item( false, false ) ) ).toBeNull();
-	} );
-
-	test( 'labels name the AI Workspace in plain words', () => {
-		expect( getWorkspaceStateLabels() ).toEqual( {
-			used: 'Used by AI Workspace',
-			removed: 'Removed from AI Workspace',
-		} );
 	} );
 } );

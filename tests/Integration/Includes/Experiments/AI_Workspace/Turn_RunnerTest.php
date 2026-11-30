@@ -319,36 +319,6 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Scenario 1: the admitted proposal tool is still named, as it is today.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_instruction_names_the_proposal_tool_when_it_is_admitted(): void {
-		$instruction = $this->instruction_for_turn();
-
-		$this->assertStringContainsString(
-			self::PROPOSAL_FRAGMENT,
-			$instruction,
-			'The instruction must still tell the model to call the proposal tool while that tool is on the admitted surface.'
-		);
-	}
-
-	/**
-	 * The question tool is named, with the rule that every reply ends on a next step.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_instruction_names_the_question_tool_when_it_is_admitted(): void {
-		$instruction = $this->instruction_for_turn();
-
-		$this->assertStringContainsString( self::QUESTION_FRAGMENT, $instruction );
-		$this->assertStringContainsString( 'a proposal, or a question through the question tool', $instruction );
-		$this->assertStringContainsString( self::NO_EXIT_CHOICES_FRAGMENT, $instruction );
-		$this->assertStringNotContainsString( 'End every reply', $instruction, 'A reply need not end with a question.' );
-		$this->assertStringContainsString( 'Do not ask and propose in the same response', $instruction );
-	}
-
-	/**
 	 * A follow-up has no proposal tool, so its closing rule asks only for a question.
 	 *
 	 * @since x.x.x

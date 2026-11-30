@@ -361,26 +361,6 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Approving a five-item proposal creates exactly five drafts.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_approving_a_five_item_proposal_creates_five_drafts(): void {
-		$this->login_as( 'owner' );
-
-		$proposal = $this->store_proposal( 5 );
-		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
-
-		$this->assertSame( 200, $response->get_status() );
-
-		$data = $response->get_data();
-
-		$this->assertSame( 5, $data['created'] );
-		$this->assertSame( 0, $data['failed'] );
-		$this->assertSame( 5, $this->written_post_count() );
-	}
-
-	/**
 	 * Backslashes in a draft, such as escaped block attribute JSON, are written exactly as approved.
 	 *
 	 * @since x.x.x

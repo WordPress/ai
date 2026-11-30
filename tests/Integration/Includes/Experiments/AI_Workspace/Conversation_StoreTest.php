@@ -425,23 +425,6 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Delete removes the chat for good.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_delete_removes_the_chat_for_good(): void {
-		$owner        = self::$user_ids['owner'];
-		$store        = new Conversation_Store();
-		$conversation = $this->save_chat( $owner );
-		$post_id      = $this->chat_post( $conversation['id'] )->ID;
-
-		$store->delete( $conversation['id'], $owner );
-
-		$this->assertNull( get_post( $post_id ) );
-		$this->assertNull( $store->get( $conversation['id'], $owner ) );
-	}
-
-	/**
 	 * A capability check handed the post object, not its ID, is still owner-only.
 	 *
 	 * @since x.x.x

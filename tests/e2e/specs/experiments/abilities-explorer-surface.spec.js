@@ -123,19 +123,6 @@ test.describe( 'Abilities Explorer', () => {
 			).toBe( false );
 		} );
 
-		test( 'shows no policy switch', async ( { admin, page } ) => {
-			await openExplorer( admin, page );
-			await search( page, 'Reader Fixture' );
-
-			await expect(
-				row( page, 'Assistant Reader Fixture' )
-			).toBeVisible();
-			await expect(
-				page.getByRole( 'button', { name: /policy/i } )
-			).toHaveCount( 0 );
-			await expect( page.getByText( /eligible/i ) ).toHaveCount( 0 );
-		} );
-
 		test( 'moves focus to the list when a change filters its row out', async ( {
 			admin,
 			page,

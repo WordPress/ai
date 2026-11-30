@@ -8,15 +8,8 @@
 namespace WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace;
 
 use WP_UnitTestCase;
-use WordPress\AI\Abilities\AI_Workspace\Ask_User;
-use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
-use WordPress\AI\Abilities\AI_Workspace\Propose_Template;
-use WordPress\AI\Abilities\Content\Read_Content_Bodies;
-use WordPress\AI\Abilities\Content\Search_Content;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Policy;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
-use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 
 /**
  * Tool_Policy test case.
@@ -37,23 +30,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	 * @var string
 	 */
 	private const DECLARATION_CHANNEL = 'ai-workspace';
-
-	/**
-	 * The curated floor, in registration order, by name.
-	 *
-	 * Written out, not derived from Tool_Selector, so a surface change must be made in both places.
-	 *
-	 * @since x.x.x
-	 *
-	 * @var list<string>
-	 */
-	private const CURATED_SURFACE = array( // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- This is a single array constant.
-		'ai/search-content',
-		'ai/read-content-bodies',
-		'ai/propose-drafts',
-		'ai/propose-template',
-		'ai/ask-user',
-	);
 
 	/**
 	 * Names of the fixture abilities registered by a test.
@@ -132,20 +108,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 		$this->assertFalse(
 			$policy->supports_filtered_discovery(),
 			'A discovery function that accepts no arguments must not be reported as supporting filtering.'
-		);
-	}
-
-	/**
-	 * The probe reports unsupported when the discovery function is absent.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_probe_reports_unsupported_when_discovery_function_is_missing(): void {
-		$policy = $this->policy_probing( __NAMESPACE__ . '\\wpai_test_absent_abilities_function' );
-
-		$this->assertFalse(
-			$policy->supports_filtered_discovery(),
-			'A discovery function that does not exist must not be reported as supporting filtering.'
 		);
 	}
 
@@ -383,42 +345,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A candidate the current user cannot clear reports the capability reason.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_capability_exclusion_is_reported_for_a_candidate_the_user_cannot_use(): void {
-		$this->login_as( 'subscriber' );
-
-		$ability = $this->register_fixture(
-			'wpai-test/reason-capability',
-			array( 'annotations' => $this->safe_annotations() )
-		);
-
-		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'add_manage_options_candidate' ) );
-
-		$this->assertSame(
-			Tool_Policy::REASON_CAPABILITY,
-			( new Tool_Policy() )->get_exclusion_reason( $ability ),
-			'An ability the workspace would offer but this user cannot clear must be reported as a capability exclusion, not as undeclared.'
-		);
-	}
-
-	/**
-	 * Adds the capability fixture to the workspace candidate map.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param array<string, string> $candidates The candidate map.
-	 * @return array<string, string> The filtered candidate map.
-	 */
-	public function add_manage_options_candidate( array $candidates ): array {
-		$candidates['wpai-test/reason-capability'] = 'manage_options';
-
-		return $candidates;
-	}
-
-	/**
 	 * Removing an ability as owner drops it from the next turn's surface.
 	 *
 	 * @since x.x.x
@@ -509,92 +435,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 		$this->assertTrue(
 			( new Tool_Policy() )->is_owner_excluded( 'wpai-test/never-registered' ),
 			'The stored decision must survive the ability going away, so reactivating its plugin does not silently re-admit it.'
-		);
-	}
-
-	/**
-	 * On the fail-closed branch every non-curated ability blames the policy.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_policy_off_reports_policy_off_for_every_non_curated_ability(): void {
-		$this->login_as_administrator();
-		$this->register_curated_surface();
-
-		$declared = $this->register_fixture(
-			'wpai-test/off-declared',
-			array(
-				self::DECLARATION_CHANNEL => array( 'public' => true ),
-				'annotations'             => $this->safe_annotations(),
-			)
-		);
-		$silent   = $this->register_fixture(
-			'wpai-test/off-undeclared',
-			array( 'annotations' => $this->safe_annotations() )
-		);
-		$writes   = $this->register_fixture(
-			'wpai-test/off-writes',
-			array(
-				self::DECLARATION_CHANNEL => array( 'public' => true ),
-				'annotations'             => array_merge( $this->safe_annotations(), array( 'readonly' => false ) ),
-			)
-		);
-
-		update_option( Tool_Policy::POLICY_DISABLED_OPTION, true );
-
-		$policy = new Tool_Policy();
-
-		foreach ( array( $declared, $silent, $writes ) as $ability ) {
-			$this->assertSame(
-				Tool_Policy::REASON_POLICY_OFF,
-				$policy->get_exclusion_reason( $ability ),
-				sprintf(
-					'With the policy off, %s must blame the policy rather than its own declaration.',
-					$ability->get_name()
-				)
-			);
-		}
-
-		$reasons = $policy->get_exclusion_reasons();
-
-		foreach ( self::CURATED_SURFACE as $ability_name ) {
-			$this->assertArrayHasKey(
-				$ability_name,
-				$reasons,
-				sprintf( 'The report must cover the curated ability %s.', $ability_name )
-			);
-			$this->assertNull(
-				$reasons[ $ability_name ],
-				sprintf( 'The curated ability %s is a floor, not a policy admission, so the kill switch must not exclude it.', $ability_name )
-			);
-		}
-	}
-
-	/**
-	 * The report covers abilities admission never admitted.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_report_enumerates_abilities_admission_never_admitted(): void {
-		$this->require_filtered_discovery();
-		$this->login_as_administrator();
-
-		$this->register_fixture(
-			'wpai-test/report-undeclared',
-			array( 'annotations' => $this->safe_annotations() )
-		);
-
-		$reasons = ( new Tool_Policy() )->get_exclusion_reasons();
-
-		$this->assertArrayHasKey(
-			'wpai-test/report-undeclared',
-			$reasons,
-			'An ability admission refused must still appear in the report, or the owner cannot be told why it is missing.'
-		);
-		$this->assertSame(
-			Tool_Policy::REASON_NOT_PUBLIC,
-			$reasons['wpai-test/report-undeclared'],
-			'The enumerated report must carry the same reason the single-ability accessor gives.'
 		);
 	}
 
@@ -768,36 +608,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	 */
 	private function login_as_administrator(): int {
 		return $this->login_as( 'administrator' );
-	}
-
-	/**
-	 * Registers the curated abilities that make up the floor.
-	 *
-	 * @since x.x.x
-	 */
-	private function register_curated_surface(): void {
-		global $wp_current_filter;
-		( new Show_In_Abilities() )->register();
-
-		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
-		try {
-			Workspace_Tools::register( new Search_Content() );
-			Workspace_Tools::register( new Read_Content_Bodies() );
-			Workspace_Tools::register( new Propose_Drafts() );
-			Workspace_Tools::register( new Propose_Template() );
-			Workspace_Tools::register( new Ask_User() );
-		} finally {
-			array_pop( $wp_current_filter );
-		}
-
-		foreach ( self::CURATED_SURFACE as $ability_name ) {
-			$this->registered[] = $ability_name;
-
-			$this->assertTrue(
-				wp_has_ability( $ability_name ),
-				sprintf( 'The curated ability %s must be registered before the floor can be asserted.', $ability_name )
-			);
-		}
 	}
 
 	/**

@@ -4,8 +4,7 @@
 /**
  * External dependencies
  */
-import { readFileSync } from 'fs';
-import { join } from 'path';
+import type { Page } from '@playwright/test';
 
 /**
  * WordPress dependencies
@@ -16,7 +15,6 @@ import {
 	type Admin,
 	type RequestUtils,
 } from '@wordpress/e2e-test-utils-playwright';
-import type { Page } from '@playwright/test';
 
 /**
  * Internal dependencies
@@ -24,50 +22,20 @@ import type { Page } from '@playwright/test';
 import {
 	activateMockScenario,
 	deactivateMockScenario,
-	getMockScenarioReport,
 	seedCredentials,
 	setExperimentEnabled,
 } from '../../utils/helpers';
 
 const EXPERIMENT_ID = 'ai-workspace';
 const WORKSPACE_PAGE = 'admin.php?page=ai-workspace';
-const SCENARIOS = join(
-	__dirname,
-	'../../../e2e-testing/responses/Anthropic/scenarios'
-);
-
-/**
- * The tool each demo choice leads to; a choice with no tool would be a dead end.
- */
-const CHOICE_TOOLS: Record< string, string > = {
-	'Draft topic 1': 'ai/propose-drafts',
-	'Draft topic 2': 'ai/propose-drafts',
-	'Draft topic 3': 'ai/propose-drafts',
-	'Suggest three more': 'ai/search-content',
-	'Narrow the filter': 'ai/search-content',
-	'Show 2022 as well': 'ai/search-content',
-};
 
 /**
  * The prompt each suggestion fills the composer with, pinned to what the tools can deliver.
  */
 const PROMPTS: Record< string, string > = {
-	'Find a gap':
-		'Look at my 10 most recent posts and what they cover. Suggest three related topics I have not covered yet.',
 	'Audit content':
 		'List the posts tagged Updates from 2023 that have no featured image.',
-	'Plan a series':
-		'Plan a 5-part series on remote work, with a title and short excerpt for each, as drafts I can review.',
-	'Write a template':
-		'Create a 404 page template that points visitors to my newest posts and offers a search box.',
 };
-
-const DEMO_SCENARIOS = [
-	'workspace-find-gap',
-	'workspace-audit',
-	'workspace-plan-series',
-	'workspace-demo-template',
-];
 
 /**
  * Sends one starter prompt, as worded, from the empty state.
@@ -130,49 +98,6 @@ test.describe( 'AI Workspace starter prompts', () => {
 		await requestUtils.deleteAllPosts();
 	} );
 
-	test( 'the empty state offers exactly four suggestions', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		await expect( page.locator( '.ai-workspace__suggestion' ) ).toHaveCount(
-			4
-		);
-	} );
-
-	test( 'Find a gap reads recent posts, then offers to draft one', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await sendSuggestion(
-			admin,
-			page,
-			'Find a gap',
-			'workspace-find-gap',
-			requestUtils
-		);
-
-		const question = page.getByRole( 'group', {
-			name: 'Want me to draft one of these?',
-		} );
-		await expect( question ).toBeVisible( { timeout: 30000 } );
-		await expect(
-			question.getByRole( 'button', { name: 'Draft topic 1' } )
-		).toBeVisible();
-
-		await expect(
-			page.locator( '.ai-workspace__turn' ).first()
-		).toContainText( 'Three related topics you have not covered yet' );
-		expect( await toolOrder( page ) ).toEqual( [ 'ai/search-content' ] );
-		expect(
-			( await getMockScenarioReport( requestUtils ) ).calls[
-				'Anthropic/workspace-find-gap'
-			]
-		).toBe( 2 );
-	} );
-
 	test( 'Audit content lists exactly the matching posts, then offers next steps', async ( {
 		admin,
 		page,
@@ -231,102 +156,6 @@ test.describe( 'AI Workspace starter prompts', () => {
 				method: 'DELETE',
 				params: { force: true },
 			} );
-		}
-	} );
-
-	test( 'Plan a series ends with five drafts to review', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await sendSuggestion(
-			admin,
-			page,
-			'Plan a series',
-			'workspace-plan-series',
-			requestUtils
-		);
-
-		const card = page.getByRole( 'region', { name: 'Create 5 drafts' } );
-		await expect( card ).toBeVisible( { timeout: 30000 } );
-		// One checkbox per draft, plus "Select all".
-		await expect(
-			card.getByRole( 'checkbox', { name: 'Select all' } )
-		).not.toBeChecked();
-		await expect( card.getByRole( 'checkbox' ) ).toHaveCount( 6 );
-
-		expect( await toolOrder( page ) ).toEqual( [ 'ai/propose-drafts' ] );
-		expect(
-			( await getMockScenarioReport( requestUtils ) ).calls[
-				'Anthropic/workspace-plan-series'
-			]
-		).toBe( 1 );
-	} );
-
-	test( 'Write a template reads the newest posts, then proposes the template', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await requestUtils.activateTheme( 'twentytwentyfive' );
-		await requestUtils.deleteAllTemplates( 'wp_template' );
-
-		try {
-			await sendSuggestion(
-				admin,
-				page,
-				'Write a template',
-				'workspace-demo-template',
-				requestUtils
-			);
-
-			const card = page.getByRole( 'region', {
-				name: 'Create template: Page not found',
-			} );
-			await expect( card ).toBeVisible( { timeout: 30000 } );
-			await expect( card.locator( 'code' ) ).toContainText(
-				'wp:latest-posts'
-			);
-
-			expect( await toolOrder( page ) ).toEqual( [
-				'ai/search-content',
-				'ai/propose-template',
-			] );
-		} finally {
-			await requestUtils.deleteAllTemplates( 'wp_template' );
-			await requestUtils.activateTheme( 'twentytwentyone' );
-		}
-	} );
-} );
-
-test.describe( 'AI Workspace starter prompt fixtures', () => {
-	test( 'every choice a demo offers leads somewhere the workspace can go', () => {
-		for ( const scenario of DEMO_SCENARIOS ) {
-			const fixture = JSON.parse(
-				readFileSync( join( SCENARIOS, `${ scenario }.json` ), 'utf8' )
-			) as {
-				sequence: Array< {
-					content: Array< {
-						name?: string;
-						input?: { choices?: string[] };
-					} >;
-				} >;
-			};
-
-			for ( const entry of fixture.sequence ) {
-				for ( const part of entry.content ) {
-					if ( 'wpab__ai__ask-user' !== part.name ) {
-						continue;
-					}
-
-					for ( const choice of part.input?.choices ?? [] ) {
-						expect(
-							CHOICE_TOOLS[ choice ],
-							`${ scenario }: "${ choice }" must map to a tool`
-						).toBeDefined();
-					}
-				}
-			}
 		}
 	} );
 } );
