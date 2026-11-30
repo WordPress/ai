@@ -39,11 +39,19 @@ const NOTICE_ID = 'ai_workspace_handoff_error';
 function OpenInWorkspace(): JSX.Element | null {
 	const handoff = window.aiWorkspaceHandoff;
 
-	const postId = useSelect( ( select ) => {
-		/* eslint-disable-next-line dot-notation */
-		return select( editorStore )[ 'getCurrentPostId' ]() as
-			| number
-			| undefined;
+	const { postId, isUnsaved } = useSelect( ( select ) => {
+		const editor = select( editorStore );
+
+		return {
+			/* eslint-disable-next-line dot-notation */
+			postId: editor[ 'getCurrentPostId' ]() as number | undefined,
+			// The workspace reads the saved post: a new post is only an auto-draft, and unsaved edits would be missed.
+			isUnsaved:
+				/* eslint-disable-next-line dot-notation */
+				( editor[ 'isEditedPostNew' ]() as boolean ) ||
+				/* eslint-disable-next-line dot-notation */
+				( editor[ 'isEditedPostDirty' ]() as boolean ),
+		};
 	}, [] );
 
 	const noticesDispatch = useDispatch( noticesStore );
@@ -55,7 +63,7 @@ function OpenInWorkspace(): JSX.Element | null {
 	const openWorkspace = () => {
 		noticesDispatch.removeNotice( NOTICE_ID );
 
-		if ( ! postId ) {
+		if ( ! postId || isUnsaved ) {
 			noticesDispatch.createErrorNotice(
 				__(
 					'Save this post before opening it in the AI Workspace.',

@@ -167,7 +167,7 @@ class AI_Workspace extends Abstract_Feature {
 		$this->admin_page = new Admin_Page();
 		$this->admin_page->register();
 
-		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_editor_assets' ) );
+		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_editor_assets' ) );
 
 		// Priority 20: after the palette is enqueued.
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_command_palette_assets' ), 20 );
@@ -241,14 +241,14 @@ class AI_Workspace extends Abstract_Feature {
 	}
 
 	/**
-	 * Enqueues the block editor handoff action on the post editing screens.
+	 * Enqueues the block editor handoff action in the post editor.
 	 *
 	 * @since x.x.x
-	 *
-	 * @param string $hook_suffix The current admin page hook suffix.
 	 */
-	public function enqueue_editor_assets( string $hook_suffix ): void {
-		if ( 'post.php' !== $hook_suffix && 'post-new.php' !== $hook_suffix ) {
+	public function enqueue_editor_assets(): void {
+		$screen = get_current_screen();
+
+		if ( ! $screen instanceof \WP_Screen || 'post' !== $screen->base ) {
 			return;
 		}
 

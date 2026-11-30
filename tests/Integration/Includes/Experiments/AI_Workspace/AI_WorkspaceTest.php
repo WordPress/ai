@@ -188,7 +188,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The block editor handoff bundle is enqueued on the post editing screens only.
+	 * The block editor handoff bundle is enqueued in the post editor only, not the site editor.
 	 *
 	 * @since x.x.x
 	 */
@@ -198,17 +198,18 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$this->reset_enqueue_registries();
 		$this->boot_loader();
 
-		// Other features listening on this hook read the current screen.
-		set_current_screen( 'post' );
+		set_current_screen( 'site-editor' );
 
-		do_action( 'admin_enqueue_scripts', 'index.php' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
+		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
 
 		$this->assertFalse(
 			wp_script_is( 'ai_workspace_editor', 'enqueued' ),
-			'The handoff bundle must not load outside the post editing screens.'
+			'The handoff bundle must not load in the site editor, where the edited entity is a template.'
 		);
 
-		do_action( 'admin_enqueue_scripts', 'post.php' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
+		set_current_screen( 'post' );
+
+		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
 
 		$this->assertTrue( wp_script_is( 'ai_workspace_editor', 'enqueued' ) );
 
@@ -231,10 +232,9 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$this->reset_enqueue_registries();
 		$this->boot_loader();
 
-		// Other features listening on this hook read the current screen.
 		set_current_screen( 'post' );
 
-		do_action( 'admin_enqueue_scripts', 'post.php' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
+		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
 
 		$this->assertFalse( wp_script_is( 'ai_workspace_editor', 'enqueued' ) );
 
