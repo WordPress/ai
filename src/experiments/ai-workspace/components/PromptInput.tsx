@@ -77,7 +77,8 @@ export default function PromptInput( {
 				aria-keyshortcuts="Meta+Enter Control+Enter"
 				rows={ 3 }
 				value={ value }
-				disabled={ isRunning || isBusy }
+				// Read-only rather than disabled, so sending with the shortcut keeps focus here.
+				readOnly={ isRunning || isBusy }
 				onChange={ onChange }
 				onKeyDown={ onKeyDown }
 			/>

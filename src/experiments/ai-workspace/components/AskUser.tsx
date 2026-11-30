@@ -82,6 +82,7 @@ export default function AskUser( {
 						__next40pxDefaultSize
 						variant={ chosen === choice ? 'primary' : 'secondary' }
 						disabled={ ! canAct }
+						accessibleWhenDisabled
 						// Only an answered card shows which choice was sent.
 						aria-pressed={ isLive ? undefined : chosen === choice }
 						onClick={ () => onAnswer( choice ) }

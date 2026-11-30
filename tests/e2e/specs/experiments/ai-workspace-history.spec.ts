@@ -204,6 +204,10 @@ test.describe( 'AI Workspace chat history', () => {
 		await expect(
 			panel.getByRole( 'button', { name: 'Old idea', exact: true } )
 		).toHaveCount( 0 );
+		// The archived row held focus, and no row is left to take it.
+		await expect(
+			panel.getByRole( 'button', { name: 'New space' } )
+		).toBeFocused();
 
 		await panel.getByRole( 'button', { name: 'Archived' } ).click();
 		await expect(
@@ -250,9 +254,47 @@ test.describe( 'AI Workspace chat history', () => {
 
 		await expect( row ).toHaveCount( 0 );
 		await expect( panel ).toContainText( 'No spaces yet.' );
+		await expect(
+			panel.getByRole( 'button', { name: 'New space' } )
+		).toBeFocused();
 
 		// The chat on screen was the one deleted, so the screen starts afresh.
 		await expect( page.locator( '.ai-workspace__empty' ) ).toBeVisible();
+	} );
+
+	test( 'deleting a chat moves focus to the next one in the list', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( WORKSPACE_PAGE );
+		await sendAndWait( page, 'Keep this one' );
+
+		const panel = await openSpacesPanel( page );
+
+		await panel.getByRole( 'button', { name: 'New space' } ).click();
+		await sendAndWait( page, 'Delete this one' );
+
+		const kept = panel.getByRole( 'button', {
+			name: 'Keep this one',
+			exact: true,
+		} );
+
+		await panel
+			.getByRole( 'button', { name: 'Actions for “Delete this one”' } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+		await page
+			.getByRole( 'dialog' )
+			.getByRole( 'button', { name: 'Delete' } )
+			.click();
+
+		await expect(
+			panel.getByRole( 'button', {
+				name: 'Delete this one',
+				exact: true,
+			} )
+		).toHaveCount( 0 );
+		await expect( kept ).toBeFocused();
 	} );
 
 	test( 'a chat that fails to load stays in the address', async ( {
@@ -320,8 +362,12 @@ test.describe( 'AI Workspace chat history', () => {
 			} )
 			.click();
 
+		// Read-only rather than disabled, so focus is not lost; Send stays unavailable.
 		await expect(
 			page.getByLabel( 'Message', { exact: true } )
+		).not.toBeEditable();
+		await expect(
+			page.getByRole( 'button', { name: 'Send' } )
 		).toBeDisabled();
 
 		release();
@@ -329,7 +375,7 @@ test.describe( 'AI Workspace chat history', () => {
 		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 1 );
 		await expect(
 			page.getByLabel( 'Message', { exact: true } )
-		).toBeEnabled();
+		).toBeEditable();
 
 		await page.unrouteAll( { behavior: 'ignoreErrors' } );
 	} );
