@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace WordPress\AI\Abilities\AI_Workspace;
 
 use WP_Error;
+use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 
 // Exit if accessed directly.
@@ -107,7 +108,7 @@ final class Ask_User {
 	}
 
 	/**
-	 * Permission callback for the ability; matches the turn endpoint's capability.
+	 * Permission callback for the ability; matches who may use the workspace.
 	 *
 	 * @since x.x.x
 	 *
@@ -117,7 +118,7 @@ final class Ask_User {
 	public function check_permission( $input = array() ): bool {
 		unset( $input );
 
-		return current_user_can( 'manage_options' );
+		return AI_Workspace::user_can_use();
 	}
 
 	/**

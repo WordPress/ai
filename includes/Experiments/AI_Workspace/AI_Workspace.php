@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\AI_Workspace;
 
+use WP_Error;
 use WordPress\AI\Abilities\AI_Workspace\Ask_User;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
@@ -21,6 +22,7 @@ use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Abilities\Site\Find_Admin_Screens;
 use WordPress\AI\Abilities\Site\Get_Site_Info;
 use WordPress\AI\Abstracts\Abstract_Feature;
+use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Asset_Loader;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
@@ -91,6 +93,53 @@ class AI_Workspace extends Abstract_Feature {
 	 * @var list<\WordPress\AI\Abilities\Content\Search_Content|\WordPress\AI\Abilities\Content\Read_Content_Bodies|\WordPress\AI\Abilities\Site\Get_Site_Info|\WordPress\AI\Abilities\Site\Find_Admin_Screens|\WordPress\AI\Abilities\AI_Workspace\Propose_Drafts|\WordPress\AI\Abilities\AI_Workspace\Propose_Template|\WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes|\WordPress\AI\Abilities\AI_Workspace\Propose_Site_Identity|\WordPress\AI\Abilities\AI_Workspace\Ask_User>
 	 */
 	private array $tools = array();
+
+	/**
+	 * Reports whether the current user may use the workspace.
+	 *
+	 * Administrators only by default. Once access control is turned on and saved,
+	 * its roles and users decide instead, so it can widen access as well as narrow it.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool True when the current user may use the workspace.
+	 */
+	public static function user_can_use(): bool {
+		if ( Feature_Access::is_restricted( self::get_id() ) ) {
+			return current_user_can( Feature_Access::CAPABILITY, self::get_id() ); // phpcs:ignore WordPress.WP.Capabilities.Undetermined -- Plugin meta capability, mapped in Feature_Access::map_meta_cap().
+		}
+
+		return current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Permission callback for the workspace's REST routes.
+	 *
+	 * The routes are not abilities, so they apply the feature's access control here.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return true|\WP_Error True when permitted, WP_Error otherwise.
+	 */
+	public static function check_rest_permission() {
+		if ( self::user_can_use() ) {
+			return true;
+		}
+
+		if ( Feature_Access::is_restricted( self::get_id() ) ) {
+			return new WP_Error(
+				'wpai_feature_access_denied',
+				esc_html__( 'You do not have permission to use this feature.', 'ai' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		return new WP_Error(
+			'rest_forbidden',
+			__( 'You do not have permission to use the AI Workspace.', 'ai' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
 
 	/**
 	 * {@inheritDoc}
@@ -229,7 +278,7 @@ class AI_Workspace extends Abstract_Feature {
 		// Nested because wp_localize_script() stringifies top-level values.
 		$ask_ai = null;
 
-		if ( current_user_can( 'manage_options' ) ) {
+		if ( self::user_can_use() ) {
 			$ask_ai = array(
 				'workspaceUrl'    => Admin_Page::url(),
 				'promptArg'       => Admin_Page::PROMPT_QUERY_ARG,
@@ -252,8 +301,7 @@ class AI_Workspace extends Abstract_Feature {
 			return;
 		}
 
-		// Matches the workspace screen's own capability.
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! self::user_can_use() ) {
 			return;
 		}
 

@@ -11,13 +11,13 @@ The AI Workspace experiment adds a conversation surface on a dedicated admin scr
 - **When it runs:** When you send a message in the Workspace, and once after you approve or discard a proposal. A Command Palette search that finds nothing also asks for suggested screens
 - **Sent to your AI provider:** Your message, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands
 - **Requests and data:** Up to five requests per message, one per tool round. One request per Command Palette search that finds nothing. Chats are saved on your site until you delete them
-- **Good to know:** Nothing is written until you approve a proposal. Requires `manage_options`, and supports [access controls](../admin/access-controls.md)
+- **Good to know:** Nothing is written until you approve a proposal. Administrators only by default; [access controls](../admin/access-controls.md) can open it to other roles or users, or narrow it
 
 ## Overview
 
 ### For End Users
 
-Enable the experiment at `Settings → AI` and open **Workspace** in the admin menu. The screen requires `manage_options`, and the menu entry is not shown to users who lack it. The workspace supports [access controls](../admin/access-controls.md): when they are on, an administrator who is not allowed gets no menu entry, no editor or Command Palette entry points, and a `wpai_feature_access_denied` error from every workspace route and from the workspace's abilities, including the read abilities run over the Abilities REST API.
+Enable the experiment at `Settings → AI` and open **Workspace** in the admin menu. By default only administrators (`manage_options`) can use it, and the menu entry is not shown to anyone else. The workspace supports [access controls](../admin/access-controls.md): once they are turned on and saved, the chosen roles and users decide who can use it instead, so they can open it to editors, authors or a single user as well as narrow it to some administrators. Anyone who is not allowed gets no menu entry, no editor or Command Palette entry points, and an error from every workspace route (`wpai_feature_access_denied` when access control refused them) and from the workspace's abilities, including the read abilities run over the Abilities REST API. Everyone who can use it still works within their own capabilities: they read only what they could read anyway, and only get the proposals their role allows.
 
 **Key features:**
 
@@ -80,7 +80,7 @@ The abilities offered to the model are not everything registered on the site. Fo
 | `ai/find-admin-screens` | Finds up to five admin screens for a short description of a task, such as "hide my site from google", from a curated map; returns only screens the user can open, each with its title, menu section and `admin_url()` link | any authenticated user |
 | `ai/propose-drafts` | Records a proposed set of drafts for a person to approve; writes nothing | `edit_posts` |
 | `ai/propose-template` | Records one proposed block template for a person to approve; writes nothing | `edit_theme_options` |
-| `ai/ask-user` | Asks the person one question with one to five choices, which ends the turn until they answer or close it; writes nothing | any authenticated user (the ability itself requires `manage_options`) |
+| `ai/ask-user` | Asks the person one question with one to five choices, which ends the turn until they answer or close it; writes nothing | anyone who can use the workspace |
 
 An ability outside the floor is admitted only if it does two things: it is
 exposed to this surface, and it annotates itself `readonly: true`,
@@ -379,7 +379,7 @@ With the experiment on, the command palette gets an AI fallback on every admin s
 
 ### Ask in AI Workspace
 
-For users who can open the workspace (`manage_options`), the loader adds an "Ask in AI Workspace: <query>" row under the same conditions as the suggestions: the palette found nothing, the search has at least three characters, and the debounce has settled. It comes after any suggestions, and it stays when the AI request fails, so a failed request leaves only that row. The server tells the loader whether to offer it; nobody else is told where the workspace is.
+For users who can open the workspace, the loader adds an "Ask in AI Workspace: <query>" row under the same conditions as the suggestions: the palette found nothing, the search has at least three characters, and the debounce has settled. It comes after any suggestions, and it stays when the AI request fails, so a failed request leaves only that row. The server tells the loader whether to offer it; nobody else is told where the workspace is.
 
 Choosing it opens the workspace with the search in the `wpai-prompt` query argument. `Admin_Page` reads it once: tags are stripped, whitespace is flattened to one line, and it is cut to 500 characters. It lands in the composer, unsent, and takes precedence over a post from the block editor handoff. The screen removes `wpai-prompt` from the URL as soon as it has read it, so a reload opens an empty composer.
 
@@ -389,7 +389,7 @@ Choosing it opens the workspace with the search in the `wpai-prompt` query argum
 
 `WordPress\AI\Experiments\AI_Workspace\AI_Workspace::register()` runs when the experiment is enabled. It:
 
-- Registers `Admin_Page`, which adds the top-level **Workspace** menu, enqueues the React bundle, and re-checks `manage_options` in the render callback so a direct call can never emit the app shell or its localized data.
+- Registers `Admin_Page`, which adds the top-level **Workspace** menu, enqueues the React bundle, and re-checks who can use the workspace in the render callback so a direct call can never emit the app shell or its localized data.
 - Registers `Show_In_Abilities`, so the curated core post types are exposed before the abilities build their input schemas.
 - Registers `Search_Content` (`ai/search-content`), `Read_Content_Bodies` (`ai/read-content-bodies`), `Get_Site_Info` (`ai/get-site-info`), `Find_Admin_Screens` (`ai/find-admin-screens`), `Propose_Drafts` (`ai/propose-drafts`), `Propose_Template` (`ai/propose-template`), `Propose_Post_Changes` (`ai/propose-post-changes`), `Propose_Site_Identity` (`ai/propose-site-identity`) and `Ask_User` (`ai/ask-user`); the four propose classes and `Ask_User` live in `WordPress\AI\Abilities\AI_Workspace`. Each class supplies its registration args and the feature registers them through `register_feature_ability()`, which tags them with the feature so its access controls apply.
 - Registers `REST\Turn_Controller`, `REST\Stream_Responder` and `REST\Proposal_Controller`.
@@ -441,7 +441,7 @@ On the model side, `Prompt_Model_Client` accepts an optional `Stream_Driver_Inte
 
 ## REST API
 
-All routes require `manage_options`, checked on every request independently of nonce validation. Cookie-authenticated requests additionally have to clear core's REST nonce check.
+All routes allow only users who can use the workspace (administrators by default, or whoever access control allows once it is saved), checked on every request independently of nonce validation. Cookie-authenticated requests additionally have to clear core's REST nonce check.
 
 | Method | Route | Purpose |
 | --- | --- | --- |
@@ -685,7 +685,7 @@ One thing bites in practice:
 
 - WordPress 7.0+, for `WP_AI_Client_Prompt_Builder::using_abilities()` and `WP_AI_Client_Ability_Function_Resolver`. Declaration-based admission additionally needs WordPress 7.1+, for the filtering `wp_get_abilities( $args )` added in [Trac #64990](https://core.trac.wordpress.org/ticket/64990); on 7.0 the surface is the curated floor
 - Valid AI credentials, and at least one connector exposing a model that supports function declarations
-- `manage_options` for the screen and every route behind it
+- Administrators only for the screen and every route behind it, unless access control allows other roles or users
 
 ### Limitations
 
