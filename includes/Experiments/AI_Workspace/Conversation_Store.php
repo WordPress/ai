@@ -445,7 +445,8 @@ final class Conversation_Store {
 			);
 		}
 
-		$query = new WP_Query(
+		$query = new WP_Query();
+		$posts = $query->query(
 			array(
 				'post_type'              => self::POST_TYPE,
 				'post_status'            => $archived ? self::STATUS_ARCHIVED : self::STATUS_ACTIVE,
@@ -464,7 +465,7 @@ final class Conversation_Store {
 
 		$items = array();
 
-		foreach ( $query->posts as $post ) {
+		foreach ( $posts as $post ) {
 			if ( ! $post instanceof WP_Post ) {
 				continue;
 			}
