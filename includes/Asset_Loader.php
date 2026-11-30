@@ -195,7 +195,7 @@ final class Asset_Loader {
 	 *
 	 * @return ?array{
 	 *   version:string,
-	 *   dependencies:array<string>,
+	 *   dependencies:array<non-empty-string>,
 	 *   ...
 	 * } The asset file array, or null if the asset file does not exist or is invalid.
 	 */
