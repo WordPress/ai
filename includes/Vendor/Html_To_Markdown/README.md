@@ -72,6 +72,24 @@ Kept byte-for-byte identical to upstream **except**:
    		$this->line_buffer = new WP_Experimental_HTML_Renderer_Line_Buffer();
    	}
    ```
+5. **Relative link base patch** in `WP_Experimental_HTML_Renderer_Format_Link.php` only. Upstream copies
+   the base URL's query and fragment onto relative links, so `/` on `https://example.com/?p=5` resolved
+   to `https://example.com/?p=5`, and `/about/` on `https://example.com/post/#comment-3` resolved to
+   `https://example.com/about/#comment-3`. The base query is now dropped when the link has its own path,
+   and the base fragment is never inherited:
+
+   ```diff
+   	$base_parts = \parse_url( $base_url );
+
+   +	if ( isset( $parts['path'], $base_parts['query'] ) ) {
+   +		unset( $base_parts['query'] );
+   +	}
+   +
+   +	if ( isset( $base_parts['fragment'] ) ) {
+   +		unset( $base_parts['fragment'] );
+   +	}
+   +
+   ```
 
 No other changes were made. The `@since {WP_VERSION}` placeholders, the `\str_starts_with()` /
 `\str_ends_with()` calls (WordPress core polyfills these globally on PHP 7.4), coding style, and
@@ -86,8 +104,9 @@ everything else are left byte-identical to upstream.
 To pull a newer upstream version:
 
 1. Re-copy the 14 `lib/` files above at the newer commit.
-2. Re-apply the modifications listed above (namespace, `ABSPATH` guard, file renames, and the PHP 7.4
-   constructor patch — plus re-check for any new PHP 8+ syntax via `php -l` under PHP 7.4).
+2. Re-apply the modifications listed above (namespace, `ABSPATH` guard, file renames, the PHP 7.4
+   constructor patch, and the relative link base patch — plus re-check for any new PHP 8+ syntax
+   via `php -l` under PHP 7.4).
 3. Bump the **Vendored commit** hash recorded at the top of this file.
 
 These files are excluded from the project's PHPCS rules and are only scanned by PHPStan for symbol
