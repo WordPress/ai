@@ -183,16 +183,9 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 			if ( $format instanceof WP_Experimental_HTML_Renderer_Format_Link ) {
 				$url = WP_Experimental_HTML_Renderer_Format_Link::normalize( $format->url, $options->base_url );
 
-				/*
-				 * Only render absolute HTTP/S links. Any relative links
-				 * should be expanded here by now. It may be worth rendering
-				 * other special schemes, like `ftp://` and `sftp://` and
-				 * more, but this implementation is currently limited to HTTP.
-				 */
-				if (
-					! \str_starts_with( $url, 'http://' ) &&
-					! \str_starts_with( $url, 'https://' )
-				) {
+				// Render web and contact links. Relative links should be expanded by now.
+				$scheme = \strtolower( (string) \parse_url( $url, PHP_URL_SCHEME ) );
+				if ( ! \in_array( $scheme, array( 'http', 'https', 'mailto', 'tel' ), true ) ) {
 					$formats[ $index ] = null;
 					goto next;
 				}
