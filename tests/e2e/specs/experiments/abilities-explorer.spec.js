@@ -472,9 +472,10 @@ test.describe( 'Abilities Explorer', () => {
 			).toHaveCount( 0 );
 
 			await openExplorer( admin, page );
+			// "The requested page does not exist." in WordPress 7.2+.
 			await expect(
 				page.getByText(
-					'Sorry, you are not allowed to access this page.'
+					/Sorry, you are not allowed to access this page\.|The requested page does not exist\./
 				)
 			).toBeVisible();
 		} );

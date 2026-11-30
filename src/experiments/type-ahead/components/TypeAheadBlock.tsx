@@ -33,6 +33,26 @@ type TypeAheadBlockProps = {
 };
 
 /**
+ * Whether an event belongs to the rich text of a block.
+ *
+ * Since WordPress 7.2 the editor canvas is the focused editable element, so
+ * events target the canvas and the selection tells which block they are for.
+ *
+ * @param event    The event.
+ * @param editable The rich text element of the block.
+ * @return Whether the event is for the rich text.
+ */
+const isEventInEditable = ( event: Event, editable: HTMLElement ): boolean => {
+	if ( event.target instanceof Node && editable.contains( event.target ) ) {
+		return true;
+	}
+
+	const anchorNode = editable.ownerDocument.getSelection()?.anchorNode;
+
+	return !! anchorNode && editable.contains( anchorNode );
+};
+
+/**
  * Block wrapper that adds type-ahead behavior to supported blocks.
  *
  * @param {Object}                            props            Block wrapper props.
@@ -85,9 +105,16 @@ const TypeAheadBlock = ( {
 			setSuggestion( null );
 		};
 
-		editable.addEventListener( 'input', handleInput );
+		const doc = editable.ownerDocument;
+		const onInput = ( event: Event ) => {
+			if ( isEventInEditable( event, editable ) ) {
+				handleInput();
+			}
+		};
+
+		doc.addEventListener( 'input', onInput, true );
 		return () => {
-			editable.removeEventListener( 'input', handleInput );
+			doc.removeEventListener( 'input', onInput, true );
 		};
 	}, [ editable, cancelPendingRequest, setSuggestion ] );
 
@@ -267,6 +294,10 @@ const TypeAheadBlock = ( {
 		}
 
 		const handleKeyDown = ( event: KeyboardEvent ) => {
+			if ( ! isEventInEditable( event, editable ) ) {
+				return;
+			}
+
 			if ( suggestion && event.key === 'Tab' && ! event.shiftKey ) {
 				event.preventDefault();
 				acceptSuggestion( 'all' );
@@ -297,8 +328,9 @@ const TypeAheadBlock = ( {
 			}
 		};
 
-		editable.addEventListener( 'keydown', handleKeyDown );
-		return () => editable.removeEventListener( 'keydown', handleKeyDown );
+		const doc = editable.ownerDocument;
+		doc.addEventListener( 'keydown', handleKeyDown, true );
+		return () => doc.removeEventListener( 'keydown', handleKeyDown, true );
 	}, [
 		editable,
 		suggestion,

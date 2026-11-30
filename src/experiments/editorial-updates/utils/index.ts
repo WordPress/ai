@@ -2,7 +2,9 @@
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { __ } from '@wordpress/i18n';
+import { select } from '@wordpress/data';
+import { store as editorStore } from '@wordpress/editor';
+import { __, _n, sprintf } from '@wordpress/i18n';
 
 /**
  * Updates a Note status to approved.
@@ -30,6 +32,48 @@ function navigateToClassicRevisions(
 	if ( adminUrl ) {
 		window.location.href = `${ adminUrl }revision.php?revision=${ lastRevisionId }`;
 	}
+}
+
+/**
+ * Finds the button Core renders to open the visual revisions UI.
+ *
+ * WordPress 7.2 renders revisions as a field of the post summary: a button
+ * with no class of its own, so it is found by its accessible name, built
+ * from Core's own string and translations.
+ *
+ * @return The button, or null when it is not rendered.
+ */
+function findRevisionsButton(): HTMLButtonElement | null {
+	const button = document.querySelector< HTMLButtonElement >(
+		'.editor-private-post-last-revision__button, .editor-post-last-revision__title'
+	);
+	if ( button ) {
+		return button;
+	}
+
+	const revisionsCount =
+		select( editorStore ).getCurrentPostRevisionsCount() ?? 0;
+	/* eslint-disable @wordpress/i18n-text-domain -- Core's string, in Core's text domain. */
+	const label = sprintf(
+		/* translators: %d: number of revisions. */
+		_n(
+			'Open revisions screen: %d revision',
+			'Open revisions screen: %d revisions',
+			revisionsCount
+		),
+		revisionsCount
+	);
+	/* eslint-enable @wordpress/i18n-text-domain */
+
+	return (
+		Array.from(
+			document.querySelectorAll< HTMLButtonElement >(
+				'.dataforms-layouts-panel__field-control button[aria-label]'
+			)
+		).find(
+			( candidate ) => candidate.getAttribute( 'aria-label' ) === label
+		) ?? null
+	);
 }
 
 /**
@@ -83,9 +127,7 @@ function openVisualRevisions( {
 
 	let attempts = 0;
 	const tryClick = () => {
-		const revisionsButton = document.querySelector< HTMLButtonElement >(
-			'.editor-private-post-last-revision__button, .editor-post-last-revision__title'
-		);
+		const revisionsButton = findRevisionsButton();
 		if ( revisionsButton ) {
 			revisionsButton.click();
 			return;

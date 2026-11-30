@@ -35,7 +35,8 @@ const openPermalinkPopover = async ( editor, page ) => {
 	// Only open the popover if its heading is not already visible.
 	if ( ! ( await slugHeading.isVisible() ) ) {
 		const linkButton = page.getByRole( 'button', {
-			name: /^Change (link|slug):/i,
+			// "Edit Slug" in WordPress 7.2+.
+			name: /^(Change (link|slug):|Edit Slug$)/i,
 		} );
 		await expect( linkButton ).toBeVisible( { timeout: 10000 } );
 		await linkButton.click();
@@ -43,6 +44,22 @@ const openPermalinkPopover = async ( editor, page ) => {
 
 	await expect( slugHeading ).toBeVisible( { timeout: 10000 } );
 };
+
+/**
+ * Reads the slug of the post being edited, decoded as the editor shows it.
+ *
+ * The post summary shows the slug with different markup across WordPress
+ * versions, so it is read from the editor store.
+ *
+ * @param {Object} page The Playwright page object.
+ * @return {Promise<string>} The edited slug.
+ */
+const getEditedSlug = ( page ) =>
+	page.evaluate( () =>
+		window.wp.url.safeDecodeURIComponent(
+			window.wp.data.select( 'core/editor' ).getEditedPostSlug()
+		)
+	);
 
 test.describe( 'Slug Generation Experiment', () => {
 	test( 'Can enable the slug generation experiment', async ( {
@@ -234,9 +251,7 @@ test.describe( 'Slug Generation Experiment', () => {
 		// The post slug must be untouched by the whole exercise.
 		await modal.getByRole( 'button', { name: 'Close' } ).click();
 		await openPermalinkPopover( editor, page );
-		await expect(
-			page.getByRole( 'button', { name: /^Change (link|slug):/i } )
-		).not.toHaveText( /!/ );
+		await expect.poll( () => getEditedSlug( page ) ).not.toMatch( /!/ );
 	} );
 
 	test( 'An edited slug is normalized when applied from the modal', async ( {
@@ -285,9 +300,9 @@ test.describe( 'Slug Generation Experiment', () => {
 		await expect( modal ).not.toBeVisible();
 
 		await openPermalinkPopover( editor, page );
-		await expect(
-			page.getByRole( 'button', { name: /^Change (link|slug):/i } )
-		).toHaveText( /my-custom-slug/ );
+		await expect
+			.poll( () => getEditedSlug( page ) )
+			.toMatch( /my-custom-slug/ );
 	} );
 
 	test( 'Pre-publish panel shows Applied after applying an edited slug', async ( {
@@ -395,9 +410,9 @@ test.describe( 'Slug Generation Experiment', () => {
 		await expect( modal ).not.toBeVisible();
 
 		await openPermalinkPopover( editor, page );
-		await expect(
-			page.getByRole( 'button', { name: /^Change (link|slug):/i } )
-		).toHaveText( /^новости-дня(-\d+)?$/ );
+		await expect
+			.poll( () => getEditedSlug( page ) )
+			.toMatch( /^новости-дня(-\d+)?$/ );
 
 		// After saving, the slug comes back percent-encoded from the REST API.
 		// The pre-publish panel shows it as written and marks it as applied.
