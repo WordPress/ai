@@ -577,6 +577,25 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A template title with markup is refused, even for an administrator.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_title_with_markup_is_refused(): void {
+		$result = $this->propose(
+			array(
+				'slug'    => '404',
+				'title'   => 'Not found<img src="x" onerror="alert(1)">',
+				'content' => self::MARKUP,
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_proposal_title_markup', $result->get_error_code() );
+		$this->assertSame( 0, $this->stored_proposal_count() );
+	}
+
+	/**
 	 * Unsafe markup inside blocks is stripped when stored, and written exactly as shown.
 	 *
 	 * @since x.x.x

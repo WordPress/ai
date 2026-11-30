@@ -422,6 +422,31 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A draft title with markup is refused, even for an administrator.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_draft_title_with_markup_is_refused(): void {
+		$this->login_as( 'owner' );
+
+		$result = ( new Proposal_Store() )->create(
+			get_current_user_id(),
+			self::CONVERSATION,
+			array(
+				array(
+					'post_type' => 'post',
+					'status'    => 'draft',
+					'title'     => 'Hi<img src="x" onerror="alert(1)">',
+					'content'   => 'Body',
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_proposal_title_markup', $result->get_error_code() );
+	}
+
+	/**
 	 * A partially failed batch creates only the items that succeeded, and reports each outcome to the model.
 	 *
 	 * @since x.x.x

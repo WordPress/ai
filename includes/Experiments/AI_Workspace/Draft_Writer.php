@@ -190,6 +190,12 @@ final class Draft_Writer extends Proposal_Writer {
 			);
 		}
 
+		$markup_error = $this->title_markup_error( $title );
+
+		if ( null !== $markup_error ) {
+			return $markup_error;
+		}
+
 		/*
 		 * Kses at store time, unconditionally: the approver usually has `unfiltered_html`,
 		 * but this is model output derived from content lower-privileged authors can write.
