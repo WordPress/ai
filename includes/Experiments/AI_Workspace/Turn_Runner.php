@@ -433,6 +433,11 @@ final class Turn_Runner {
 				break;
 			}
 
+			if ( $this->store->is_cancelled( $conversation_id, $user_id ) ) {
+				$status = self::STATUS_CANCELLED;
+				break;
+			}
+
 			$replies = $assistant instanceof Message ? array( $assistant ) : $assistant;
 
 			// Calls are grouped per reply message so each gets its own answering message.
@@ -451,12 +456,6 @@ final class Turn_Runner {
 
 			if ( array() === $calls ) {
 				$status = self::STATUS_COMPLETE;
-				break;
-			}
-
-			// Re-checked so a cancel during the model call stops tools running.
-			if ( $this->store->is_cancelled( $conversation_id, $user_id ) ) {
-				$status = self::STATUS_CANCELLED;
 				break;
 			}
 

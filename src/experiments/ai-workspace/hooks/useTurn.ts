@@ -162,6 +162,8 @@ export function useTurn( data: LocalizedData ) {
 	const opening = useRef( false );
 
 	const conversationId = useRef( '' );
+	// The chat the running turn writes to; set before a new chat's ID comes back, so a first turn can be cancelled.
+	const turnChatId = useRef( '' );
 	// Bumped on chat switch; work started under an older value is discarded.
 	const generation = useRef( 0 );
 
@@ -347,6 +349,7 @@ export function useTurn( data: LocalizedData ) {
 
 			const newChatId = '' === conversationId.current ? newUuid() : '';
 			const chatId = conversationId.current || newChatId;
+			turnChatId.current = chatId;
 
 			let response: Response;
 
@@ -752,7 +755,7 @@ export function useTurn( data: LocalizedData ) {
 	/**
 	 * Stops the in-flight turn via the cancel route, so server-side work stops too.
 	 *
-	 * A first turn has no conversation ID yet, so it is only aborted locally.
+	 * The turn then ends with a cancelled reply; if the cancel call fails, the request is aborted locally instead.
 	 */
 	const stop = useCallback( async (): Promise< void > => {
 		if ( ! isRunning ) {
@@ -761,25 +764,10 @@ export function useTurn( data: LocalizedData ) {
 
 		setIsStopping( true );
 
-		if ( '' === conversationId.current ) {
-			controller.current?.abort();
-			controller.current = null;
-			setEntries( ( current ) =>
-				current.map( ( entry, index ) =>
-					index === current.length - 1 && entry.status === 'streaming'
-						? { ...entry, status: 'cancelled' }
-						: entry
-				)
-			);
-			setAnnouncement( terminalAnnouncement( 'cancelled' ) );
-			running.current = false;
-			setIsRunning( false );
-			setIsStopping( false );
-			return;
-		}
+		let cancelled = false;
 
 		try {
-			await window.fetch( endpoint( 'cancel' ), {
+			const response = await window.fetch( endpoint( 'cancel' ), {
 				method: 'POST',
 				credentials: 'same-origin',
 				headers: {
@@ -787,11 +775,17 @@ export function useTurn( data: LocalizedData ) {
 					'X-WP-Nonce': data.rest.nonce,
 				},
 				body: JSON.stringify( {
-					conversation_id: conversationId.current,
+					conversation_id: turnChatId.current,
 				} ),
 			} );
+
+			cancelled = response.ok;
 		} catch {
-			// A failed cancel call must not leave the transcript stuck.
+			cancelled = false;
+		}
+
+		// A failed cancel call must not leave the transcript stuck.
+		if ( ! cancelled ) {
 			controller.current?.abort();
 		}
 	}, [ data.rest.nonce, endpoint, isRunning ] );
@@ -802,7 +796,7 @@ export function useTurn( data: LocalizedData ) {
 	const leave = useCallback( (): void => {
 		generation.current += 1;
 
-		if ( isRunning && '' !== conversationId.current ) {
+		if ( isRunning && '' !== turnChatId.current ) {
 			void window
 				.fetch( endpoint( 'cancel' ), {
 					method: 'POST',
@@ -812,7 +806,7 @@ export function useTurn( data: LocalizedData ) {
 						'X-WP-Nonce': data.rest.nonce,
 					},
 					body: JSON.stringify( {
-						conversation_id: conversationId.current,
+						conversation_id: turnChatId.current,
 					} ),
 				} )
 				.catch( () => undefined );

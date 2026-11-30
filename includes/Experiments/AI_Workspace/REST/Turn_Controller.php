@@ -235,8 +235,9 @@ final class Turn_Controller {
 					'args'                => array(
 						'conversation_id' => array(
 							'type'              => 'string',
+							'format'            => 'uuid',
 							'required'          => true,
-							'sanitize_callback' => 'sanitize_text_field',
+							'validate_callback' => 'rest_validate_request_arg',
 						),
 					),
 				),
@@ -466,7 +467,7 @@ final class Turn_Controller {
 		$user_id         = get_current_user_id();
 		$conversation_id = (string) $request->get_param( 'conversation_id' );
 
-		if ( null === $this->store->get( $conversation_id, $user_id ) ) {
+		if ( null === $this->store->get( $conversation_id, $user_id ) && $this->store->exists( $conversation_id ) ) {
 			return new WP_Error(
 				'workspace_conversation_not_found',
 				__( 'That conversation was not found.', 'ai' ),

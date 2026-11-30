@@ -381,6 +381,47 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Backslashes in a draft, such as escaped block attribute JSON, are written exactly as approved.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_draft_with_backslashes_survives_the_write(): void {
+		$this->login_as( 'owner' );
+
+		$title    = 'C:\\Users\\wapuu';
+		$content  = '<!-- wp:paragraph {"className":"a\\u002d\\u002db"} --><p>Match \\d+</p><!-- /wp:paragraph -->';
+		$proposal = ( new Proposal_Store() )->create(
+			get_current_user_id(),
+			self::CONVERSATION,
+			array(
+				array(
+					'post_type' => 'post',
+					'status'    => 'draft',
+					'title'     => $title,
+					'content'   => $content,
+				),
+			)
+		);
+
+		$this->assertIsArray( $proposal );
+		$this->assertSame( 1, $this->execute( $proposal['id'], $this->keys( $proposal ) )->get_data()['created'] );
+
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_posts_get_posts -- Reads one row in a test; caching is irrelevant.
+		$posts = get_posts(
+			array(
+				'post_type'   => 'post',
+				'post_status' => 'any',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_key'    => Draft_Writer::IDEMPOTENCY_META,
+			)
+		);
+
+		$this->assertCount( 1, $posts );
+		$this->assertSame( $title, $posts[0]->post_title );
+		$this->assertSame( $content, $posts[0]->post_content );
+	}
+
+	/**
 	 * A partially failed batch creates only the items that succeeded, and reports each outcome to the model.
 	 *
 	 * @since x.x.x

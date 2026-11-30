@@ -116,7 +116,7 @@ test.describe( 'AI Workspace tool loop', () => {
 		admin,
 		page,
 	} ) => {
-		// A first turn has no ID to cancel, so Stop aborts locally and the request later fails on its own.
+		// A first turn is cancelled by the chat ID the client chose; when that call fails, Stop aborts locally.
 		await page.route(
 			( url ) =>
 				url.href.includes( 'workspace/messages' ) &&
@@ -124,6 +124,13 @@ test.describe( 'AI Workspace tool loop', () => {
 			() => {
 				// Deliberately never fulfilled.
 			}
+		);
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'workspace/messages/cancel'
+				),
+			( route ) => route.fulfill( { status: 500, body: '{}' } )
 		);
 
 		await admin.visitAdminPage( WORKSPACE_PAGE );
@@ -133,9 +140,19 @@ test.describe( 'AI Workspace tool loop', () => {
 			.fill( 'A question I will stop.' );
 		await page.getByRole( 'button', { name: 'Send' } ).click();
 
+		const cancel = page.waitForRequest( ( request ) =>
+			decodeURIComponent( request.url() ).includes(
+				'workspace/messages/cancel'
+			)
+		);
+
 		const stopButton = page.getByRole( 'button', { name: 'Stop' } );
 		await expect( stopButton ).toBeEnabled();
 		await stopButton.click();
+
+		expect( ( await cancel ).postDataJSON().conversation_id ).toMatch(
+			/^[0-9a-f-]{36}$/
+		);
 
 		const turn = page.locator( '.ai-workspace__turn' ).first();
 		await expect( turn ).toContainText( 'You stopped this response.' );
