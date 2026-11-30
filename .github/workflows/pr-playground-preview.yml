@@ -67,13 +67,27 @@ jobs:
 
             core.setOutput('pr-number', String(pr.number));
             core.setOutput('commit-sha', trustedSha);
-            // Where the PR's files live, for the sample content. A fork that
-            // was deleted has no head repo; its commit is still reachable here.
-            core.setOutput(
-              'head-repo',
-              pr.head.repo ? pr.head.repo.full_name : `${context.repo.owner}/${context.repo.repo}`
-            );
             core.setOutput('artifact-name', artifact.name);
+
+            // Load the sample content from the PR's commit when it has it, so
+            // a PR that changes the content previews its own version. Branches
+            // cut before the content existed fall back to the default branch.
+            // Fork commits resolve in this repo too.
+            let contentRef = trustedSha;
+            try {
+              await github.rest.repos.getContent({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                path: 'tests/playground/milestones/milestones.xml',
+                ref: trustedSha,
+              });
+            } catch (error) {
+              if (error.status !== 404) {
+                throw error;
+              }
+              contentRef = context.payload.repository.default_branch;
+            }
+            core.setOutput('content-ref', contentRef);
 
       - name: Expose built artifact
         id: expose
@@ -108,12 +122,12 @@ jobs:
 
           // Reuse the Live Preview's steps, so PR previews get the same
           // sample content (tests/playground/README.md). The content and its
-          // images come from the PR's own commit instead of trunk.
+          // images come from CONTENT_REF instead of trunk.
           const livePreview = JSON.parse(
             fs.readFileSync('.wordpress-org/blueprints/blueprint.json', 'utf8')
           );
           const trunkBase = 'https://raw.githubusercontent.com/WordPress/ai/trunk/';
-          const prBase = `https://raw.githubusercontent.com/${process.env.HEAD_REPO}/${process.env.HEAD_SHA}/`;
+          const prBase = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/${process.env.CONTENT_REF}/`;
 
           const steps = livePreview.steps.map((step) => {
             if (step.step === 'installPlugin') {
@@ -147,8 +161,7 @@ jobs:
           NODE
         env:
           ARTIFACT_URL: ${{ steps.expose.outputs.artifact-url }}
-          HEAD_REPO: ${{ steps.pr-metadata.outputs.head-repo }}
-          HEAD_SHA: ${{ steps.pr-metadata.outputs.commit-sha }}
+          CONTENT_REF: ${{ steps.pr-metadata.outputs.content-ref }}
 
       - name: Post Playground preview button
         uses: WordPress/action-wp-playground-pr-preview@1b15093d61b5e98cdfeb31466f34ade495762cd7 # v4.0.0
