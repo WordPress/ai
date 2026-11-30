@@ -79,15 +79,6 @@ final class Turn_Controller {
 	public const TURN_STATE_TTL = HOUR_IN_SECONDS;
 
 	/**
-	 * Capability required to use the workspace; the check passes the literal so phpcs can verify it.
-	 *
-	 * @since x.x.x
-	 *
-	 * @var string
-	 */
-	public const CAPABILITY = 'manage_options';
-
-	/**
 	 * Status returned when Site Context has no tools to offer.
 	 *
 	 * @since x.x.x

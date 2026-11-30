@@ -374,13 +374,10 @@ export function useTurn( data: LocalizedData ) {
 						follow_up: followUp,
 					} ),
 				} );
-			} catch ( error ) {
+			} catch {
 				const failure = {
 					code: 'transport_failed',
-					message:
-						error instanceof Error
-							? error.message
-							: __( 'The request could not be sent.', 'ai' ),
+					message: __( 'The request could not be sent.', 'ai' ),
 				};
 
 				if ( abort.signal.aborted ) {
@@ -547,14 +544,11 @@ export function useTurn( data: LocalizedData ) {
 						break;
 					}
 				}
-			} catch ( error ) {
+			} catch {
 				if ( ! abort.signal.aborted ) {
 					failure = {
 						code: 'stream_failed',
-						message:
-							error instanceof Error
-								? error.message
-								: __( 'The stream ended early.', 'ai' ),
+						message: __( 'The stream ended early.', 'ai' ),
 					};
 				}
 			}

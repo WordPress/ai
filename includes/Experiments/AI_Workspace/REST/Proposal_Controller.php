@@ -56,15 +56,6 @@ final class Proposal_Controller {
 	public const PROPOSALS_ROUTE = 'ai/v1/workspace/proposals';
 
 	/**
-	 * Capability required to use the workspace, matching the admin screen.
-	 *
-	 * @since x.x.x
-	 *
-	 * @var string
-	 */
-	public const CAPABILITY = 'manage_options';
-
-	/**
 	 * The proposal store.
 	 *
 	 * @since x.x.x

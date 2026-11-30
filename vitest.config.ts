@@ -4,7 +4,7 @@
 import { defineConfig } from 'vitest/config';
 
 /**
- * Unit tests for pure logic, run with `npm run test:unit:js`.
+ * Unit tests for pure logic, run with `npm run test:unit`.
  *
  * The include is explicit because Vitest's default glob also matches the
  * Playwright `*.spec` files under `tests/e2e`, which need a browser and a site.
