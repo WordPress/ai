@@ -40,13 +40,22 @@ type TypeAheadBlockProps = {
  * @return Whether the event is for the rich text.
  */
 const isEventInEditable = ( event: Event, editable: HTMLElement ): boolean => {
-	if ( event.target instanceof Node && editable.contains( event.target ) ) {
+	// Listened to on a document, so the target is a node. Not checked with
+	// `instanceof Node`: the canvas iframe has its own `Node`.
+	const target = event.target as Node;
+	if ( editable.contains( target ) ) {
 		return true;
 	}
 
+	// The event comes from an editing host around the block (the 7.2 canvas),
+	// not from elsewhere in the document such as the sidebar.
 	const anchorNode = editable.ownerDocument.getSelection()?.anchorNode;
 
-	return !! anchorNode && editable.contains( anchorNode );
+	return (
+		target.contains( editable ) &&
+		!! anchorNode &&
+		editable.contains( anchorNode )
+	);
 };
 
 /**
