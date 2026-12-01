@@ -136,6 +136,7 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 
 		$this->assertSame( 10, has_action( 'wpai_request_logged', array( $monitor, 'handle_request_logged' ) ) );
 		$this->assertSame( 10, has_action( 'admin_notices', array( $monitor, 'render_admin_notice' ) ) );
+		$this->assertSame( 10, has_filter( 'wp_ai_client_prevent_prompt', array( $monitor, 'maybe_prevent_prompt' ) ) );
 
 		remove_action( 'wpai_request_logged', array( $monitor, 'handle_request_logged' ) );
 		remove_action( 'admin_notices', array( $monitor, 'render_admin_notice' ) );
@@ -376,5 +377,121 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
 		$this->assertSame( '', get_echo( array( new Usage_Limit_Monitor( $this->manager, 1000, 80 ), 'render_admin_notice' ) ) );
+	}
+
+	/**
+	 * Requests are not blocked at the limit by default.
+	 */
+	public function test_prompts_are_not_blocked_by_default(): void {
+		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$this->log_tokens( 1500 );
+
+		$status = $monitor->get_status( true );
+		$this->assertSame( Usage_Limit_Monitor::STATE_EXCEEDED, $status['state'] );
+		$this->assertFalse( $status['blocking'] );
+		$this->assertFalse( $monitor->maybe_prevent_prompt( false ) );
+	}
+
+	/**
+	 * The blocking filter prevents prompts once the limit is reached.
+	 */
+	public function test_prompts_are_blocked_at_limit_when_filter_enabled(): void {
+		$received = null;
+		add_filter(
+			'wpai_usage_limit_block_requests',
+			static function ( $block, $status ) use ( &$received ) {
+				$received = $status;
+				return true;
+			},
+			10,
+			2
+		);
+
+		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$this->log_tokens( 1000 );
+
+		$this->assertTrue( $monitor->get_status( true )['blocking'] );
+		$this->assertTrue( $monitor->maybe_prevent_prompt( false ) );
+		$this->assertIsArray( $received );
+		$this->assertSame( Usage_Limit_Monitor::STATE_EXCEEDED, $received['state'] );
+		$this->assertArrayNotHasKey( 'blocking', $received );
+	}
+
+	/**
+	 * The blocking filter has no effect below the limit and is not consulted.
+	 */
+	public function test_prompts_are_not_blocked_below_limit(): void {
+		$calls = 0;
+		add_filter(
+			'wpai_usage_limit_block_requests',
+			static function () use ( &$calls ) {
+				++$calls;
+				return true;
+			}
+		);
+
+		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$this->log_tokens( 900 );
+
+		$this->assertFalse( $monitor->get_status( true )['blocking'] );
+		$this->assertFalse( $monitor->maybe_prevent_prompt( false ) );
+		$this->assertSame( 0, $calls );
+	}
+
+	/**
+	 * With no limit set, nothing is blocked and the core filter is not hooked.
+	 */
+	public function test_prompts_are_not_blocked_without_limit(): void {
+		add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
+		$this->log_tokens( 5000 );
+
+		$monitor = new Usage_Limit_Monitor( $this->manager, 0, 80 );
+		$monitor->register();
+
+		$this->assertFalse( has_filter( 'wp_ai_client_prevent_prompt', array( $monitor, 'maybe_prevent_prompt' ) ) );
+		$this->assertFalse( $monitor->maybe_prevent_prompt( false ) );
+	}
+
+	/**
+	 * A prompt prevented by another callback stays prevented.
+	 */
+	public function test_prevent_prompt_keeps_earlier_decision(): void {
+		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+
+		$this->assertTrue( $monitor->maybe_prevent_prompt( true ) );
+	}
+
+	/**
+	 * The core prompt builder returns an error once blocking kicks in.
+	 */
+	public function test_core_prompt_builder_is_prevented(): void {
+		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
+			$this->markTestSkipped( 'The WordPress AI client is not available.' );
+		}
+
+		add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
+		$this->log_tokens( 1000 );
+
+		( new Usage_Limit_Monitor( $this->manager, 1000, 80 ) )->register();
+
+		$result = wp_ai_client_prompt( 'Hello' )->generate_text();
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'prompt_prevented', $result->get_error_code() );
+	}
+
+	/**
+	 * The notice says requests are paused when blocking is on.
+	 */
+	public function test_admin_notice_when_blocking(): void {
+		add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->log_tokens( 1200 );
+
+		$output = get_echo( array( new Usage_Limit_Monitor( $this->manager, 1000, 80 ), 'render_admin_notice' ) );
+
+		$this->assertStringContainsString( 'notice-error', $output );
+		$this->assertStringContainsString( 'AI requests are paused until', $output );
+		$this->assertStringNotContainsString( 'Requests are not blocked', $output );
 	}
 }

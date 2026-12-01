@@ -138,7 +138,7 @@ class AI_Request_Logging extends Abstract_Feature {
 				'id'          => 'monthly_token_limit',
 				'label'       => __( 'Monthly token limit', 'ai' ),
 				'type'        => 'integer',
-				'description' => __( 'Warn administrators when AI requests use this many tokens in a calendar month. Requests are not blocked. Use 0 for no limit.', 'ai' ),
+				'description' => __( 'Warn administrators when AI requests use this many tokens in a calendar month. Requests are not blocked by default. Use 0 for no limit.', 'ai' ),
 				'default'     => 0,
 				'isValid'     => array(
 					'min' => 0,

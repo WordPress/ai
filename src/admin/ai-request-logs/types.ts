@@ -90,6 +90,7 @@ export interface UsageLimitStatus {
 	percent: number;
 	state: 'ok' | 'warning' | 'exceeded';
 	resets_at: string;
+	blocking: boolean;
 	settings_url: string;
 }
 

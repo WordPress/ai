@@ -34,6 +34,7 @@ const UsageLimitCard: React.FC< UsageLimitCardProps > = ( { usageLimit } ) => {
 		threshold,
 		state,
 		resets_at: resetsAt,
+		blocking,
 	} = usageLimit;
 	const resetsOn = dateI18n( getSettings().formats.date, resetsAt );
 
@@ -46,7 +47,9 @@ const UsageLimitCard: React.FC< UsageLimitCardProps > = ( { usageLimit } ) => {
 				<div className="ai-request-logs__usage-limit-header">
 					<h2>{ __( 'Monthly token limit', 'ai' ) }</h2>
 					<span className="ai-request-logs__usage-limit-state">
-						{ STATE_LABELS[ state ] }
+						{ blocking
+							? __( 'Requests paused', 'ai' )
+							: STATE_LABELS[ state ] }
 					</span>
 				</div>
 				<div
@@ -83,6 +86,12 @@ const UsageLimitCard: React.FC< UsageLimitCardProps > = ( { usageLimit } ) => {
 						percent.toLocaleString(),
 						resetsOn
 					) }{ ' ' }
+					{ blocking &&
+						sprintf(
+							/* translators: %s: Date usage resets. */
+							__( 'AI requests are paused until %s.', 'ai' ),
+							resetsOn
+						) }{ ' ' }
 					<ExternalLink href={ usageLimit.settings_url }>
 						{ __( 'Change limit', 'ai' ) }
 					</ExternalLink>
