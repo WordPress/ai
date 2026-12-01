@@ -88,8 +88,6 @@ class Excerpt_Generation extends Abstract_Feature {
 			return;
 		}
 
-		// The view configuration can be read without the entity fields, so
-		// its filters cannot wait for `wp_entity_fields_api_init`.
 		foreach ( get_post_types( array(), 'names' ) as $post_type ) {
 			if ( ! $this->supports_excerpt_generation( $post_type ) ) {
 				continue;
@@ -161,6 +159,7 @@ class Excerpt_Generation extends Abstract_Feature {
 				array( array( 'id' => 'excerpt' ) ),
 				self::EXCERPT_FIELD_MODULE
 			);
+
 			// Covers the post types registered after register_ui() ran.
 			$this->filter_view_config( $post_type );
 		}
@@ -191,10 +190,6 @@ class Excerpt_Generation extends Abstract_Feature {
 	/**
 	 * Keeps the excerpt field's own summary in charge of empty excerpts.
 	 *
-	 * The panel layout shows the field's placeholder instead of its summary
-	 * when the value is empty, which would hide the generate button, see
-	 * https://github.com/WordPress/gutenberg/pull/85842.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param \WP_View_Config_Data $data      The view configuration of the post type.
@@ -202,7 +197,6 @@ class Excerpt_Generation extends Abstract_Feature {
 	 * @return \WP_View_Config_Data The view configuration.
 	 */
 	public function keep_excerpt_summary_when_empty( $data, string $post_type ) {
-		// Only where update_excerpt_field() hands the field to the script module.
 		$fields = wp_get_registered_entity_fields( 'postType', $post_type );
 		if ( ! in_array( 'excerpt', array_column( $fields, 'id' ), true ) ) {
 			return $data;

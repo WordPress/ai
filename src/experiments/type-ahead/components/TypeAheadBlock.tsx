@@ -35,9 +35,6 @@ type TypeAheadBlockProps = {
 /**
  * Whether an event belongs to the rich text of a block.
  *
- * Since WordPress 7.2 the editor canvas is the focused editable element, so
- * events target the canvas and the selection tells which block they are for.
- *
  * @param event    The event.
  * @param editable The rich text element of the block.
  * @return Whether the event is for the rich text.

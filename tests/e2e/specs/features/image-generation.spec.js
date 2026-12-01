@@ -53,8 +53,7 @@ test.describe( 'Image Generation Feature', () => {
 		// Click the generate featured image button.
 		await generateFaturedImageButton.click();
 
-		// Ensure the generated image is visible: in the featured image
-		// button, or in the featured image field in WordPress 7.2+.
+		// Ensure the generated image is visible.
 		await expect(
 			page
 				.getByRole( 'button', {

@@ -35,7 +35,6 @@ const openPermalinkPopover = async ( editor, page ) => {
 	// Only open the popover if its heading is not already visible.
 	if ( ! ( await slugHeading.isVisible() ) ) {
 		const linkButton = page.getByRole( 'button', {
-			// "Edit Slug" in WordPress 7.2+.
 			name: /^(Change (link|slug):|Edit Slug$)/i,
 		} );
 		await expect( linkButton ).toBeVisible( { timeout: 10000 } );
@@ -47,9 +46,6 @@ const openPermalinkPopover = async ( editor, page ) => {
 
 /**
  * Reads the slug of the post being edited, decoded as the editor shows it.
- *
- * The post summary shows the slug with different markup across WordPress
- * versions, so it is read from the editor store.
  *
  * @param {Object} page The Playwright page object.
  * @return {Promise<string>} The edited slug.
