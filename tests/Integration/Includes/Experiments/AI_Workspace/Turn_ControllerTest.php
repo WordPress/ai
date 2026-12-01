@@ -1004,6 +1004,76 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( Turn_Runner::STATUS_CANCELLED, $result['status'] );
 		$this->assertSame( 1, $result['rounds'] );
 		$this->assertSame( array(), $result['tool_calls'], 'No tool may run after the turn is cancelled.' );
+
+		$saved = $store->get( $conversation['id'], $user_id );
+
+		$this->assertIsArray( $saved );
+		$this->assertStringNotContainsString( 'call_1', (string) wp_json_encode( $saved['messages'] ), 'A cancelled round must not save a call it never answered; providers reject that on replay.' );
+	}
+
+	/**
+	 * A cancel written by another request is seen by a turn that already checked for one.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_cancel_from_another_request_is_seen_mid_turn(): void {
+		global $wpdb;
+
+		if ( wp_using_ext_object_cache() ) {
+			$this->markTestSkipped( 'Writes the marker past the cache, which a persistent object cache would not see.' );
+		}
+
+		$user_id         = $this->login_as( 'administrator' );
+		$store           = new Conversation_Store();
+		$conversation_id = wp_generate_uuid4();
+
+		// The turn's first check misses, which caches the marker as a non-existent option.
+		$this->assertFalse( $store->is_cancelled( $conversation_id, $user_id ) );
+
+		// The cancel request runs in another process, so its write never touches this request's cache.
+		$name = Conversation_Store::CANCEL_PREFIX . md5( $user_id . '|' . $conversation_id );
+
+		$wpdb->insert(
+			$wpdb->options,
+			array(
+				'option_name'  => '_transient_timeout_' . $name,
+				'option_value' => (string) ( time() + MINUTE_IN_SECONDS ),
+				'autoload'     => 'off',
+			)
+		);
+		$wpdb->insert(
+			$wpdb->options,
+			array(
+				'option_name'  => '_transient_' . $name,
+				'option_value' => (string) time(),
+				'autoload'     => 'off',
+			)
+		);
+
+		$this->assertTrue( $store->is_cancelled( $conversation_id, $user_id ) );
+	}
+
+	/**
+	 * A first turn can be cancelled before its chat is saved.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_cancel_route_accepts_a_chat_that_is_not_saved_yet(): void {
+		$user_id         = $this->login_as( 'administrator' );
+		$conversation_id = wp_generate_uuid4();
+
+		$this->fresh_rest_server();
+
+		$controller = new Turn_Controller();
+		$controller->register_routes();
+
+		$request = new WP_REST_Request( 'POST', '/ai/v1/workspace/messages/cancel' );
+		$request->set_param( 'conversation_id', $conversation_id );
+
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertTrue( ( new Conversation_Store() )->is_cancelled( $conversation_id, $user_id ) );
 	}
 
 	/**

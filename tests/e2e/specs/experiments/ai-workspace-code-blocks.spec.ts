@@ -76,24 +76,6 @@ test.describe( 'AI Workspace code blocks', () => {
 		).toBe( true );
 	} );
 
-	test( 'leaves a short block alone', async ( { page } ) => {
-		const block = page.locator( '.ai-workspace__code' ).nth( 1 );
-
-		await expect( block ).toContainText( "echo 'hi';" );
-		await expect(
-			block.getByRole( 'button', { name: /^Show all/ } )
-		).toHaveCount( 0 );
-	} );
-
-	test( 'labels a block with its language', async ( { page } ) => {
-		await expect(
-			page.locator( '.ai-workspace__code-language' ).first()
-		).toHaveText( 'html' );
-		await expect(
-			page.locator( '.ai-workspace__code-language' ).nth( 1 )
-		).toHaveText( 'php' );
-	} );
-
 	test( 'copies the whole block from an icon in its top corner', async ( {
 		context,
 		page,

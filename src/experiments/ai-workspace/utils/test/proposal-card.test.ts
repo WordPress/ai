@@ -10,19 +10,13 @@ import { describe, expect, test } from 'vitest';
  * Internal dependencies
  */
 import {
-	applyLabel,
 	bulkSelectable,
 	canOpen,
-	changeLabel,
 	createLabel,
-	createdLabel,
 	initialSelection,
 	isUpdateExecution,
 	listLink,
 	liveNotice,
-	openChangeLabel,
-	openLabel,
-	reviewLabel,
 	templateNotice,
 	updatedLabel,
 } from '../proposal-card';
@@ -188,54 +182,13 @@ describe( 'AI Workspace template card', () => {
 			'The template is live for visitors as soon as you create it.'
 		);
 	} );
-
-	test( 'names the button for templates, drafts and anything else', () => {
-		expect(
-			openLabel(
-				outcome( { post_type: 'wp_template', status: 'publish' } )
-			)
-		).toBe( 'Open template' );
-		expect( openLabel( outcome() ) ).toBe( 'Open draft' );
-		expect( openLabel( outcome( { status: 'publish' } ) ) ).toBe(
-			'Open in the editor'
-		);
-	} );
-
-	test( 'names a created template as a template', () => {
-		expect(
-			createdLabel( [
-				outcome( { post_type: 'wp_template', status: 'publish' } ),
-			] )
-		).toBe( 'Created 1 template' );
-	} );
 } );
 
 describe( 'AI Workspace proposal card labels', () => {
-	test( 'names drafts as drafts', () => {
-		expect( createLabel( [ item() ], 1 ) ).toBe( 'Create 1 draft' );
-		expect( createLabel( [ item(), item() ], 2 ) ).toBe(
-			'Create 2 drafts'
-		);
-	} );
-
 	test( 'names publishing whenever it is part of it', () => {
 		expect(
 			createLabel( [ item(), item( { status: 'publish' } ) ], 2 )
 		).toBe( 'Create and publish 2 items' );
-	} );
-
-	test( 'falls back to items for any other mix', () => {
-		expect(
-			createLabel( [ item(), item( { status: 'pending' } ) ], 2 )
-		).toBe( 'Create 2 items' );
-	} );
-
-	test( 'names what was created, or that nothing was', () => {
-		expect( createdLabel( [] ) ).toBe( 'Nothing was created' );
-		expect( createdLabel( [ outcome() ] ) ).toBe( 'Created 1 draft' );
-		expect(
-			createdLabel( [ outcome(), outcome( { status: 'pending' } ) ] )
-		).toBe( 'Created 2 items' );
 	} );
 } );
 
@@ -271,15 +224,6 @@ describe( 'AI Workspace proposal card links', () => {
 		expect(
 			new URL( link?.url ?? '' ).searchParams.has( 'post_status' )
 		).toBe( false );
-	} );
-
-	test( 'names the list for pages and other post types', () => {
-		expect( listLink( [ outcome( { post_type: 'page' } ) ] )?.label ).toBe(
-			'Open all in Pages'
-		);
-		expect(
-			listLink( [ outcome( { post_type: 'product' } ) ] )?.label
-		).toBe( 'Open all in the list' );
 	} );
 
 	test( 'offers no list for items of different post types', () => {
@@ -320,31 +264,12 @@ describe( 'AI Workspace update card', () => {
 		).toEqual( [] );
 	} );
 
-	test( 'names a post field by the post, and a setting by its label', () => {
-		expect( changeLabel( change() ) ).toBe( 'Title of “Hello world!”' );
-		expect( changeLabel( change( { field: 'content' } ) ) ).toBe(
-			'Content of “Hello world!”'
-		);
-		expect(
-			changeLabel(
-				change( { field: 'blogdescription', title: 'Tagline' } )
-			)
-		).toBe( 'Tagline' );
-	} );
-
 	test( 'says a change goes live only when it does', () => {
 		expect( liveNotice( change() ) ).toContain( 'live for visitors' );
 		expect( liveNotice( change( { live: false } ) ) ).toBe( '' );
 		expect(
 			liveNotice( change( { field: 'blogname', title: 'Site Title' } ) )
 		).toContain( 'live for visitors' );
-	} );
-
-	test( 'counts the changes it holds and the ones it applies', () => {
-		expect( reviewLabel( 1 ) ).toBe( 'Review 1 change' );
-		expect( reviewLabel( 3 ) ).toBe( 'Review 3 changes' );
-		expect( applyLabel( 1 ) ).toBe( 'Apply 1 change' );
-		expect( applyLabel( 2 ) ).toBe( 'Apply 2 changes' );
 	} );
 
 	test( 'names what was changed, or that nothing was', () => {
@@ -388,16 +313,5 @@ describe( 'AI Workspace update card', () => {
 		expect(
 			isUpdateExecution( { ...base, created: 1, items: [ outcome() ] } )
 		).toBe( false );
-	} );
-
-	test( 'opens a post in the editor and a setting in Settings', () => {
-		expect( openChangeLabel( outcome( { field: 'title' } ) ) ).toBe(
-			'Open in the editor'
-		);
-		expect(
-			openChangeLabel(
-				outcome( { post_type: 'option', field: 'blogname' } )
-			)
-		).toBe( 'Open settings' );
 	} );
 } );

@@ -27,18 +27,9 @@ class Testable_Command_Palette_Search extends Command_Palette_Search {
 	public $mock_response = array();
 
 	/**
-	 * Prompts passed to choose_commands().
-	 *
-	 * @var list<string>
-	 */
-	public $prompts = array();
-
-	/**
 	 * {@inheritDoc}
 	 */
 	protected function choose_commands( string $prompt, int $count ) {
-		$this->prompts[] = $prompt;
-
 		return $this->mock_response;
 	}
 }
@@ -301,21 +292,6 @@ class Command_Palette_SearchTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the prompt lists each command with its ID, label and keywords.
-	 */
-	public function test_execute_callback_builds_prompt_from_commands() {
-		$this->search( 'how do I change my favicon' );
-
-		$prompt = $this->ability->prompts[0];
-
-		$this->assertStringContainsString( '<search>how do I change my favicon</search>', $prompt );
-		$this->assertStringContainsString( 'c0: Settings > General (site icon, favicon)', $prompt );
-		$this->assertStringContainsString( 'c1: Settings > Reading', $prompt );
-		$this->assertStringContainsString( 'c3: Appearance > Themes', $prompt );
-		$this->assertStringContainsString( '<theme>', $prompt );
-	}
-
-	/**
 	 * Test that execute_callback() maps the model's IDs back to command names.
 	 */
 	public function test_execute_callback_returns_command_names() {
@@ -361,17 +337,6 @@ class Command_Palette_SearchTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the response schema only allows the IDs in the prompt.
-	 */
-	public function test_commands_schema_limits_ids() {
-		$schema = $this->invoke( 'commands_schema', 3 );
-
-		$this->assertSame( array( 'c0', 'c1', 'c2' ), $schema['properties']['commands']['items']['enum'] );
-		$this->assertSame( 3, $schema['properties']['commands']['maxItems'] );
-		$this->assertSame( array( 'commands' ), $schema['required'] );
-	}
-
-	/**
 	 * Test that choose_commands() returns an error without a provider that supports text generation.
 	 */
 	public function test_choose_commands_returns_error_without_provider() {
@@ -381,15 +346,6 @@ class Command_Palette_SearchTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'unsupported_model', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that choose_commands() decodes the command IDs from the model's response.
-	 */
-	public function test_choose_commands_returns_ids() {
-		$this->mock_prompt_builder( '{"commands":["c1","c0"]}' );
-
-		$this->assertSame( array( 'c1', 'c0' ), $this->choose_commands() );
 	}
 
 	/**

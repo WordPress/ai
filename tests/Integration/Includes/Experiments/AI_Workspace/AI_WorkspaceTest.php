@@ -95,6 +95,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		delete_option( 'wpai_feature_ai-workspace_enabled' );
 		delete_option( Feature_Access::enabled_option( AI_Workspace::get_id() ) );
 		delete_option( Feature_Access::roles_option( AI_Workspace::get_id() ) );
+		delete_option( Feature_Access::users_option( AI_Workspace::get_id() ) );
 		remove_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
 		remove_all_filters( 'wpai_feature_ai-workspace_enabled' );
 		parent::tearDown();
@@ -188,7 +189,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The block editor handoff bundle is enqueued on the post editing screens only.
+	 * The block editor handoff bundle is enqueued in the post editor only, not the site editor.
 	 *
 	 * @since x.x.x
 	 */
@@ -198,17 +199,18 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$this->reset_enqueue_registries();
 		$this->boot_loader();
 
-		// Other features listening on this hook read the current screen.
-		set_current_screen( 'post' );
+		set_current_screen( 'site-editor' );
 
-		do_action( 'admin_enqueue_scripts', 'index.php' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
+		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
 
 		$this->assertFalse(
 			wp_script_is( 'ai_workspace_editor', 'enqueued' ),
-			'The handoff bundle must not load outside the post editing screens.'
+			'The handoff bundle must not load in the site editor, where the edited entity is a template.'
 		);
 
-		do_action( 'admin_enqueue_scripts', 'post.php' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
+		set_current_screen( 'post' );
+
+		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
 
 		$this->assertTrue( wp_script_is( 'ai_workspace_editor', 'enqueued' ) );
 
@@ -231,10 +233,9 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$this->reset_enqueue_registries();
 		$this->boot_loader();
 
-		// Other features listening on this hook read the current screen.
 		set_current_screen( 'post' );
 
-		do_action( 'admin_enqueue_scripts', 'post.php' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
+		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
 
 		$this->assertFalse( wp_script_is( 'ai_workspace_editor', 'enqueued' ) );
 
@@ -407,6 +408,83 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'editor' ) );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
+		$response = $this->dispatch_route( $method, $route, $body );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'wpai_feature_access_denied', $response->get_data()['code'] );
+	}
+
+	/**
+	 * With access control off, the workspace is for administrators only.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_workspace_routes
+	 *
+	 * @param string               $method The HTTP method.
+	 * @param string               $route  The route.
+	 * @param array<string, mixed> $body   The request body.
+	 */
+	public function test_routes_refuse_an_editor_by_default( string $method, string $route, array $body ): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$response = $this->dispatch_route( $method, $route, $body );
+
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
+	}
+
+	/**
+	 * Access control can widen the workspace to a role beyond administrators.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_workspace_routes
+	 *
+	 * @param string               $method The HTTP method.
+	 * @param string               $route  The route.
+	 * @param array<string, mixed> $body   The request body.
+	 */
+	public function test_routes_admit_an_editor_granted_by_access_control( string $method, string $route, array $body ): void {
+		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
+		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'editor' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$response = $this->dispatch_route( $method, $route, $body );
+
+		$this->assertNotContains( $response->get_status(), array( 401, 403 ), 'The permission check must let the editor through; what the route does next is not under test.' );
+	}
+
+	/**
+	 * Access control can grant one user who has no matching role, and then the roles and users alone decide.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_access_control_can_grant_a_single_user(): void {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+
+		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
+		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array() );
+		update_option( Feature_Access::users_option( AI_Workspace::get_id() ), array( $author ) );
+
+		wp_set_current_user( $author );
+		$this->assertTrue( AI_Workspace::user_can_use() );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertFalse( AI_Workspace::user_can_use(), 'An administrator left off a saved list is refused, as with any feature.' );
+	}
+
+	/**
+	 * Dispatches a request to a workspace route on a fresh REST server.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string               $method The HTTP method.
+	 * @param string               $route  The route.
+	 * @param array<string, mixed> $body   The request body.
+	 * @return \WP_REST_Response The response.
+	 */
+	private function dispatch_route( string $method, string $route, array $body ): \WP_REST_Response {
 		global $wp_rest_server;
 		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Rebuilding the REST server for this test.
 		rest_get_server();
@@ -423,24 +501,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 
 		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting the REST server after the test.
 
-		$this->assertSame( 403, $response->get_status() );
-		$this->assertSame( 'wpai_feature_access_denied', $response->get_data()['code'] );
-	}
-
-	/**
-	 * Each read ability is tagged with the feature, so its access control applies.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_read_abilities_carry_the_feature_meta(): void {
-		$this->register_read_abilities();
-
-		foreach ( self::READ_ABILITIES as $name ) {
-			$ability = wp_get_ability( $name );
-
-			$this->assertNotNull( $ability, $name . ' is registered by the feature.' );
-			$this->assertSame( AI_Workspace::get_id(), $ability->get_meta_item( Feature_Access::ABILITY_META_KEY ), $name . ' carries the feature tag.' );
-		}
+		return $response;
 	}
 
 	/**

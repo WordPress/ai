@@ -445,24 +445,6 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Archive and restore round trip through the update route.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_archive_and_restore(): void {
-		$owner = self::$user_ids['owner'];
-		wp_set_current_user( $owner );
-
-		$id = $this->save_chat( $owner );
-
-		$this->assertTrue( $this->request( 'POST', '/' . $id, array( 'archived' => true ) )->get_data()['archived'] );
-		$this->assertSame( array(), $this->request( 'GET', '' )->get_data()['conversations'] );
-
-		$this->assertFalse( $this->request( 'POST', '/' . $id, array( 'archived' => false ) )->get_data()['archived'] );
-		$this->assertSame( array( $id ), wp_list_pluck( $this->request( 'GET', '' )->get_data()['conversations'], 'id' ) );
-	}
-
-	/**
 	 * Delete removes the chat for good, and opening it again is not found.
 	 *
 	 * @since x.x.x

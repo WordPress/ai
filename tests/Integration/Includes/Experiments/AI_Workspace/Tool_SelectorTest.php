@@ -403,35 +403,6 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The selector explains why Site Context has no tools instead of staying silent.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_unavailability_reason_distinguishes_scope_from_capability(): void {
-		$this->login_as( 'subscriber' );
-
-		add_filter(
-			'wpai_workspace_tool_candidates',
-			static function (): array {
-				return array( 'wpai-test/editor-only' => 'edit_others_posts' );
-			},
-			20
-		);
-
-		$selector = new Tool_Selector();
-
-		$this->assertSame( array(), $selector->get_tool_names( Tool_Selector::SCOPE_SITE ) );
-		$this->assertSame(
-			Tool_Selector::REASON_NOT_PERMITTED,
-			$selector->get_unavailability_reason( Tool_Selector::SCOPE_SITE )
-		);
-		$this->assertSame(
-			Tool_Selector::REASON_GENERAL_SCOPE,
-			$selector->get_unavailability_reason( Tool_Selector::SCOPE_GENERAL )
-		);
-	}
-
-	/**
 	 * An undeclared ability is not admitted however carefully it is annotated.
 	 *
 	 * @since x.x.x

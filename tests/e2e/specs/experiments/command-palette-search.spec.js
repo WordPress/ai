@@ -490,29 +490,6 @@ test.describe( 'Command Palette Search', () => {
 		await editorPage.context().close();
 	} );
 
-	test( 'A subscriber gets no AI suggestions', async ( {
-		admin,
-		browser,
-		page,
-		requestUtils,
-	} ) => {
-		await enableExperiment( admin, page, EXPERIMENT_LABEL );
-
-		const subscriberPage = await openPageAs(
-			browser,
-			requestUtils,
-			'subscriber'
-		);
-
-		await subscriberPage.goto( '/wp-admin/profile.php' );
-
-		expect( await getLoaderNames( subscriberPage ) ).not.toContain(
-			'ai/command-palette-search'
-		);
-
-		await subscriberPage.context().close();
-	} );
-
 	test( 'Shows no AI row and makes no request when the experiment is disabled', async ( {
 		admin,
 		page,

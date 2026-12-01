@@ -14,6 +14,7 @@ use WordPress\AI\Embeddings\Embedding_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Queue_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Worker;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
+use WordPress\AI\Experiments\AI_Workspace\Proposal_Writer;
 use WordPress\AI\Experiments\C2pa_Monitor\C2pa_Monitor;
 use WordPress\AI\Experiments\C2pa_Monitor\Sidecar_Writer;
 use WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation;
@@ -298,6 +299,10 @@ final class Uninstall {
 		foreach ( Job_Manager::META_KEYS as $meta_key ) {
 			delete_post_meta_by_key( $meta_key );
 		}
+
+		// Post meta: the AI Workspace token marking a draft or template created by an approved
+		// proposal, which only stops that approval writing twice. The posts themselves stay.
+		delete_post_meta_by_key( Proposal_Writer::IDEMPOTENCY_META );
 
 		// Comment Moderation analysis results and status.
 		$comment_meta_keys = array(

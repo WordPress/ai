@@ -187,4 +187,27 @@ trait Proposal_Writes {
 	protected function field( array $item, string $field ): string {
 		return isset( $item[ $field ] ) && is_string( $item[ $field ] ) ? $item[ $field ] : '';
 	}
+
+	/**
+	 * Refuses a proposed title that carries HTML.
+	 *
+	 * Titles are plain text, and core only filters them for users without `unfiltered_html`,
+	 * so markup in a model-proposed title would be stored as is for most approvers.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $title The proposed title.
+	 * @return \WP_Error|null The error, or null when the title is plain text.
+	 */
+	protected function title_markup_error( string $title ): ?\WP_Error {
+		if ( wp_strip_all_tags( $title ) === $title ) {
+			return null;
+		}
+
+		return new \WP_Error(
+			'workspace_proposal_title_markup',
+			__( 'A title must be plain text, with no HTML tags.', 'ai' ),
+			array( 'status' => 400 )
+		);
+	}
 }

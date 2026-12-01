@@ -9,6 +9,7 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\AI_Workspace;
 
+use WP_Error;
 use WordPress\AI\Abilities\AI_Workspace\Ask_User;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
@@ -21,6 +22,7 @@ use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Abilities\Site\Find_Admin_Screens;
 use WordPress\AI\Abilities\Site\Get_Site_Info;
 use WordPress\AI\Abstracts\Abstract_Feature;
+use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Asset_Loader;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
@@ -93,6 +95,53 @@ class AI_Workspace extends Abstract_Feature {
 	private array $tools = array();
 
 	/**
+	 * Reports whether the current user may use the workspace.
+	 *
+	 * Administrators only by default. Once access control is turned on and saved,
+	 * its roles and users decide instead, so it can widen access as well as narrow it.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool True when the current user may use the workspace.
+	 */
+	public static function user_can_use(): bool {
+		if ( Feature_Access::is_restricted( self::get_id() ) ) {
+			return current_user_can( Feature_Access::CAPABILITY, self::get_id() ); // phpcs:ignore WordPress.WP.Capabilities.Undetermined -- Plugin meta capability, mapped in Feature_Access::map_meta_cap().
+		}
+
+		return current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Permission callback for the workspace's REST routes.
+	 *
+	 * The routes are not abilities, so they apply the feature's access control here.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return true|\WP_Error True when permitted, WP_Error otherwise.
+	 */
+	public static function check_rest_permission() {
+		if ( self::user_can_use() ) {
+			return true;
+		}
+
+		if ( Feature_Access::is_restricted( self::get_id() ) ) {
+			return new WP_Error(
+				'wpai_feature_access_denied',
+				esc_html__( 'You do not have permission to use this feature.', 'ai' ),
+				array( 'status' => rest_authorization_required_code() )
+			);
+		}
+
+		return new WP_Error(
+			'rest_forbidden',
+			__( 'You do not have permission to use the AI Workspace.', 'ai' ),
+			array( 'status' => rest_authorization_required_code() )
+		);
+	}
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public static function get_id(): string {
@@ -109,6 +158,12 @@ class AI_Workspace extends Abstract_Feature {
 			'category'       => Experiment_Category::ADMIN,
 			'access_control' => true,
 			'capability'     => 'text_generation',
+			'usage'          => array(
+				'trigger'  => 'on_demand',
+				'runs'     => __( 'When you send a message in the Workspace, and once after you approve or discard a proposal. A Command Palette search that finds nothing also asks for suggested screens', 'ai' ),
+				'sends'    => __( 'Your message, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands', 'ai' ),
+				'requests' => __( 'Up to five requests per message, one per tool round. One request per Command Palette search that finds nothing. Chats are saved on your site until you delete them', 'ai' ),
+			),
 		);
 	}
 
@@ -161,7 +216,7 @@ class AI_Workspace extends Abstract_Feature {
 		$this->admin_page = new Admin_Page();
 		$this->admin_page->register();
 
-		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_editor_assets' ) );
+		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_editor_assets' ) );
 
 		// Priority 20: after the palette is enqueued.
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_command_palette_assets' ), 20 );
@@ -223,7 +278,7 @@ class AI_Workspace extends Abstract_Feature {
 		// Nested because wp_localize_script() stringifies top-level values.
 		$ask_ai = null;
 
-		if ( current_user_can( 'manage_options' ) ) {
+		if ( self::user_can_use() ) {
 			$ask_ai = array(
 				'workspaceUrl'    => Admin_Page::url(),
 				'promptArg'       => Admin_Page::PROMPT_QUERY_ARG,
@@ -235,19 +290,18 @@ class AI_Workspace extends Abstract_Feature {
 	}
 
 	/**
-	 * Enqueues the block editor handoff action on the post editing screens.
+	 * Enqueues the block editor handoff action in the post editor.
 	 *
 	 * @since x.x.x
-	 *
-	 * @param string $hook_suffix The current admin page hook suffix.
 	 */
-	public function enqueue_editor_assets( string $hook_suffix ): void {
-		if ( 'post.php' !== $hook_suffix && 'post-new.php' !== $hook_suffix ) {
+	public function enqueue_editor_assets(): void {
+		$screen = get_current_screen();
+
+		if ( ! $screen instanceof \WP_Screen || 'post' !== $screen->base ) {
 			return;
 		}
 
-		// Matches the workspace screen's own capability.
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! self::user_can_use() ) {
 			return;
 		}
 

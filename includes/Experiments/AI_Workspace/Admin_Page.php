@@ -143,10 +143,15 @@ final class Admin_Page {
 	 * @since x.x.x
 	 */
 	public function add_menu(): void {
+		// Who may use it depends on access control, so the menu is added per user rather than gated by one capability.
+		if ( ! AI_Workspace::user_can_use() ) {
+			return;
+		}
+
 		$page_hook = add_menu_page(
 			__( 'AI Workspace', 'ai' ),
 			__( 'Workspace', 'ai' ),
-			'manage_options',
+			'read',
 			self::PAGE_SLUG,
 			array( $this, 'render' ),
 			'dashicons-format-chat',
@@ -168,7 +173,7 @@ final class Admin_Page {
 	 * @param \WP_Admin_Bar $admin_bar The admin bar.
 	 */
 	public function add_new_content_node( \WP_Admin_Bar $admin_bar ): void {
-		if ( ! current_user_can( 'manage_options' ) || ! $admin_bar->get_node( self::NEW_CONTENT_NODE ) ) {
+		if ( ! AI_Workspace::user_can_use() || ! $admin_bar->get_node( self::NEW_CONTENT_NODE ) ) {
 			return;
 		}
 
@@ -210,7 +215,7 @@ final class Admin_Page {
 	 * @since x.x.x
 	 */
 	public function enqueue_assets(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! AI_Workspace::user_can_use() ) {
 			return;
 		}
 
@@ -242,7 +247,6 @@ final class Admin_Page {
 			'Workspace',
 			array(
 				'rest'          => array(
-					'nonce'  => wp_create_nonce( 'wp_rest' ),
 					'root'   => esc_url_raw( rest_url() ),
 					'routes' => array(
 						'messages'      => Turn_Controller::MESSAGES_ROUTE,
@@ -265,7 +269,7 @@ final class Admin_Page {
 	 * @since x.x.x
 	 */
 	public function render(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
+		if ( ! AI_Workspace::user_can_use() ) {
 			wp_die( esc_html__( 'You do not have sufficient permissions to access this page.', 'ai' ) );
 		}
 

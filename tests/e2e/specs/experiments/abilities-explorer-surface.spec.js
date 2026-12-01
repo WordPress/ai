@@ -20,6 +20,7 @@ const {
 	row,
 	search,
 	setFixtures,
+	setSettings,
 	snackbar,
 } = require( '../../utils/abilities-explorer' );
 
@@ -29,10 +30,17 @@ const RESTORE = 'Restore to AI Workspace';
 test.describe( 'Abilities Explorer', () => {
 	test.beforeEach( async ( { requestUtils } ) => {
 		await enableExplorer( requestUtils );
+		// The Explorer shows AI Workspace state only while the Workspace is on.
+		await setSettings( requestUtils, {
+			'wpai_feature_ai-workspace_enabled': true,
+		} );
 	} );
 
 	test.afterAll( async ( { requestUtils } ) => {
 		await setFixtures( requestUtils, false );
+		await setSettings( requestUtils, {
+			'wpai_feature_ai-workspace_enabled': false,
+		} );
 	} );
 
 	test.describe( 'AI Workspace', () => {
@@ -113,19 +121,6 @@ test.describe( 'Abilities Explorer', () => {
 					'ai-e2e/withheld-reader'
 				).owner_excluded
 			).toBe( false );
-		} );
-
-		test( 'shows no policy switch', async ( { admin, page } ) => {
-			await openExplorer( admin, page );
-			await search( page, 'Reader Fixture' );
-
-			await expect(
-				row( page, 'Assistant Reader Fixture' )
-			).toBeVisible();
-			await expect(
-				page.getByRole( 'button', { name: /policy/i } )
-			).toHaveCount( 0 );
-			await expect( page.getByText( /eligible/i ) ).toHaveCount( 0 );
 		} );
 
 		test( 'moves focus to the list when a change filters its row out', async ( {

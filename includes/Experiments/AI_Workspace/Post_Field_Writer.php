@@ -549,12 +549,10 @@ final class Post_Field_Writer implements Proposal_Kind {
 			);
 		}
 
-		if ( wp_strip_all_tags( $value ) !== $value ) {
-			return new WP_Error(
-				'workspace_post_change_title_markup',
-				__( 'A title must be plain text, with no HTML tags.', 'ai' ),
-				array( 'status' => 400 )
-			);
+		$markup_error = $this->title_markup_error( $value );
+
+		if ( null !== $markup_error ) {
+			return $markup_error;
 		}
 
 		if ( mb_strlen( $value ) > self::TITLE_MAX_LENGTH ) {

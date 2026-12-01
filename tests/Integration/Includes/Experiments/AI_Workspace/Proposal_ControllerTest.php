@@ -361,23 +361,69 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Approving a five-item proposal creates exactly five drafts.
+	 * Backslashes in a draft, such as escaped block attribute JSON, are written exactly as approved.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_approving_a_five_item_proposal_creates_five_drafts(): void {
+	public function test_a_draft_with_backslashes_survives_the_write(): void {
 		$this->login_as( 'owner' );
 
-		$proposal = $this->store_proposal( 5 );
-		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+		$title    = 'C:\\Users\\wapuu';
+		$content  = '<!-- wp:paragraph {"className":"a\\u002d\\u002db"} --><p>Match \\d+</p><!-- /wp:paragraph -->';
+		$proposal = ( new Proposal_Store() )->create(
+			get_current_user_id(),
+			self::CONVERSATION,
+			array(
+				array(
+					'post_type' => 'post',
+					'status'    => 'draft',
+					'title'     => $title,
+					'content'   => $content,
+				),
+			)
+		);
 
-		$this->assertSame( 200, $response->get_status() );
+		$this->assertIsArray( $proposal );
+		$this->assertSame( 1, $this->execute( $proposal['id'], $this->keys( $proposal ) )->get_data()['created'] );
 
-		$data = $response->get_data();
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_posts_get_posts -- Reads one row in a test; caching is irrelevant.
+		$posts = get_posts(
+			array(
+				'post_type'   => 'post',
+				'post_status' => 'any',
+				// phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key
+				'meta_key'    => Draft_Writer::IDEMPOTENCY_META,
+			)
+		);
 
-		$this->assertSame( 5, $data['created'] );
-		$this->assertSame( 0, $data['failed'] );
-		$this->assertSame( 5, $this->written_post_count() );
+		$this->assertCount( 1, $posts );
+		$this->assertSame( $title, $posts[0]->post_title );
+		$this->assertSame( $content, $posts[0]->post_content );
+	}
+
+	/**
+	 * A draft title with markup is refused, even for an administrator.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_draft_title_with_markup_is_refused(): void {
+		$this->login_as( 'owner' );
+
+		$result = ( new Proposal_Store() )->create(
+			get_current_user_id(),
+			self::CONVERSATION,
+			array(
+				array(
+					'post_type' => 'post',
+					'status'    => 'draft',
+					'title'     => 'Hi<img src="x" onerror="alert(1)">',
+					'content'   => 'Body',
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_proposal_title_markup', $result->get_error_code() );
 	}
 
 	/**

@@ -150,6 +150,11 @@ final class Abilities_Controller {
 			)
 		);
 
+		// Removing or restoring an AI Workspace tool only applies while the Workspace is on.
+		if ( null === Ability_Handler::workspace_policy() ) {
+			return;
+		}
+
 		register_rest_route(
 			self::API_NAMESPACE,
 			$this->relative( self::SURFACE_ROUTE ),

@@ -190,6 +190,12 @@ final class Draft_Writer extends Proposal_Writer {
 			);
 		}
 
+		$markup_error = $this->title_markup_error( $title );
+
+		if ( null !== $markup_error ) {
+			return $markup_error;
+		}
+
 		/*
 		 * Kses at store time, unconditionally: the approver usually has `unfiltered_html`,
 		 * but this is model output derived from content lower-privileged authors can write.
@@ -261,14 +267,16 @@ final class Draft_Writer extends Proposal_Writer {
 		}
 
 		$post_id = wp_insert_post(
-			array(
-				'post_type'    => $post_type,
-				'post_status'  => $status,
-				'post_title'   => isset( $item['title'] ) && is_string( $item['title'] ) ? $item['title'] : '',
-				'post_content' => isset( $item['content'] ) && is_string( $item['content'] ) ? $item['content'] : '',
-				'post_excerpt' => isset( $item['excerpt'] ) && is_string( $item['excerpt'] ) ? $item['excerpt'] : '',
-				'post_author'  => get_current_user_id(),
-				'meta_input'   => array( self::IDEMPOTENCY_META => $this->token( $proposal_id, $key ) ),
+			wp_slash(
+				array(
+					'post_type'    => $post_type,
+					'post_status'  => $status,
+					'post_title'   => isset( $item['title'] ) && is_string( $item['title'] ) ? $item['title'] : '',
+					'post_content' => isset( $item['content'] ) && is_string( $item['content'] ) ? $item['content'] : '',
+					'post_excerpt' => isset( $item['excerpt'] ) && is_string( $item['excerpt'] ) ? $item['excerpt'] : '',
+					'post_author'  => get_current_user_id(),
+					'meta_input'   => array( self::IDEMPOTENCY_META => $this->token( $proposal_id, $key ) ),
+				)
 			),
 			true
 		);

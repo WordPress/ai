@@ -196,11 +196,11 @@ class Abilities_ExplorerTest extends WP_UnitTestCase {
 	 * @return list<string> The routes.
 	 */
 	private function expected_routes(): array {
+		// The surface route also needs the AI Workspace on, which these tests leave off.
 		$routes = array(
 			'/' . Abilities_Controller::ABILITIES_ROUTE,
 			'/' . Abilities_Controller::ITEM_ROUTE,
 			'/' . Abilities_Controller::INVOKE_ROUTE,
-			'/' . Abilities_Controller::SURFACE_ROUTE,
 		);
 
 		sort( $routes );

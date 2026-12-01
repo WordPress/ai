@@ -445,7 +445,8 @@ final class Conversation_Store {
 			);
 		}
 
-		$query = new WP_Query(
+		$query = new WP_Query();
+		$posts = $query->query(
 			array(
 				'post_type'              => self::POST_TYPE,
 				'post_status'            => $archived ? self::STATUS_ARCHIVED : self::STATUS_ACTIVE,
@@ -464,7 +465,7 @@ final class Conversation_Store {
 
 		$items = array();
 
-		foreach ( $query->posts as $post ) {
+		foreach ( $posts as $post ) {
 			if ( ! $post instanceof WP_Post ) {
 				continue;
 			}
@@ -593,11 +594,25 @@ final class Conversation_Store {
 		$name = $this->cancel_name( $conversation_id, $user_id );
 
 		// Another request writes the marker, so drop both caches a transient can live in before reading.
-		wp_cache_delete( $name, 'transient' );
-		wp_cache_delete( '_transient_' . $name, 'options' );
-		wp_cache_delete( '_transient_timeout_' . $name, 'options' );
+		if ( ! wp_using_ext_object_cache() ) {
+			wp_cache_delete( 'notoptions', 'options' );
+			wp_cache_delete( '_transient_' . $name, 'options' );
+			wp_cache_delete( '_transient_timeout_' . $name, 'options' );
+		}
 
 		return false !== get_transient( $name );
+	}
+
+	/**
+	 * Reports whether any user has a saved chat with this conversation ID.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $conversation_id The conversation ID.
+	 * @return bool True when a chat with this ID exists.
+	 */
+	public function exists( string $conversation_id ): bool {
+		return null !== $this->find_post( $conversation_id, null );
 	}
 
 	/**

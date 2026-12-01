@@ -69,6 +69,26 @@ jobs:
             core.setOutput('commit-sha', trustedSha);
             core.setOutput('artifact-name', artifact.name);
 
+            // Load the sample content from the PR's commit when it has it, so
+            // a PR that changes the content previews its own version. Branches
+            // cut before the content existed fall back to the default branch.
+            // Fork commits resolve in this repo too.
+            let contentRef = trustedSha;
+            try {
+              await github.rest.repos.getContent({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                path: 'tests/playground/milestones/milestones.xml',
+                ref: trustedSha,
+              });
+            } catch (error) {
+              if (error.status !== 404) {
+                throw error;
+              }
+              contentRef = context.payload.repository.default_branch;
+            }
+            core.setOutput('content-ref', contentRef);
+
       - name: Expose built artifact
         id: expose
         uses: WordPress/action-wp-playground-pr-preview/.github/actions/expose-artifact-on-public-url@1b15093d61b5e98cdfeb31466f34ade495762cd7 # v4.0.0
@@ -80,36 +100,68 @@ jobs:
           artifact-source-run-id: ${{ github.event.workflow_run.id }}
           artifacts-to-keep: '2'
 
+      # Trusted copy of the Live Preview blueprint from the default branch,
+      # never the PR's own files.
+      - name: Checkout Live Preview blueprint
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .wordpress-org/blueprints
+          sparse-checkout-cone-mode: false
+
       - name: Generate Playground blueprint JSON
         id: blueprint
         run: |
           node - <<'NODE' >> "$GITHUB_OUTPUT"
+          const fs = require('fs');
+
           const url = process.env.ARTIFACT_URL;
           if (!url) {
             throw new Error('ARTIFACT_URL is required');
           }
 
-          const blueprint = {
-            preferredVersions: {
-              wp: 'latest',
-            },
-            login: true,
-            landingPage: '/wp-admin/admin.php?page=ai-wp-admin',
-            steps: [
-              {
+          // Reuse the Live Preview's steps, so PR previews get the same
+          // sample content (tests/playground/README.md). The content and its
+          // images come from CONTENT_REF instead of trunk.
+          const livePreview = JSON.parse(
+            fs.readFileSync('.wordpress-org/blueprints/blueprint.json', 'utf8')
+          );
+          const trunkBase = 'https://raw.githubusercontent.com/WordPress/ai/trunk/';
+          const prBase = `https://raw.githubusercontent.com/${process.env.GITHUB_REPOSITORY}/${process.env.CONTENT_REF}/`;
+
+          const steps = livePreview.steps.map((step) => {
+            if (step.step === 'installPlugin') {
+              return {
                 step: 'installPlugin',
                 pluginData: {
                   resource: 'url',
                   url,
                 },
-              },
-            ],
+              };
+            }
+            if (step.step === 'importWxr') {
+              return {
+                ...step,
+                file: { ...step.file, url: step.file.url.replace(trunkBase, prBase) },
+                urlMapping: { [trunkBase]: prBase },
+              };
+            }
+            return step;
+          });
+
+          const blueprint = {
+            preferredVersions: livePreview.preferredVersions,
+            features: livePreview.features,
+            login: true,
+            landingPage: '/wp-admin/admin.php?page=ai-wp-admin',
+            steps,
           };
 
           console.log(`blueprint=${JSON.stringify(blueprint)}`);
           NODE
         env:
           ARTIFACT_URL: ${{ steps.expose.outputs.artifact-url }}
+          CONTENT_REF: ${{ steps.pr-metadata.outputs.content-ref }}
 
       - name: Post Playground preview button
         uses: WordPress/action-wp-playground-pr-preview@1b15093d61b5e98cdfeb31466f34ade495762cd7 # v4.0.0

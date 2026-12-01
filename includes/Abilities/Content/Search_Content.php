@@ -248,14 +248,15 @@ final class Search_Content {
 			$query_args['perm'] = 'readable';
 		}
 
-		$query = new WP_Query( $query_args );
+		$query = new WP_Query();
+		$posts = $query->query( $query_args );
 		$total = $this->get_query_total( $query, $query_args, $page );
 
 		$results = array();
 
 		$withheld = 0;
 
-		foreach ( $query->posts as $post ) {
+		foreach ( $posts as $post ) {
 			if ( ! $post instanceof WP_Post ) {
 				continue;
 			}
@@ -272,7 +273,7 @@ final class Search_Content {
 			'results'     => $results,
 			'total'       => $total,
 			'total_pages' => $total > 0 ? (int) ceil( $total / $per_page ) : 0,
-			'examined'    => count( $query->posts ),
+			'examined'    => count( $posts ),
 			'withheld'    => $permission_gap ? null : $withheld,
 		);
 	}

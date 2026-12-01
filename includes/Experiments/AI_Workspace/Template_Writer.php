@@ -189,6 +189,12 @@ final class Template_Writer extends Proposal_Writer {
 			);
 		}
 
+		$markup_error = $this->title_markup_error( $title );
+
+		if ( null !== $markup_error ) {
+			return $markup_error;
+		}
+
 		$content = isset( $item['content'] ) && is_string( $item['content'] ) ? wp_kses_post( $item['content'] ) : '';
 
 		$blocks = parse_blocks( $content );

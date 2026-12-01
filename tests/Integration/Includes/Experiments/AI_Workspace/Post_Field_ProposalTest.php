@@ -631,7 +631,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 			);
 
 			$this->assertWPError( $result, $title );
-			$this->assertSame( 'workspace_post_change_title_markup', $result->get_error_code(), $title );
+			$this->assertSame( 'workspace_proposal_title_markup', $result->get_error_code(), $title );
 		}
 
 		$this->assertSame( 'Old title', get_post( $post_id )->post_title );

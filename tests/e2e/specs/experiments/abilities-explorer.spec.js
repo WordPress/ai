@@ -251,7 +251,10 @@ test.describe( 'Abilities Explorer', () => {
 			await admin.visitAdminPage( 'tools.php' );
 			await expect(
 				page
-					.locator( '#adminmenu' )
+					.getByRole( 'navigation', {
+						name: 'Main menu',
+						exact: true,
+					} )
 					.getByRole( 'link', { name: 'Abilities Explorer' } )
 			).toBeVisible();
 
@@ -279,28 +282,6 @@ test.describe( 'Abilities Explorer', () => {
 				0
 			);
 			await expect( row( page, 'Acme Provider Fixture' ) ).toBeVisible();
-		} );
-
-		test( 'offers only the two AI Workspace states in the "Exposed in" filter', async ( {
-			admin,
-			page,
-		} ) => {
-			await openExplorer( admin, page );
-			await expect( dataRows( page ).first() ).toBeVisible();
-
-			await page
-				.getByRole( 'button', { name: /^Exposed in/ } )
-				.first()
-				.click();
-			await expect(
-				page
-					.getByRole( 'listbox', { name: 'List of: Exposed in' } )
-					.getByRole( 'option' )
-			).toHaveText( [
-				'Used by AI Workspace',
-				'Removed from AI Workspace',
-			] );
-			await page.keyboard.press( 'Escape' );
 		} );
 
 		test( 'matches "Plugin" by origin and "Acme" by its exact label', async ( {
@@ -359,10 +340,7 @@ test.describe( 'Abilities Explorer', () => {
 			await expect(
 				dataRows( page )
 					.first()
-					.getByRole( 'cell' )
-					.first()
-					.getByRole( 'link' )
-					.first()
+					.getByRole( 'link', { name: lastName, exact: true } )
 			).toHaveText( lastName );
 		} );
 	} );
@@ -499,7 +477,10 @@ test.describe( 'Abilities Explorer', () => {
 			await admin.visitAdminPage( 'tools.php' );
 			await expect(
 				page
-					.locator( '#adminmenu' )
+					.getByRole( 'navigation', {
+						name: 'Main menu',
+						exact: true,
+					} )
 					.getByRole( 'link', { name: 'Abilities Explorer' } )
 			).toHaveCount( 0 );
 
@@ -648,9 +629,9 @@ test.describe( 'Abilities Explorer', () => {
 				.getByRole( 'button', { name: 'Invoke Ability' } )
 				.click();
 
-			const panel = page.locator( 'pre' ).filter( {
-				hasText: 'ai_e2e_fixture_failed',
-			} );
+			const panel = page
+				.getByRole( 'main' )
+				.getByText( 'ai_e2e_fixture_failed' );
 			await expect(
 				page.getByRole( 'heading', { name: 'Error', exact: true } )
 			).toBeVisible();

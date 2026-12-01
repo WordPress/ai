@@ -5,6 +5,7 @@
 /**
  * WordPress dependencies
  */
+import { speak } from '@wordpress/a11y';
 import {
 	Button,
 	__experimentalConfirmDialog as ConfirmDialog, // eslint-disable-line @wordpress/no-unsafe-wp-apis
@@ -24,6 +25,7 @@ import { addQueryArgs } from '@wordpress/url';
  * Internal dependencies
  */
 import { toChatList } from '../utils/chat';
+import { restFetch } from '../utils/rest';
 import type { ChatSummary, RestData } from '../types';
 
 /**
@@ -55,12 +57,10 @@ async function request(
 	);
 
 	try {
-		const response = await window.fetch( url, {
+		const response = await restFetch( url, {
 			method,
-			credentials: 'same-origin',
 			headers: {
 				'Content-Type': 'application/json',
-				'X-WP-Nonce': rest.nonce,
 			},
 			...( undefined === body ? {} : { body: JSON.stringify( body ) } ),
 		} );
@@ -161,7 +161,7 @@ function ChatRow( {
 	}
 
 	return (
-		<li className="ai-workspace__history-row">
+		<li className="ai-workspace__history-row" data-chat-id={ chat.id }>
 			<Button
 				__next40pxDefaultSize
 				className="ai-workspace__history-open"
@@ -253,6 +253,51 @@ export default function ChatHistory( {
 	const [ notice, setNotice ] = useState( '' );
 	const [ deleting, setDeleting ] = useState< ChatSummary | null >( null );
 	const [ attempt, setAttempt ] = useState( 0 );
+	// The row to focus once a removed row is gone; null focuses "New space".
+	const [ focusAfter, setFocusAfter ] = useState< string | null | undefined >(
+		undefined
+	);
+	const listRef = useRef< HTMLUListElement | null >( null );
+	const newSpace = useRef< HTMLButtonElement | null >( null );
+
+	// The removed row held focus (its menu, or the dialog returning to it), so move it to a neighbour.
+	useEffect( () => {
+		if ( undefined === focusAfter ) {
+			return;
+		}
+
+		const target =
+			null === focusAfter
+				? null
+				: listRef.current?.querySelector< HTMLButtonElement >(
+						`[data-chat-id="${ CSS.escape(
+							focusAfter
+						) }"] .ai-workspace__history-open`
+				  );
+
+		( target ?? newSpace.current )?.focus();
+		setFocusAfter( undefined );
+	}, [ chats, focusAfter ] );
+
+	/**
+	 * Takes a chat out of the list and moves focus to the row that takes its place.
+	 *
+	 * @param chat    The chat leaving the list.
+	 * @param message What to announce.
+	 */
+	const dropChat = useCallback(
+		( chat: ChatSummary, message: string ): void => {
+			const index = chats.findIndex( ( item ) => item.id === chat.id );
+			const neighbour = chats[ index + 1 ] ?? chats[ index - 1 ] ?? null;
+
+			setChats( ( current ) =>
+				current.filter( ( item ) => item.id !== chat.id )
+			);
+			setFocusAfter( neighbour ? neighbour.id : null );
+			speak( message );
+		},
+		[ chats ]
+	);
 
 	useEffect( () => {
 		let cancelled = false;
@@ -334,11 +379,14 @@ export default function ChatHistory( {
 
 			setNotice( '' );
 			// It now belongs to the other list.
-			setChats( ( current ) =>
-				current.filter( ( item ) => item.id !== chat.id )
+			dropChat(
+				chat,
+				chat.archived
+					? __( 'Space restored.', 'ai' )
+					: __( 'Space archived.', 'ai' )
 			);
 		},
-		[ rest ]
+		[ dropChat, rest ]
 	);
 
 	const remove = useCallback(
@@ -351,12 +399,10 @@ export default function ChatHistory( {
 			}
 
 			setNotice( '' );
-			setChats( ( current ) =>
-				current.filter( ( item ) => item.id !== chat.id )
-			);
+			dropChat( chat, __( 'Space deleted.', 'ai' ) );
 			onRemoved( chat.id );
 		},
-		[ onRemoved, rest ]
+		[ dropChat, onRemoved, rest ]
 	);
 
 	let body: React.ReactNode;
@@ -391,7 +437,7 @@ export default function ChatHistory( {
 		);
 	} else {
 		body = (
-			<ul className="ai-workspace__history-list">
+			<ul className="ai-workspace__history-list" ref={ listRef }>
 				{ chats.map( ( chat ) => (
 					<ChatRow
 						key={ chat.id }
@@ -416,6 +462,7 @@ export default function ChatHistory( {
 			<div className="ai-workspace__history-actions">
 				<Button
 					__next40pxDefaultSize
+					ref={ newSpace }
 					variant="secondary"
 					icon={ plusIcon }
 					onClick={ onNew }

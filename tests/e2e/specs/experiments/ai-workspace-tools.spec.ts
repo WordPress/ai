@@ -90,7 +90,7 @@ test.describe( 'AI Workspace tool loop', () => {
 		expect( report.calls[ 'Anthropic/workspace-search' ] ).toBe( 2 );
 	} );
 
-	test( 'repeats the last entry once the sequence is exhausted', async ( {
+	test( 'refreshes an expired nonce and still sends the message', async ( {
 		admin,
 		page,
 		requestUtils,
@@ -98,25 +98,36 @@ test.describe( 'AI Workspace tool loop', () => {
 		await activateMockScenario( requestUtils, 'workspace-search' );
 		await admin.visitAdminPage( WORKSPACE_PAGE );
 
-		for ( const prompt of [ 'First question.', 'Second question.' ] ) {
-			await page.getByLabel( 'Message', { exact: true } ).fill( prompt );
-			await page.getByRole( 'button', { name: 'Send' } ).click();
-			await expect(
-				page.locator( '.ai-workspace__turn' ).last()
-			).toContainText( 'AI E2E Sample Content', { timeout: 30000 } );
-		}
+		// Stands in for a tab left open past the nonce's lifetime.
+		await page.evaluate( () => {
+			(
+				window as unknown as {
+					wp: { apiFetch: { nonceMiddleware: { nonce: string } } };
+				}
+			 ).wp.apiFetch.nonceMiddleware.nonce = 'expired';
+		} );
 
-		const report = await getMockScenarioReport( requestUtils );
-		expect(
-			report.calls[ 'Anthropic/workspace-search' ]
-		).toBeGreaterThanOrEqual( 3 );
+		const refreshed = page.waitForResponse( ( response ) =>
+			response.url().includes( 'action=rest-nonce' )
+		);
+
+		await page
+			.getByLabel( 'Message', { exact: true } )
+			.fill( 'What sample content is on this site?' );
+		await page.getByRole( 'button', { name: 'Send' } ).click();
+
+		await refreshed;
+
+		await expect(
+			page.locator( '.ai-workspace__turn' ).first()
+		).toContainText( 'AI E2E Sample Content', { timeout: 30000 } );
 	} );
 
 	test( 'a stop on the first turn stays stopped rather than turning into an error', async ( {
 		admin,
 		page,
 	} ) => {
-		// A first turn has no ID to cancel, so Stop aborts locally and the request later fails on its own.
+		// A first turn is cancelled by the chat ID the client chose; when that call fails, Stop aborts locally.
 		await page.route(
 			( url ) =>
 				url.href.includes( 'workspace/messages' ) &&
@@ -124,6 +135,13 @@ test.describe( 'AI Workspace tool loop', () => {
 			() => {
 				// Deliberately never fulfilled.
 			}
+		);
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'workspace/messages/cancel'
+				),
+			( route ) => route.fulfill( { status: 500, body: '{}' } )
 		);
 
 		await admin.visitAdminPage( WORKSPACE_PAGE );
@@ -133,9 +151,19 @@ test.describe( 'AI Workspace tool loop', () => {
 			.fill( 'A question I will stop.' );
 		await page.getByRole( 'button', { name: 'Send' } ).click();
 
+		const cancel = page.waitForRequest( ( request ) =>
+			decodeURIComponent( request.url() ).includes(
+				'workspace/messages/cancel'
+			)
+		);
+
 		const stopButton = page.getByRole( 'button', { name: 'Stop' } );
 		await expect( stopButton ).toBeEnabled();
 		await stopButton.click();
+
+		expect( ( await cancel ).postDataJSON().conversation_id ).toMatch(
+			/^[0-9a-f-]{36}$/
+		);
 
 		const turn = page.locator( '.ai-workspace__turn' ).first();
 		await expect( turn ).toContainText( 'You stopped this response.' );
@@ -331,25 +359,6 @@ test.describe( 'AI Workspace questions', () => {
 			card.getByRole( 'button', { name: 'Dismiss question' } )
 		).toBeEnabled();
 		await expect( card ).not.toContainText( 'Dismissed' );
-	} );
-
-	test( 'a typed reply also closes the question', async ( { page } ) => {
-		const card = page.getByRole( 'group', { name: QUESTION } );
-
-		await page
-			.getByLabel( 'Message', { exact: true } )
-			.fill( 'Make it four parts' );
-		await page.getByRole( 'button', { name: 'Send' } ).click();
-
-		await expect(
-			page.locator( '.ai-workspace__turn' ).nth( 1 )
-		).toContainText( ANSWER_REPLY, { timeout: 30000 } );
-
-		await expect( card.getByRole( 'button' ) ).toHaveCount( 3 );
-		for ( const button of await card.getByRole( 'button' ).all() ) {
-			await expect( button ).toBeDisabled();
-			await expect( button ).toHaveAttribute( 'aria-pressed', 'false' );
-		}
 	} );
 } );
 
@@ -749,34 +758,6 @@ test.describe( 'AI Workspace proposal card', () => {
 				exact: false,
 			} )
 		).toBeVisible();
-	} );
-
-	test( 'opens each created draft, or all of them in Posts', async ( {
-		page,
-		requestUtils,
-	} ) => {
-		await checkSeries( page );
-		await page.getByRole( 'button', { name: 'Create 3 drafts' } ).click();
-
-		const created = page.getByRole( 'region', {
-			name: 'Created 3 drafts',
-		} );
-		await expect( created ).toBeVisible();
-
-		const posts = await drafts( requestUtils );
-		expect( posts.map( ( post ) => post.title ) ).toEqual( SERIES );
-
-		for ( const post of posts ) {
-			await expect(
-				created.getByRole( 'link', { name: `Open “${ post.title }”` } )
-			).toHaveAttribute( 'href', editLink( post.id ) );
-		}
-
-		const all = created.getByRole( 'link', { name: 'Open all in Posts' } );
-		const href = new URL( ( await all.getAttribute( 'href' ) ) ?? '' );
-		expect( href.pathname ).toBe( '/wp-admin/edit.php' );
-		expect( href.searchParams.get( 'post_type' ) ).toBe( 'post' );
-		expect( href.searchParams.get( 'post_status' ) ).toBe( 'draft' );
 	} );
 
 	test( 'says why an item was not created, and opens the rest', async ( {

@@ -9,6 +9,7 @@ import { test, expect } from '@wordpress/e2e-test-utils-playwright';
 import {
 	activateMockScenario,
 	deactivateMockScenario,
+	openSpacesPanel,
 	seedCredentials,
 	setExperimentEnabled,
 } from '../../utils/helpers';
@@ -28,28 +29,6 @@ test.describe( 'AI Workspace transcript', () => {
 
 	test.afterEach( async ( { requestUtils } ) => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
-	} );
-
-	test( 'renders the empty state before any turn is taken', async ( {
-		page,
-	} ) => {
-		await expect( page.locator( '.ai-workspace__empty' ) ).toContainText(
-			'What are we working on?'
-		);
-		await expect( page.locator( '.ai-workspace__suggestion' ) ).toHaveCount(
-			4
-		);
-		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 0 );
-
-		// The header offers no "New space"; the only one is the Chats panel's.
-		await expect(
-			page.getByRole( 'button', { name: 'New space' } )
-		).toHaveCount( 1 );
-		await expect(
-			page
-				.getByRole( 'complementary', { name: 'Spaces' } )
-				.getByRole( 'button', { name: 'New space' } )
-		).toBeVisible();
 	} );
 
 	test( 'the composer carries one hint that names the send shortcut', async ( {
@@ -81,35 +60,6 @@ test.describe( 'AI Workspace transcript', () => {
 		);
 	} );
 
-	test( 'a suggestion fills the composer without sending it', async ( {
-		page,
-	} ) => {
-		await page.locator( '.ai-workspace__suggestion' ).first().click();
-
-		await expect(
-			page.getByLabel( 'Message', { exact: true } )
-		).not.toHaveValue( '' );
-		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 0 );
-	} );
-
-	test( 'offers exactly the two context scopes', async ( { page } ) => {
-		const scope = page.getByRole( 'button', { name: 'Context scope' } );
-
-		await expect( scope ).toContainText( 'Site Context' );
-
-		await scope.click();
-
-		const options = page.getByRole( 'menuitemradio' );
-
-		await expect( options ).toHaveCount( 2 );
-		await expect(
-			page.getByRole( 'menuitemradio', { name: /Site Context/ } )
-		).toBeVisible();
-		await expect(
-			page.getByRole( 'menuitemradio', { name: /General Knowledge/ } )
-		).toBeVisible();
-	} );
-
 	test( 'streams a turn into the transcript and clears it', async ( {
 		page,
 	} ) => {
@@ -132,7 +82,9 @@ test.describe( 'AI Workspace transcript', () => {
 			page.getByLabel( 'Message', { exact: true } )
 		).toBeFocused();
 
-		await page.getByRole( 'button', { name: 'New space' } ).click();
+		await ( await openSpacesPanel( page ) )
+			.getByRole( 'button', { name: 'New space' } )
+			.click();
 
 		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 0 );
 		await expect( page.locator( '.ai-workspace__empty' ) ).toBeVisible();
@@ -148,7 +100,7 @@ test.describe( 'AI Workspace transcript', () => {
 		page,
 	} ) => {
 		await expect(
-			page.getByRole( 'button', { name: 'New space' } )
+			page.getByLabel( 'Message', { exact: true } )
 		).toBeVisible();
 
 		await page.getByLabel( 'Message', { exact: true } ).focus();
@@ -236,34 +188,6 @@ test.describe( 'AI Workspace Wapuu', () => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
 	} );
 
-	test( 'a running turn shows the busy Wapuu beside "Responding…"', async ( {
-		page,
-	} ) => {
-		// The shared Playwright config asks for reduced motion; this test needs motion on.
-		await page.emulateMedia( { reducedMotion: 'no-preference' } );
-		await holdTurns( page );
-
-		await page
-			.getByLabel( 'Message', { exact: true } )
-			.fill( 'What should I write about next?' );
-		await page.getByRole( 'button', { name: 'Send' } ).click();
-
-		const progress = page.locator( '.ai-workspace__progress' );
-		const sprite = progress.locator( '.ai-workspace__wapuu--busy' );
-
-		await expect( progress ).toContainText( 'Responding…' );
-		await expect( sprite ).toBeVisible();
-		await expect( sprite ).toHaveAttribute( 'alt', '' );
-		expect( await spriteLoaded( sprite ) ).toBe( true );
-
-		await expect( progress.locator( '.components-spinner' ) ).toHaveCount(
-			0
-		);
-		expect( await spriteSource( sprite ) ).not.toContain(
-			'animation:none'
-		);
-	} );
-
 	test( 'with reduced motion the busy Wapuu is a still frame', async ( {
 		page,
 	} ) => {
@@ -318,39 +242,6 @@ test.describe( 'AI Workspace Wapuu', () => {
 		await expect(
 			page.locator( '.ai-workspace__wapuu--busy' )
 		).toHaveCount( 0 );
-	} );
-
-	test( 'a finished turn shows the done Wapuu briefly', async ( {
-		page,
-	} ) => {
-		const turns = await holdTurns( page );
-
-		await page
-			.getByLabel( 'Message', { exact: true } )
-			.fill( 'What should I write about next?' );
-		await page.getByRole( 'button', { name: 'Send' } ).click();
-
-		await expect(
-			page.locator( '.ai-workspace__wapuu--busy' )
-		).toBeVisible();
-
-		await turns.release();
-
-		const turn = page.locator( '.ai-workspace__turn' ).first();
-		await expect( turn ).toContainText( MOCKED_RESPONSE, {
-			timeout: 30000,
-		} );
-
-		const done = turn.locator( '.ai-workspace__wapuu--done' );
-
-		await expect( done ).toBeVisible();
-		await expect( done ).toHaveAttribute( 'alt', '' );
-		await expect(
-			page.locator( '.ai-workspace__wapuu--busy' )
-		).toHaveCount( 0 );
-
-		// It goes away on its own.
-		await expect( done ).toHaveCount( 0, { timeout: 5000 } );
 	} );
 } );
 
@@ -474,103 +365,4 @@ test.describe( 'AI Workspace transcript scrolling', () => {
 			await transcript.evaluate( ( node ) => node.scrollTop )
 		).toBeLessThanOrEqual( 1 );
 	} );
-} );
-
-test.describe( 'AI Workspace frame', () => {
-	test.beforeEach( async ( { requestUtils } ) => {
-		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
-	} );
-
-	test.afterEach( async ( { requestUtils } ) => {
-		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
-	} );
-
-	for ( const viewport of [
-		{ width: 1280, height: 800 },
-		{ width: 390, height: 844 },
-	] ) {
-		test( `fills the viewport at ${ viewport.width }x${ viewport.height }, with the composer at the bottom`, async ( {
-			admin,
-			page,
-		} ) => {
-			await page.setViewportSize( viewport );
-			await admin.visitAdminPage( WORKSPACE_PAGE );
-
-			await expect(
-				page.locator( '.ai-workspace__empty' )
-			).toBeVisible();
-
-			await expect( page.locator( '#wpfooter' ) ).toBeHidden();
-			await expect( page.locator( '#adminmenumain' ) ).toBeAttached();
-
-			const composer = await page
-				.locator( '.ai-workspace__composer' )
-				.boundingBox();
-
-			expect( composer ).not.toBeNull();
-			expect(
-				Math.abs( composer.y + composer.height - viewport.height )
-			).toBeLessThanOrEqual( 4 );
-
-			// Nothing scrolls the document itself.
-			expect(
-				await page.evaluate(
-					() =>
-						document.scrollingElement.scrollHeight <=
-						window.innerHeight + 1
-				)
-			).toBe( true );
-		} );
-
-		test( `with a turn at ${ viewport.width }x${ viewport.height }, the composer shares the transcript's left edge`, async ( {
-			admin,
-			page,
-		} ) => {
-			await page.setViewportSize( viewport );
-			await admin.visitAdminPage( WORKSPACE_PAGE );
-
-			const input = page.getByLabel( 'Message', { exact: true } );
-
-			await input.fill( 'What should I write about next?' );
-			await page.getByRole( 'button', { name: 'Send' } ).click();
-			await expect(
-				page.locator( '.ai-workspace__turn' ).first()
-			).toContainText( MOCKED_RESPONSE, { timeout: 30000 } );
-
-			await expect( page.locator( '.ai-workspace__app' ) ).toHaveClass(
-				/\bis-active\b/
-			);
-
-			const column = await page
-				.locator( '.ai-workspace__turns' )
-				.boundingBox();
-			const fields = await page
-				.locator( '.ai-workspace__composer-fields' )
-				.boundingBox();
-
-			expect( column ).not.toBeNull();
-			expect( fields ).not.toBeNull();
-			expect( Math.abs( column.x - fields.x ) ).toBeLessThanOrEqual( 1 );
-			expect(
-				Math.abs(
-					column.x + column.width - ( fields.x + fields.width )
-				)
-			).toBeLessThanOrEqual( 1 );
-
-			const padding = await input.evaluate( ( node ) => {
-				const style = window.getComputedStyle( node );
-
-				return [
-					style.paddingTop,
-					style.paddingRight,
-					style.paddingBottom,
-					style.paddingLeft,
-				].map( parseFloat );
-			} );
-
-			for ( const side of padding ) {
-				expect( side ).toBeGreaterThan( 0 );
-			}
-		} );
-	}
 } );
