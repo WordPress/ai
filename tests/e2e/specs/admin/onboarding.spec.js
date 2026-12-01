@@ -10,6 +10,7 @@ const {
 	clearCredentials,
 	disableAllFeatures,
 	seedCredentials,
+	visitConnectorsPage,
 	visitSettingsPage,
 } = require( '../../utils/helpers' );
 
@@ -95,6 +96,45 @@ test.describe( 'Get started guide', () => {
 		).toBeHidden();
 	} );
 
+	test( 'Wapuu stays on the Connectors screen and notices a new provider', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await clearCredentials( requestUtils );
+		await visitConnectorsPage( admin );
+
+		const toolbarItem = page.locator( '#wp-admin-bar-wpai-guide' );
+
+		await expect( toolbarItem ).toContainText(
+			"Step 1 of 3: connect a provider below. I'll wait here."
+		);
+
+		// Wapuu takes the place of the decoration in core's AI plugin banner.
+		const guideStyles = await page
+			.locator( '#wpai-onboarding-guide-inline-css' )
+			.textContent();
+		expect( guideStyles ).toContain( '.ai-plugin-callout__decoration' );
+
+		// A provider is connected, and the screen's site settings pick it up
+		// the way they do when a key is saved from this screen.
+		await seedCredentials( requestUtils );
+		await page.evaluate( () =>
+			window.wp.data
+				.dispatch( 'core' )
+				.invalidateResolution( 'getEntityRecord', [ 'root', 'site' ] )
+		);
+
+		// The message changes without a reload and points to step two.
+		await expect( toolbarItem ).toContainText(
+			'Next: tell me what to help with'
+		);
+		await expect( toolbarItem.getByRole( 'menuitem' ) ).toHaveAttribute(
+			'href',
+			/options-general\.php\?page=ai-wp-admin/
+		);
+	} );
+
 	test( 'Turns on the chosen use cases and leaves automatic add-ons off', async ( {
 		admin,
 		page,
@@ -110,12 +150,41 @@ test.describe( 'Get started guide', () => {
 			} )
 		).toBeVisible();
 
+		// The guide is wider than the list of settings, with the use cases
+		// side by side.
+		const guideBox = await guide.boundingBox();
+		const listBox = await page
+			.locator( '.ai-settings-page__all-settings' )
+			.boundingBox();
+		expect( guideBox.width ).toBeGreaterThan( listBox.width + 100 );
+
+		const cardTops = await guide
+			.locator( '.ai-get-started__card' )
+			.evaluateAll( ( cards ) =>
+				cards.map( ( card ) =>
+					Math.round( card.getBoundingClientRect().top )
+				)
+			);
+		expect( cardTops ).toHaveLength( 4 );
+		expect( new Set( cardTops ).size ).toBe( 1 );
+
+		// Wapuu suggests one place to start, without choosing it.
+		await expect( guide.getByText( 'Wapuu suggests' ) ).toHaveCount( 1 );
+		await expect(
+			guide.getByText(
+				"Add more if you like. I won't turn anything on until you say so."
+			)
+		).toBeVisible();
+		await expect(
+			guide.getByRole( 'checkbox', { checked: true } )
+		).toHaveCount( 0 );
+
 		// Nothing is chosen for the owner.
 		const writeAndPublish = guide.getByRole( 'checkbox', {
 			name: 'Write and publish',
 		} );
 		const typeAhead = guide.getByRole( 'checkbox', {
-			name: 'Also suggest text as I type',
+			name: 'Suggest text as I type',
 		} );
 		await expect( writeAndPublish ).not.toBeChecked();
 		await expect( typeAhead ).toBeDisabled();
@@ -225,7 +294,7 @@ test.describe( 'Get started guide', () => {
 			.getByRole( 'checkbox', { name: 'Write and publish' } )
 			.check();
 		await guide
-			.getByRole( 'checkbox', { name: 'Also suggest text as I type' } )
+			.getByRole( 'checkbox', { name: 'Suggest text as I type' } )
 			.check();
 		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
 

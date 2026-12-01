@@ -224,7 +224,20 @@ body.settings_page_ai-wp-admin {
  * Get started guide: Wapuu leads the owner through connecting a provider,
  * choosing use cases and trying a tool.
  */
+// The open guide is wider than the list of settings below it, so its use
+// cases fit side by side. It is sized against the screen's content area, so
+// the settings column, and the room beside it for snackbars, stay as they were.
+div:has(> .ai-settings-page) {
+	container-type: inline-size;
+}
+
+.ai-get-started:not(.ai-get-started--resting) {
+	align-self: center;
+	inline-size: max(100%, min(1200px, 100cqi - 48px));
+}
+
 .ai-get-started {
+	container-type: inline-size;
 	box-sizing: border-box;
 	padding: 20px;
 	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak, #ddd);
@@ -325,6 +338,7 @@ body.settings_page_ai-wp-admin {
 
 .ai-get-started__intro-text {
 	min-inline-size: 0;
+	max-inline-size: 640px;
 
 	p {
 		margin: 4px 0 0;
@@ -353,16 +367,27 @@ body.settings_page_ai-wp-admin {
 
 .ai-get-started__cards {
 	display: grid;
-	grid-template-columns: repeat(2, minmax(0, 1fr));
+	grid-template-columns: minmax(0, 1fr);
 	gap: 12px;
 	margin-block-start: 16px;
 
-	@media (max-width: 600px) {
-		grid-template-columns: minmax(0, 1fr);
+	// The columns follow the room the guide has: one, then two, then all the
+	// use cases in a row.
+	@container (min-width: 520px) {
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+	}
+
+	@container (min-width: 920px) {
+		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
 	}
 }
 
+// Cards in a row share one height, with the add-on at the bottom, so the
+// use case names line up.
 .ai-get-started__card {
+	position: relative;
+	display: flex;
+	flex-direction: column;
 	border: 1px solid var(--wpds-color-stroke-surface-neutral, #ccc);
 	border-radius: 8px;
 	background: var(--wpds-color-bg-surface-neutral-strong, #fff);
@@ -386,25 +411,37 @@ body.settings_page_ai-wp-admin {
 .ai-get-started__card-main,
 .ai-get-started__addon {
 	display: flex;
-	align-items: center;
+	align-items: flex-start;
 	gap: 10px;
 	padding: 12px;
 	cursor: pointer;
-}
-
-.ai-get-started__addon {
-	align-items: flex-start;
-	border-block-start: 1px solid
-		var(--wpds-color-stroke-surface-neutral-weak, #ddd);
-	padding-block: 10px;
 
 	input[type="checkbox"] {
 		margin-block-start: 2px;
 	}
+}
+
+.ai-get-started__card-main {
+	flex: 1 0 auto;
+
+	input[type="checkbox"] {
+		margin-block-start: 14px;
+	}
+}
+
+.ai-get-started__addon {
+	border-block-start: 1px solid
+		var(--wpds-color-stroke-surface-neutral-weak, #ddd);
+	padding-block: 10px;
 
 	&:has(input:disabled) {
 		cursor: default;
 		color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	}
+
+	// The text fills the row, so the Auto badge sits at the card's edge.
+	.ai-get-started__card-text {
+		flex: 1 1 auto;
 	}
 }
 
@@ -422,11 +459,29 @@ body.settings_page_ai-wp-admin {
 	}
 }
 
+.ai-get-started__card-name {
+	font-size: 14px;
+}
+
+// Wapuu's suggestion sits on the card's top edge, so the use case names
+// still line up across the row.
+.ai-get-started__suggested {
+	position: absolute;
+	inset-block-start: -11px;
+	inset-inline-end: 12px;
+	display: flex;
+}
+
+// The Auto badge stays on the first line of its label.
 .ai-get-started__addon-label {
 	display: flex;
-	flex-wrap: wrap;
-	align-items: center;
+	align-items: flex-start;
+	justify-content: space-between;
 	gap: 6px;
+
+	> :last-child {
+		flex: none;
+	}
 }
 
 .ai-get-started__note {
@@ -461,6 +516,7 @@ body.settings_page_ai-wp-admin {
 }
 
 .ai-get-started__start {
+	max-inline-size: 720px;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;

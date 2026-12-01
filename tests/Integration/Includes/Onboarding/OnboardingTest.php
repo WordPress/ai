@@ -12,6 +12,8 @@ use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Features\Registry;
 use WordPress\AI\Onboarding\Onboarding;
 
+use function WordPress\AI\has_image_generation_support;
+
 /**
  * Stub for Title Generation.
  */
@@ -48,6 +50,30 @@ class Onboarding_Test_Type_Ahead extends Onboarding_Test_Title_Generation {
 	 */
 	public static function get_id(): string {
 		return 'type-ahead';
+	}
+}
+
+/**
+ * Stub for Image Generation, the one stable Feature.
+ */
+class Onboarding_Test_Image_Generation extends Onboarding_Test_Title_Generation {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'image-generation';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function load_metadata(): array {
+		return array(
+			'label'       => 'Image Generation',
+			'description' => 'A stub feature for the onboarding tests.',
+			'stability'   => 'stable',
+			'capability'  => 'image_generation',
+		);
 	}
 }
 
@@ -116,6 +142,10 @@ class OnboardingTest extends WP_UnitTestCase {
 		delete_option( Onboarding::OPTION_WELCOME );
 		delete_option( 'wpai_feature_title-generation_enabled' );
 		delete_option( 'wpai_feature_type-ahead_enabled' );
+		remove_all_filters( 'wpai_has_ai_credentials' );
+		remove_all_filters( 'wpai_pre_has_valid_credentials_check' );
+		remove_all_filters( 'wpai_has_image_generation_support' );
+		has_image_generation_support( true );
 
 		parent::tearDown();
 	}
@@ -284,6 +314,62 @@ class OnboardingTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $onboarding['useCases'][0]['unsupported'] );
 		$this->assertSame( 'type-ahead', $onboarding['useCases'][0]['addon']['id'] );
 		$this->assertStringEndsWith( 'assets/images/wapuu/wapuu-navigating.svg', $onboarding['sprites']['navigating'] );
+	}
+
+	/**
+	 * Returns the guide data for a site with a writing tool and Image Generation.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param bool $can_make_images Whether the connected provider can generate images.
+	 * @return array<string, mixed> The `onboarding` entry of the page data.
+	 */
+	private function get_guide_data_with_a_connected_provider( bool $can_make_images ): array {
+		add_filter( 'wpai_has_ai_credentials', '__return_true' );
+		add_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
+		add_filter( 'wpai_has_image_generation_support', $can_make_images ? '__return_true' : '__return_false' );
+		has_image_generation_support( true );
+
+		$registry = new Registry();
+		$registry->register_feature( new Onboarding_Test_Title_Generation() );
+		$registry->register_feature( new Onboarding_Test_Image_Generation() );
+
+		return ( new Onboarding( $registry ) )->add_page_data( array() )['onboarding'];
+	}
+
+	/**
+	 * Tests that Wapuu suggests starting with the plugin's stable Feature.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_suggests_the_use_case_with_a_stable_feature(): void {
+		$onboarding = $this->get_guide_data_with_a_connected_provider( true );
+
+		$this->assertSame( array( 'write-publish', 'images-audio' ), wp_list_pluck( $onboarding['useCases'], 'id' ) );
+		$this->assertSame( 'images-audio', $onboarding['suggested'] );
+	}
+
+	/**
+	 * Tests that the suggestion never points at a tool the provider cannot run.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_suggests_a_writing_use_case_when_the_provider_cannot_make_images(): void {
+		$onboarding = $this->get_guide_data_with_a_connected_provider( false );
+
+		$this->assertSame( array( 'Image Generation' ), $onboarding['useCases'][1]['unsupported'] );
+		$this->assertSame( 'write-publish', $onboarding['suggested'] );
+	}
+
+	/**
+	 * Tests that nothing is suggested before a provider is connected.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_suggests_nothing_before_a_provider_is_connected(): void {
+		$data = $this->onboarding->add_page_data( array() );
+
+		$this->assertSame( '', $data['onboarding']['suggested'] );
 	}
 
 	/**

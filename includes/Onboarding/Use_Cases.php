@@ -58,6 +58,7 @@ final class Use_Cases {
 	 *   label: string,
 	 *   description: string,
 	 *   sprite: string,
+	 *   suggestion: string,
 	 *   features: list<string>,
 	 *   addon: array{id: string, label: string, description: string, features: list<string>, status: string}|null,
 	 *   try: array{label: string, description: string, url: string, linkText: string}|null
@@ -70,6 +71,7 @@ final class Use_Cases {
 				'label'       => __( 'Write and publish', 'ai' ),
 				'description' => __( 'Titles, excerpts, descriptions, summaries', 'ai' ),
 				'sprite'      => 'writing',
+				'suggestion'  => __( "I'd start with Write and publish.", 'ai' ),
 				'features'    => array(
 					'title-generation',
 					'excerpt-generation',
@@ -79,7 +81,7 @@ final class Use_Cases {
 				),
 				'addon'       => array(
 					'id'          => 'type-ahead',
-					'label'       => __( 'Also suggest text as I type', 'ai' ),
+					'label'       => __( 'Suggest text as I type', 'ai' ),
 					'description' => __( 'Runs each time you pause in a paragraph', 'ai' ),
 					'features'    => array( 'type-ahead' ),
 					'status'      => __( 'suggestions as you type', 'ai' ),
@@ -117,6 +119,7 @@ final class Use_Cases {
 				'label'       => __( 'Images and audio', 'ai' ),
 				'description' => __( 'Generate images, write alt text, turn posts into audio', 'ai' ),
 				'sprite'      => 'painting',
+				'suggestion'  => __( "I'd start with an image.", 'ai' ),
 				'features'    => array(
 					'image-generation',
 					'alt-text-generation',
@@ -138,7 +141,7 @@ final class Use_Cases {
 				'features'    => array( 'suggest-reply' ),
 				'addon'       => array(
 					'id'          => 'comment-moderation',
-					'label'       => __( 'Also check new comments automatically', 'ai' ),
+					'label'       => __( 'Check new comments automatically', 'ai' ),
 					'description' => __( 'Every new comment, including those from visitors. Can hold comments for review.', 'ai' ),
 					'features'    => array( 'comment-moderation' ),
 					'status'      => __( 'comment checks', 'ai' ),
@@ -159,8 +162,10 @@ final class Use_Cases {
 		 * holds tools that run on their own, and is offered as a separate,
 		 * unticked choice under its use case. An add-on's `status` is a short
 		 * lowercase phrase for the "Running on their own" line, such as
-		 * "comment checks". Features that are not registered are removed, and a
-		 * use case left with no features is not shown.
+		 * "comment checks". A use case's optional `suggestion` is the sentence
+		 * Wapuu uses when suggesting it as the place to start. Features that
+		 * are not registered are removed, and a use case left with no features
+		 * is not shown.
 		 *
 		 * @since x.x.x
 		 *
@@ -202,6 +207,7 @@ final class Use_Cases {
 				'label'       => $this->to_string( $use_case['label'] ?? '' ),
 				'description' => $this->to_string( $use_case['description'] ?? '' ),
 				'sprite'      => sanitize_key( $this->to_string( $use_case['sprite'] ?? '' ) ),
+				'suggestion'  => $this->to_string( $use_case['suggestion'] ?? '' ),
 				'features'    => $features,
 				'addon'       => $addon,
 				'try'         => $this->normalize_try( $use_case['try'] ?? null ),

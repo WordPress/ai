@@ -425,6 +425,7 @@ final class Onboarding {
 
 		$data['onboarding'] = array(
 			'useCases'     => $use_cases,
+			'suggested'    => $has_valid_credentials ? $this->get_suggested_use_case_id( $use_cases ) : '',
 			'selected'     => $this->get_selected_ids(),
 			'completed'    => $this->is_completed(),
 			'hidden'       => $this->is_hidden_for_current_user(),
@@ -437,10 +438,47 @@ final class Onboarding {
 	}
 
 	/**
-	 * Returns the labels of the features the connected providers cannot serve.
+	 * Returns the use case Wapuu suggests as the place to start.
 	 *
-	 * Only image generation and text to speech are checked. Every other tool
-	 * in the guide needs text generation, which step one already requires.
+	 * The first choice is a use case with a stable Feature the connected
+	 * providers can run, which is Image Generation by default. Failing that,
+	 * it is the first use case every tool of which will work, so the
+	 * suggestion never points at a tool that cannot run.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param list<array{id: string, features: list<string>, unsupported: list<string>}> $use_cases The use cases, with their unsupported features.
+	 * @return string The use case ID, or an empty string when there is nothing to suggest.
+	 */
+	private function get_suggested_use_case_id( array $use_cases ): string {
+		foreach ( $use_cases as $use_case ) {
+			foreach ( $use_case['features'] as $feature_id ) {
+				$feature = $this->registry->get_feature( $feature_id );
+				if ( null === $feature || 'stable' !== $feature->get_stability() ) {
+					continue;
+				}
+
+				if ( ! $this->is_capability_supported( $feature->get_capability() ) ) {
+					continue;
+				}
+
+				return $use_case['id'];
+			}
+		}
+
+		foreach ( $use_cases as $use_case ) {
+			if ( ! empty( $use_case['unsupported'] ) ) {
+				continue;
+			}
+
+			return $use_case['id'];
+		}
+
+		return '';
+	}
+
+	/**
+	 * Returns the labels of the features the connected providers cannot serve.
 	 *
 	 * @since x.x.x
 	 *
@@ -452,19 +490,36 @@ final class Onboarding {
 
 		foreach ( $feature_ids as $feature_id ) {
 			$feature = $this->registry->get_feature( $feature_id );
-			if ( null === $feature ) {
+			if ( null === $feature || $this->is_capability_supported( $feature->get_capability() ) ) {
 				continue;
 			}
 
-			$capability = $feature->get_capability();
-
-			if ( 'image_generation' === $capability && ! has_image_generation_support() ) {
-				$labels[] = $feature->get_label();
-			} elseif ( 'text_to_speech_conversion' === $capability && ! has_text_to_speech_support() ) {
-				$labels[] = $feature->get_label();
-			}
+			$labels[] = $feature->get_label();
 		}
 
 		return $labels;
+	}
+
+	/**
+	 * Whether the connected providers can serve a capability.
+	 *
+	 * Only image generation and text to speech are checked. Every other tool
+	 * in the guide needs text generation, which step one already requires.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $capability The capability a feature needs, such as `image_generation`.
+	 * @return bool True when the capability is supported.
+	 */
+	private function is_capability_supported( string $capability ): bool {
+		if ( 'image_generation' === $capability ) {
+			return has_image_generation_support();
+		}
+
+		if ( 'text_to_speech_conversion' === $capability ) {
+			return has_text_to_speech_support();
+		}
+
+		return true;
 	}
 }

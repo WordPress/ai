@@ -270,24 +270,27 @@ function StepTracker( { current }: { current: GuideStep } ): React.JSX.Element {
 /**
  * One selectable use case, with its optional automatic add-on.
  *
- * @param props            The component props.
- * @param props.useCase    The use case.
- * @param props.sprites    Sprite URLs by pose.
- * @param props.chosen     The chosen use case and add-on IDs.
- * @param props.isDisabled Whether choices are locked, such as while saving.
- * @param props.onToggle   Called with an ID and whether it is now chosen.
+ * @param props             The component props.
+ * @param props.useCase     The use case.
+ * @param props.sprites     Sprite URLs by pose.
+ * @param props.chosen      The chosen use case and add-on IDs.
+ * @param props.isSuggested Whether Wapuu suggests starting with this use case.
+ * @param props.isDisabled  Whether choices are locked, such as while saving.
+ * @param props.onToggle    Called with an ID and whether it is now chosen.
  * @return The use case card.
  */
 function UseCaseCard( {
 	useCase,
 	sprites,
 	chosen,
+	isSuggested,
 	isDisabled,
 	onToggle,
 }: {
 	useCase: UseCase;
 	sprites: Record< string, string >;
 	chosen: string[];
+	isSuggested: boolean;
 	isDisabled: boolean;
 	onToggle: ( id: string, isChosen: boolean ) => void;
 } ): React.JSX.Element {
@@ -296,22 +299,14 @@ function UseCaseCard( {
 	const isUnavailable = useCase.unsupported.length >= useCase.features.length;
 	const addon = useCase.addon;
 
-	let note = '';
-	if ( isUnavailable ) {
-		note = __(
-			'Your AI provider cannot do this yet. Connect another provider to use it.',
-			'ai'
-		);
-	} else if ( useCase.unsupported.length > 0 ) {
-		note = sprintf(
-			// translators: %s: Comma-separated list of AI tool names.
-			__(
-				'Your AI provider cannot run these yet: %s. The rest will work.',
-				'ai'
-			),
-			useCase.unsupported.join( ', ' )
-		);
-	}
+	const note =
+		useCase.unsupported.length > 0
+			? sprintf(
+					// translators: %s: Comma-separated list of AI tool names.
+					__( 'Needs another provider: %s', 'ai' ),
+					useCase.unsupported.join( ', ' )
+			  )
+			: '';
 
 	return (
 		<div
@@ -332,6 +327,7 @@ function UseCaseCard( {
 					disabled={ isDisabled || ( isUnavailable && ! isChosen ) }
 					aria-labelledby={ `${ baseId }-label` }
 					aria-describedby={
+						( isSuggested ? `${ baseId }-suggested ` : '' ) +
 						`${ baseId }-description` +
 						( note ? ` ${ baseId }-note` : '' )
 					}
@@ -346,7 +342,20 @@ function UseCaseCard( {
 					isStill={ ! isChosen }
 				/>
 				<span className="ai-get-started__card-text">
-					<strong id={ `${ baseId }-label` }>
+					{ isSuggested && (
+						<span
+							id={ `${ baseId }-suggested` }
+							className="ai-get-started__suggested"
+						>
+							<Badge intent="stable">
+								{ __( 'Wapuu suggests', 'ai' ) }
+							</Badge>
+						</span>
+					) }
+					<strong
+						id={ `${ baseId }-label` }
+						className="ai-get-started__card-name"
+					>
 						{ useCase.label }
 					</strong>
 					<span id={ `${ baseId }-description` }>
@@ -426,7 +435,7 @@ export function GetStarted( {
 	onShowAllSettings,
 	collapsedNotice,
 }: GetStartedProps ): React.JSX.Element {
-	const { useCases, sprites, providerName } = onboarding;
+	const { useCases, sprites, providerName, suggested } = onboarding;
 	const headingId = useId();
 	const headingRef = useRef< HTMLHeadingElement >( null );
 
@@ -643,7 +652,22 @@ export function GetStarted( {
 			autoStatuses.push( useCase.addon.status );
 		}
 	}
-	const [ startPointer, ...otherPointers ] = tryPointers;
+
+	// The tool Wapuu suggested comes first when it was chosen.
+	const startIndex = Math.max(
+		0,
+		tryPointers.findIndex( ( pointer ) => pointer.key === suggested )
+	);
+	const startPointer = tryPointers[ startIndex ];
+	const otherPointers = tryPointers.filter(
+		( _pointer, index ) => index !== startIndex
+	);
+
+	// Wapuu suggests a place to start the first time around, and never
+	// chooses it for the owner.
+	const suggestedUseCase = hasSavedChoices
+		? undefined
+		: useCases.find( ( useCase ) => useCase.id === suggested );
 
 	const selectedToolCount = getChosenFeatureIds( useCases, selected ).length;
 
@@ -695,10 +719,24 @@ export function GetStarted( {
 					providerName
 			  )
 			: __( "We're connected. What should I help with?", 'ai' );
-		intro = __(
-			"Pick as many as you like. I won't turn anything on until you say so.",
-			'ai'
-		);
+		intro = suggestedUseCase
+			? sprintf(
+					// translators: %s: Sentence suggesting a use case, such as "I'd start with an image."
+					__(
+						"%s Add more if you like. I won't turn anything on until you say so.",
+						'ai'
+					),
+					suggestedUseCase.suggestion ||
+						sprintf(
+							// translators: %s: Use case name, such as "Write and publish".
+							__( "I'd start with %s.", 'ai' ),
+							suggestedUseCase.label
+						)
+			  )
+			: __(
+					"Pick as many as you like. I won't turn anything on until you say so.",
+					'ai'
+			  );
 	} else if ( step === 'try' ) {
 		pose = 'navigating';
 		heading = sprintf(
@@ -779,6 +817,9 @@ export function GetStarted( {
 								useCase={ useCase }
 								sprites={ sprites }
 								chosen={ chosen }
+								isSuggested={
+									useCase.id === suggestedUseCase?.id
+								}
 								isDisabled={ isSaving }
 								onToggle={ toggleChoice }
 							/>

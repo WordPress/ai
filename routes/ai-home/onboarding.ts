@@ -23,6 +23,8 @@ export interface UseCase {
 	label: string;
 	description: string;
 	sprite: string;
+	/** The sentence Wapuu uses to suggest this use case, when it has one. */
+	suggestion: string;
 	features: string[];
 	unsupported: string[];
 	addon: UseCaseAddon | null;
@@ -31,6 +33,8 @@ export interface UseCase {
 
 export interface OnboardingData {
 	useCases: UseCase[];
+	/** The ID of the use case Wapuu suggests starting with, or an empty string. */
+	suggested: string;
 	selected: string[];
 	completed: boolean;
 	hidden: boolean;
@@ -127,6 +131,7 @@ function parseUseCase( value: unknown ): UseCase | null {
 		label: toStringValue( raw.label ) || id,
 		description: toStringValue( raw.description ),
 		sprite: toStringValue( raw.sprite ),
+		suggestion: toStringValue( raw.suggestion ),
 		unsupported: toStringList( raw.unsupported ),
 		addon: parseAddon( raw.addon ),
 		try: parseTryPointer( raw.try ),
@@ -169,6 +174,7 @@ export function parseOnboardingData( value: unknown ): OnboardingData | null {
 	return {
 		useCases,
 		sprites,
+		suggested: toStringValue( raw.suggested ),
 		selected: toStringList( raw.selected ),
 		completed: Boolean( raw.completed ),
 		hidden: Boolean( raw.hidden ),

@@ -157,6 +157,30 @@ class Use_CasesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a use case carries the words Wapuu uses to suggest it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_use_case_carries_a_suggestion(): void {
+		$use_cases = new Use_Cases( $this->get_registry( new Use_Cases_Test_Title_Generation() ) );
+
+		$this->assertSame( "I'd start with Write and publish.", $use_cases->get_all()[0]['suggestion'] );
+	}
+
+	/**
+	 * Tests that the add-on labels are short enough to share a line with the Auto badge.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_addon_label_is_short(): void {
+		$use_cases = new Use_Cases(
+			$this->get_registry( new Use_Cases_Test_Title_Generation(), new Use_Cases_Test_Type_Ahead() )
+		);
+
+		$this->assertSame( 'Suggest text as I type', $use_cases->get_all()[0]['addon']['label'] );
+	}
+
+	/**
 	 * Tests that an add-on describes what runs on its own, and has nothing to click.
 	 *
 	 * An automatic tool is not a next step, so the guide lists it as a status

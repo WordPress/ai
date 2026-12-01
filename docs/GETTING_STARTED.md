@@ -34,7 +34,9 @@ You need:
 
 ### The Get started guide
 
-On a new install, a guide at the top of `Settings -> AI` walks you through three steps: connect an AI provider, choose what AI helps with, and try a tool.
+On a new install, a guide at the top of `Settings -> AI` walks you through three steps: connect an AI provider, choose what AI helps with, and try a tool. Wapuu leads each step.
+
+The first step sends you to `Settings -> Connectors`. While you are there, a line in the toolbar keeps your place in the guide, and it changes as soon as a provider is connected so you can go straight to the second step.
 
 In the second step you pick one or more use cases, and each one turns on a group of tools together:
 
@@ -45,7 +47,11 @@ In the second step you pick one or more use cases, and each one turns on a group
 | Images and audio | Image Generation and Editing, Alt Text Generation, Text to Speech | |
 | Comments | Suggest Reply | Comment Moderation |
 
-Nothing is turned on until you choose it. The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone.
+Nothing is turned on until you choose it. The first time through, Wapuu suggests one use case to start with: "Images and audio" when your provider can generate images, because Image Generation and Editing is the plugin's stable Feature, and "Write and publish" otherwise. The suggestion is a badge on the card, and the box stays unticked until you tick it.
+
+The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone.
+
+The third step picks one tool to start with and links to the screen where you can try it. Your other tools are listed below it, along with any add-ons that are now running on their own.
 
 Select "Hide guide" to put the guide away. It is hidden for your user only, and a short line at the top of the page lets you open it again. A site that already has tools turned on starts with the guide collapsed.
 

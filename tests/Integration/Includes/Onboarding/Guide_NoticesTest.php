@@ -69,6 +69,8 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 		delete_option( Onboarding::OPTION_WELCOME );
 		delete_option( Onboarding::OPTION_USE_CASES );
 		delete_option( Onboarding::OPTION_COMPLETED );
+		wp_dequeue_style( 'wpai-onboarding-guide' );
+		wp_deregister_style( 'wpai-onboarding-guide' );
 		set_current_screen( 'front' );
 
 		parent::tearDown();
@@ -112,6 +114,21 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 		$this->notices->add_connectors_toolbar_item( $admin_bar );
 
 		return $admin_bar->get_node( Guide_Notices::TOOLBAR_NODE_ID );
+	}
+
+	/**
+	 * Returns the guide's inline styles for the current screen.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return string The CSS, or an empty string when nothing was enqueued.
+	 */
+	private function get_enqueued_styles(): string {
+		$this->notices->enqueue_styles();
+
+		$styles = wp_styles()->get_data( 'wpai-onboarding-guide', 'after' );
+
+		return is_array( $styles ) ? implode( '', $styles ) : '';
 	}
 
 	/**
@@ -195,16 +212,80 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the toolbar item waits until a provider is connected.
+	 * Tests that Wapuu stays with the owner on Connectors before a provider is connected.
 	 *
-	 * The Connectors screen has its own message about the AI plugin until then.
+	 * Step one sends the owner to this screen, so the guide follows them there.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_toolbar_item_skips_before_a_provider_is_connected(): void {
+	public function test_toolbar_item_waits_with_the_owner_before_a_provider_is_connected(): void {
 		set_current_screen( 'options-connectors' );
 
-		$this->assertNull( $this->get_toolbar_item() );
+		$node = $this->get_toolbar_item();
+
+		$this->assertNotNull( $node );
+		$this->assertStringContainsString( 'options-general.php?page=ai-wp-admin', $node->href );
+		$this->assertStringContainsString( 'Step 1 of 3: connect a provider below.', $node->title );
+		$this->assertStringContainsString( 'wapuu-navigating.svg', $node->title );
+	}
+
+	/**
+	 * Tests the data that lets the toolbar item change as soon as a provider connects.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_connectors_script_data_carries_both_messages(): void {
+		set_current_screen( 'options-connectors' );
+
+		$data = $this->notices->get_connectors_script_data();
+
+		$this->assertSame( Guide_Notices::TOOLBAR_NODE_ID, $data['nodeId'] );
+		$this->assertIsArray( $data['providers'] );
+		$this->assertStringContainsString( 'Step 1 of 3', $data['pending']['label'] );
+		$this->assertStringEndsWith( 'wapuu-navigating.svg', $data['pending']['sprite'] );
+		$this->assertSame( 'Connected. Next: tell me what to help with', $data['connected']['label'] );
+		$this->assertStringContainsString( '%s', $data['connected']['labelWithName'] );
+		$this->assertStringEndsWith( 'wapuu-working.svg', $data['connected']['sprite'] );
+	}
+
+	/**
+	 * Tests that Wapuu takes the place of the decoration in core's AI plugin banner.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_connectors_banner_shows_wapuu_while_setup_is_pending(): void {
+		set_current_screen( 'options-connectors' );
+
+		$styles = $this->get_enqueued_styles();
+
+		$this->assertStringContainsString( '.ai-plugin-callout__decoration', $styles );
+		$this->assertStringContainsString( 'wapuu-navigating.svg', $styles );
+	}
+
+	/**
+	 * Tests that core's banner is left alone once setup is no longer pending.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_connectors_banner_is_left_alone_once_setup_is_complete(): void {
+		update_option( Onboarding::OPTION_COMPLETED, true );
+		set_current_screen( 'options-connectors' );
+
+		$this->assertSame( '', $this->get_enqueued_styles() );
+	}
+
+	/**
+	 * Tests that the welcome notice's styles do not touch core's banner.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_welcome_styles_leave_the_connectors_banner_alone(): void {
+		set_current_screen( 'plugins' );
+
+		$styles = $this->get_enqueued_styles();
+
+		$this->assertStringContainsString( '.wpai-guide', $styles );
+		$this->assertStringNotContainsString( '.ai-plugin-callout', $styles );
 	}
 
 	/**
