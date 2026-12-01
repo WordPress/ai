@@ -68,7 +68,7 @@ test.describe( 'Get started guide', () => {
 
 		await expect(
 			guide.getByRole( 'heading', {
-				name: 'First stop: connect an AI provider.',
+				name: "I'm Wapuu, your guide. First stop: an AI provider.",
 			} )
 		).toBeVisible();
 		await expect(
@@ -106,7 +106,7 @@ test.describe( 'Get started guide', () => {
 
 		await expect(
 			guide.getByRole( 'heading', {
-				name: 'What do you want help with?',
+				name: /What should I help with\?$/,
 			} )
 		).toBeVisible();
 
@@ -149,7 +149,7 @@ test.describe( 'Get started guide', () => {
 
 		await expect(
 			guide.getByRole( 'heading', {
-				name: "6 tools are on. Let's try one.",
+				name: '6 tools are on. Let me show you the first one.',
 			} )
 		).toBeVisible();
 
@@ -231,7 +231,7 @@ test.describe( 'Get started guide', () => {
 
 		await expect(
 			guide.getByRole( 'heading', {
-				name: "6 tools are on. Let's try one.",
+				name: '6 tools are on. Let me show you the first one.',
 			} )
 		).toBeVisible();
 
@@ -280,18 +280,20 @@ test.describe( 'Get started guide', () => {
 
 		await guide.getByRole( 'button', { name: 'Skip' } ).click();
 		await expect(
-			guide.getByRole( 'heading', { name: "You're set up." } )
+			guide.getByRole( 'heading', {
+				name: "That's the tour. You're all set.",
+			} )
 		).toBeVisible();
 
 		await guide.getByRole( 'button', { name: 'Close guide' } ).click();
 		await expect(
-			guide.getByText( "1 tool is on. Wapuu's resting." )
+			guide.getByText( "1 tool is on. I'm having a rest." )
 		).toBeVisible();
 
 		// Closing the guide is remembered for this user.
 		await page.reload();
 		await expect(
-			guide.getByText( "1 tool is on. Wapuu's resting." )
+			guide.getByText( "1 tool is on. I'm having a rest." )
 		).toBeVisible();
 
 		await guide.getByRole( 'button', { name: 'Use cases' } ).click();
@@ -316,11 +318,11 @@ test.describe( 'Get started guide', () => {
 		const guide = page.locator( '.ai-get-started' );
 
 		await expect(
-			guide.getByText( "1 tool is on. Wapuu's resting." )
+			guide.getByText( "1 tool is on. I'm having a rest." )
 		).toBeVisible();
 		await expect(
 			guide.getByRole( 'heading', {
-				name: 'What do you want help with?',
+				name: /What should I help with\?$/,
 			} )
 		).toBeHidden();
 	} );

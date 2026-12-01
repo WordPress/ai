@@ -82,7 +82,7 @@ test.describe( 'Plugin settings', () => {
 			page
 				.getByRole( 'region', { name: 'AI', exact: true } )
 				.getByText(
-					/The AI plugin requires a valid AI Connector to function properly|First stop: connect an AI provider\./
+					/The AI plugin requires a valid AI Connector to function properly|First stop: an AI provider\./
 				)
 		).toBeVisible();
 	} );

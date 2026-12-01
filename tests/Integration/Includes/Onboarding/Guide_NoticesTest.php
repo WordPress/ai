@@ -190,7 +190,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 
 		$this->assertNotNull( $node );
 		$this->assertStringContainsString( 'options-general.php?page=ai-wp-admin', $node->href );
-		$this->assertStringContainsString( 'Next: choose what AI helps with', $node->title );
+		$this->assertStringContainsString( 'Next: tell me what to help with', $node->title );
 		$this->assertStringContainsString( 'wapuu-working.svg', $node->title );
 	}
 

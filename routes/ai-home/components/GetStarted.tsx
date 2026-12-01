@@ -426,7 +426,7 @@ export function GetStarted( {
 	onShowAllSettings,
 	collapsedNotice,
 }: GetStartedProps ): React.JSX.Element {
-	const { useCases, sprites } = onboarding;
+	const { useCases, sprites, providerName } = onboarding;
 	const headingId = useId();
 	const headingRef = useRef< HTMLHeadingElement >( null );
 
@@ -592,13 +592,16 @@ export function GetStarted( {
 
 	if ( ! isExpanded ) {
 		let restingText: string = __(
-			"Wapuu's resting. Open the guide when you want a hand with setup.",
+			"I'm having a rest. Wake me when you want a hand with setup.",
 			'ai'
 		);
 		if ( enabledCount > 0 ) {
 			restingText = sprintf(
 				// translators: %s: Sentence saying how many tools are on, such as "3 tools are on."
-				__( "%s Wapuu's resting.", 'ai' ),
+				__(
+					"%s I'm having a rest. Wake me if you want to change anything.",
+					'ai'
+				),
 				getToolsOnLabel( enabledCount )
 			);
 		}
@@ -645,13 +648,18 @@ export function GetStarted( {
 	const selectedToolCount = getChosenFeatureIds( useCases, selected ).length;
 
 	let pose = 'celebrating';
-	let heading: string = __( "You're set up.", 'ai' );
+	let heading: string = __( "That's the tour. You're all set.", 'ai' );
 	let intro: string =
 		enabledCount > 0
 			? sprintf(
-					// translators: %s: Sentence saying how many tools are on, such as "3 tools are on."
-					__( '%s Change them any time below.', 'ai' ),
-					getToolsOnLabel( enabledCount )
+					// translators: %d: Number of AI tools that are turned on.
+					_n(
+						'%d tool is on, and you can change it any time below.',
+						'%d tools are on, and you can change them any time below.',
+						enabledCount,
+						'ai'
+					),
+					enabledCount
 			  )
 			: __(
 					'No tools are on right now. Choose use cases whenever you like.',
@@ -660,34 +668,46 @@ export function GetStarted( {
 
 	if ( step === 'connect' && hasCredentials ) {
 		pose = 'oops';
-		heading = __( "Hmm, this provider can't write text.", 'ai' );
+		heading = __( "Hmm, I can't write with this provider.", 'ai' );
 		intro = __(
-			'Most tools need a provider that can generate text. Add another provider, or check the one you connected.',
+			"Most tools need one that can generate text. Add another, or check the one you connected, and we'll carry on.",
 			'ai'
 		);
 	} else if ( step === 'connect' ) {
 		pose = 'navigating';
-		heading = __( 'First stop: connect an AI provider.', 'ai' );
+		heading = __(
+			"I'm Wapuu, your guide. First stop: an AI provider.",
+			'ai'
+		);
 		intro = __(
-			"AI tools send requests to a provider such as Anthropic, Google or OpenAI. You'll need an account and API key with one of them, and they bill you for what you use.",
+			"Every tool here sends its requests to a provider such as Anthropic, Google, or OpenAI. You'll need an account and an API key with one of them, and they bill you for what you use. I'll be right here when you're connected.",
 			'ai'
 		);
 	} else if ( step === 'choose' ) {
 		pose = 'juggling';
-		heading = __( 'What do you want help with?', 'ai' );
+		heading = providerName
+			? sprintf(
+					// translators: %s: AI provider name, such as OpenAI.
+					__(
+						"We're connected to %s. What should I help with?",
+						'ai'
+					),
+					providerName
+			  )
+			: __( "We're connected. What should I help with?", 'ai' );
 		intro = __(
-			'Pick as many as you like. Nothing is turned on until you choose it.',
+			"Pick as many as you like. I won't turn anything on until you say so.",
 			'ai'
 		);
 	} else if ( step === 'try' ) {
 		pose = 'navigating';
 		heading = sprintf(
 			// translators: %s: Sentence saying how many tools are on, such as "3 tools are on."
-			__( "%s Let's try one.", 'ai' ),
+			__( '%s Let me show you the first one.', 'ai' ),
 			getToolsOnLabel( selectedToolCount )
 		);
 		intro = __(
-			"Here's where to find them. Pick any to see it work.",
+			'Start with the one below. The others are ready whenever you are.',
 			'ai'
 		);
 	}

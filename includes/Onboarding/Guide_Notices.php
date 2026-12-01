@@ -186,10 +186,10 @@ final class Guide_Notices {
 		$label    = '' !== $provider
 			? sprintf(
 				/* translators: %s: AI provider name, such as OpenAI. */
-				__( 'Connected to %s. Next: choose what AI helps with', 'ai' ),
+				__( 'Connected to %s. Next: tell me what to help with', 'ai' ),
 				$provider
 			)
-			: __( 'Connected. Next: choose what AI helps with', 'ai' );
+			: __( 'Connected. Next: tell me what to help with', 'ai' );
 
 		$admin_bar->add_node(
 			array(
