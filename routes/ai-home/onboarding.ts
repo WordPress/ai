@@ -14,7 +14,8 @@ export interface UseCaseAddon {
 	label: string;
 	description: string;
 	features: string[];
-	try: TryPointer | null;
+	/** Short phrase for what the automatic tool does, such as "comment checks". */
+	status: string;
 }
 
 export interface UseCase {
@@ -103,7 +104,7 @@ function parseAddon( value: unknown ): UseCaseAddon | null {
 		features,
 		label: toStringValue( raw.label ) || id,
 		description: toStringValue( raw.description ),
-		try: parseTryPointer( raw.try ),
+		status: toStringValue( raw.status ),
 	};
 }
 

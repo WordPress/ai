@@ -75,6 +75,18 @@ test.describe( 'Get started guide', () => {
 			guide.getByRole( 'link', { name: 'Choose a provider' } )
 		).toHaveAttribute( 'href', /options-connectors\.php/ );
 
+		// The step tracker shows where you are without looking clickable.
+		await expect(
+			guide.locator(
+				'.ai-get-started__step.is-current .ai-get-started__step-number'
+			)
+		).toHaveCSS( 'background-color', 'rgba(0, 0, 0, 0)' );
+
+		// Quiet actions use the page's underlined link style.
+		await expect(
+			guide.getByRole( 'button', { name: 'Hide guide' } )
+		).toHaveCSS( 'text-decoration-line', 'underline' );
+
 		// The guide replaces the provider notice instead of doubling it.
 		await expect(
 			page.getByText(
@@ -108,7 +120,21 @@ test.describe( 'Get started guide', () => {
 		await expect( writeAndPublish ).not.toBeChecked();
 		await expect( typeAhead ).toBeDisabled();
 
+		// A card's Wapuu only moves once the card is chosen.
+		const firstCardWapuu = guide
+			.locator( '.ai-get-started__card' )
+			.first()
+			.locator( 'img' );
+		await expect( firstCardWapuu ).toHaveAttribute(
+			'src',
+			/^data:image\/svg\+xml/
+		);
+
 		await writeAndPublish.check();
+		await expect( firstCardWapuu ).toHaveAttribute(
+			'src',
+			/wapuu-writing\.svg$/
+		);
 		await guide
 			.getByRole( 'checkbox', { name: 'Comments', exact: true } )
 			.check();
@@ -126,8 +152,22 @@ test.describe( 'Get started guide', () => {
 				name: "6 tools are on. Let's try one.",
 			} )
 		).toBeVisible();
+
+		// One tool is the next step, with the only solid button.
+		const startHere = guide.locator( '.ai-get-started__start' );
+		await expect( startHere.getByText( 'Start here' ) ).toBeVisible();
+		await expect( startHere.getByText( 'Get title ideas' ) ).toBeVisible();
+		await expect(
+			startHere.getByRole( 'link', { name: 'Go to Posts' } )
+		).toBeVisible();
+
+		// The other tools are one line each.
 		await expect(
 			guide.getByRole( 'link', { name: 'Go to Comments' } )
+		).toBeVisible();
+		await expect( guide.getByText( 'Running on their own' ) ).toBeHidden();
+		await expect(
+			guide.getByRole( 'button', { name: 'All settings' } )
 		).toBeVisible();
 
 		// The snackbar confirms the save has finished.
@@ -194,6 +234,12 @@ test.describe( 'Get started guide', () => {
 				name: "6 tools are on. Let's try one.",
 			} )
 		).toBeVisible();
+
+		// Automatic tools are a status, not something to click next.
+		await expect(
+			guide.getByText( 'Running on their own: suggestions as you type.' )
+		).toBeVisible();
+		await expect( guide.getByRole( 'link' ) ).toHaveCount( 1 );
 
 		// The snackbar confirms the save has finished.
 		await expect(

@@ -157,6 +157,25 @@ class Use_CasesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that an add-on describes what runs on its own, and has nothing to click.
+	 *
+	 * An automatic tool is not a next step, so the guide lists it as a status
+	 * instead of pointing to a screen.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_addon_carries_a_status_and_no_try_pointer(): void {
+		$use_cases = new Use_Cases(
+			$this->get_registry( new Use_Cases_Test_Title_Generation(), new Use_Cases_Test_Type_Ahead() )
+		);
+
+		$addon = $use_cases->get_all()[0]['addon'];
+
+		$this->assertSame( 'suggestions as you type', $addon['status'] );
+		$this->assertArrayNotHasKey( 'try', $addon );
+	}
+
+	/**
 	 * Tests that the automatic tools are only ever offered as add-ons by default.
 	 *
 	 * @since x.x.x

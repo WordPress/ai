@@ -11,7 +11,7 @@ import {
 	useState,
 } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
-import { Badge, Button, ButtonLink } from '@wordpress/ui';
+import { Badge, Button, ButtonLink, Link } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -60,24 +60,93 @@ const STEPS: Array< { id: GuideStep; label: string } > = [
 ];
 
 /**
+ * Still copies of the sprites, as data URIs keyed by sprite URL.
+ */
+const stillSprites = new Map< string, string >();
+
+const STILL_SPRITE_STYLES = '<style>*{animation:none!important}</style>';
+
+/**
+ * Returns the source to show for a sprite, swapping in a still copy when asked.
+ *
+ * The sprites animate with CSS inside the SVG, and a page cannot pause that
+ * from outside an `<img>`. A still copy is the same SVG with its animations
+ * switched off. The moving sprite shows until the copy is ready, and stays
+ * if the sprite cannot be fetched.
+ *
+ * @param src     The sprite URL.
+ * @param isStill Whether to show the sprite without motion.
+ * @return The URL or data URI to use as the image source.
+ */
+function useSpriteSource( src: string, isStill: boolean ): string {
+	const [ , setLoadedCount ] = useState( 0 );
+
+	useEffect( () => {
+		if ( ! isStill || ! src || stillSprites.has( src ) ) {
+			return;
+		}
+
+		let isCurrent = true;
+
+		window
+			.fetch( src )
+			.then( ( response ) =>
+				response.ok
+					? response.text()
+					: Promise.reject( new Error( response.statusText ) )
+			)
+			.then( ( svg ) => {
+				const end = svg.lastIndexOf( '</svg>' );
+				if ( end === -1 ) {
+					return;
+				}
+
+				stillSprites.set(
+					src,
+					'data:image/svg+xml,' +
+						encodeURIComponent(
+							svg.slice( 0, end ) +
+								STILL_SPRITE_STYLES +
+								svg.slice( end )
+						)
+				);
+
+				if ( isCurrent ) {
+					setLoadedCount( ( count ) => count + 1 );
+				}
+			} )
+			.catch( () => {} );
+
+		return () => {
+			isCurrent = false;
+		};
+	}, [ src, isStill ] );
+
+	return ( isStill && stillSprites.get( src ) ) || src;
+}
+
+/**
  * Renders a Wapuu sprite. The sprite is decorative, so it has no alt text.
  *
  * @param props         The component props.
  * @param props.sprites Sprite URLs by pose.
  * @param props.pose    The pose to show.
  * @param props.size    The rendered size in pixels.
+ * @param props.isStill Whether to show the sprite without motion.
  * @return The sprite image, or null when the pose has no sprite.
  */
 function Wapuu( {
 	sprites,
 	pose,
 	size = 72,
+	isStill = false,
 }: {
 	sprites: Record< string, string >;
 	pose: string;
 	size?: number;
+	isStill?: boolean;
 } ): React.JSX.Element | null {
-	const src = sprites[ pose ];
+	const src = useSpriteSource( sprites[ pose ] ?? '', isStill );
 	if ( ! src ) {
 		return null;
 	}
@@ -106,6 +175,42 @@ function getToolsOnLabel( count: number ): string {
 		// translators: %d: Number of AI tools that are turned on.
 		_n( '%d tool is on.', '%d tools are on.', count, 'ai' ),
 		count
+	);
+}
+
+/**
+ * A secondary action, shown in the same underlined style as the page's links.
+ *
+ * It stays a button because it acts on the page instead of leaving it.
+ *
+ * @param props          The component props.
+ * @param props.onClick  Called when the action is chosen.
+ * @param props.disabled Whether the action is unavailable, such as while saving.
+ * @param props.children The action's label.
+ * @return The action.
+ */
+function QuietAction( {
+	onClick,
+	disabled = false,
+	children,
+}: {
+	onClick: () => void;
+	disabled?: boolean;
+	children: React.ReactNode;
+} ): React.JSX.Element {
+	return (
+		<Link
+			className="ai-get-started__link"
+			render={
+				<button
+					type="button"
+					disabled={ disabled }
+					onClick={ onClick }
+				/>
+			}
+		>
+			{ children }
+		</Link>
 	);
 }
 
@@ -238,6 +343,7 @@ function UseCaseCard( {
 					sprites={ sprites }
 					pose={ useCase.sprite }
 					size={ 44 }
+					isStill={ ! isChosen }
 				/>
 				<span className="ai-get-started__card-text">
 					<strong id={ `${ baseId }-label` }>
@@ -505,45 +611,36 @@ export function GetStarted( {
 					<span className="ai-get-started__resting-text">
 						{ restingText }
 					</span>
-					<Button
-						variant="minimal"
-						size="compact"
-						onClick={ openGuide }
-					>
+					<QuietAction onClick={ openGuide }>
 						{ hasSavedChoices || enabledCount > 0
 							? __( 'Use cases', 'ai' )
 							: __( 'Open guide', 'ai' ) }
-					</Button>
+					</QuietAction>
 				</div>
 			</>
 		);
 	}
 
-	const tryPointers: Array< TryPointer & { key: string; isAuto: boolean } > =
-		[];
+	// Tools to try are things to click. Automatic tools are already running,
+	// so they are listed as a status instead.
+	const tryPointers: Array< TryPointer & { key: string } > = [];
+	const autoStatuses: string[] = [];
 	for ( const useCase of useCases ) {
 		if ( ! selected.includes( useCase.id ) ) {
 			continue;
 		}
 		if ( useCase.try ) {
-			tryPointers.push( {
-				...useCase.try,
-				key: useCase.id,
-				isAuto: false,
-			} );
+			tryPointers.push( { ...useCase.try, key: useCase.id } );
 		}
 		if (
 			useCase.addon &&
-			useCase.addon.try &&
+			useCase.addon.status &&
 			selected.includes( useCase.addon.id )
 		) {
-			tryPointers.push( {
-				...useCase.addon.try,
-				key: useCase.addon.id,
-				isAuto: true,
-			} );
+			autoStatuses.push( useCase.addon.status );
 		}
 	}
+	const [ startPointer, ...otherPointers ] = tryPointers;
 
 	const selectedToolCount = getChosenFeatureIds( useCases, selected ).length;
 
@@ -619,14 +716,9 @@ export function GetStarted( {
 			<div className="ai-get-started__top">
 				<StepTracker current={ step } />
 				{ step !== 'done' && (
-					<Button
-						variant="minimal"
-						tone="neutral"
-						size="compact"
-						onClick={ hideGuide }
-					>
+					<QuietAction onClick={ hideGuide }>
 						{ __( 'Hide guide', 'ai' ) }
-					</Button>
+					</QuietAction>
 				) }
 			</div>
 			<div className="ai-get-started__intro">
@@ -688,9 +780,7 @@ export function GetStarted( {
 							{ chooseButtonLabel }
 						</Button>
 						{ isChoosing && ( hasSavedChoices || completed ) && (
-							<Button
-								variant="minimal"
-								tone="neutral"
+							<QuietAction
 								disabled={ isSaving }
 								onClick={ () => {
 									setChosen( selected );
@@ -698,7 +788,7 @@ export function GetStarted( {
 								} }
 							>
 								{ __( 'Cancel', 'ai' ) }
-							</Button>
+							</QuietAction>
 						) }
 						{ chosenToolCount > 0 && (
 							<span
@@ -726,97 +816,100 @@ export function GetStarted( {
 							'Want to pick tool by tool, or set up tools for developers?',
 							'ai'
 						) }{ ' ' }
-						<Button
-							variant="minimal"
-							size="compact"
-							onClick={ onShowAllSettings }
-						>
-							{ __( 'Go to all settings', 'ai' ) }
-						</Button>
+						<QuietAction onClick={ onShowAllSettings }>
+							{ __( 'All settings', 'ai' ) }
+						</QuietAction>
 					</p>
 				</>
 			) }
 
 			{ step === 'try' && (
 				<>
-					<ul className="ai-get-started__tries">
-						{ tryPointers.map( ( pointer ) => (
-							<li
-								key={ pointer.key }
-								className="ai-get-started__try"
-							>
-								<span className="ai-get-started__card-text">
-									<span className="ai-get-started__addon-label">
-										<strong>{ pointer.label }</strong>
-										{ pointer.isAuto && (
-											<Badge intent="informational">
-												{ __( 'Auto', 'ai' ) }
-											</Badge>
-										) }
-									</span>
-									<span>{ pointer.description }</span>
+					{ startPointer && (
+						<div className="ai-get-started__start">
+							<span className="ai-get-started__card-text">
+								<span className="ai-get-started__start-label">
+									{ __( 'Start here', 'ai' ) }
 								</span>
-								<ButtonLink
-									variant={
-										pointer.isAuto ? 'minimal' : 'outline'
-									}
-									size="compact"
-									href={ pointer.url }
-									onClick={ ( event ) =>
-										followTryLink( event, pointer.url )
-									}
+								<strong>{ startPointer.label }</strong>
+								<span>{ startPointer.description }</span>
+							</span>
+							<ButtonLink
+								variant="solid"
+								href={ startPointer.url }
+								onClick={ ( event ) =>
+									followTryLink( event, startPointer.url )
+								}
+							>
+								{ startPointer.linkText || __( 'Open', 'ai' ) }
+							</ButtonLink>
+						</div>
+					) }
+					{ otherPointers.length > 0 && (
+						<ul className="ai-get-started__tries">
+							{ otherPointers.map( ( pointer ) => (
+								<li
+									key={ pointer.key }
+									className="ai-get-started__try"
 								>
-									{ pointer.linkText || __( 'Open', 'ai' ) }
-								</ButtonLink>
-							</li>
-						) ) }
-					</ul>
-					<div className="ai-get-started__actions">
-						<Button
-							variant="minimal"
-							size="compact"
+									<span
+										id={ `${ headingId }-try-${ pointer.key }` }
+									>
+										{ pointer.label }
+									</span>
+									<Link
+										href={ pointer.url }
+										aria-describedby={ `${ headingId }-try-${ pointer.key }` }
+										onClick={ ( event ) =>
+											followTryLink( event, pointer.url )
+										}
+									>
+										{ pointer.linkText ||
+											__( 'Open', 'ai' ) }
+									</Link>
+								</li>
+							) ) }
+						</ul>
+					) }
+					{ autoStatuses.length > 0 && (
+						<p className="ai-get-started__status">
+							{ sprintf(
+								// translators: %s: Comma-separated list of what the automatic tools do, such as "comment checks".
+								__( 'Running on their own: %s.', 'ai' ),
+								autoStatuses.join( ', ' )
+							) }
+						</p>
+					) }
+					<div className="ai-get-started__footer">
+						<QuietAction
 							disabled={ isSaving }
 							onClick={ () => setIsChoosing( true ) }
 						>
 							{ __( 'Change use cases', 'ai' ) }
-						</Button>
-						<Button
-							variant="minimal"
-							size="compact"
-							onClick={ onShowAllSettings }
-						>
-							{ __( 'See all in settings', 'ai' ) }
-						</Button>
-						<Button
-							variant="minimal"
-							tone="neutral"
-							size="compact"
+						</QuietAction>
+						<QuietAction onClick={ onShowAllSettings }>
+							{ __( 'All settings', 'ai' ) }
+						</QuietAction>
+						<QuietAction
 							disabled={ isSaving }
 							onClick={ () => {
 								void completeGuide();
 							} }
 						>
 							{ __( 'Skip', 'ai' ) }
-						</Button>
+						</QuietAction>
 					</div>
 				</>
 			) }
 
 			{ step === 'done' && (
-				<div className="ai-get-started__actions">
-					<Button
-						variant="outline"
-						onClick={ () => setIsChoosing( true ) }
-					>
+				<div className="ai-get-started__footer">
+					<QuietAction onClick={ () => setIsChoosing( true ) }>
 						{ __( 'Change use cases', 'ai' ) }
-					</Button>
-					<Button
-						variant="minimal"
-						tone="neutral"
-						onClick={ hideGuide }
-					>
+					</QuietAction>
+					<QuietAction onClick={ hideGuide }>
 						{ __( 'Close guide', 'ai' ) }
-					</Button>
+					</QuietAction>
 				</div>
 			) }
 		</section>

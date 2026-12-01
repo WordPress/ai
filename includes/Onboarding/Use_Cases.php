@@ -59,7 +59,7 @@ final class Use_Cases {
 	 *   description: string,
 	 *   sprite: string,
 	 *   features: list<string>,
-	 *   addon: array{id: string, label: string, description: string, features: list<string>, try: array{label: string, description: string, url: string, linkText: string}|null}|null,
+	 *   addon: array{id: string, label: string, description: string, features: list<string>, status: string}|null,
 	 *   try: array{label: string, description: string, url: string, linkText: string}|null
 	 * }>
 	 */
@@ -82,12 +82,7 @@ final class Use_Cases {
 					'label'       => __( 'Also suggest text as I type', 'ai' ),
 					'description' => __( 'Runs each time you pause in a paragraph', 'ai' ),
 					'features'    => array( 'type-ahead' ),
-					'try'         => array(
-						'label'       => __( 'Suggestions as you type are on', 'ai' ),
-						'description' => __( 'Pause while writing a paragraph and a suggestion appears in grey. Press Tab to keep it.', 'ai' ),
-						'url'         => admin_url( 'post-new.php' ),
-						'linkText'    => __( 'New post', 'ai' ),
-					),
+					'status'      => __( 'suggestions as you type', 'ai' ),
 				),
 				'try'         => array(
 					'label'       => __( 'Get title ideas', 'ai' ),
@@ -146,12 +141,7 @@ final class Use_Cases {
 					'label'       => __( 'Also check new comments automatically', 'ai' ),
 					'description' => __( 'Every new comment, including those from visitors. Can hold comments for review.', 'ai' ),
 					'features'    => array( 'comment-moderation' ),
-					'try'         => array(
-						'label'       => __( 'Comment moderation is running', 'ai' ),
-						'description' => __( 'New comments are checked as they arrive. Results show in Comments.', 'ai' ),
-						'url'         => admin_url( 'edit-comments.php' ),
-						'linkText'    => __( 'View comments', 'ai' ),
-					),
+					'status'      => __( 'comment checks', 'ai' ),
 				),
 				'try'         => array(
 					'label'       => __( 'Draft a reply', 'ai' ),
@@ -167,8 +157,10 @@ final class Use_Cases {
 		 *
 		 * Each use case turns on its `features` together. An optional `addon`
 		 * holds tools that run on their own, and is offered as a separate,
-		 * unticked choice under its use case. Features that are not registered
-		 * are removed, and a use case left with no features is not shown.
+		 * unticked choice under its use case. An add-on's `status` is a short
+		 * lowercase phrase for the "Running on their own" line, such as
+		 * "comment checks". Features that are not registered are removed, and a
+		 * use case left with no features is not shown.
 		 *
 		 * @since x.x.x
 		 *
@@ -249,7 +241,7 @@ final class Use_Cases {
 	 *
 	 * @param mixed               $addon    The raw add-on definition.
 	 * @param array<string, bool> $used_ids IDs that are already taken.
-	 * @return array{id: string, label: string, description: string, features: list<string>, try: array{label: string, description: string, url: string, linkText: string}|null}|null
+	 * @return array{id: string, label: string, description: string, features: list<string>, status: string}|null
 	 */
 	private function normalize_addon( $addon, array $used_ids ): ?array {
 		if ( ! is_array( $addon ) ) {
@@ -271,7 +263,7 @@ final class Use_Cases {
 			'label'       => $this->to_string( $addon['label'] ?? '' ),
 			'description' => $this->to_string( $addon['description'] ?? '' ),
 			'features'    => $features,
-			'try'         => $this->normalize_try( $addon['try'] ?? null ),
+			'status'      => $this->to_string( $addon['status'] ?? '' ),
 		);
 	}
 
