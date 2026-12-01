@@ -511,10 +511,11 @@ class Guidelines {
 			);
 		}
 
-		$query = new WP_Query( $query_args );
+		$query = new WP_Query();
+		$posts = $query->query( $query_args );
 
 		$rows = array();
-		foreach ( $query->posts as $post ) {
+		foreach ( $posts as $post ) {
 			if ( ! $post instanceof WP_Post ) {
 				continue;
 			}
