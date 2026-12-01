@@ -714,8 +714,9 @@ final class Content {
 			return $this->prepare_output( array(), 0, 0 );
 		}
 
-		$query = new WP_Query( $query_args );
-		$total = $this->get_query_total( $query, $query_args, $page );
+		$query       = new WP_Query();
+		$query_posts = $query->query( $query_args );
+		$total       = $this->get_query_total( $query, $query_args, $page );
 
 		/*
 		 * Count the pages with the page size the query ran with, as the REST posts controller
@@ -744,11 +745,11 @@ final class Content {
 		 * inherited read permissions read the parent, and format_post() sets up every post
 		 * with setup_postdata(), which reads the author.
 		 */
-		update_post_parent_caches( $query->posts ); // @phpstan-ignore argument.type (Plugin: the query does not set `fields`, so it returns WP_Post objects.)
-		update_post_author_caches( $query->posts ); // @phpstan-ignore argument.type (Plugin: the query does not set `fields`, so it returns WP_Post objects.)
+		update_post_parent_caches( $query_posts );
+		update_post_author_caches( $query_posts );
 
 		$posts = array();
-		foreach ( $query->posts as $post ) {
+		foreach ( $query_posts as $post ) {
 			/*
 			 * Skip posts of other post types, which query filters can add, such as a
 			 * `pre_get_posts` callback that adds post types to the blog home without an
