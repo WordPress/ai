@@ -19,6 +19,8 @@ parameters:
 			max: 80400
 		bootstrapFiles:
 				- ai.php
+				# Parent class of Key_Encryption\Salt_Keyring, which PHPStan reflects at runtime.
+				- includes/Vendor/Secrets/src/wp-includes/secrets/class-wp-secrets-keyring.php
 		paths:
 				- ai.php
 				- uninstall.php
@@ -31,18 +33,8 @@ parameters:
 			- vendor/phpstan/php-8-stubs/stubs/ext/standard/str_starts_with.php
 		# Temporary while WP 7.0 beta AI Client migration is in progress.
 		ignoreErrors:
-			- '#Function wp_ai_client_prompt not found\.#'
-			- '#WP_AI_Client_[A-Za-z0-9_]+#'
 			- '#WordPress\\AiClient\\#'
-			- '#Function wp_get_connectors not found\.#'
-			- '#Function wp_is_connector_registered not found\.#'
-			- '#Function wp_get_connector not found\.#'
-			-
-				identifier: class.notFound
-				message: '#WP_Connector_Registry#'
 			- '#class cli\\progress\\Bar#'
-			- '#Function wp_supports_ai not found\.#'
-			- '#Function wp_set_script_module_translations not found\.#'
 			# Provided by the Jetpack plugin at runtime; guarded by class_exists() checks since
 			# Jetpack isn't a composer/analysis dependency.
 			- '#Automattic\\Jetpack\\Stats\\WPCOM_Stats#'
@@ -50,9 +42,6 @@ parameters:
 			# Entity Fields API and view configuration, WordPress 7.2.
 			- '#Function wp_update_entity_fields not found\.#'
 			- '#Function wp_get_registered_entity_fields not found\.#'
-			-
-				identifier: class.notFound
-				message: '#WP_View_Config_Data#'
 		excludePaths:
 			analyse:
 				- tests/
@@ -65,4 +54,3 @@ parameters:
 			analyseAndScan:
 				- node_modules (?)
 				- includes/Vendor/AiClient/src/
-				- includes/Vendor/Secrets/src/
