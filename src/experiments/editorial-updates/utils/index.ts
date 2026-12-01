@@ -89,12 +89,9 @@ function findRevisionsButton(): HTMLButtonElement | null {
  * object. Simulating a real click on Core's own rendered button is the
  * supported workaround.
  *
- * Elements are located by stable, locale-independent attributes rather
- * than translated accessible names: the sidebar toggle uses
- * `aria-controls="edit-post:document"`, which comes from the
- * complementary area identifier `edit-post/document` registered by
- * the WordPress editor package for the Document Settings sidebar, and
- * is the same regardless of site language.
+ * The sidebar toggle is located by `aria-controls="edit-post:document"`,
+ * which is the same regardless of site language. The revisions button is
+ * located by findRevisionsButton().
  *
  * Falls back to the classic revisions screen if the button can't be
  * found within a short polling window (e.g. markup changes upstream, or
