@@ -702,11 +702,10 @@ test.describe( 'AI Workspace proposal card', () => {
 		const selectedCount = card.getByRole( 'status' );
 		await expect( selectedCount ).toHaveText( '0 items selected' );
 
-		// Each item in a batch is chosen deliberately, so none starts checked,
-		// and neither does "Select all".
+		// Each item in a batch is chosen deliberately, so none starts checked.
 		await expect(
-			card.getByRole( 'checkbox', { name: 'Select all' } )
-		).not.toBeChecked();
+			card.getByRole( 'button', { name: 'Select all', exact: true } )
+		).toBeVisible();
 		for ( const title of SERIES ) {
 			await expect(
 				card.getByRole( 'checkbox', { name: title } )
@@ -734,16 +733,21 @@ test.describe( 'AI Workspace proposal card', () => {
 		await expect( selectedCount ).toHaveText( '2 items selected' );
 
 		// "Select all" checks what is left, and clearing it unchecks everything.
-		const all = card.getByRole( 'checkbox', { name: 'Select all' } );
-		await expect( all ).not.toBeChecked();
-		await all.check();
+		const all = card.getByRole( 'button', {
+			name: 'Select all',
+			exact: true,
+		} );
+		await all.focus();
+		await all.press( 'Enter' );
 		await expect( create ).toHaveText( 'Create 3 drafts' );
 		for ( const title of SERIES ) {
 			await expect(
 				card.getByRole( 'checkbox', { name: title } )
 			).toBeChecked();
 		}
-		await all.uncheck();
+		await card
+			.getByRole( 'button', { name: 'Select none', exact: true } )
+			.press( 'Space' );
 		await expect( create ).toHaveText( 'Create 0 drafts' );
 		await expect( selectedCount ).toHaveText( '0 items selected' );
 

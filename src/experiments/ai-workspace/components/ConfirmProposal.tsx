@@ -909,61 +909,6 @@ export default function ConfirmProposal( {
 					: __( 'Check the ones you want.', 'ai' ) }
 			</p>
 
-			{ bulk.length > 0 && (
-				<div className="ai-workspace__proposal-actions">
-					<CheckboxControl
-						__nextHasNoMarginBottom
-						className="ai-workspace__proposal-select-all"
-						checked={ bulkChosen.length === bulk.length }
-						disabled={ 'working' === state }
-						indeterminate={
-							bulkChosen.length > 0 &&
-							bulkChosen.length < bulk.length
-						}
-						onChange={ ( isChecked: boolean ) =>
-							setSelected( ( current ) =>
-								isChecked
-									? [
-											...current,
-											...bulk.filter(
-												( key ) =>
-													! current.includes( key )
-											),
-									  ]
-									: current.filter(
-											( key ) => ! bulk.includes( key )
-									  )
-							)
-						}
-						label={ __( 'Select all', 'ai' ) }
-						help={
-							bulkSkips
-								? __(
-										'Items that would be published or made private are not included. Check those one by one.',
-										'ai'
-								  )
-								: undefined
-						}
-					/>
-					<span
-						className="ai-workspace__proposal-hint"
-						role="status"
-						aria-atomic="true"
-					>
-						{ sprintf(
-							/* translators: %d: number of selected proposal items. */
-							_n(
-								'%d item selected',
-								'%d items selected',
-								selected.length,
-								'ai'
-							),
-							selected.length
-						) }
-					</span>
-				</div>
-			) }
-
 			{ proposal.items.map( ( item ) => (
 				<div key={ item.key } className="ai-workspace__proposal-item">
 					<CheckboxControl
@@ -1024,7 +969,62 @@ export default function ConfirmProposal( {
 				>
 					{ __( 'Discard', 'ai' ) }
 				</Button>
+				{ bulk.length > 0 && (
+					<>
+						<Button
+							variant="link"
+							isDestructive={ bulkChosen.length === bulk.length }
+							disabled={ 'working' === state }
+							onClick={ () =>
+								setSelected( ( current ) =>
+									bulkChosen.length === bulk.length
+										? current.filter(
+												( key ) =>
+													! bulk.includes( key )
+										  )
+										: [
+												...current,
+												...bulk.filter(
+													( key ) =>
+														! current.includes(
+															key
+														)
+												),
+										  ]
+								)
+							}
+						>
+							{ bulkChosen.length === bulk.length
+								? __( 'Select none', 'ai' )
+								: __( 'Select all', 'ai' ) }
+						</Button>
+						<span
+							className="ai-workspace__proposal-hint"
+							role="status"
+							aria-atomic="true"
+						>
+							{ sprintf(
+								/* translators: %d: number of selected proposal items. */
+								_n(
+									'%d item selected',
+									'%d items selected',
+									selected.length,
+									'ai'
+								),
+								selected.length
+							) }
+						</span>
+					</>
+				) }
 			</div>
+			{ bulkSkips && (
+				<p className="ai-workspace__proposal-hint">
+					{ __(
+						'Items that would be published or made private are not included. Check those one by one.',
+						'ai'
+					) }
+				</p>
+			) }
 		</section>
 	);
 }
