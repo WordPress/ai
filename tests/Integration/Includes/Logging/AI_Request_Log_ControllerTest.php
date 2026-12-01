@@ -185,6 +185,72 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests source and failure filters, including older logs without a source.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_logs_filters_by_source_and_failure(): void {
+		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		$context = array(
+			'source' => array(
+				'type' => 'plugin',
+				'slug' => 'example',
+			),
+		);
+		$success = $this->insert_log( array( 'context' => $context ) );
+		$error   = $this->insert_log(
+			array(
+				'context' => $context,
+				'status'  => 'error',
+			)
+		);
+		$timeout = $this->insert_log(
+			array(
+				'context' => $context,
+				'status'  => 'timeout',
+			)
+		);
+
+		$other_source = $this->insert_log(
+			array(
+				'context' => array(
+					'source' => array(
+						'type' => 'plugin',
+						'slug' => 'Example',
+					),
+				),
+				'status'  => 'error',
+			)
+		);
+		$unattributed = $this->insert_log();
+
+		$cases = array(
+			array( 'plugin:example', '', array( $success, $error, $timeout ) ),
+			array( 'plugin:example', 'failed', array( $error, $timeout ) ),
+			array( 'plugin:Example', 'failed', array( $other_source ) ),
+			array( 'unattributed', '', array( $unattributed ) ),
+			array( 'unattributed', 'failed', array() ),
+		);
+
+		foreach ( $cases as [ $source, $status, $expected_ids ] ) {
+			$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
+			$request->set_query_params(
+				array(
+					'source' => $source,
+					'status' => $status,
+				)
+			);
+			$response = rest_get_server()->dispatch( $request );
+
+			$this->assertSame( 200, $response->get_status() );
+			$this->assertSame( (string) count( $expected_ids ), $response->get_headers()['X-WP-Total'] );
+			$this->assertEqualsCanonicalizing( $expected_ids, array_column( $response->get_data(), 'id' ) );
+		}
+	}
+
+	/**
 	 * Tests that get_log returns a single entry.
 	 *
 	 * @since 1.0.0
@@ -389,6 +455,7 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 		$expected_keys = array(
 			'type',
 			'status',
+			'source',
 			'provider',
 			'operation',
 			'user_id',

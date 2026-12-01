@@ -267,11 +267,12 @@ class Request_Source_Detector {
 		}
 
 		$theme = wp_get_theme( $slug );
+		$name  = $theme->exists() ? $theme->get( 'Name' ) : false;
 
 		return array(
 			'type' => 'theme',
 			'slug' => $slug,
-			'name' => $theme->exists() ? $theme->get( 'Name' ) : $slug,
+			'name' => is_string( $name ) && '' !== $name ? $name : $slug,
 			'file' => $relative,
 		);
 	}

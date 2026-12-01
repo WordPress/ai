@@ -151,17 +151,70 @@ test.describe( 'AI Request Logging Experiment', () => {
 				.first()
 		).toBeVisible( { timeout: 10000 } );
 
-		// Confirm the request is attributed to the AI plugin in the usage breakdown
-		await expect(
-			page.getByRole( 'heading', { name: 'Usage by source' } )
-		).toBeVisible();
-		const sourceRow = page.getByRole( 'row' ).filter( {
+		const sourceToggle = page.getByText( 'Usage by source', {
+			exact: true,
+		} );
+		const sourceTable = page.getByRole( 'table', {
+			name: 'Usage by source',
+		} );
+		await expect( sourceToggle ).toBeVisible();
+		await expect( sourceTable ).toBeHidden();
+		await sourceToggle.click();
+
+		const sourceRow = sourceTable.getByRole( 'row' ).filter( {
 			has: page.getByRole( 'rowheader', { name: 'AI', exact: true } ),
 		} );
-		await expect( sourceRow ).toBeVisible();
 		await expect(
 			sourceRow.getByRole( 'cell', { name: 'Plugin', exact: true } )
 		).toBeVisible();
+
+		const logs = page.getByRole( 'region', { name: 'Request logs' } );
+		const isSourceRequest = ( response, status ) => {
+			const url = new URL( response.url() );
+			const params = url.searchParams;
+			return (
+				response.ok() &&
+				params.get( 'source' ) === 'plugin:ai' &&
+				params.get( 'status' ) === status &&
+				params.get( 'page' ) === '1'
+			);
+		};
+
+		await sourceRow
+			.getByRole( 'button', { name: 'AI', exact: true } )
+			.click();
+		await expect(
+			logs.getByText( 'Source: AI', { exact: true } )
+		).toBeVisible();
+
+		const failedResponse = page.waitForResponse( ( response ) =>
+			isSourceRequest( response, 'failed' )
+		);
+		await sourceRow
+			.getByRole( 'button', { name: /failed requests? from AI/ } )
+			.click();
+		const failedLogs = await ( await failedResponse ).json();
+		expect( failedLogs.every( ( log ) => log.status !== 'success' ) ).toBe(
+			true
+		);
+		await expect(
+			logs.getByText( 'Failed requests from AI', { exact: true } )
+		).toBeVisible();
+
+		const requestsResponse = page.waitForResponse( ( response ) =>
+			isSourceRequest( response, null )
+		);
+		await sourceRow
+			.getByRole( 'button', { name: /^\d+ requests? from AI$/ } )
+			.click();
+		expect( await ( await requestsResponse ).json() ).not.toHaveLength( 0 );
+
+		await logs
+			.getByRole( 'button', { name: 'Clear source filter' } )
+			.click();
+		await expect(
+			logs.getByText( 'Source: AI', { exact: true } )
+		).toBeHidden();
 	} );
 
 	test( 'Period selector switches the table data window', async ( {

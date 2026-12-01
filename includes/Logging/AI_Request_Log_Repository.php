@@ -189,6 +189,7 @@ class AI_Request_Log_Repository {
 	 * @param array{
 	 *     type?: string,
 	 *     status?: string,
+	 *     source?: string,
 	 *     provider?: string,
 	 *     operation?: string,
 	 *     user_id?: int,
@@ -210,6 +211,7 @@ class AI_Request_Log_Repository {
 		$defaults = array(
 			'type'             => '',
 			'status'           => '',
+			'source'           => '',
 			'provider'         => '',
 			'operation'        => '',
 			'tokens_filter'    => '',
@@ -491,9 +493,27 @@ class AI_Request_Log_Repository {
 			$values[] = $args['type'];
 		}
 
-		if ( ! empty( $args['status'] ) ) {
+		if ( 'failed' === $args['status'] ) {
+			$where[] = "status <> 'success'";
+		} elseif ( ! empty( $args['status'] ) ) {
 			$where[]  = 'status = %s';
 			$values[] = $args['status'];
+		}
+
+		if ( '' !== $args['source'] ) {
+			$unattributed = 'unattributed' === $args['source'];
+
+			if ( ! $this->schema->has_source_column() ) {
+				// On an older schema, none of the rows have a stored source.
+				if ( ! $unattributed ) {
+					$where[] = '1=0';
+				}
+			} elseif ( $unattributed ) {
+				$where[] = "(source IS NULL OR source = '')";
+			} else {
+				$where[]  = 'source = %s';
+				$values[] = $args['source'];
+			}
 		}
 
 		if ( ! empty( $args['provider'] ) ) {
