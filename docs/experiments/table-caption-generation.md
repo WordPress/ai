@@ -16,7 +16,7 @@ The Table Caption Generation experiment adds a **Generate caption** button to th
 
 1. Configure a text-generation provider in **Settings → Connectors**.
 2. Enable **Table Caption Generation** in **Settings → AI**.
-3. Open a post or page, select a Table block, and open **AI table caption** in its block settings.
+3. Open a post or page, select a Table block, and open **Caption** in its block settings.
 4. Click **Generate caption**, then review or edit the suggestion.
 5. Choose **Apply caption**, **Discard**, or **Regenerate caption**.
 

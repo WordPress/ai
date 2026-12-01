@@ -40,7 +40,7 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 
 	return (
 		<InspectorControls>
-			<PanelBody title={ __( 'AI table caption', 'ai' ) } initialOpen>
+			<PanelBody title={ __( 'Caption', 'ai' ) } initialOpen>
 				<Flex direction="column" gap={ 3 }>
 					{ ! provider.hasProvider && (
 						<Notice status="warning" isDismissible={ false }>

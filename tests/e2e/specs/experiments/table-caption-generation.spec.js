@@ -158,7 +158,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		await openTable( admin, editor );
 		await expect(
 			page.getByRole( 'button', {
-				name: 'AI table caption',
+				name: 'Caption',
 				exact: true,
 			} )
 		).toHaveCount( 0 );
