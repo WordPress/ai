@@ -35,15 +35,6 @@ class Excerpt_Generation extends Abstract_Feature {
 	private const EXCERPT_FIELD_MODULE = '@ai/excerpt-field';
 
 	/**
-	 * The post types whose view configuration the experiment filters.
-	 *
-	 * @since x.x.x
-	 *
-	 * @var array<string, true>
-	 */
-	private array $filtered_view_configs = array();
-
-	/**
 	 * {@inheritDoc}
 	 */
 	public static function get_id(): string {
@@ -166,24 +157,18 @@ class Excerpt_Generation extends Abstract_Feature {
 	}
 
 	/**
-	 * Filters the view configuration of a post type, once.
+	 * Filters the view configuration of a post type.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param string $post_type The post type.
 	 */
 	private function filter_view_config( string $post_type ): void {
-		if ( isset( $this->filtered_view_configs[ $post_type ] ) ) {
-			return;
-		}
-
-		$this->filtered_view_configs[ $post_type ] = true;
-
 		add_filter(
 			"get_entity_view_config_posttype_{$post_type}",
-			function ( $data ) use ( $post_type ) {
-				return $this->keep_excerpt_summary_when_empty( $data, $post_type );
-			}
+			array( $this, 'keep_excerpt_summary_when_empty' ),
+			10,
+			2
 		);
 	}
 
@@ -192,12 +177,12 @@ class Excerpt_Generation extends Abstract_Feature {
 	 *
 	 * @since x.x.x
 	 *
-	 * @param \WP_View_Config_Data $data      The view configuration of the post type.
-	 * @param string               $post_type The post type.
+	 * @param \WP_View_Config_Data              $data   The view configuration of the post type.
+	 * @param array{kind: string, name: string} $entity The entity the configuration is built for.
 	 * @return \WP_View_Config_Data The view configuration.
 	 */
-	public function keep_excerpt_summary_when_empty( $data, string $post_type ) {
-		$fields = wp_get_registered_entity_fields( 'postType', $post_type );
+	public function keep_excerpt_summary_when_empty( $data, array $entity ) {
+		$fields = wp_get_registered_entity_fields( 'postType', $entity['name'] );
 		if ( ! in_array( 'excerpt', array_column( $fields, 'id' ), true ) ) {
 			return $data;
 		}
