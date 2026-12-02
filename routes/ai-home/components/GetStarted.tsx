@@ -305,7 +305,7 @@ function UseCaseCard( {
 					// translators: %s: Comma-separated list of AI tool names.
 					__( 'Needs another provider: %s', 'ai' ),
 					useCase.unsupported.join( ', ' )
-			  )
+				)
 			: '';
 
 	return (
@@ -684,11 +684,11 @@ export function GetStarted( {
 						'ai'
 					),
 					enabledCount
-			  )
+				)
 			: __(
 					'No tools are on right now. Choose use cases whenever you like.',
 					'ai'
-			  );
+				);
 
 	if ( step === 'connect' && hasCredentials ) {
 		pose = 'oops';
@@ -717,7 +717,7 @@ export function GetStarted( {
 						'ai'
 					),
 					providerName
-			  )
+				)
 			: __( "We're connected. What should I help with?", 'ai' );
 		intro = suggestedUseCase
 			? sprintf(
@@ -732,11 +732,11 @@ export function GetStarted( {
 							__( "I'd start with %s.", 'ai' ),
 							suggestedUseCase.label
 						)
-			  )
+				)
 			: __(
 					"Pick as many as you like. I won't turn anything on until you say so.",
 					'ai'
-			  );
+				);
 	} else if ( step === 'try' ) {
 		pose = 'navigating';
 		heading = sprintf(

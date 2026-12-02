@@ -226,6 +226,13 @@ body.settings_page_ai-wp-admin {
  * Get started guide: Wapuu leads the owner through connecting a provider,
  * choosing use cases and trying a tool.
  */
+// These design tokens were renamed in WordPress 7.1, so each falls back to its
+// 7.0 name and then to a fixed colour.
+// @todo Drop the fallbacks when WP7.0 is no longer supported.
+$guide-text: var(--wpds-color-foreground-content-neutral, var(--wpds-color-fg-content-neutral, #1e1e1e));
+$guide-text-weak: var(--wpds-color-foreground-content-neutral-weak, var(--wpds-color-fg-content-neutral-weak, #757575));
+$guide-surface: var(--wpds-color-background-surface-neutral-strong, var(--wpds-color-bg-surface-neutral-strong, #fff));
+
 // The open guide is wider than the list of settings below it, so its use
 // cases fit side by side. It is sized against the screen's content area, so
 // the settings column, and the room beside it for snackbars, stay as they were.
@@ -244,7 +251,7 @@ div:has(> .ai-settings-page) {
 	padding: 20px;
 	border: 1px solid var(--wpds-color-stroke-surface-neutral-weak, #ddd);
 	border-radius: 8px;
-	background: var(--wpds-color-bg-surface-neutral-strong, #fff);
+	background: $guide-surface;
 
 	*,
 	*::before,
@@ -276,11 +283,11 @@ div:has(> .ai-settings-page) {
 	align-items: center;
 	gap: 6px;
 	margin: 0;
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	color: $guide-text-weak;
 	font-size: 13px;
 
 	&.is-current {
-		color: var(--wpds-color-fg-content-neutral, #1e1e1e);
+		color: $guide-text;
 		font-weight: 600;
 	}
 }
@@ -322,7 +329,7 @@ div:has(> .ai-settings-page) {
 	cursor: pointer;
 
 	&:disabled {
-		color: var(--wpds-color-fg-content-neutral-weak, #757575);
+		color: $guide-text-weak;
 		cursor: default;
 	}
 }
@@ -344,7 +351,7 @@ div:has(> .ai-settings-page) {
 
 	p {
 		margin: 4px 0 0;
-		color: var(--wpds-color-fg-content-neutral-weak, #757575);
+		color: $guide-text-weak;
 		font-size: 13px;
 		line-height: 1.5;
 	}
@@ -392,7 +399,7 @@ div:has(> .ai-settings-page) {
 	flex-direction: column;
 	border: 1px solid var(--wpds-color-stroke-surface-neutral, #ccc);
 	border-radius: 8px;
-	background: var(--wpds-color-bg-surface-neutral-strong, #fff);
+	background: $guide-surface;
 
 	&.is-chosen {
 		border-color: var(--wp-admin-theme-color, #3858e9);
@@ -438,7 +445,7 @@ div:has(> .ai-settings-page) {
 
 	&:has(input:disabled) {
 		cursor: default;
-		color: var(--wpds-color-fg-content-neutral-weak, #757575);
+		color: $guide-text-weak;
 	}
 
 	// The text fills the row, so the Auto badge sits at the card's edge.
@@ -456,7 +463,7 @@ div:has(> .ai-settings-page) {
 	line-height: 1.4;
 
 	> span:last-child:not(:first-child) {
-		color: var(--wpds-color-fg-content-neutral-weak, #757575);
+		color: $guide-text-weak;
 		font-size: 12px;
 	}
 }
@@ -489,7 +496,7 @@ div:has(> .ai-settings-page) {
 .ai-get-started__note {
 	margin: 0;
 	padding: 0 12px 10px;
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	color: $guide-text-weak;
 	font-size: 12px;
 	line-height: 1.4;
 }
@@ -503,7 +510,7 @@ div:has(> .ai-settings-page) {
 }
 
 .ai-get-started__count {
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	color: $guide-text-weak;
 	font-size: 12px;
 }
 
@@ -513,7 +520,7 @@ div:has(> .ai-settings-page) {
 	align-items: center;
 	gap: 4px;
 	margin: 12px 0 0;
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	color: $guide-text-weak;
 	font-size: 12px;
 }
 
@@ -535,7 +542,7 @@ div:has(> .ai-settings-page) {
 }
 
 .ai-get-started__start-label {
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	color: $guide-text-weak;
 	font-size: 11px;
 	font-weight: 500;
 	text-transform: uppercase;
@@ -562,7 +569,7 @@ div:has(> .ai-settings-page) {
 
 .ai-get-started__status {
 	margin: 12px 0 0;
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	color: $guide-text-weak;
 	font-size: 12px;
 	line-height: 1.4;
 }
@@ -588,7 +595,7 @@ div:has(> .ai-settings-page) {
 
 .ai-get-started__resting-text {
 	flex: 1 1 auto;
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	color: $guide-text-weak;
 	font-size: 13px;
 }
 

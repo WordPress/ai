@@ -863,7 +863,7 @@ function AISettingsPage() {
 		() =>
 			Array.isArray( onboardingSelectedValue )
 				? toStringList( onboardingSelectedValue )
-				: onboarding?.selected ?? [],
+				: ( onboarding?.selected ?? [] ),
 		[ onboarding, onboardingSelectedValue ]
 	);
 	const onboardingCompleted = Boolean(
@@ -1054,11 +1054,11 @@ function AISettingsPage() {
 					? __(
 							'The AI plugin requires a valid AI Connector to function properly. Verify you have one or more AI Connectors configured.',
 							'ai'
-					  )
+						)
 					: __(
 							"Your configured AI Connectors don't support text generation, which most AI features require.",
 							'ai'
-					  ) }
+						) }
 			</Notice.Description>
 			{ PAGE_DATA.connectorsUrl && (
 				<Notice.Actions>
