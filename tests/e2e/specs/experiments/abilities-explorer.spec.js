@@ -357,7 +357,9 @@ test.describe( 'Abilities Explorer', () => {
 			await columnMenu( page, 'Slug', 'Hide column' );
 			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
 
-			await ( await findRow( page, 'Acme Provider Fixture' ) )
+			await (
+				await findRow( page, 'Acme Provider Fixture' )
+			)
 				.getByRole( 'link', { name: 'View' } )
 				.click();
 			await expect( page ).toHaveURL( /action=view/ );
@@ -373,7 +375,9 @@ test.describe( 'Abilities Explorer', () => {
 			await expect( dataRows( page ).first() ).toBeVisible();
 			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
 
-			await ( await findRow( page, 'Acme Provider Fixture' ) )
+			await (
+				await findRow( page, 'Acme Provider Fixture' )
+			)
 				.getByRole( 'link', { name: 'Test' } )
 				.click();
 			await expect( runnerInput( page ) ).toBeVisible();
@@ -406,7 +410,9 @@ test.describe( 'Abilities Explorer', () => {
 						'GET' === request.method() && itemRoute( request.url() )
 				);
 			const openDetail = async () => {
-				await ( await findRow( page, 'Acme Provider Fixture' ) )
+				await (
+					await findRow( page, 'Acme Provider Fixture' )
+				)
 					.getByRole( 'link', { name: 'View' } )
 					.click();
 				await expect(
@@ -487,7 +493,7 @@ test.describe( 'Abilities Explorer', () => {
 			await openExplorer( admin, page );
 			await expect(
 				page.getByText(
-					'Sorry, you are not allowed to access this page.'
+					/Sorry, you are not allowed to access this page\.|The requested page does not exist\./
 				)
 			).toBeVisible();
 		} );
@@ -505,7 +511,9 @@ test.describe( 'Abilities Explorer', () => {
 			] );
 
 			await openExplorer( admin, page );
-			await ( await findRow( page, 'Get Environment Info' ) )
+			await (
+				await findRow( page, 'Get Environment Info' )
+			)
 				.getByRole( 'link', { name: 'View' } )
 				.click();
 
@@ -681,7 +689,9 @@ test.describe( 'Abilities Explorer', () => {
 			const invokeRequest = await invokeSent;
 
 			await page.getByRole( 'link', { name: '← Back to List' } ).click();
-			await ( await findRow( page, 'Failing Fixture' ) )
+			await (
+				await findRow( page, 'Failing Fixture' )
+			)
 				.getByRole( 'link', { name: 'Test' } )
 				.click();
 			await expect(

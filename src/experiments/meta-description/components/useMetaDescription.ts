@@ -97,8 +97,7 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 		( select ) => {
 			const editor = select( editorStore );
 			const currentMeta = editor.getEditedPostAttribute( 'meta' ) as
-				| Record< string, string >
-				| undefined;
+				Record< string, string > | undefined;
 
 			return {
 				postId: editor.getCurrentPostId() as number,
@@ -190,8 +189,8 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 			const message =
 				typeof error === 'string'
 					? error
-					: error?.message ??
-					  __( 'Failed to generate meta description.', 'ai' );
+					: ( error?.message ??
+						__( 'Failed to generate meta description.', 'ai' ) );
 
 			createErrorNotice( message, {
 				id: NOTICE_ID,

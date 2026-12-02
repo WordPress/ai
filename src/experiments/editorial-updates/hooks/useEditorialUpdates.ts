@@ -17,6 +17,7 @@ import { store as noticesStore } from '@wordpress/notices';
 /**
  * Internal dependencies
  */
+import type { MetadataActions } from '../../../types/wordpress-data';
 import {
 	flattenBlocks,
 	getBlockText,
@@ -338,9 +339,10 @@ export function useEditorialUpdates(): {
 					)
 				);
 
-				dispatch( coreStore ).invalidateResolutionForStoreSelector(
-					'getEntityRecords'
-				);
+				// @todo Drop the type cast once `@wordpress/data` types include metadata actions.
+				(
+					dispatch( coreStore ) as unknown as MetadataActions
+				 ).invalidateResolutionForStoreSelector( 'getEntityRecords' );
 			}
 
 			if ( staleBlocks > 0 ) {
@@ -382,8 +384,7 @@ export function useEditorialUpdates(): {
 				await dispatch( editorStore ).savePost();
 				const { aiEditorialUpdatesData } = window as any;
 				const restRoute = aiEditorialUpdatesData?.rest_route as
-					| string
-					| undefined;
+					string | undefined;
 
 				let lastRevisionId: number | null = null;
 				try {
@@ -400,8 +401,7 @@ export function useEditorialUpdates(): {
 				}
 
 				const adminUrl = aiEditorialUpdatesData?.admin_url as
-					| string
-					| undefined;
+					string | undefined;
 				const editorSettings = select(
 					editorStore
 				).getEditorSettings() as {
@@ -415,7 +415,7 @@ export function useEditorialUpdates(): {
 							lastRevisionId,
 							adminUrl,
 							disableVisualRevisions,
-					  } )
+						} )
 					: [];
 
 				dispatch( noticesStore ).createSuccessNotice(

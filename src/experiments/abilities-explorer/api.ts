@@ -188,11 +188,7 @@ export function createResponseSequencer(): ResponseSequencer {
  * How a failed request is presented. `turned-off` and `lost-permission` are fatal.
  */
 export type ExplorerErrorKind =
-	| 'turned-off'
-	| 'lost-permission'
-	| 'not-found'
-	| 'aborted'
-	| 'failure';
+	'turned-off' | 'lost-permission' | 'not-found' | 'aborted' | 'failure';
 
 export interface ExplorerError {
 	kind: ExplorerErrorKind;

@@ -806,7 +806,7 @@ function itemXml( p ) {
 	const category = p.category
 		? `\t\t<category domain="category" nicename="${
 				p.category.slug
-		  }">${ cdata( p.category.name ) }</category>\n`
+			}">${ cdata( p.category.name ) }</category>\n`
 		: '';
 	return (
 		'\t<item>\n' +
