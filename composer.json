@@ -18,12 +18,12 @@
 		"phpstan/phpstan-phpunit": "^2.1.2",
 		"phpstan/phpstan": "^2.3.5",
 		"phpunit/phpunit": "^9.6",
+		"sirbrillig/phpcs-variable-analysis": "3.0.0 as 2.13",
 		"slevomat/coding-standard": "^8.0",
 		"szepeviktor/phpstan-wordpress": "^2.0.4",
 		"wp-coding-standards/wpcs": "^3.4.0",
 		"wp-phpunit/wp-phpunit": "^7.1",
-		"yoast/phpunit-polyfills": "^4.0",
-		"sirbrillig/phpcs-variable-analysis": "3.0.0 as 2.13"
+		"yoast/phpunit-polyfills": "^4.0"
 	},
 	"autoload": {
 		"psr-4": {
