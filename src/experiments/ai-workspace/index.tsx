@@ -367,6 +367,7 @@ function WorkspaceApp( { data }: { data: LocalizedData } ) {
 		if (
 			! active ||
 			active === inputRef.current.ownerDocument.body ||
+			'true' === active.getAttribute( 'aria-disabled' ) ||
 			inputRef.current.form?.contains( active )
 		) {
 			inputRef.current.focus();

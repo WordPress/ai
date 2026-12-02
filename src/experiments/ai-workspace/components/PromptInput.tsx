@@ -69,7 +69,6 @@ export default function PromptInput( {
 	return (
 		<div className="ai-workspace__composer-fields">
 			<TextareaControl
-				__nextHasNoMarginBottom
 				hideLabelFromVision
 				ref={ inputRef }
 				label={ __( 'Message', 'ai' ) }
@@ -82,7 +81,6 @@ export default function PromptInput( {
 				aria-keyshortcuts="Meta+Enter Control+Enter"
 				rows={ 3 }
 				value={ value }
-				// Editable while a turn runs, so the next message can be drafted.
 				// Read-only rather than disabled while busy, so focus stays here.
 				readOnly={ isBusy }
 				onChange={ onChange }
