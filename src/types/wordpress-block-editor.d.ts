@@ -1,7 +1,7 @@
 /**
- * Module augmentation to declare BlockSettingsMenuControls, which is exported
- * from the `@wordpress/block-editor` JS bundle but missing from its type
- * declarations.
+ * Stubs for types used by `@wordpress/block-editor` that WP7.0 supports but are missing from its type declarations.
+ *
+ * @todo Reevaluate (and drop) when the package is updated with the minimum WordPress version that includes these type declarations.
  */
 
 /**
