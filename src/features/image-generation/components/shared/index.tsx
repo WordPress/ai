@@ -98,7 +98,7 @@ export function PromptForm( {
 										url: connectorsUrl,
 										variant: 'link',
 									},
-							  ]
+								]
 							: []
 					}
 				>

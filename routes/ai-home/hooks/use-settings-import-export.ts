@@ -8,6 +8,11 @@ import { useCallback, useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 
+/**
+ * Internal dependencies
+ */
+import type { MetadataActions } from '../../../src/types/wordpress-data';
+
 /** Shape of an AI settings export payload (matches the PHP schema). */
 export interface ExportPayload {
 	version: number;
@@ -181,12 +186,11 @@ export function useSettingsImportExport(): UseSettingsImportExportReturn {
 				data: pendingImport,
 			} );
 			setPendingImport( null );
-			// Invalidate the cached site entity so the store immediately
-			// re-fetches the new values from the server, updating the UI
-			// without requiring a manual page refresh.
-			registry
-				.dispatch( coreStore )
-				.invalidateResolution( 'getEntityRecord', [ 'root', 'site' ] );
+			// Invalidate the cache so the store re-fetches the new values from the server without a page refresh.
+			// @todo Drop the type cast once `@wordpress/data` types include metadata actions.
+			(
+				registry.dispatch( coreStore ) as unknown as MetadataActions
+			 ).invalidateResolution( 'getEntityRecord', [ 'root', 'site' ] );
 			createSuccessNotice(
 				response?.message ??
 					__( 'Settings imported successfully.', 'ai' ),

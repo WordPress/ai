@@ -143,7 +143,7 @@ export default function RenameModalButton( {
 					? inputElement
 					: formElement?.querySelector< HTMLInputElement >(
 							'input.components-text-control__input, input[type="text"]'
-					  );
+						);
 
 			if ( targetInput ) {
 				setInputValue( targetInput, result );

@@ -25,9 +25,10 @@
 	.components-checkbox-control:has(:disabled) {
 		svg.components-checkbox-control__checked,
 		svg.components-checkbox-control__indeterminate {
+			// @todo Drop fallback when WP7.0 is no longer supported.
 			color: var(
 				--wpds-color-foreground-interactive-neutral-disabled,
-				#8d8d8d
+				var(--wpds-color-fg-interactive-neutral-disabled, #8d8d8d)
 			);
 		}
 	}
@@ -176,7 +177,8 @@ body:has(.ai-settings-page) .components-popover {
 .ai-access-restricted-notice {
 	margin: 8px 0 0;
 	font-size: 12px;
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	// @todo Drop fallback when WP7.0 is no longer supported.
+	color: var(--wpds-color-foreground-content-neutral-weak, var(--wpds-color-fg-content-neutral-weak, #757575));
 }
 
 /**

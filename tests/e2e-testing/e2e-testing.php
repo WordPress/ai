@@ -352,7 +352,7 @@ if ( interface_exists( '\WordPress\AI\Stats\Stats_Provider_Interface' ) ) {
 	add_filter(
 		'wpai_stats_providers',
 		function ( array $providers ): array {
-			$providers[] = new AI_E2E_Fake_Stats_Provider();
+			$providers[] = AI_E2E_Fake_Stats_Provider::class;
 			return $providers;
 		}
 	);

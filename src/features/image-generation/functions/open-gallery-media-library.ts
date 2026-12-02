@@ -98,7 +98,7 @@ function addSelectionToGallery(
 			typeof image.caption === 'object' &&
 			image.caption?.raw !== undefined
 				? image.caption.raw
-				: ( image.caption as string ) ?? '';
+				: ( ( image.caption as string ) ?? '' );
 		return createBlock( 'core/image', {
 			id: image.id,
 			url: image.url ?? '',
@@ -269,15 +269,11 @@ export function openGalleryMediaLibraryWithImage(
 				return {
 					id: ( model.get?.( 'id' ) ?? json.id ) as number,
 					url: ( model.get?.( 'url' ) ?? json.url ) as
-						| string
-						| undefined,
+						string | undefined,
 					caption: ( model.get?.( 'caption' ) ?? json.caption ) as
-						| string
-						| { raw?: string }
-						| undefined,
+						string | { raw?: string } | undefined,
 					alt: ( model.get?.( 'alt' ) ?? json.alt ) as
-						| string
-						| undefined,
+						string | undefined,
 				};
 			} );
 

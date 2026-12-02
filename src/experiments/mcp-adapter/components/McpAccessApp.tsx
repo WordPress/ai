@@ -88,11 +88,11 @@ function autoinstallMessage( plugin: McpPluginState, canFix: boolean ): string {
 			? __(
 					'It is installed and activated automatically when an administrator with plugin-install permissions next visits the dashboard.',
 					'ai'
-			  )
+				)
 			: __(
 					'It is activated automatically when an administrator with plugin-activation permissions next visits the dashboard.',
 					'ai'
-			  );
+				);
 	}
 
 	return __(
@@ -109,7 +109,7 @@ function installLabel( plugin: McpPluginState, isInstalling: boolean ): string {
 					/* translators: %s: plugin slug. */
 					__( 'Install & activate %s', 'ai' ),
 					plugin.slug
-			  );
+				);
 	}
 
 	return isInstalling
@@ -118,7 +118,7 @@ function installLabel( plugin: McpPluginState, isInstalling: boolean ): string {
 				/* translators: %s: plugin slug. */
 				__( 'Activate %s', 'ai' ),
 				plugin.slug
-		  );
+			);
 }
 
 export default function McpAccessApp() {
@@ -384,7 +384,7 @@ export default function McpAccessApp() {
 										variant: 'secondary',
 										disabled: isInstalling,
 									},
-							  ]
+								]
 							: []
 					}
 				>
@@ -393,11 +393,11 @@ export default function McpAccessApp() {
 							? __(
 									'The <a>MCP Adapter plugin</a> is not active. Exposure choices are saved and take effect once it is active.',
 									'ai'
-							  )
+								)
 							: __(
 									'The <a>MCP Adapter plugin</a> is installed but not active. Exposure choices are saved and take effect once it is active.',
 									'ai'
-							  ),
+								),
 						{
 							a: (
 								<ExternalLink href={ PLUGIN_URL }>

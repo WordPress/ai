@@ -33,6 +33,32 @@ type TypeAheadBlockProps = {
 };
 
 /**
+ * Whether an event belongs to the rich text of a block.
+ *
+ * @param event    The event.
+ * @param editable The rich text element of the block.
+ * @return Whether the event is for the rich text.
+ */
+const isEventInEditable = ( event: Event, editable: HTMLElement ): boolean => {
+	// Listened to on a document, so the target is a node. Not checked with
+	// `instanceof Node`: the canvas iframe has its own `Node`.
+	const target = event.target as Node;
+	if ( editable.contains( target ) ) {
+		return true;
+	}
+
+	// The event comes from an editing host around the block (the 7.2 canvas),
+	// not from elsewhere in the document such as the sidebar.
+	const anchorNode = editable.ownerDocument.getSelection()?.anchorNode;
+
+	return (
+		target.contains( editable ) &&
+		!! anchorNode &&
+		editable.contains( anchorNode )
+	);
+};
+
+/**
  * Block wrapper that adds type-ahead behavior to supported blocks.
  *
  * @param {Object}                            props            Block wrapper props.
@@ -85,9 +111,16 @@ const TypeAheadBlock = ( {
 			setSuggestion( null );
 		};
 
-		editable.addEventListener( 'input', handleInput );
+		const doc = editable.ownerDocument;
+		const onInput = ( event: Event ) => {
+			if ( isEventInEditable( event, editable ) ) {
+				handleInput();
+			}
+		};
+
+		doc.addEventListener( 'input', onInput, true );
 		return () => {
-			editable.removeEventListener( 'input', handleInput );
+			doc.removeEventListener( 'input', onInput, true );
 		};
 	}, [ editable, cancelPendingRequest, setSuggestion ] );
 
@@ -267,6 +300,10 @@ const TypeAheadBlock = ( {
 		}
 
 		const handleKeyDown = ( event: KeyboardEvent ) => {
+			if ( ! isEventInEditable( event, editable ) ) {
+				return;
+			}
+
 			if ( suggestion && event.key === 'Tab' && ! event.shiftKey ) {
 				event.preventDefault();
 				acceptSuggestion( 'all' );
@@ -297,8 +334,9 @@ const TypeAheadBlock = ( {
 			}
 		};
 
-		editable.addEventListener( 'keydown', handleKeyDown );
-		return () => editable.removeEventListener( 'keydown', handleKeyDown );
+		const doc = editable.ownerDocument;
+		doc.addEventListener( 'keydown', handleKeyDown, true );
+		return () => doc.removeEventListener( 'keydown', handleKeyDown, true );
 	}, [
 		editable,
 		suggestion,
@@ -314,7 +352,7 @@ const TypeAheadBlock = ( {
 				ownerDocument={ caret?.ownerDocument ?? document }
 				rect={ rect }
 				container={ editable ?? null }
-				text={ caretAtEnd ? suggestion?.text ?? null : null }
+				text={ caretAtEnd ? ( suggestion?.text ?? null ) : null }
 			/>
 			<TypeAheadLoadingIndicator
 				ownerDocument={ caret?.ownerDocument ?? document }

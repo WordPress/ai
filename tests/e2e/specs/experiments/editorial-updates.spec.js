@@ -523,7 +523,7 @@ test.describe( 'Editorial Updates Experiment', () => {
 				const url =
 					typeof resource === 'string'
 						? resource
-						: resource?.url ?? '';
+						: ( resource?.url ?? '' );
 				const decoded = decodeURIComponent( url );
 				if (
 					decoded.includes( 'wp-abilities' ) &&

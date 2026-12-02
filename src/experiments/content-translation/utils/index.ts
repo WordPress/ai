@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { getBlockType, type Block } from '@wordpress/blocks';
+import { getBlockType, type BlockInstance } from '@wordpress/blocks';
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { select } from '@wordpress/data';
 
@@ -162,7 +162,9 @@ function setAttributeValue(
  * @param block The block to inspect.
  * @return The block's translatable segments.
  */
-export function getTranslatableSegments( block: Block ): TranslatableSegment[] {
+export function getTranslatableSegments(
+	block: BlockInstance
+): TranslatableSegment[] {
 	if ( TRANSLATION_EXCLUDED_BLOCK_TYPES.includes( block.name ) ) {
 		return [];
 	}
