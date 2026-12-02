@@ -150,6 +150,11 @@ module.exports = {
 			'src/experiments/comment-moderation',
 			'index.tsx'
 		),
+		'experiments/comment-draft-check': path.resolve(
+			process.cwd(),
+			'src/experiments/comment-moderation',
+			'draft-check.ts'
+		),
 		'experiments/suggest-reply': path.resolve(
 			process.cwd(),
 			'src/experiments/suggest-reply',
