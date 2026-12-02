@@ -21,7 +21,7 @@ import {
 	registerSummaryBlockAttribute,
 } from './utils';
 import { registerCoreBlocks } from '@wordpress/block-library';
-import { parse, serialize } from '@wordpress/blocks';
+import { type BlockInstance, parse, serialize } from '@wordpress/blocks';
 
 type BulkData = {
 	postIds: number[];
@@ -172,8 +172,10 @@ async function processBulkSummary(): Promise< void > {
 
 			if ( existingSummaryBlock ) {
 				// Replace inner blocks of the existing group to preserve its attributes.
-				existingSummaryBlock.innerBlocks =
-					createSummaryInnerBlocks( summary );
+				// @todo Drop the type cast once `@wordpress/data` types include metadata actions.
+				(
+					existingSummaryBlock as { innerBlocks: BlockInstance[] }
+				 ).innerBlocks = createSummaryInnerBlocks( summary );
 			} else {
 				// Prepend a new summary group block at the top.
 				const summaryBlock = createSummaryBlock( summary );
