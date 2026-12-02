@@ -57,6 +57,13 @@ final class Draft_Check {
 	private const SITE_LIMIT = 90;
 
 	/**
+	 * Attempts to take the budget lock, 25ms apart, before skipping the check.
+	 *
+	 * @since x.x.x
+	 */
+	private const LOCK_ATTEMPTS = 5;
+
+	/**
 	 * Owning experiment.
 	 *
 	 * @since x.x.x
@@ -250,8 +257,16 @@ final class Draft_Check {
 		$visitor_limit = max( 0, (int) apply_filters( 'wpai_comment_moderation_draft_visitor_limit', self::VISITOR_LIMIT ) );
 
 		$lock = new Lock( 'comment_draft_check_budget', 5 );
-		if ( ! $lock->acquire() ) {
-			return false;
+
+		// The lock covers only a few queries, so wait briefly instead of failing a check that overlaps another.
+		$attempts = 1;
+		while ( ! $lock->acquire() ) {
+			if ( $attempts >= self::LOCK_ATTEMPTS ) {
+				return false;
+			}
+
+			++$attempts;
+			usleep( 25000 );
 		}
 
 		try {
