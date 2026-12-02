@@ -235,15 +235,33 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	 * Checks that an invalid draft never reaches the provider.
 	 *
 	 * @since x.x.x
+	 *
+	 * @dataProvider invalid_drafts
+	 *
+	 * @param string $text Draft text.
 	 */
-	public function test_blank_draft_is_rejected_before_generation(): void {
+	public function test_invalid_draft_is_rejected_before_generation( string $text ): void {
 		$this->register_experiment();
 		$this->stub_provider( '', 0 );
 
-		$response = $this->check_draft( '   ' );
+		$response = $this->check_draft( $text );
 
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'invalid_comment_draft', $response->get_data()['code'] );
+	}
+
+	/**
+	 * Provides drafts the endpoint should reject.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{string}> Draft text.
+	 */
+	public function invalid_drafts(): array {
+		return array(
+			'blank'    => array( '   ' ),
+			'too long' => array( str_repeat( 'a', 5001 ) ),
+		);
 	}
 
 	/**

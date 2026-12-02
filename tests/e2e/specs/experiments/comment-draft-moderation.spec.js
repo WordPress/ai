@@ -178,6 +178,26 @@ test.describe( 'Comment draft moderation', () => {
 		expect( calls ).toBe( 1 );
 	} );
 
+	test( 'posts a draft over the length cap without checking it', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		const post = await createPost( requestUtils );
+		const long = `${ constructive } ${ 'a'.repeat( 5000 ) }`;
+		let calls = 0;
+		await page.route( route, async ( request ) => {
+			calls++;
+			await request.fulfill( { json: { blocked: false } } );
+		} );
+		await page.goto( post.link );
+		await page.locator( '#comment' ).fill( long );
+		await page.getByRole( 'button', { name: 'Post Comment' } ).click();
+		await expect(
+			page.locator( '.comment-content' ).getByText( constructive )
+		).toBeVisible();
+		expect( calls ).toBe( 0 );
+	} );
+
 	test( 'waits for the check already running for the submitted text', async ( {
 		page,
 		requestUtils,

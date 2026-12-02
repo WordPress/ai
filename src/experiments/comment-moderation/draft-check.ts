@@ -12,6 +12,8 @@ import './draft-check.scss';
 const DEBOUNCE_MS = 1500;
 const TIMEOUT_MS = 6000;
 const MIN_IDLE_LENGTH = 20;
+// Longer drafts aren't checked in the form. Keep in step with Draft_Check::MAX_LENGTH.
+const MAX_LENGTH = 5000;
 
 type Verdict = 'allowed' | 'blocked' | 'unavailable';
 type SubmitAttempt = { text: string; submitter: HTMLElement | null };
@@ -237,7 +239,11 @@ function enhanceCommentForm( marker: HTMLElement, index: number ): void {
 			hideChecking();
 		}
 
-		if ( ! composing && text.trim().length >= MIN_IDLE_LENGTH ) {
+		if (
+			! composing &&
+			text.trim().length >= MIN_IDLE_LENGTH &&
+			text.length <= MAX_LENGTH
+		) {
 			timer = setTimeout( () => {
 				if ( field.value === text ) {
 					void analyze( text );
@@ -270,6 +276,7 @@ function enhanceCommentForm( marker: HTMLElement, index: number ): void {
 		const text = field.value;
 		if (
 			! text.trim() ||
+			text.length > MAX_LENGTH ||
 			( checked?.text === text && checked.verdict !== 'blocked' )
 		) {
 			return;

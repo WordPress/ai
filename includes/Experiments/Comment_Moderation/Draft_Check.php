@@ -36,11 +36,12 @@ final class Draft_Check {
 	private const ROUTE = '/comment-draft-check';
 
 	/**
-	 * Maximum draft size in bytes. Matches the limit for saved comments in core.
+	 * Maximum draft length in characters. Longer drafts skip the form check and rely on
+	 * moderation after they're saved. Keep in step with MAX_LENGTH in draft-check.ts.
 	 *
 	 * @since x.x.x
 	 */
-	private const MAX_BYTES = 65525;
+	private const MAX_LENGTH = 5000;
 
 	/**
 	 * Maximum provider calls per minute per visitor.
@@ -191,7 +192,7 @@ final class Draft_Check {
 	 */
 	public function check( WP_REST_Request $request ) {
 		$text = $request->get_json_params()['text'] ?? null;
-		if ( ! is_string( $text ) || '' === trim( $text ) || strlen( $text ) > self::MAX_BYTES ) {
+		if ( ! is_string( $text ) || '' === trim( $text ) || mb_strlen( $text ) > self::MAX_LENGTH ) {
 			return new WP_Error( 'invalid_comment_draft', __( 'The comment text is empty or too long.', 'ai' ), array( 'status' => 400 ) );
 		}
 
