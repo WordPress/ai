@@ -10,7 +10,7 @@ import { __ } from '@wordpress/i18n';
 import './draft-check.scss';
 
 const DEBOUNCE_MS = 1500;
-const TIMEOUT_MS = 4000;
+const TIMEOUT_MS = 6000;
 const MIN_IDLE_LENGTH = 20;
 
 type Verdict = 'allowed' | 'blocked' | 'unavailable';

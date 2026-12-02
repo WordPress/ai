@@ -16,6 +16,7 @@ use WordPress\AI\Asset_Loader;
 use WordPress\AI\Background\Lock;
 use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
 
+use function WordPress\AI\get_default_request_timeout;
 use function WordPress\AI\has_ai_credentials;
 
 defined( 'ABSPATH' ) || exit;
@@ -196,9 +197,10 @@ final class Draft_Check {
 		}
 
 		// An unsent draft can contain text the visitor later removes or never posts.
-		$limit_timeout = static function ( \WP_AI_Client_Prompt_Builder $builder ): \WP_AI_Client_Prompt_Builder {
+		$timeout       = get_default_request_timeout( Comment_Moderation::get_id(), 4 );
+		$limit_timeout = static function ( \WP_AI_Client_Prompt_Builder $builder ) use ( $timeout ): \WP_AI_Client_Prompt_Builder {
 			$options = new RequestOptions();
-			$options->setTimeout( 4 );
+			$options->setTimeout( $timeout );
 			return $builder->using_request_options( $options );
 		};
 

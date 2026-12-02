@@ -33,7 +33,7 @@ In **Settings → AI**, turn on **Advanced settings**, then enable **Check comme
 
 The form sends only the draft text to the configured AI provider after the reader pauses for 1.5 seconds or tries to submit text that hasn't been checked. Drafts shorter than 20 characters are checked on submit. The form reuses the result for unchanged text. When the sentiment is negative and the toxicity score reaches 0.7 (70%) by default, the form asks the reader to revise their comment. Editing lets them check the new text.
 
-A spinner and checking message appear next to **Post Comment** while a request runs. Checks run one at a time. When a reader submits revised text during an older check, the current text gets its own four-second timeout after the older check finishes. This can take up to eight seconds in total.
+A spinner and checking message appear next to **Post Comment** while a request runs. Checks run one at a time. When a reader submits revised text during an older check, the current text gets its own six-second wait after the older check finishes. This can take up to 12 seconds in total. The server gives the AI provider four seconds by default; developers can change that with the `wpai_default_request_timeout` filter for the `comment-moderation` feature ID, but the form still stops waiting after six seconds.
 
 Readers can still submit if the check fails, times out, or reaches the server's request limit. The draft threshold only applies to the browser form. WordPress still accepts submissions made without JavaScript and the automatic moderation rule below applies to eligible comments after they're saved.
 

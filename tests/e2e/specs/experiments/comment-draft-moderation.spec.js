@@ -300,7 +300,7 @@ test.describe( 'Comment draft moderation', () => {
 		).toContainText( 'Checking your comment' );
 		await expect(
 			page.locator( '.comment-content' ).getByText( constructive )
-		).toBeVisible();
+		).toBeVisible( { timeout: 9500 } );
 		expect( calls ).toBe( 1 );
 	} );
 
@@ -309,7 +309,7 @@ test.describe( 'Comment draft moderation', () => {
 		requestUtils,
 	} ) => {
 		const post = await createPost( requestUtils );
-		// Neither request responds. Each check gets four seconds, including the revised text.
+		// Neither request responds. Each check gets six seconds, including the revised text.
 		await page.route( route, () => {} );
 		await page.goto( post.link );
 		const first = page.waitForRequest( draftRoute );
@@ -320,7 +320,7 @@ test.describe( 'Comment draft moderation', () => {
 		await page.getByRole( 'button', { name: 'Post Comment' } ).click();
 		await expect(
 			page.locator( '.comment-content' ).getByText( constructive )
-		).toBeVisible( { timeout: 9500 } );
+		).toBeVisible( { timeout: 15000 } );
 	} );
 
 	test( 'does not post to a different thread when the reader cancels a reply during a check', async ( {
