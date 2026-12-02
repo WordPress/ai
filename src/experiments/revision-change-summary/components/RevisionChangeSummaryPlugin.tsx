@@ -79,7 +79,7 @@ export default function RevisionChangeSummaryPlugin() {
 			return {
 				oldestRevisionId: revisions?.[ 0 ]?.id ?? null,
 				// If the request fails, the ability still reports the oldest revision.
-				// @todo Drop the type cast once `@wordpress/data` types include metadata actions.
+				// @todo Drop the type cast once `@wordpress/data` types include metadata selectors.
 				isCheckingOldest: ! (
 					select( coreStore ) as unknown as MetadataSelectors
 				 ).hasFinishedResolution( 'getRevisions', [

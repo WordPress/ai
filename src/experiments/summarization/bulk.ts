@@ -172,7 +172,7 @@ async function processBulkSummary(): Promise< void > {
 
 			if ( existingSummaryBlock ) {
 				// Replace inner blocks of the existing group to preserve its attributes.
-				// @todo Drop the type cast once `@wordpress/data` types include metadata actions.
+				// @todo Drop the type cast once `@wordpress/blocks` ships its own types (`@types/wordpress__blocks` marks `innerBlocks` as readonly).
 				(
 					existingSummaryBlock as { innerBlocks: BlockInstance[] }
 				 ).innerBlocks = createSummaryInnerBlocks( summary );
