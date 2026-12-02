@@ -8,7 +8,7 @@
 /**
  * WordPress dependencies
  */
-import { type Block, createBlock } from '@wordpress/blocks';
+import { type BlockInstance, createBlock } from '@wordpress/blocks';
 import { addFilter } from '@wordpress/hooks';
 
 /**
@@ -57,7 +57,7 @@ export function registerSummaryBlockAttribute(): void {
  * @param summary Plain-text summary from the AI.
  * @return Array of Block objects for the summary group block.
  */
-export function createSummaryInnerBlocks( summary: string ): Block[] {
+export function createSummaryInnerBlocks( summary: string ): BlockInstance[] {
 	return summary
 		.split( /\n\n+/ )
 		.map( ( paragraph ) => paragraph.trim() )
@@ -75,8 +75,8 @@ export function createSummaryInnerBlocks( summary: string ): Block[] {
  * @return The AI-generated summary group block, or undefined if not found.
  */
 export function findSummaryBlock(
-	blocks: Block< Record< string, unknown > >[]
-): Block< Record< string, unknown > > | undefined {
+	blocks: BlockInstance< Record< string, unknown > >[]
+): BlockInstance< Record< string, unknown > > | undefined {
 	return flattenBlocks( blocks ).find(
 		( block ) =>
 			block.name === 'core/group' &&
@@ -92,7 +92,7 @@ export function findSummaryBlock(
  * @param summary Plain-text summary from the AI.
  * @return Block object of the summary.
  */
-export function createSummaryBlock( summary: string ): Block {
+export function createSummaryBlock( summary: string ): BlockInstance {
 	const innerBlocks = createSummaryInnerBlocks( summary );
 
 	return createBlock(

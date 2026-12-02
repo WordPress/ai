@@ -149,7 +149,7 @@ export default function SuggestionPanel( {
 								/* translators: %s: Taxonomy label (e.g., "Tags" or "Categories"). */
 								__( 'Suggest %s', 'ai' ),
 								taxonomyLabel
-						  ) }
+							) }
 				</Button>
 			) }
 

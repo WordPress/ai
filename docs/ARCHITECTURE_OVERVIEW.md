@@ -28,9 +28,11 @@ ai/
 │   ├── Main.php                      # Main plugin initialization.
 │   ├── Requirements.php              # Plugin requirements checks.
 │   └── helpers.php                   # Helper functions
+├── packages/                         # Script modules built by wp-build
 ├── src/                              # Source asset files (JS/SCSS)
 │   ├── admin/                        # Admin-specific assets
 │   ├── experiments/                  # Experiment-specific assets
+│   ├── types/                        # Type declaration stubs for stylesheets and @wordpress/* packages
 │   └── index.js                      # Main entry point
 ├── tests/                            # Tests
 │   ├── Integration/                  # Integration tests for WordPress + Plugin

@@ -16,6 +16,7 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
+import type { MetadataSelectors } from '../../../types/wordpress-data';
 import { useRevisionSummary } from '../hooks/useRevisionSummary';
 import { useVisualRevision } from '../hooks/useVisualRevision';
 import SummaryPanel from './SummaryPanel';
@@ -43,8 +44,7 @@ export default function RevisionChangeSummaryPlugin() {
 		( select ) => ( {
 			postId: select( editorStore ).getCurrentPostId() as number | null,
 			postType: select( editorStore ).getCurrentPostType() as
-				| string
-				| null,
+				string | null,
 			isPreviewMode: !! (
 				select( blockEditorStore ).getSettings() as {
 					isPreviewMode?: boolean;
@@ -78,10 +78,15 @@ export default function RevisionChangeSummaryPlugin() {
 			return {
 				oldestRevisionId: revisions?.[ 0 ]?.id ?? null,
 				// If the request fails, the ability still reports the oldest revision.
-				isCheckingOldest: ! select( coreStore ).hasFinishedResolution(
-					'getRevisions',
-					[ 'postType', postType, postId, OLDEST_REVISION_QUERY ]
-				),
+				// @todo Drop the type cast once `@wordpress/data` types include metadata selectors.
+				isCheckingOldest: ! (
+					select( coreStore ) as unknown as MetadataSelectors
+				 ).hasFinishedResolution( 'getRevisions', [
+					'postType',
+					postType,
+					postId,
+					OLDEST_REVISION_QUERY,
+				] ),
 			};
 		},
 		[ anchor, postId, postType ]

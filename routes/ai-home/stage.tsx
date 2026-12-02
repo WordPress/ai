@@ -288,7 +288,7 @@ function getPageData(): PageData {
 			defaultAccessRoles: Array.isArray( pageData.defaultAccessRoles )
 				? pageData.defaultAccessRoles.filter(
 						( id ): id is string => typeof id === 'string'
-				  )
+					)
 				: [],
 			onboarding: parseOnboardingData( pageData.onboarding ),
 		};
@@ -379,9 +379,9 @@ function buildToggleMessage(
 	const label = feature?.label ?? entry[ 0 ];
 	return entry[ 1 ]
 		? // translators: %s: Feature label.
-		  sprintf( __( '%s enabled.', 'ai' ), label )
+			sprintf( __( '%s enabled.', 'ai' ), label )
 		: // translators: %s: Feature label.
-		  sprintf( __( '%s disabled.', 'ai' ), label );
+			sprintf( __( '%s disabled.', 'ai' ), label );
 }
 
 interface SectionActionsProps extends DataFormControlProps< AISettings > {
@@ -470,8 +470,7 @@ function InlineFeatureSettings( { feature }: { feature: FeatureData } ) {
 		const store: any = select( coreStore );
 		return {
 			editedRecord: store.getEditedEntityRecord( 'root', 'site' ) as
-				| Record< string, unknown >
-				| undefined,
+				Record< string, unknown > | undefined,
 			nonTransientEdits: ( store.getEntityRecordNonTransientEdits(
 				'root',
 				'site'
@@ -714,8 +713,7 @@ function AISettingsPage() {
 		store.getEntityRecord( 'root', 'site' );
 		return {
 			editedRecord: store.getEditedEntityRecord( 'root', 'site' ) as
-				| Record< string, unknown >
-				| undefined,
+				Record< string, unknown > | undefined,
 			isLoading: ! store.hasFinishedResolution( 'getEntityRecord', [
 				'root',
 				'site',
@@ -836,8 +834,7 @@ function AISettingsPage() {
 				const serverRecord = registry
 					.select( coreStore )
 					.getEntityRecord( 'root', 'site' ) as
-					| Record< string, unknown >
-					| undefined;
+					Record< string, unknown > | undefined;
 				const revert: Record< string, unknown > = {};
 				for ( const key of keys ) {
 					revert[ key ] = serverRecord?.[ key ];
