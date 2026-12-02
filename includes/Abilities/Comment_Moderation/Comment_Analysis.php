@@ -358,18 +358,11 @@ class Comment_Analysis extends Abstract_Ability {
 			return $this->sanitize_analysis_result( $pre_result );
 		}
 
-		if ( '' !== $author ) {
-			$prompt = sprintf(
-				"<comment>\n<author>%s</author>\n<content>%s</content>\n</comment>",
-				$this->escape_prompt_value( $author ),
-				$this->escape_prompt_value( $content )
-			);
-		} else {
-			$prompt = sprintf(
-				"<comment>\n<content>%s</content>\n</comment>",
-				$this->escape_prompt_value( $content )
-			);
-		}
+		$prompt = sprintf(
+			"<comment>\n<author>%s</author>\n<content>%s</content>\n</comment>",
+			$this->escape_prompt_value( $author ),
+			$this->escape_prompt_value( $content )
+		);
 
 		$post_context = $post_id ? $this->get_post_context( $post_id ) : null;
 
