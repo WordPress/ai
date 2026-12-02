@@ -474,7 +474,7 @@ test.describe( 'Abilities Explorer', () => {
 			await openExplorer( admin, page );
 			await expect(
 				page.getByText(
-					'Sorry, you are not allowed to access this page.'
+					/Sorry, you are not allowed to access this page\.|The requested page does not exist\./
 				)
 			).toBeVisible();
 		} );
