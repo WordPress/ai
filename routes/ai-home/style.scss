@@ -25,9 +25,10 @@
 	.components-checkbox-control:has(:disabled) {
 		svg.components-checkbox-control__checked,
 		svg.components-checkbox-control__indeterminate {
+			// @todo Drop fallback when WP7.0 is no longer supported.
 			color: var(
 				--wpds-color-foreground-interactive-neutral-disabled,
-				#8d8d8d
+				var(--wpds-color-fg-interactive-neutral-disabled, #8d8d8d)
 			);
 		}
 	}
