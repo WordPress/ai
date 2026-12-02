@@ -113,7 +113,8 @@ class Comment_Analysis extends Abstract_Ability {
 
 		return new WP_Error(
 			'missing_comment_id',
-			esc_html__( 'Comment ID or comment text is required.', 'ai' )
+			esc_html__( 'Comment ID or comment text is required.', 'ai' ),
+			array( 'status' => 400 )
 		);
 	}
 

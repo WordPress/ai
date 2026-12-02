@@ -178,6 +178,7 @@ class Comment_AnalysisTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'missing_comment_id', $result->get_error_code() );
+		$this->assertSame( array( 'status' => 400 ), $result->get_error_data() );
 	}
 
 	/**
