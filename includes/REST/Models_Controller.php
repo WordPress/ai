@@ -220,7 +220,7 @@ final class Models_Controller {
 
 				$provider_class = $registry->getProviderClassName( $connector_id );
 
-				/** @var \WordPress\AiClient\Providers\Contracts\ProviderInterface $provider_class */
+				/** @var class-string<\WordPress\AiClient\Providers\Contracts\ProviderInterface> $provider_class */
 				$provider_name = $provider_class::metadata()->getName();
 
 				$model_items = array();

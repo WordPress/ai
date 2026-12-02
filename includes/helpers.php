@@ -683,7 +683,7 @@ function has_capability_support( string $capability ): bool {
 		try {
 			$provider_class = $registry->getProviderClassName( $connector_id );
 
-			/** @var \WordPress\AiClient\Providers\Contracts\ProviderInterface $provider_class */
+			/** @var class-string<\WordPress\AiClient\Providers\Contracts\ProviderInterface> $provider_class */
 			$models = $provider_class::modelMetadataDirectory()->listModelMetadata();
 
 			foreach ( $models as $model ) {
