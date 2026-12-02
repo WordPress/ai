@@ -42,5 +42,5 @@
 }
 
 .ai-excerpt-field__placeholder {
-	color: var(--wpds-color-foreground-content-neutral-weak);
+	color: var(--wpds-color-foreground-content-neutral-weak, var(--wpds-color-fg-content-neutral-weak, #757575));
 }

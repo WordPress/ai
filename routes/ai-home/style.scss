@@ -176,7 +176,7 @@ body:has(.ai-settings-page) .components-popover {
 .ai-access-restricted-notice {
 	margin: 8px 0 0;
 	font-size: 12px;
-	color: var(--wpds-color-fg-content-neutral-weak, #757575);
+	color: var(--wpds-color-foreground-content-neutral-weak, var(--wpds-color-fg-content-neutral-weak, #757575));
 }
 
 /**
