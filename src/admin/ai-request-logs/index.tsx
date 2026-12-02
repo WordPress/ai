@@ -317,11 +317,11 @@ const App: React.FC = () => {
 									'ai'
 								),
 								deleted.toLocaleString()
-						  )
+							)
 						: __(
 								'No logs older than the selected age were found.',
 								'ai'
-						  )
+							)
 				);
 			} else {
 				setLogs( [] );

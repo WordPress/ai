@@ -184,7 +184,7 @@ export default function BlockContainerLabelGenerationListViewHeader() {
 				__( 'Generating labels… (%1$d/%2$d)', 'ai' ),
 				progress,
 				total
-		  )
+			)
 		: __( 'Generate Block Labels', 'ai' );
 
 	let buttonTitle: string | undefined;

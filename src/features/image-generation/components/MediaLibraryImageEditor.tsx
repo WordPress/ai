@@ -41,12 +41,7 @@ import { MaskCanvas } from './MaskCanvas';
 import type { MaskCanvasHandle } from './MaskCanvas';
 
 type EditorState =
-	| 'idle'
-	| 'masking'
-	| 'generating'
-	| 'preview'
-	| 'refining'
-	| 'saving';
+	'idle' | 'masking' | 'generating' | 'preview' | 'refining' | 'saving';
 
 type MaskMode = 'remove' | 'replace';
 
@@ -217,8 +212,8 @@ export function MediaLibraryImageEditor( {
 			const historyReference = displayReference ?? referenceOverride;
 			const prevData = activeEntry?.generatedData;
 			const previousPrompts = historyReference
-				? prevData?.prompts ??
-				  ( prevData?.prompt ? [ prevData.prompt ] : [] )
+				? ( prevData?.prompts ??
+					( prevData?.prompt ? [ prevData.prompt ] : [] ) )
 				: [];
 			const promptHistory = previousPrompts.filter( Boolean );
 			const lastPrompt = promptHistory[ promptHistory.length - 1 ];
@@ -366,7 +361,7 @@ export function MediaLibraryImageEditor( {
 					/* translators: %d: version number */
 					__( 'Version %d', 'ai' ),
 					activeEntry.referenceHistoryIndex + 1
-			  );
+				);
 	const comparisonRightLabel = sprintf(
 		/* translators: %d: version number */
 		__( 'Version %d', 'ai' ),
@@ -566,8 +561,8 @@ export function MediaLibraryImageEditor( {
 									const reference = preset.prepare
 										? await preset.prepare(
 												previewSrc as string
-										  )
-										: previewSrc ?? undefined;
+											)
+										: ( previewSrc ?? undefined );
 									handleGenerate(
 										preset.prompt,
 										reference,

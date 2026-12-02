@@ -384,8 +384,7 @@ export function useEditorialUpdates(): {
 				await dispatch( editorStore ).savePost();
 				const { aiEditorialUpdatesData } = window as any;
 				const restRoute = aiEditorialUpdatesData?.rest_route as
-					| string
-					| undefined;
+					string | undefined;
 
 				let lastRevisionId: number | null = null;
 				try {
@@ -402,8 +401,7 @@ export function useEditorialUpdates(): {
 				}
 
 				const adminUrl = aiEditorialUpdatesData?.admin_url as
-					| string
-					| undefined;
+					string | undefined;
 				const editorSettings = select(
 					editorStore
 				).getEditorSettings() as {
@@ -417,7 +415,7 @@ export function useEditorialUpdates(): {
 							lastRevisionId,
 							adminUrl,
 							disableVisualRevisions,
-					  } )
+						} )
 					: [];
 
 				dispatch( noticesStore ).createSuccessNotice(
