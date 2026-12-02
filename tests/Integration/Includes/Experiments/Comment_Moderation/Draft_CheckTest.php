@@ -107,6 +107,22 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Checks that a theme firing the form action without a post ID uses the current post.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_form_action_without_post_id_uses_current_post(): void {
+		$this->register_experiment();
+		$this->go_to( get_permalink( $this->post_id ) );
+
+		ob_start();
+		do_action( 'comment_form' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Simulates a theme firing core's action without a post ID.
+		$output = (string) ob_get_clean();
+
+		$this->assertStringContainsString( 'data-wpai-comment-draft-check=', $output );
+	}
+
+	/**
 	 * Checks that guest moderation and comment availability apply to the form and endpoint.
 	 *
 	 * @since x.x.x

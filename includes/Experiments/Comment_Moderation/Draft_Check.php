@@ -80,9 +80,16 @@ final class Draft_Check {
 	 *
 	 * @since x.x.x
 	 *
-	 * @param int $post_id Post the comment form is for.
+	 * @param int|string $post_id Post the comment form is for. Empty when a theme fires the action without one.
 	 */
-	public function render( int $post_id ): void {
+	public function render( $post_id = 0 ): void {
+		$post_id = absint( $post_id );
+
+		// Fall back to the current post, as comment_form() does.
+		if ( ! $post_id ) {
+			$post_id = (int) get_the_ID();
+		}
+
 		if ( ! $this->can_check( $post_id ) || ! has_ai_credentials() ) {
 			return;
 		}
