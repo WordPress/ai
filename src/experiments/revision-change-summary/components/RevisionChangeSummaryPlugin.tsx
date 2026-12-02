@@ -44,8 +44,7 @@ export default function RevisionChangeSummaryPlugin() {
 		( select ) => ( {
 			postId: select( editorStore ).getCurrentPostId() as number | null,
 			postType: select( editorStore ).getCurrentPostType() as
-				| string
-				| null,
+				string | null,
 			isPreviewMode: !! (
 				select( blockEditorStore ).getSettings() as {
 					isPreviewMode?: boolean;

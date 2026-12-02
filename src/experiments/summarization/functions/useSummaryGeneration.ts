@@ -191,8 +191,8 @@ export function useSummaryGeneration() {
 			const message =
 				typeof error === 'string'
 					? error
-					: error?.message ??
-					  __( 'Failed to generate summary.', 'ai' );
+					: ( error?.message ??
+						__( 'Failed to generate summary.', 'ai' ) );
 			dispatch( noticesStore ).createErrorNotice( message, {
 				id: NOTICE_ID,
 				isDismissible: true,
