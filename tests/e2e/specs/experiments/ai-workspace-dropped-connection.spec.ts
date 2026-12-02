@@ -50,7 +50,7 @@ async function deleteAllChats( requestUtils: RequestUtils ): Promise< void > {
  * @param outcome Drop the connection, or answer as a gateway that timed out.
  */
 async function loseNextTurnResponse(
-	page: import('@playwright/test').Page,
+	page: import( '@playwright/test' ).Page,
 	outcome: 'drop' | 'gateway-timeout'
 ): Promise< void > {
 	await page.route(
@@ -86,7 +86,7 @@ async function loseNextTurnResponse(
  * @param message The message.
  */
 async function send(
-	page: import('@playwright/test').Page,
+	page: import( '@playwright/test' ).Page,
 	message: string
 ): Promise< void > {
 	await page.getByLabel( 'Message', { exact: true } ).fill( message );

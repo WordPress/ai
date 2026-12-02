@@ -18,9 +18,7 @@
 					"input": {
 						"tax": {
 							"taxonomy": "post_tag",
-							"terms": [
-								"updates"
-							]
+							"terms": [ "updates" ]
 						},
 						"date_after": "2023-01-01",
 						"date_before": "2023-12-31",
@@ -53,10 +51,7 @@
 					"name": "wpab__ai__ask-user",
 					"input": {
 						"question": "What next?",
-						"choices": [
-							"Narrow the filter",
-							"Show 2022 as well"
-						]
+						"choices": [ "Narrow the filter", "Show 2022 as well" ]
 					}
 				}
 			],

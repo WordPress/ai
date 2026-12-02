@@ -2,9 +2,7 @@
  * Availability status reported by the server for the workspace.
  */
 export type AvailabilityStatus =
-	| 'ready'
-	| 'no-credentials'
-	| 'no-function-calling';
+	'ready' | 'no-credentials' | 'no-function-calling';
 
 export interface Availability {
 	status: AvailabilityStatus;

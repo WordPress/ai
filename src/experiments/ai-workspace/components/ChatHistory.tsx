@@ -273,7 +273,7 @@ export default function ChatHistory( {
 						`[data-chat-id="${ CSS.escape(
 							focusAfter
 						) }"] .ai-workspace__history-open`
-				  );
+					);
 
 		( target ?? newSpace.current )?.focus();
 		setFocusAfter( undefined );

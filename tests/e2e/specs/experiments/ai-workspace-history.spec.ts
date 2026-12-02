@@ -57,7 +57,7 @@ async function deleteAllChats( requestUtils: RequestUtils ): Promise< void > {
  * @param reply   Text the reply contains.
  */
 async function sendAndWait(
-	page: import('@playwright/test').Page,
+	page: import( '@playwright/test' ).Page,
 	message: string,
 	reply: string = MOCKED_RESPONSE
 ): Promise< void > {
@@ -404,7 +404,9 @@ test.describe( 'AI Workspace chat history', () => {
 		await page.getByRole( 'button', { name: 'Send' } ).click();
 		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 2 );
 
-		await ( await openSpacesPanel( page ) )
+		await (
+			await openSpacesPanel( page )
+		)
 			.getByRole( 'button', { name: 'New space' } )
 			.click();
 

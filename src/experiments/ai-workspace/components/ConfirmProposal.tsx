@@ -55,12 +55,7 @@ import type {
  * How the confirmation is currently behaving; `waiting` means another window is writing.
  */
 type ConfirmState =
-	| 'loading'
-	| 'ready'
-	| 'working'
-	| 'waiting'
-	| 'done'
-	| 'error';
+	'loading' | 'ready' | 'working' | 'waiting' | 'done' | 'error';
 
 /**
  * Poll interval, in milliseconds, while another window writes the proposal.
@@ -474,11 +469,11 @@ export default function ConfirmProposal( {
 						? __(
 								'This proposal is no longer available. Ask the assistant to propose it again.',
 								'ai'
-						  )
+							)
 						: __(
 								'This proposal could not be loaded. Check your connection and reload the page.',
 								'ai'
-						  )
+							)
 				);
 				return;
 			}
@@ -593,11 +588,11 @@ export default function ConfirmProposal( {
 						? __(
 								'The outcome could not be confirmed. Reload the page to see what was changed.',
 								'ai'
-						  )
+							)
 						: __(
 								'The outcome could not be confirmed. Reload the page to see what was created.',
 								'ai'
-						  )
+							)
 				);
 				return;
 			}
@@ -624,11 +619,11 @@ export default function ConfirmProposal( {
 						? __(
 								'Nothing was changed. The request was refused.',
 								'ai'
-						  )
+							)
 						: __(
 								'The request could not be sent, so nothing was changed. Ask the assistant to propose this again.',
 								'ai'
-						  )
+							)
 				);
 				return;
 			}
@@ -638,11 +633,11 @@ export default function ConfirmProposal( {
 					? __(
 							'Nothing was created. The request was refused.',
 							'ai'
-					  )
+						)
 					: __(
 							'The request could not be sent, so nothing was created. Ask the assistant to propose this again.',
 							'ai'
-					  )
+						)
 			);
 			return;
 		}
@@ -719,7 +714,7 @@ export default function ConfirmProposal( {
 					: __(
 							'This proposal could not be discarded, so it is still stored. Nothing was changed.',
 							'ai'
-					  )
+						)
 			);
 		} else {
 			setDetail(
@@ -728,7 +723,7 @@ export default function ConfirmProposal( {
 					: __(
 							'This proposal could not be discarded, so it is still stored. Nothing was created.',
 							'ai'
-					  )
+						)
 			);
 		}
 
@@ -981,7 +976,7 @@ export default function ConfirmProposal( {
 										? current.filter(
 												( key ) =>
 													! bulk.includes( key )
-										  )
+											)
 										: [
 												...current,
 												...bulk.filter(
@@ -990,7 +985,7 @@ export default function ConfirmProposal( {
 															key
 														)
 												),
-										  ]
+											]
 								)
 							}
 						>

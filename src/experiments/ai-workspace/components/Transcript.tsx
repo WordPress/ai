@@ -322,7 +322,7 @@ function TurnState( {
 							? __(
 									'The assistant could not complete this turn.',
 									'ai'
-							  )
+								)
 							: entry.detail }
 					</p>
 					<Button

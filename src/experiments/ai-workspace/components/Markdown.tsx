@@ -94,13 +94,13 @@ function Withheld( {
 							/* translators: %s: block name. */
 							__( '[block: %s]', 'ai' ),
 							name
-					  )
+						)
 					: sprintf(
 							/* translators: 1: block name, 2: block attributes. */
 							__( '[block: %1$s — %2$s]', 'ai' ),
 							name,
 							detail
-					  );
+						);
 			break;
 		case 'media':
 			text =
@@ -109,13 +109,13 @@ function Withheld( {
 							/* translators: %s: media element name. */
 							__( '[%s not played]', 'ai' ),
 							name
-					  )
+						)
 					: sprintf(
 							/* translators: 1: media element name, 2: its attributes. */
 							__( '[%1$s not played: %2$s]', 'ai' ),
 							name,
 							detail
-					  );
+						);
 			break;
 		case 'control':
 			text =
@@ -124,13 +124,13 @@ function Withheld( {
 							/* translators: %s: form control element name. */
 							__( '[form control: %s]', 'ai' ),
 							name
-					  )
+						)
 					: sprintf(
 							/* translators: 1: form control element name, 2: its label and attributes. */
 							__( '[form control: %1$s %2$s]', 'ai' ),
 							name,
 							detail
-					  );
+						);
 			break;
 		case 'embed':
 		default:
@@ -140,13 +140,13 @@ function Withheld( {
 							/* translators: %s: embedded element name. */
 							__( '[%s not shown]', 'ai' ),
 							name
-					  )
+						)
 					: sprintf(
 							/* translators: 1: embedded element name, 2: its attributes. */
 							__( '[%1$s not shown: %2$s]', 'ai' ),
 							name,
 							detail
-					  );
+						);
 	}
 
 	return <span className="ai-workspace__inert">{ text }</span>;
@@ -294,7 +294,7 @@ function CodeBlock( { language, value }: { language: string; value: string } ) {
 									'ai'
 								),
 								lineCount
-						  ) }
+							) }
 				</Button>
 			) }
 		</div>

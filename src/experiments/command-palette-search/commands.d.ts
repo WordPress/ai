@@ -10,7 +10,7 @@ declare module '@wordpress/commands' {
 		keywords?: unknown[];
 		category?: string;
 		context?: string;
-		icon?: import('react').JSX.Element;
+		icon?: import( 'react' ).JSX.Element;
 		callback: ( options: { close: () => void } ) => void;
 	};
 
@@ -23,8 +23,8 @@ declare module '@wordpress/commands' {
 		};
 	};
 
-	export const store: import('@wordpress/data').StoreDescriptor<
-		import('@wordpress/data').ReduxStoreConfig<
+	export const store: import( '@wordpress/data' ).StoreDescriptor<
+		import( '@wordpress/data' ).ReduxStoreConfig<
 			unknown,
 			{
 				registerCommandLoader: ( config: WPCommandLoader ) => unknown;

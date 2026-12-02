@@ -82,7 +82,9 @@ test.describe( 'AI Workspace transcript', () => {
 			page.getByLabel( 'Message', { exact: true } )
 		).toBeFocused();
 
-		await ( await openSpacesPanel( page ) )
+		await (
+			await openSpacesPanel( page )
+		)
 			.getByRole( 'button', { name: 'New space' } )
 			.click();
 
