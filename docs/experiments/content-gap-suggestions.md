@@ -79,7 +79,7 @@ Providers implement `WordPress\AI\Stats\Stats_Provider_Interface`:
 | `is_available()` | Whether the provider can be queried right now. |
 | `get_search_queries( $args )` | Returns `array{term: string, count: int}[]` or a `WP_Error`. |
 
-`Stats_Provider_Registry` registers the built-in `Jetpack_Stats_Provider`, applies the `wpai_stats_providers` filter, and returns the first available provider. Entries that are not providers, and providers whose ID is already registered, are skipped with a `_doing_it_wrong()` notice.
+`Stats_Provider_Registry` registers the built-in `Jetpack_Stats_Provider`, applies the `wpai_stats_providers` filter to the list of provider class names, instantiates each class without arguments, and returns the first available provider. Entries that are not names of provider classes, classes that fail to instantiate, and providers whose ID is already registered are skipped with a `_doing_it_wrong()` notice.
 
 #### Jetpack Stats
 
@@ -158,7 +158,7 @@ curl -X POST "https://example.com/wp-json/wp-abilities/v1/abilities/ai/content-g
 add_filter(
 	'wpai_stats_providers',
 	static function ( array $providers ): array {
-		$providers[] = new My_Stats_Provider(); // Implements Stats_Provider_Interface.
+		$providers[] = My_Stats_Provider::class; // Implements Stats_Provider_Interface.
 		return $providers;
 	}
 );
@@ -212,8 +212,13 @@ Jetpack Stats has no real data on a fresh site. To try the full flow, add a temp
 
 ```php
 <?php
-add_filter( 'wpai_stats_providers', function ( array $providers ): array {
-	$providers[] = new class() implements \WordPress\AI\Stats\Stats_Provider_Interface {
+// Must-use plugins load first, so wait until the interface is available.
+add_action( 'plugins_loaded', function (): void {
+	if ( ! interface_exists( \WordPress\AI\Stats\Stats_Provider_Interface::class ) ) {
+		return;
+	}
+
+	class Fake_Stats_Provider implements \WordPress\AI\Stats\Stats_Provider_Interface {
 		public function get_id(): string {
 			return 'fake-stats';
 		}
@@ -227,8 +232,12 @@ add_filter( 'wpai_stats_providers', function ( array $providers ): array {
 				array( 'term' => 'best low maintenance houseplants', 'count' => 4 ),
 			);
 		}
-	};
-	return $providers;
+	}
+
+	add_filter( 'wpai_stats_providers', function ( array $providers ): array {
+		$providers[] = Fake_Stats_Provider::class;
+		return $providers;
+	} );
 } );
 ```
 
