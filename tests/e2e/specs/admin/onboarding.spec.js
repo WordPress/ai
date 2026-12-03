@@ -135,6 +135,59 @@ test.describe( 'Get started guide', () => {
 		);
 	} );
 
+	test( 'Wapuu notices a provider whose plugin was not active when the screen opened', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const providerPlugin = '/wp/v2/plugins/ai-provider-for-google/plugin';
+
+		// A new site has no provider plugin. The Connectors screen installs
+		// and activates one, and saves its key, all without a reload.
+		await clearCredentials( requestUtils );
+		await requestUtils.rest( {
+			method: 'PUT',
+			path: providerPlugin,
+			data: { status: 'inactive' },
+		} );
+
+		try {
+			await visitConnectorsPage( admin );
+
+			const toolbarItem = page.locator( '#wp-admin-bar-wpai-guide' );
+
+			await expect( toolbarItem ).toContainText(
+				"Step 1 of 3: connect a provider below. I'll wait here."
+			);
+
+			await requestUtils.rest( {
+				method: 'PUT',
+				path: providerPlugin,
+				data: { status: 'active' },
+			} );
+			await seedCredentials( requestUtils, [ 'google' ] );
+			await page.evaluate( () =>
+				window.wp.data
+					.dispatch( 'core' )
+					.invalidateResolution( 'getEntityRecord', [
+						'root',
+						'site',
+					] )
+			);
+
+			await expect( toolbarItem ).toContainText(
+				'Connected to Google. Next: tell me what to help with'
+			);
+		} finally {
+			await requestUtils.rest( {
+				method: 'PUT',
+				path: providerPlugin,
+				data: { status: 'active' },
+			} );
+			await clearCredentials( requestUtils );
+		}
+	} );
+
 	test( 'Turns on the chosen use cases and leaves automatic add-ons off', async ( {
 		admin,
 		page,

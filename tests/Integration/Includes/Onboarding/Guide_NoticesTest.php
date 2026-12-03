@@ -9,6 +9,7 @@ namespace WordPress\AI\Tests\Integration\Includes\Onboarding;
 
 use WPDieException;
 use WP_Admin_Bar;
+use WP_Connector_Registry;
 use WP_UnitTestCase;
 use WordPress\AI\Features\Registry;
 use WordPress\AI\Onboarding\Guide_Notices;
@@ -41,6 +42,15 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	private int $admin_id;
 
 	/**
+	 * Connectors registered by a test, removed again in tearDown().
+	 *
+	 * @since x.x.x
+	 *
+	 * @var list<string>
+	 */
+	private array $test_connector_ids = array();
+
+	/**
 	 * Set up test case.
 	 *
 	 * @since x.x.x
@@ -63,6 +73,17 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
 		unset( $_GET['wpai_guide_dismiss'], $_GET['_wpnonce'] );
+
+		$registry = WP_Connector_Registry::get_instance();
+		foreach ( $this->test_connector_ids as $connector_id ) {
+			if ( null === $registry || ! $registry->is_registered( $connector_id ) ) {
+				continue;
+			}
+
+			$registry->unregister( $connector_id );
+		}
+		$this->test_connector_ids = array();
+
 		remove_all_filters( 'wp_redirect' );
 		remove_all_filters( 'wpai_has_ai_credentials' );
 		remove_all_filters( 'wpai_pre_has_valid_credentials_check' );
@@ -246,6 +267,90 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 		$this->assertSame( 'Connected. Next: tell me what to help with', $data['connected']['label'] );
 		$this->assertStringContainsString( '%s', $data['connected']['labelWithName'] );
 		$this->assertStringEndsWith( 'wapuu-working.svg', $data['connected']['sprite'] );
+	}
+
+	/**
+	 * Tests that the toolbar item also watches providers whose plugin is not active yet.
+	 *
+	 * A new site has no provider plugin, so the owner installs one from the
+	 * Connectors screen and then saves a key, all without a reload. The key's
+	 * setting has to be in the data for the message to change when that happens.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_connectors_script_data_includes_providers_that_are_not_installed_yet(): void {
+		$registry = WP_Connector_Registry::get_instance();
+		if ( null === $registry ) {
+			$this->markTestSkipped( 'WP_Connector_Registry is not available.' );
+		}
+
+		$registry->register(
+			'wpai_test_guide_provider',
+			array(
+				'name'           => 'Guide Test Provider',
+				'type'           => 'ai_provider',
+				'authentication' => array(
+					'method'       => 'api_key',
+					'setting_name' => 'connectors_ai_wpai_test_guide_provider_api_key',
+				),
+				'plugin'         => array(
+					'file' => 'guide-test-provider/guide-test-provider.php',
+				),
+			)
+		);
+		$this->test_connector_ids[] = 'wpai_test_guide_provider';
+
+		set_current_screen( 'options-connectors' );
+
+		$providers = array_column( $this->notices->get_connectors_script_data()['providers'], null, 'settingName' );
+
+		$this->assertArrayHasKey( 'connectors_ai_wpai_test_guide_provider_api_key', $providers );
+		$this->assertSame(
+			array(
+				'settingName' => 'connectors_ai_wpai_test_guide_provider_api_key',
+				'name'        => 'Guide Test Provider',
+				'isConnected' => false,
+				'isFixed'     => false,
+			),
+			$providers['connectors_ai_wpai_test_guide_provider_api_key']
+		);
+	}
+
+	/**
+	 * Tests that a key left behind by a provider whose plugin is no longer active does not count.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_connectors_script_data_ignores_a_stored_key_while_the_plugin_is_inactive(): void {
+		$registry = WP_Connector_Registry::get_instance();
+		if ( null === $registry ) {
+			$this->markTestSkipped( 'WP_Connector_Registry is not available.' );
+		}
+
+		$registry->register(
+			'wpai_test_guide_provider',
+			array(
+				'name'           => 'Guide Test Provider',
+				'type'           => 'ai_provider',
+				'authentication' => array(
+					'method'       => 'api_key',
+					'setting_name' => 'connectors_ai_wpai_test_guide_provider_api_key',
+				),
+				'plugin'         => array(
+					'file' => 'guide-test-provider/guide-test-provider.php',
+				),
+			)
+		);
+		$this->test_connector_ids[] = 'wpai_test_guide_provider';
+		update_option( 'connectors_ai_wpai_test_guide_provider_api_key', 'sk-left-behind' );
+
+		set_current_screen( 'options-connectors' );
+
+		$providers = array_column( $this->notices->get_connectors_script_data()['providers'], null, 'settingName' );
+		delete_option( 'connectors_ai_wpai_test_guide_provider_api_key' );
+
+		$this->assertArrayHasKey( 'connectors_ai_wpai_test_guide_provider_api_key', $providers );
+		$this->assertFalse( $providers['connectors_ai_wpai_test_guide_provider_api_key']['isConnected'] );
 	}
 
 	/**

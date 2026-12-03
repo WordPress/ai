@@ -17,6 +17,7 @@ use WordPress\AI\Asset_Loader;
 use function WordPress\AI\get_ai_connectors;
 use function WordPress\AI\get_connector_api_key_source;
 use function WordPress\AI\has_valid_ai_credentials;
+use function WordPress\AI\is_connector_plugin_active;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -309,6 +310,10 @@ final class Guide_Notices {
 	 * can tell a provider is connected by watching those settings. A key set
 	 * in an environment variable or constant never changes on the screen.
 	 *
+	 * Providers whose plugin is not active are included too. A new site has
+	 * none installed, and the Connectors screen installs a plugin and saves
+	 * its key without a reload.
+	 *
 	 * @since x.x.x
 	 *
 	 * @return list<array{settingName: string, name: string, isConnected: bool, isFixed: bool}>
@@ -316,7 +321,7 @@ final class Guide_Notices {
 	private function get_api_key_providers(): array {
 		$providers = array();
 
-		foreach ( get_ai_connectors() as $connector ) {
+		foreach ( get_ai_connectors( false ) as $connector ) {
 			$auth = $connector['authentication'] ?? null;
 			if ( ! is_array( $auth ) || 'api_key' !== ( $auth['method'] ?? '' ) ) {
 				continue;
@@ -327,13 +332,19 @@ final class Guide_Notices {
 				continue;
 			}
 
-			$env_var_name  = $auth['env_var_name'] ?? '';
-			$constant_name = $auth['constant_name'] ?? '';
-			$source        = get_connector_api_key_source(
-				$setting_name,
-				is_string( $env_var_name ) ? $env_var_name : '',
-				is_string( $constant_name ) ? $constant_name : ''
-			);
+			// A provider whose plugin is not active cannot be connected yet, even if
+			// a key from an earlier install is still stored. It stays in the list so
+			// the message changes when its plugin is installed here and a key is saved.
+			$source = 'none';
+			if ( is_connector_plugin_active( $connector ) ) {
+				$env_var_name  = $auth['env_var_name'] ?? '';
+				$constant_name = $auth['constant_name'] ?? '';
+				$source        = get_connector_api_key_source(
+					$setting_name,
+					is_string( $env_var_name ) ? $env_var_name : '',
+					is_string( $constant_name ) ? $constant_name : ''
+				);
+			}
 
 			$providers[] = array(
 				'settingName' => $setting_name,
