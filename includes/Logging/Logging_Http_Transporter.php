@@ -406,7 +406,7 @@ class Logging_Http_Transporter implements HttpTransporterInterface {
 		return array(
 			'type' => 'theme',
 			'slug' => $slug,
-			'name' => $theme->exists() ? $theme->get( 'Name' ) : $slug,
+			'name' => $theme->exists() ? (string) $theme->get( 'Name' ) : $slug,
 			'file' => $relative,
 		);
 	}

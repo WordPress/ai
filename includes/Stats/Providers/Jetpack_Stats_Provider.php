@@ -77,7 +77,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 			)
 		);
 
-		$response = $this->get_stats_client()->get_search_terms(
+		$response = $this->request_search_terms(
 			array(
 				'period'    => 'day',
 				'num'       => max( 1, absint( $args['days'] ) ),
@@ -96,59 +96,35 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	/**
 	 * Whether Jetpack is installed, connected, and has the Stats module active.
 	 *
+	 * @internal Protected so it can be stubbed by tests.
+	 *
 	 * @since x.x.x
 	 *
 	 * @return bool True if Jetpack Stats can be queried.
 	 */
-	private function is_jetpack_stats_ready(): bool {
-		return $this->is_jetpack_loaded() && $this->is_jetpack_connected() && $this->is_stats_module_active();
+	protected function is_jetpack_stats_ready(): bool {
+		return class_exists( WPCOM_Stats::class )
+			&& class_exists( '\Jetpack' )
+			&& \Jetpack::is_connection_ready()
+			&& \Jetpack::is_module_active( 'stats' );
 	}
 
 	/**
-	 * Whether Jetpack and its Stats package are loaded.
+	 * Requests search terms from Jetpack Stats.
 	 *
-	 * Protected so tests can replace the Jetpack-dependent checks without
-	 * defining fake Jetpack classes, which PHP can't unload for later tests.
+	 * @internal Protected so it can be stubbed by tests.
 	 *
 	 * @since x.x.x
 	 *
-	 * @return bool True if the Jetpack classes this provider uses exist.
+	 * @param array<string, mixed> $args Request args.
+	 * @return array<string, mixed>|\WP_Error Decoded response, or WP_Error if the request fails or Jetpack Stats isn't loaded.
 	 */
-	protected function is_jetpack_loaded(): bool {
-		return class_exists( WPCOM_Stats::class ) && class_exists( '\Jetpack' );
-	}
+	protected function request_search_terms( array $args ) {
+		if ( ! class_exists( WPCOM_Stats::class ) ) {
+			return $this->unavailable_error();
+		}
 
-	/**
-	 * Whether Jetpack is connected to WordPress.com.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return bool True if the connection is ready.
-	 */
-	protected function is_jetpack_connected(): bool {
-		return \Jetpack::is_connection_ready();
-	}
-
-	/**
-	 * Whether the Jetpack Stats module is active.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return bool True if the Stats module is active.
-	 */
-	protected function is_stats_module_active(): bool {
-		return \Jetpack::is_module_active( 'stats' );
-	}
-
-	/**
-	 * Returns the Jetpack Stats client.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return \Automattic\Jetpack\Stats\WPCOM_Stats The client. Declared `object` natively so tests can substitute a fake.
-	 */
-	protected function get_stats_client(): object {
-		return new WPCOM_Stats();
+		return ( new WPCOM_Stats() )->get_search_terms( $args );
 	}
 
 	/**

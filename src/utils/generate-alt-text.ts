@@ -106,7 +106,7 @@ export async function generateAltText(
 						content,
 						clientId,
 						IMAGE_PLACEHOLDER
-				  )
+					)
 				: content;
 
 		// Prepare the context.

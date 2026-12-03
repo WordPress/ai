@@ -17,6 +17,7 @@ import { store as noticesStore } from '@wordpress/notices';
 /**
  * Internal dependencies
  */
+import type { MetadataActions } from '../../../types/wordpress-data';
 import {
 	flattenBlocks,
 	getBlockContent,
@@ -232,9 +233,10 @@ export function useEditorialNotes(): {
 			);
 
 			if ( totalSuggestions > 0 ) {
-				dispatch( coreStore ).invalidateResolutionForStoreSelector(
-					'getEntityRecords'
-				);
+				// @todo Drop the type cast once `@wordpress/data` types include metadata actions.
+				(
+					dispatch( coreStore ) as unknown as MetadataActions
+				 ).invalidateResolutionForStoreSelector( 'getEntityRecords' );
 
 				dispatch( noticesStore ).createSuccessNotice(
 					sprintf(
@@ -390,9 +392,10 @@ export function useEditorialBlock(): {
 			}
 
 			if ( suggestionCount > 0 ) {
-				dispatch( coreStore ).invalidateResolutionForStoreSelector(
-					'getEntityRecords'
-				);
+				// @todo Drop the type cast once `@wordpress/data` types include metadata actions.
+				(
+					dispatch( coreStore ) as unknown as MetadataActions
+				 ).invalidateResolutionForStoreSelector( 'getEntityRecords' );
 				( dispatch( editPostStore ) as any ).openGeneralSidebar?.(
 					NOTES_SIDEBAR_ID
 				);

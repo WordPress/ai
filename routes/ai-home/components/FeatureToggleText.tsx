@@ -123,7 +123,7 @@ function FeatureUsageInfo( {
 				},
 				{ label: __( 'Requests', 'ai' ), value: usage.requests },
 				{ label: __( 'Details', 'ai' ), value: usage.details },
-		  ].filter( ( fact ) => fact.value !== '' )
+			].filter( ( fact ) => fact.value !== '' )
 		: [];
 
 	if ( facts.length === 0 ) {

@@ -35,7 +35,7 @@ export default function EditorialUpdatesPlugin() {
 				__( 'Refining block (%1$d of %2$d)…', 'ai' ),
 				progress,
 				total
-		  )
+			)
 		: __( 'Apply Editorial Updates', 'ai' );
 
 	const buttonDescription = __(
