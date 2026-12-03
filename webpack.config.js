@@ -60,6 +60,21 @@ module.exports = {
 			'src/experiments/abilities-explorer',
 			'index.tsx'
 		),
+		'experiments/command-palette-search': path.resolve(
+			process.cwd(),
+			'src/experiments/command-palette-search',
+			'index.tsx'
+		),
+		'experiments/ai-workspace': path.resolve(
+			process.cwd(),
+			'src/experiments/ai-workspace',
+			'index.tsx'
+		),
+		'experiments/ai-workspace-editor': path.resolve(
+			process.cwd(),
+			'src/experiments/ai-workspace-editor',
+			'index.tsx'
+		),
 		'experiments/mcp-adapter': path.resolve(
 			process.cwd(),
 			'src/experiments/mcp-adapter',
@@ -139,6 +154,11 @@ module.exports = {
 			process.cwd(),
 			'src/experiments/comment-moderation',
 			'index.tsx'
+		),
+		'experiments/comment-draft-check': path.resolve(
+			process.cwd(),
+			'src/experiments/comment-moderation',
+			'draft-check.ts'
 		),
 		'experiments/suggest-reply': path.resolve(
 			process.cwd(),

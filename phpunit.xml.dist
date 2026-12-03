@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <phpunit
 	xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
-	xsi:noNamespaceSchemaLocation="http://schema.phpunit.de/9.3/phpunit.xsd"
+	xsi:noNamespaceSchemaLocation="http://schema.phpunit.de/9.6/phpunit.xsd"
 	bootstrap="tests/bootstrap.php"
 	backupGlobals="false"
 	colors="true"
@@ -23,8 +23,10 @@
 			<directory suffix=".php">includes</directory>
 		</include>
 		<!-- Vendored third-party code; see includes/Vendor/AiClient/README.md. -->
+		<!-- Admin_Screens.php is a data map, covered through Find_Admin_Screens. -->
 		<exclude>
 			<directory suffix=".php">includes/Vendor</directory>
+			<file>includes/Abilities/Utilities/Admin_Screens.php</file>
 		</exclude>
 		<report>
 			<clover outputFile="tests/_output/php-coverage.xml" />

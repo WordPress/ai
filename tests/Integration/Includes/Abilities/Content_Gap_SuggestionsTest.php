@@ -47,6 +47,99 @@ class Test_Content_Gap_Suggestions_Experiment extends Abstract_Feature {
 }
 
 /**
+ * Stats provider whose only term is dropped by the Search_Term_Filter.
+ *
+ * @since x.x.x
+ */
+class Test_Single_Term_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'test-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		// A single-occurrence term is dropped by the Search_Term_Filter.
+		return array(
+			array(
+				'term'  => 'one off query',
+				'count' => 1,
+			),
+		);
+	}
+}
+
+/**
+ * Stats provider that reports no terms.
+ *
+ * @since x.x.x
+ */
+class Test_Empty_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'empty-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return array();
+	}
+}
+
+/**
+ * Stats provider whose queries fail.
+ *
+ * @since x.x.x
+ */
+class Test_Failing_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'failing-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return new WP_Error( 'upstream_failure', 'Upstream API failed.' );
+	}
+}
+
+/**
  * Content_Gap_Suggestions Ability test case.
  *
  * @since x.x.x
@@ -260,25 +353,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'test-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							// A single-occurrence term is dropped by the Search_Term_Filter.
-							return array(
-								array(
-									'term'  => 'one off query',
-									'count' => 1,
-								),
-							);
-						}
-					},
+					Test_Single_Term_Stats_Provider::class,
 				);
 			}
 		);
@@ -303,19 +378,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'empty-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							return array();
-						}
-					},
+					Test_Empty_Stats_Provider::class,
 				);
 			}
 		);
@@ -340,19 +403,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'failing-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							return new WP_Error( 'upstream_failure', 'Upstream API failed.' );
-						}
-					},
+					Test_Failing_Stats_Provider::class,
 				);
 			}
 		);

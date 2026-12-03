@@ -14,6 +14,35 @@ use WordPress\AI\Features\Registry;
 use WordPress\AI\Stats\Stats_Provider_Interface;
 
 /**
+ * Always-available stats provider.
+ *
+ * @since x.x.x
+ */
+class Test_Dashboard_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'dashboard-test-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return array();
+	}
+}
+
+/**
  * Dashboard_Widgets test case.
  *
  * @since 0.8.0
@@ -126,19 +155,7 @@ class Dashboard_WidgetsTest extends WP_UnitTestCase {
 			'wpai_stats_providers',
 			static function (): array {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'dashboard-test-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							return array();
-						}
-					},
+					Test_Dashboard_Stats_Provider::class,
 				);
 			}
 		);
