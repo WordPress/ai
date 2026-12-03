@@ -456,6 +456,8 @@ export function GetStarted( {
 	const [ chosen, setChosen ] = useState< string[] >( selected );
 	// The use cases the last change added, so Try it can start with one of them.
 	const [ addedIds, setAddedIds ] = useState< string[] >( [] );
+	// Set while a Try it link is taking the owner to another screen.
+	const [ isLeaving, setIsLeaving ] = useState( false );
 
 	// Keep the ticked choices in step with what is saved, unless the owner is
 	// in the middle of changing them.
@@ -473,9 +475,25 @@ export function GetStarted( {
 		step = 'connect';
 	} else if ( isChoosing || selected.length === 0 ) {
 		step = 'choose';
-	} else if ( ! completed ) {
+	} else if ( ! completed || isLeaving ) {
+		// Following a Try it link finishes the tour, and that is saved
+		// before the page leaves. The guide stays as it is in the meantime,
+		// so it does not redraw under the owner on the way out.
 		step = 'try';
 	}
+
+	// A browser can keep this page as it was left and show it again when the
+	// owner comes back with the Back button. That is a new visit, so the
+	// guide catches up with the finished tour.
+	useEffect( () => {
+		const onPageShow = ( event: PageTransitionEvent ) => {
+			if ( event.persisted ) {
+				setIsLeaving( false );
+			}
+		};
+		window.addEventListener( 'pageshow', onPageShow );
+		return () => window.removeEventListener( 'pageshow', onPageShow );
+	}, [] );
 
 	// Move focus to the heading when the step changes, so keyboard and screen
 	// reader users land on the new content instead of a removed button.
@@ -596,6 +614,7 @@ export function GetStarted( {
 
 			if ( ! opensElsewhere ) {
 				event.preventDefault();
+				setIsLeaving( true );
 			}
 
 			onSave( { [ COMPLETED_SETTING ]: true }, { message: '' } ).finally(

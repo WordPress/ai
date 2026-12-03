@@ -46,6 +46,31 @@ async function getSettings( requestUtils ) {
 	return requestUtils.rest( { method: 'GET', path: '/wp/v2/settings' } );
 }
 
+/**
+ * Holds back the request that saves the site settings, the way a slow site would.
+ *
+ * @param {Object} page The page fixture from the test context.
+ * @return {Promise<() => void>} A function that lets the save go through.
+ */
+async function holdSettingsSave( page ) {
+	let release = () => {};
+	const held = new Promise( ( resolve ) => {
+		release = resolve;
+	} );
+
+	await page.route(
+		( url ) => /wp\/v2\/settings/.test( decodeURIComponent( url.href ) ),
+		async ( route ) => {
+			if ( route.request().method() === 'POST' ) {
+				await held;
+			}
+			await route.fallback();
+		}
+	);
+
+	return release;
+}
+
 test.describe( 'Get started guide', () => {
 	test.beforeEach( async ( { requestUtils } ) => {
 		await seedCredentials( requestUtils );
@@ -506,6 +531,128 @@ test.describe( 'Get started guide', () => {
 			'images-audio',
 		] );
 		expect( settings.wpai_onboarding_completed ).toBe( true );
+	} );
+
+	test( 'Holds still while a Try it link leaves the page', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'comments' ],
+				'wpai_feature_suggest-reply_enabled': true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+
+		await expect(
+			guide.getByRole( 'heading', {
+				name: '1 tool is on. Let me show you the first one.',
+			} )
+		).toBeVisible();
+
+		// Note every heading the guide shows from here until the page has
+		// gone. The notes are kept where the next screen can read them.
+		await page.evaluate( () => {
+			const note = () => {
+				const heading =
+					document.querySelector( '.ai-get-started h2' )
+						?.textContent ?? '';
+				const seen = JSON.parse(
+					window.sessionStorage.getItem( 'wpaiGuideHeadings' ) || '[]'
+				);
+				if ( ! seen.includes( heading ) ) {
+					seen.push( heading );
+					window.sessionStorage.setItem(
+						'wpaiGuideHeadings',
+						JSON.stringify( seen )
+					);
+				}
+			};
+			note();
+			new window.MutationObserver( note ).observe( document.body, {
+				childList: true,
+				subtree: true,
+				characterData: true,
+			} );
+		} );
+
+		await guide.getByRole( 'link', { name: 'Go to Comments' } ).click();
+		await page.waitForURL( /edit-comments\.php/ );
+
+		// The guide did not redraw as finished on the way out.
+		const headings = await page.evaluate( () =>
+			JSON.parse( window.sessionStorage.getItem( 'wpaiGuideHeadings' ) )
+		);
+		expect( headings ).toEqual( [
+			'1 tool is on. Let me show you the first one.',
+		] );
+
+		// The tour was still marked finished, so the next visit says so.
+		await visitSettingsPage( admin );
+		await expect(
+			guide.getByRole( 'heading', {
+				name: "That's the tour. You're all set.",
+			} )
+		).toBeVisible();
+	} );
+
+	test( 'Shows the tour as finished when the Back button brings the page back', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'comments' ],
+				'wpai_feature_suggest-reply_enabled': true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+
+		// The save is held back so the page is caught on its way out.
+		const releaseSave = await holdSettingsSave( page );
+
+		try {
+			await guide.getByRole( 'link', { name: 'Go to Comments' } ).click();
+			await expect(
+				guide.getByRole( 'heading', {
+					name: '1 tool is on. Let me show you the first one.',
+				} )
+			).toBeVisible();
+
+			// A browser can keep the page as it was left and show it again
+			// on Back. The test browser has that cache switched off, so the
+			// event it would send is sent by hand.
+			await page.evaluate( () =>
+				window.dispatchEvent(
+					new window.PageTransitionEvent( 'pageshow', {
+						persisted: true,
+					} )
+				)
+			);
+
+			await expect(
+				guide.getByRole( 'heading', {
+					name: "That's the tour. You're all set.",
+				} )
+			).toBeVisible();
+		} finally {
+			releaseSave();
+		}
+
+		await page.waitForURL( /edit-comments\.php/ );
 	} );
 
 	test( 'Can be skipped, closed and reopened', async ( {
