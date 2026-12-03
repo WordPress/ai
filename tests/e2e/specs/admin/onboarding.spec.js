@@ -76,6 +76,15 @@ test.describe( 'Get started guide', () => {
 			guide.getByRole( 'link', { name: 'Choose a provider' } )
 		).toHaveAttribute( 'href', /options-connectors\.php/ );
 
+		// Some tools, such as the ones for developers, work without a
+		// provider, so Wapuu does not claim that every tool needs one.
+		await expect(
+			guide.getByText(
+				'Most tools here send their requests to a provider such as Anthropic, Google, or OpenAI.'
+			)
+		).toBeVisible();
+		await expect( guide.getByText( 'Every tool here' ) ).toBeHidden();
+
 		// The step tracker shows where you are without looking clickable.
 		await expect(
 			guide.locator(

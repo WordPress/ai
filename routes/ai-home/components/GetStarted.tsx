@@ -704,7 +704,7 @@ export function GetStarted( {
 			'ai'
 		);
 		intro = __(
-			"Every tool here sends its requests to a provider such as Anthropic, Google, or OpenAI. You'll need an account and an API key with one of them, and they bill you for what you use. I'll be right here when you're connected.",
+			"Most tools here send their requests to a provider such as Anthropic, Google, or OpenAI. You'll need an account and an API key with one of them, and they bill you for what you use. I'll be right here when you're connected.",
 			'ai'
 		);
 	} else if ( step === 'choose' ) {
