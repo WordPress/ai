@@ -74,6 +74,13 @@ constants();
 // Load the autoloader.
 require_once WPAI_PLUGIN_DIR . 'includes/autoload.php';
 
+// Register the Composer-bundled `wordpress/abilities` package for newest-copy
+// arbitration. Must precede any use of package classes; the loader only
+// records the copy and resolves the winner lazily, so other plugins bundling
+// (possibly older) copies arbitrate safely at the first class resolution.
+require_once WPAI_PLUGIN_DIR . 'vendor/wordpress/abilities/wordpress-abilities-loader.php';
+wordpress_abilities_register( '0.2.0', WPAI_PLUGIN_DIR . 'vendor/wordpress/abilities' );
+
 // Register the vendored PHP AI Client SDK overlay before any AI operation runs.
 \WordPress\AI\SDK_Overlay::register();
 
