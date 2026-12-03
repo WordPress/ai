@@ -652,6 +652,17 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 			),
 			$experiment->get_embedding_readiness()
 		);
+
+		// A re-run over terms that are already embedded keeps suggestions available.
+		Embedding_Sync::start_backfill( 'content-classification' );
+
+		$this->assertSame(
+			array(
+				'ready'  => true,
+				'reason' => '',
+			),
+			$experiment->get_embedding_readiness()
+		);
 	}
 
 	/**

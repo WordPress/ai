@@ -195,7 +195,7 @@ Each returns the current status. An unknown consumer, including Content Classifi
 
 ### Readiness
 
-Suggestions can only run once the terms have vectors. The rule is: no backfill is running, and every suggested taxonomy (categories and tags) that has terms has at least one of them embedded.
+Suggestions can only run once the terms have vectors. The rule is: every suggested taxonomy (categories and tags) that has terms has at least one of them embedded. A running backfill doesn't block suggestions once that's true, so a **Re-run** keeps them available.
 
 Until then, the Suggest Tags and Suggest Categories buttons are disabled, with the notice "Suggestions will be available once term embeddings finish generating." Users who can manage options also get a link to the settings screen. Readiness is checked when the editor loads, so reload the editor after the backfill finishes.
 
@@ -354,7 +354,7 @@ The ability may return the following error codes:
 - `no_results`: The AI client did not return any suggestions
 - `invalid_response`: The AI response could not be parsed as valid JSON
 - `insufficient_capabilities`: The current user does not have permission
-- `ai_embeddings_not_ready`: With `method: embeddings`, no embedding model was passed or saved, the model's backfill is running, or a taxonomy with terms has no term vectors for the model
+- `ai_embeddings_not_ready`: With `method: embeddings`, no embedding model was passed or saved, or a taxonomy with terms has no term vectors for the model yet (the message says so when a backfill is still generating them)
 - `ai_embeddings_unsupported_taxonomy`: With `method: embeddings`, the taxonomy isn't `post_tag` or `category`
 - `ai_embeddings_failed`: With `method: embeddings`, the embedding provider request failed
 

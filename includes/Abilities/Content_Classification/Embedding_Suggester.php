@@ -111,10 +111,24 @@ final class Embedding_Suggester {
 	 * @return array{ready: bool, reason: string} Readiness; `reason` is `''` when ready, else `running` or `not_embedded`.
 	 */
 	public static function get_readiness( string $provider, string $model, array $taxonomies ): array {
-		if ( Embedding_Sync::is_backfill_running( $provider, $model ) ) {
-			return self::readiness( 'running' );
+		if ( self::has_term_vectors( $provider, $model, $taxonomies ) ) {
+			return self::readiness( '' );
 		}
 
+		return self::readiness( Embedding_Sync::is_backfill_running( $provider, $model ) ? 'running' : 'not_embedded' );
+	}
+
+	/**
+	 * Checks whether every taxonomy that has indexable terms has at least one term embedded.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string       $provider   Embedding provider ID.
+	 * @param string       $model      Embedding model ID.
+	 * @param list<string> $taxonomies Taxonomies that must be embedded.
+	 * @return bool True when there are term vectors to rank against.
+	 */
+	private static function has_term_vectors( string $provider, string $model, array $taxonomies ): bool {
 		$coverage    = Embedding_Sync::get_coverage( $provider, $model, array( 'term' => $taxonomies ) );
 		$any_indexed = false;
 
@@ -129,13 +143,13 @@ final class Embedding_Suggester {
 			}
 
 			if ( $counts['indexed'] < 1 ) {
-				return self::readiness( 'not_embedded' );
+				return false;
 			}
 
 			$any_indexed = true;
 		}
 
-		return self::readiness( $any_indexed ? '' : 'not_embedded' );
+		return $any_indexed;
 	}
 
 	/**
