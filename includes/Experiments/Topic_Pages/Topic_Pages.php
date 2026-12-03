@@ -40,14 +40,14 @@ class Topic_Pages extends Abstract_Feature {
 	protected function load_metadata(): array {
 		return array(
 			'label'       => __( 'Topic Pages', 'ai' ),
-			'description' => __( 'Generate guides for categories with five or more public posts. Preview and save each section on the Category edit screen.', 'ai' ),
+			'description' => __( 'Generate guides for categories with five or more public posts. Preview and publish each section in the Site Editor.', 'ai' ),
 			'category'    => Experiment_Category::ADMIN,
 			'usage'       => array(
 				'trigger'  => 'on_demand',
-				'runs'     => __( 'Runs when an editor clicks Generate or Regenerate on the Category edit screen.', 'ai' ),
+				'runs'     => __( 'Runs when an editor clicks Generate or Regenerate in the Site Editor.', 'ai' ),
 				'sends'    => __( 'Selected public post excerpts from eligible categories, including child categories', 'ai' ),
 				'requests' => __( 'One text-generation request per regenerated section', 'ai' ),
-				'details'  => __( 'Generated text stays private until an editor chooses Save. Provider charges may apply when generating.', 'ai' ),
+				'details'  => __( 'Generated text stays private until an editor chooses Publish section. Provider charges may apply when generating.', 'ai' ),
 			),
 		);
 	}
@@ -66,12 +66,7 @@ class Topic_Pages extends Abstract_Feature {
 		add_filter( 'category_template_hierarchy', array( new Template(), 'hierarchy' ) );
 		( new Template() )->register();
 
-		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_admin' ) );
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_blocks' ) );
-
-		foreach ( Sources::taxonomies() as $taxonomy ) {
-			add_action( $taxonomy . '_edit_form_fields', array( $this, 'term_panel' ) );
-		}
 
 		$this->register_blocks();
 	}
@@ -180,58 +175,6 @@ class Topic_Pages extends Abstract_Feature {
 	}
 
 	/**
-	 * Adds the small review panel to the existing Category form.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param \WP_Term $term Category term.
-	 */
-	public function term_panel( WP_Term $term ): void {
-		if ( ! ( new Sources() )->can_manage_term( $term ) ) {
-			return;
-		}
-
-		echo '<tr class="form-field"><th scope="row">' .
-			esc_html__( 'Topic guide', 'ai' ) .
-			'</th><td><div id="ai-topic-review"></div></td></tr>';
-	}
-
-	/**
-	 * Loads only on an existing supported term's edit screen.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param string $hook Current admin page.
-	 */
-	public function enqueue_admin( string $hook ): void {
-		if ( 'term.php' !== $hook ) {
-			return;
-		}
-
-		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only navigation; REST writes use nonces and capabilities.
-		$id      = isset( $_GET['tag_ID'] ) ? absint( $_GET['tag_ID'] ) : 0;
-		$sources = new Sources();
-		$term    = $sources->term( $id );
-
-		if ( is_wp_error( $term ) || ! $sources->can_manage_term( $term ) ) {
-			return;
-		}
-
-		wp_enqueue_style( 'wp-components' );
-		Asset_Loader::enqueue_script( 'topic_review', 'experiments/topic-pages' );
-		Asset_Loader::enqueue_style( 'topic_review', 'experiments/topic-pages' );
-		Asset_Loader::localize_script(
-			'topic_review',
-			'TopicReviewData',
-			array(
-				'termId'     => $id,
-				'archiveUrl' => get_term_link( $term ),
-				'state'      => ( new Store() )->state( $id ),
-			)
-		);
-	}
-
-	/**
 	 * Shows at most ten real posts in date order, without an AI request.
 	 *
 	 * @since x.x.x
@@ -270,5 +213,6 @@ class Topic_Pages extends Abstract_Feature {
 	 */
 	public function enqueue_blocks(): void {
 		Asset_Loader::enqueue_script( 'topic_blocks', 'experiments/topic-pages-blocks' );
+		Asset_Loader::enqueue_style( 'topic_blocks', 'experiments/topic-pages-blocks' );
 	}
 }

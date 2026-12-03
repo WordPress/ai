@@ -1,32 +1,26 @@
-# Topic Pages: quick test guide
+# Testing Topic Pages in the Site Editor
 
-Use a test site with a block theme, a connected AI provider, and Topic Pages enabled.
+Use a block theme such as Twenty Twenty-Five. Connect a text-generation provider and enable Topic Pages in Settings → AI.
 
-1. **First guide:** Create a category with five public posts. Visit the archive: the timeline should appear without an AI request. Open the category’s Edit screen, Generate each text section, then Save to publish it. The button should say Regenerate once a preview or published version exists; discarding the first preview should return it to Generate.
-2. **Preview:** Open Posts → Categories → Edit → Topic guide. Regenerate Summary. The preview should change; the public archive should keep its old text.
-3. **Discard:** Discard the preview. The published text should remain unchanged, including after reloading.
-4. **Save:** Regenerate again, then Save. Reload the archive. It should show the replacement. Repeat for Narrative overview.
-5. **Presentation:** Check the quote-style summary has one paragraph and no source links. The overview should have exactly two paragraphs with underlined source links. Check the vertical timeline, header, footer, and normal post pagination. Test on a narrow screen too.
+1. Create a category with at least five published, password-free posts.
+2. Open Appearance → Editor → Templates → Add Template → Category Archives. Choose the category, then add Topic Summary, Topic Overview, and Topic Timeline blocks.
+3. Select Topic Summary. Open Settings → Block → Topic content. Check the category name, then choose Generate. Its private preview should appear in the canvas.
+4. Save the template layout with the toolbar Save button. Open the public archive. The pending Summary must remain private. The Timeline should show real posts.
+5. Choose Publish section in Summary’s settings. Refresh the public archive and check the published text.
+6. Select Topic Overview and repeat generation and publishing. Its source links should lead to real posts in this category.
+7. Regenerate a published section. Check that the archive keeps the previous version. Choose Discard preview and check again.
+8. Reload the editor while a private preview exists. Check that the preview remains available for review.
+9. Open a shared Category Archives template. Topic blocks should explain that a specific category template is required for generation. A regular post containing a Topic block must also offer no generation controls.
+10. Open a template for a different category. Check that its canvas and controls show only that category’s content.
+11. Make a source private or password-protected. Check that affected public text disappears. If fewer than five public posts remain, all topic sections should disappear.
+12. Open a topic in two editor tabs, generate in one, then try an action in the other. Check the conflict message and Load latest version action.
+13. Try an unavailable provider. Check that an error appears, buttons become available again, and published text stays intact.
+14. Check the interface at a phone-sized width and use the keyboard to reach generation, publishing, and discard actions.
 
-| Edge case | Expected result |
-| --- | --- |
-| Enable the experiment or publish a post | No AI requests or background jobs start |
-| Four public posts, then a fifth | Normal archive at four; first guide becomes eligible at five |
-| Posts only in a child category | They count toward the parent category |
-| Visit different category archives | The same blocks show the guide for the category being viewed |
-| Place a Topic block on an ordinary post or page | No guide is rendered outside a supported term archive |
-| More than 20 posts | Generation still works; timeline has at most ten entries |
-| Untitled posts or non-English text | Links stay readable; generation does not fail on cut-off characters |
-| Several posts on the same date | No duplicate timeline entries; first and latest remain included |
-| Reload or use the Category form’s Update with a preview pending | Preview remains private and can still be saved or discarded |
-| Repeated clicks during generation | One request runs; controls stay disabled until it finishes |
-| Change a source during generation | Result is rejected; regenerate using the updated articles |
-| Two editors or tabs | An older tab cannot overwrite newer changes; it offers to load the latest version |
-| Provider disconnected, unavailable, or invalid response | Clear error; existing public text and preview stay safe |
-| Source becomes private, password-protected, deleted, or leaves the category | Affected AI text is hidden; source no longer appears in the timeline |
-| Edit a source article | Screen marks affected text as needing regeneration; no automatic AI refresh |
-| Logged out, Subscriber, or Author | Cannot use generation or publication controls |
-| Custom template for one category | Custom template wins over the preset |
-| Disable the experiment | Topic blocks and review controls disappear; saved content is retained |
+WordPress’s default Editor role cannot open the Site Editor. An administrator can use the UI, provided they also have the required category-management permissions. The REST endpoints continue to check category-management permissions.
 
-Check the prose too: Summary should explain the current situation; Overview should explain how it developed. Read the linked sources before relying on AI claims.
+## Automated checks
+
+The PHP suite covers source selection, saved versions, permissions, conflicts, rendering, and the timeline in editor responses. The Topic Pages browser tests cover generation and publishing in the Site Editor, the public archive, removal of the category-screen panel, shared-template guidance, ineligible categories, provider failures, stale tabs, category switching during a delayed response, numeric category templates, and phone-width controls.
+
+Browser fixtures use deterministic provider responses. They verify the application flow, not the quality of a live model’s writing.
