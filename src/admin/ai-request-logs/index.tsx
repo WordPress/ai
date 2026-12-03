@@ -137,7 +137,9 @@ const App: React.FC = () => {
 		useState< LogsQuery >( getInitialLogsQuery );
 	const [ sourceFilter, setSourceFilter ] =
 		useState< SourceUsageEntry | null >( null );
-	const sourceKey = sourceFilter ? sourceFilter.source ?? 'unattributed' : '';
+	const sourceKey = sourceFilter
+		? ( sourceFilter.source ?? 'unattributed' )
+		: '';
 	const sourceName = sourceFilter?.name || __( 'Unattributed', 'ai' );
 	const logsRequest = useRef< AbortController | null >( null );
 	const logsSection = useRef< HTMLDivElement | null >( null );
@@ -449,12 +451,12 @@ const App: React.FC = () => {
 													'ai'
 												),
 												sourceName
-										  )
+											)
 										: sprintf(
 												/* translators: %s: Request source name. */
 												__( 'Source: %s', 'ai' ),
 												sourceName
-										  ) }
+											) }
 								</span>
 								<Button
 									variant="secondary"
