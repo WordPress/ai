@@ -52,7 +52,7 @@
 	},
 	"devDependencies": {
 		"@playwright/test": "1.65.1",
-		"@types/node": "24.19.4",
+		"@types/node": "26.6.6",
 		"@types/react": "18.3.31",
 		"@types/react-dom": "18.3.7",
 		"@types/wordpress__block-editor": "15.0.5",
@@ -100,7 +100,7 @@
 		"@wordpress/hooks": "4.40.1",
 		"@wordpress/html-entities": "4.40.1",
 		"@wordpress/i18n": "6.13.1",
-		"@wordpress/icons": "15.5.0",
+		"@wordpress/icons": "19.0.0",
 		"@wordpress/keyboard-shortcuts": "5.40.1",
 		"@wordpress/keycodes": "4.40.1",
 		"@wordpress/notices": "5.40.1",
