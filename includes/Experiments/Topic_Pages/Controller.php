@@ -91,7 +91,7 @@ final class Controller {
 	 * @return array<string,mixed> Current editorial state.
 	 */
 	public function read( WP_REST_Request $request ): array {
-		return ( new Store() )->state( (int) $request['id'] );
+		return $this->state( (int) $request['id'] );
 	}
 
 	/**
@@ -109,7 +109,7 @@ final class Controller {
 		if ( 'generate' !== $request['action'] ) {
 			$result = $store->change( $term_id, (string) $request['action'], (string) $request['section'], (string) $request['revision'] );
 
-			return is_wp_error( $result ) ? $result : $store->state( $term_id );
+			return is_wp_error( $result ) ? $result : $this->state( $term_id );
 		}
 
 		$state = $store->get( $term_id );
@@ -133,6 +133,18 @@ final class Controller {
 
 		$saved = is_wp_error( $result ) ? $result : $store->save_generated( $term_id, $request['section'], $result[ $request['section'] ], $request['revision'] );
 
-		return is_wp_error( $saved ) ? $saved : $store->state( $term_id );
+		return is_wp_error( $saved ) ? $saved : $this->state( $term_id );
+	}
+
+	/**
+	 * Include the query-based timeline for the Site Editor canvas.
+	 *
+	 * @param int $term_id Category ID.
+	 * @return array<string,mixed> Review state and timeline HTML.
+	 */
+	private function state( int $term_id ): array {
+		$state             = ( new Store() )->state( $term_id );
+		$state['timeline'] = ( new Topic_Pages() )->timeline( $term_id );
+		return $state;
 	}
 }

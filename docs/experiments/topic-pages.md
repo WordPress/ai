@@ -8,10 +8,10 @@ Categories qualify with **at least five public, password-free posts**, including
 
 - **Type:** Experiment; may change or be removed. Try it on a staging site first.
 - **Runs without a user action:** No AI requests. Eligible archives show a database-generated timeline automatically.
-- **When it runs:** When an editor clicks Generate or Regenerate on the Category edit screen.
+- **When it runs:** When an editor clicks Generate or Regenerate in a category-specific template in the Site Editor.
 - **Sent to your AI provider:** The category name and selected public post IDs, titles, dates, and excerpts. Site and copy guidelines are included when configured.
 - **Requests and data:** One request per section, using at most 20 posts and 60 KB of article text.
-- **Good to know:** Save is required to publish a preview. Discard keeps the published text. Provider charges may apply.
+- **Good to know:** Publish section is required to publish a preview. Discard preview keeps the published text. Provider charges may apply.
 
 ## Sections
 
@@ -26,11 +26,16 @@ Each AI request receives at most 60 KB of post text. Sampling includes the first
 
 ## Review replacements
 
-Open **Posts → Categories → Edit → Topic guide**. Use WordPress’s existing Edit and Edit Category links to reach this screen.
+Open **Appearance → Editor → Templates → Add Template → Category Archives** and choose a specific category. Add the **Topic Summary**, **Topic Overview**, and **Topic Timeline** blocks.
 
-- **Generate** creates the first private preview. **Regenerate** creates a replacement when a preview or published version already exists.
-- **Save** publishes that preview immediately. The Category form's Update button is separate.
-- **Discard** removes the preview and keeps the published text.
+Select Summary or Overview and open **Settings → Block → Topic content**. The category is taken from the template. The canvas shows the pending preview, or the published text when no preview exists. The Timeline block shows real posts without an AI request.
+
+- **Generate** creates the first private preview. **Regenerate** creates a replacement.
+- **Publish section** publishes the selected section immediately.
+- **Discard preview** removes the preview and keeps the published text.
+- The Site Editor toolbar’s **Save** button saves the template layout. It does not publish pending topic text.
+
+The category edit screen has no Topic Pages controls. Users need Site Editor access and permission to manage the category. Shared archive templates can display topic blocks on the public site, but generation and canvas previews require a template for a specific category. There is no category picker in this version.
 
 Previews survive a page reload. Provider failures leave saved content unchanged. If another editor changes the guide, load the latest version before continuing.
 
@@ -42,7 +47,7 @@ The preset archive template keeps the theme's header, footer, and post list. Cat
 
 `GET /ai/v1/topic-pages/<id>` returns review state. `POST` accepts `action` (`generate`, `save`, `discard`), `section` (`summary`, `overview`), and `revision`. Writes require category-management permission; browser requests use REST nonces.
 
-Every generation creates a private preview, including the first one. Save is always required to publish AI text. Public rendering makes no provider requests. The timeline appears immediately for eligible categories and needs no AI generation. Cached samples contain only post IDs and are invalidated when sources change. Every post supplied to the provider remains tracked, including uncited context. Withdrawn sources hide affected text without deleting it.
+Every generation creates a private preview, including the first one. Publish section is always required to publish AI text. Public rendering makes no provider requests. The timeline appears immediately for eligible categories and needs no AI generation. Cached samples contain only post IDs and are invalidated when sources change. Every post supplied to the provider remains tracked, including uncited context. Withdrawn sources hide affected text without deleting it.
 
 Explicit topic selection and search, embeddings, editable AI prose, and automatic generation are outside this first version.
 
