@@ -42,11 +42,15 @@ class Custom_AbilitiesTest extends WP_UnitTestCase {
 	private function open_fresh_registration_state(): void {
 		foreach ( array( 'hooked', 'categories_hooked', 'preload_hooked' ) as $flag ) {
 			$property = new ReflectionProperty( \WordPress\Abilities\Registrar::class, $flag );
+			// PHP 7.4/8.0 still require an explicit accessibility grant for
+			// private (static) properties; on 8.1+ this is a no-op.
+			$property->setAccessible( true );
 			$property->setValue( null, false );
 		}
 
 		foreach ( array( 'registered', 'deferred', 'preloads' ) as $map ) {
 			$property = new ReflectionProperty( \WordPress\Abilities\Registrar::class, $map );
+			$property->setAccessible( true );
 			$property->setValue( null, array() );
 		}
 

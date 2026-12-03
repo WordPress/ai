@@ -880,9 +880,13 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 */
 	private function open_fresh_windows(): void {
 		$instance = new ReflectionProperty( WP_Abilities_Registry::class, 'instance' );
+		// PHP 7.4/8.0 still require an explicit accessibility grant for
+		// private (static) properties; on 8.1+ this is a no-op.
+		$instance->setAccessible( true );
 		$instance->setValue( null, null );
 
 		$categories_instance = new ReflectionProperty( WP_Ability_Categories_Registry::class, 'instance' );
+		$categories_instance->setAccessible( true );
 		$categories_instance->setValue( null, null );
 
 		$GLOBALS['wp_actions']['wp_abilities_api_init']            = 0;
