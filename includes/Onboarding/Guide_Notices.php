@@ -401,7 +401,7 @@ final class Guide_Notices {
 		return '
 			.wpai-guide { display: flex; align-items: center; gap: 12px; }
 			.wpai-guide__wapuu { flex: none; inline-size: 64px; block-size: 64px; }
-			.wpai-guide__body { min-inline-size: 0; }
+			.wpai-guide__body { min-inline-size: 0; max-inline-size: 640px; }
 			.wpai-guide__body p { margin-block: 6px; }
 			.wpai-guide__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
 			.wpai-guide--notice { padding-block: 6px; }

@@ -394,6 +394,25 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the welcome notice's text stops at the same width as the guide's.
+	 *
+	 * An admin notice spans the whole screen, so on a wide window the
+	 * sentence would otherwise run far too long to read comfortably.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_welcome_text_stops_at_the_guide_width(): void {
+		set_current_screen( 'plugins' );
+
+		$styles = $this->get_enqueued_styles();
+
+		$this->assertMatchesRegularExpression(
+			'/\.wpai-guide__body\s*\{[^}]*max-inline-size:\s*640px;/',
+			$styles
+		);
+	}
+
+	/**
 	 * Tests that the toolbar item only shows on the Connectors screen.
 	 *
 	 * @since x.x.x
