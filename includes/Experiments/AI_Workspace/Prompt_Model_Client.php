@@ -273,6 +273,15 @@ class Prompt_Model_Client implements Model_Client_Interface {
 			$replies[] = $candidate->getMessage();
 		}
 
+		// The SDK requires at least one candidate; this keeps the non-empty contract if that changes.
+		if ( array() === $replies ) {
+			return new WP_Error(
+				'workspace_generation_failed',
+				__( 'The model returned no reply.', 'ai' ),
+				array( 'status' => 500 )
+			);
+		}
+
 		return 1 === count( $replies ) ? $replies[0] : $replies;
 	}
 }

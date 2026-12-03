@@ -854,6 +854,10 @@ final class Turn_Runner {
 			}
 
 			try {
+				if ( ! Message::isArrayShape( $message ) ) {
+					continue;
+				}
+
 				$messages[] = Message::fromArray( $message );
 			} catch ( Throwable $e ) {
 				continue;

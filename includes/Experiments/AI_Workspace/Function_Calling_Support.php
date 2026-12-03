@@ -54,9 +54,7 @@ final class Function_Calling_Support {
 
 			try {
 				$provider_class = $registry->getProviderClassName( $connector_id );
-
-				/** @var \WordPress\AiClient\Providers\Contracts\ProviderInterface $provider_class */
-				$models = $provider_class::modelMetadataDirectory()->listModelMetadata();
+				$models         = $provider_class::modelMetadataDirectory()->listModelMetadata();
 
 				foreach ( $models as $model ) {
 					foreach ( $model->getSupportedOptions() as $option ) {
