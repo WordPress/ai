@@ -118,8 +118,17 @@ class Topic_PagesTest extends WP_UnitTestCase {
 		$this->assertTrue( current_user_can( 'edit_theme_options' ) );
 		$this->assertFalse( $controller->permission( $request ) );
 		add_action( 'rest_api_init', array( $controller, 'register_routes' ) );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Initialize WordPress routes for the permission check.
 		do_action( 'rest_api_init', rest_get_server() );
 		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+		$term_request = new \WP_REST_Request( 'GET', '/wp/v2/categories' );
+		$term_request->set_query_params(
+			array(
+				'context' => 'view',
+				'slug'    => get_term( $this->term_id )->slug,
+			)
+		);
+		$this->assertSame( $this->term_id, rest_do_request( $term_request )->get_data()[0]['id'] );
 		remove_action( 'rest_api_init', array( $controller, 'register_routes' ) );
 
 		wp_set_current_user( 0 );
