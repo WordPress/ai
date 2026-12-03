@@ -82,6 +82,7 @@ Everything is opt-in and off by default. Features are stable and supported; Expe
 * **[Table Caption Generation](docs/experiments/table-caption-generation.md)** - Suggests a concise caption for a Table block using its cells and nearby post content, for you to review and edit before applying.
 * **[Text to Speech](docs/experiments/text-to-speech.md)** - Generates an audio version of a post that visitors can listen to instead of reading.
 * **[Title Generation](docs/experiments/title-generation.md)** -  Generates title suggestions from content.
+* **[Topic Pages](docs/experiments/topic-pages.md)** - Adds summaries, narrative overviews, and chronological timelines to eligible category archives, with generation and review on the Category edit screen.
 * **[Type-ahead Text](docs/experiments/type-ahead.md)** (runs automatically) – Contextual type-ahead assistance for suggestions while typing.
 * **[WebMCP](docs/experiments/webmcp.md)** - Lets an agent browser work in the block editor through WebMCP, with every change visible on the page as it happens.
 
