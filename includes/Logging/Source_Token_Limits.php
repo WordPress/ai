@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * @since x.x.x
  */
-class Source_Token_Limits {
+class Source_Token_Limits extends Token_Limits {
 
 	/**
 	 * Option that stores the limits.
@@ -29,15 +29,23 @@ class Source_Token_Limits {
 	public const OPTION = 'wpai_source_token_limits';
 
 	/**
-	 * Gets every source's monthly token limit.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return array<string, int> Limits keyed by source key. Sources without a limit are left out.
+	 * {@inheritDoc}
 	 */
-	public function get_limits(): array {
-		$limits = $this->sanitize_limits( get_option( self::OPTION, array() ) );
+	protected function get_option_name(): string {
+		return self::OPTION;
+	}
 
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_valid_key( string $key ): bool {
+		return self::is_valid_source_key( $key );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function filter_limits( array $limits ) {
 		/**
 		 * Filters the monthly token limit for each plugin, theme, or core source.
 		 *
@@ -49,58 +57,7 @@ class Source_Token_Limits {
 		 *
 		 * @param array<string, int> $limits Monthly token limits keyed by source key.
 		 */
-		return $this->sanitize_limits( apply_filters( 'wpai_source_token_limits', $limits ) );
-	}
-
-	/**
-	 * Gets one source's monthly token limit.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param string $source Source key.
-	 * @return int Monthly token limit, or 0 when the source has none.
-	 */
-	public function get_limit( string $source ): int {
-		return $this->get_limits()[ $source ] ?? 0;
-	}
-
-	/**
-	 * Whether any source has a limit.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return bool
-	 */
-	public function has_limits(): bool {
-		return array() !== $this->get_limits();
-	}
-
-	/**
-	 * Sets or clears one source's monthly token limit.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param string $source Source key.
-	 * @param int    $limit  Monthly token limit, or 0 to remove the limit.
-	 * @return bool Whether the source key is valid.
-	 */
-	public function set_limit( string $source, int $limit ): bool {
-		if ( ! self::is_valid_source_key( $source ) ) {
-			return false;
-		}
-
-		$limits = $this->sanitize_limits( get_option( self::OPTION, array() ) );
-
-		if ( $limit > 0 ) {
-			$limits[ $source ] = $limit;
-		} else {
-			unset( $limits[ $source ] );
-		}
-
-		ksort( $limits );
-		update_option( self::OPTION, $limits, false );
-
-		return true;
+		return apply_filters( 'wpai_source_token_limits', $limits );
 	}
 
 	/**
@@ -119,31 +76,5 @@ class Source_Token_Limits {
 		[ $type, $slug ] = explode( ':', $source, 2 );
 
 		return in_array( $type, array( Caller_Identifier::TYPE_PLUGIN, Caller_Identifier::TYPE_MU_PLUGIN, Caller_Identifier::TYPE_THEME, Caller_Identifier::TYPE_CORE ), true ) && '' !== trim( $slug );
-	}
-
-	/**
-	 * Keeps only valid source keys with a positive integer limit.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param mixed $limits Raw limits.
-	 * @return array<string, int> Sanitized limits.
-	 */
-	public function sanitize_limits( $limits ): array {
-		if ( ! is_array( $limits ) ) {
-			return array();
-		}
-
-		$sanitized = array();
-
-		foreach ( $limits as $source => $limit ) {
-			if ( ! is_string( $source ) || ! self::is_valid_source_key( $source ) || ! is_numeric( $limit ) || (int) $limit <= 0 ) {
-				continue;
-			}
-
-			$sanitized[ $source ] = (int) $limit;
-		}
-
-		return $sanitized;
 	}
 }

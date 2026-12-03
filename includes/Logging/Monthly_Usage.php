@@ -12,7 +12,7 @@ namespace WordPress\AI\Logging;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Counts the tokens AI requests have used since the start of the month, in total and by source.
+ * Counts the tokens AI requests have used since the start of the month, in total, by source, and by user.
  *
  * The count is cached for five minutes and topped up as requests are logged,
  * so checking usage does not recount the whole log table each time. Topping up
@@ -87,6 +87,18 @@ class Monthly_Usage {
 	}
 
 	/**
+	 * Gets the tokens each user has used so far this calendar month.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param bool $force_refresh Whether to recount from the logs instead of using the cache.
+	 * @return array<int, int> Tokens keyed by user ID. Requests without a logged-in user are left out.
+	 */
+	public function get_by_user( bool $force_refresh = false ): array {
+		return $this->get( $force_refresh )['by_user'];
+	}
+
+	/**
 	 * Adds a newly logged request to the cached usage.
 	 *
 	 * When nothing is cached for this month, the next read counts it from the logs.
@@ -111,6 +123,11 @@ class Monthly_Usage {
 			$cached['by_source'][ $source ] = ( $cached['by_source'][ $source ] ?? 0 ) + $tokens;
 		}
 
+		$user_id = isset( $data['user_id'] ) ? (int) $data['user_id'] : 0;
+		if ( $user_id > 0 ) {
+			$cached['by_user'][ $user_id ] = ( $cached['by_user'][ $user_id ] ?? 0 ) + $tokens;
+		}
+
 		self::write_cache( $cached );
 	}
 
@@ -127,7 +144,7 @@ class Monthly_Usage {
 	 * Gets this month's usage, from the cache when possible.
 	 *
 	 * @param bool $force_refresh Whether to recount from the logs instead of using the cache.
-	 * @return array{month: string, total: int, by_source: array<string, int>, expires: int}
+	 * @return array{month: string, total: int, by_source: array<string, int>, by_user: array<int, int>, expires: int}
 	 */
 	private function get( bool $force_refresh ): array {
 		$cached = $force_refresh ? null : self::read_cache();
@@ -141,6 +158,7 @@ class Monthly_Usage {
 			'month'     => Usage_Month::key(),
 			'total'     => $counted['total'],
 			'by_source' => $counted['by_source'],
+			'by_user'   => $counted['by_user'],
 			'expires'   => time() + self::CACHE_EXPIRATION,
 		);
 
@@ -152,12 +170,13 @@ class Monthly_Usage {
 	/**
 	 * Reads this month's cached usage.
 	 *
-	 * @return array{month: string, total: int, by_source: array<string, int>, expires: int}|null Cached usage, or null when nothing current is cached for this month.
+	 * @return array{month: string, total: int, by_source: array<string, int>, by_user: array<int, int>, expires: int}|null Cached usage, or null when nothing current is cached for this month.
 	 */
 	private static function read_cache(): ?array {
 		$cached = get_transient( self::TRANSIENT );
 
-		if ( ! is_array( $cached ) || ( $cached['month'] ?? '' ) !== Usage_Month::key() || ! isset( $cached['total'] ) ) {
+		// A cache written before a breakdown was added is recounted rather than read as empty.
+		if ( ! is_array( $cached ) || ( $cached['month'] ?? '' ) !== Usage_Month::key() || ! isset( $cached['total'], $cached['by_source'], $cached['by_user'] ) ) {
 			return null;
 		}
 
@@ -170,7 +189,8 @@ class Monthly_Usage {
 		return array(
 			'month'     => (string) $cached['month'],
 			'total'     => (int) $cached['total'],
-			'by_source' => is_array( $cached['by_source'] ?? null ) ? array_map( 'intval', $cached['by_source'] ) : array(),
+			'by_source' => is_array( $cached['by_source'] ) ? array_map( 'intval', $cached['by_source'] ) : array(),
+			'by_user'   => is_array( $cached['by_user'] ) ? array_map( 'intval', $cached['by_user'] ) : array(),
 			'expires'   => $expires,
 		);
 	}
@@ -178,7 +198,7 @@ class Monthly_Usage {
 	/**
 	 * Writes the cached usage until its own expiry.
 	 *
-	 * @param array{month: string, total: int, by_source: array<string, int>, expires: int} $usage Usage to cache.
+	 * @param array{month: string, total: int, by_source: array<string, int>, by_user: array<int, int>, expires: int} $usage Usage to cache.
 	 */
 	private static function write_cache( array $usage ): void {
 		set_transient( self::TRANSIENT, $usage, max( 1, $usage['expires'] - time() ) );

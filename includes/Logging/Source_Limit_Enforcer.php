@@ -9,27 +9,18 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Logging;
 
-use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
-use WordPress\AiClient\Common\Exception\TokenLimitReachedException;
-use WordPress\AiClient\Events\BeforeGenerateEmbeddingEvent;
-use WordPress\AiClient\Events\BeforeGenerateResultEvent;
-
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Enforces per-source monthly token limits.
  *
- * Listens to the AI client's before-generation events, works out which plugin, theme,
- * or core file is making the request, and stops it once that source has exceeded its
- * monthly token limit. Blocked requests are logged as failures so they show up on
- * the AI Request Logs screen. Model support and credential checks are not affected.
- *
- * Nothing is blocked for a source without a limit. Usage is checked before each
- * request, so the request that crosses a limit still runs; the ones after it are blocked.
+ * Works out which plugin, theme, or core file is making each request and
+ * stops it once that source has exceeded its monthly token limit. Nothing is
+ * blocked for a source without a limit.
  *
  * @since x.x.x
  */
-class Source_Limit_Enforcer {
+class Source_Limit_Enforcer extends Token_Limit_Enforcer {
 
 	/**
 	 * Option that records which sources were emailed about this month.
@@ -40,27 +31,6 @@ class Source_Limit_Enforcer {
 	 * Context value that marks a log row as blocked by a source limit.
 	 */
 	public const BLOCKED_REASON = 'source_token_limit';
-
-	/**
-	 * This month's usage, shared with the site-wide limit.
-	 *
-	 * @var \WordPress\AI\Logging\Monthly_Usage
-	 */
-	private Monthly_Usage $usage;
-
-	/**
-	 * Log manager used to name sources and log blocked requests.
-	 *
-	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager
-	 */
-	private AI_Request_Log_Manager $manager;
-
-	/**
-	 * Sends the emails about blocked sources.
-	 *
-	 * @var \WordPress\AI\Logging\Usage_Alerts
-	 */
-	private Usage_Alerts $alerts;
 
 	/**
 	 * Per-source limits.
@@ -77,20 +47,6 @@ class Source_Limit_Enforcer {
 	private Request_Source_Detector $source_detector;
 
 	/**
-	 * Percentage of a limit at which a source is shown as close to it.
-	 *
-	 * @var int
-	 */
-	private int $threshold;
-
-	/**
-	 * Sources already logged as blocked during this PHP request.
-	 *
-	 * @var array<string, true>
-	 */
-	private array $logged_blocks = array();
-
-	/**
 	 * Constructor.
 	 *
 	 * @since x.x.x
@@ -102,89 +58,57 @@ class Source_Limit_Enforcer {
 	 * @param \WordPress\AI\Logging\Request_Source_Detector|null $source_detector Optional source detector.
 	 */
 	public function __construct( Monthly_Usage $usage, AI_Request_Log_Manager $manager, Source_Token_Limits $limits, int $threshold, ?Request_Source_Detector $source_detector = null ) {
-		$this->usage           = $usage;
-		$this->manager         = $manager;
+		parent::__construct( $usage, $manager, $threshold, self::ALERTS_OPTION );
+
 		$this->limits          = $limits;
-		$this->alerts          = new Usage_Alerts( self::ALERTS_OPTION );
-		$this->threshold       = min( 100, max( 1, $threshold ) );
 		$this->source_detector = $source_detector ?? new Request_Source_Detector();
 	}
 
 	/**
-	 * Registers the hooks that enforce limits and show notices.
-	 *
-	 * Usage is kept current by the shared Monthly_Usage counter.
-	 *
-	 * @since x.x.x
-	 */
-	public function register(): void {
-		// Early priority, so a blocked request is stopped before other listeners start tracking it.
-		add_action( 'wp_ai_client_before_generate_result', array( $this, 'maybe_block_generation' ), 1 );
-		add_action( 'wp_ai_client_before_generate_embedding', array( $this, 'maybe_block_embedding' ), 1 );
-		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
-	}
-
-	/**
-	 * Gets the limits store.
-	 *
-	 * @since x.x.x
+	 * {@inheritDoc}
 	 *
 	 * @return \WordPress\AI\Logging\Source_Token_Limits
 	 */
-	public function get_limits_store(): Source_Token_Limits {
+	public function get_limits_store(): Token_Limits {
 		return $this->limits;
 	}
 
 	/**
-	 * Stops a generation request when its source has exceeded its monthly limit.
-	 *
-	 * Core turns the exception into a `prompt_token_limit_reached` error for prompt builder callers.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param object $event The before-generate event.
-	 *
-	 * @throws \WordPress\AiClient\Common\Exception\TokenLimitReachedException When the source is blocked.
+	 * {@inheritDoc}
 	 */
-	public function maybe_block_generation( object $event ): void {
-		$status = $this->check_request( $event );
-
-		if ( null === $status ) {
-			return;
-		}
-
-		throw new TokenLimitReachedException( esc_html( $this->get_blocked_message( $status ) ), (int) $status['limit'] );
+	public function get_blocked_reason(): string {
+		return self::BLOCKED_REASON;
 	}
 
 	/**
-	 * Stops an embedding request when its source has exceeded its monthly limit.
-	 *
-	 * Throws a provider-level sync error, so background embedding sync pauses the model and
-	 * defers its content instead of using up retry attempts and failing it.
+	 * Gets the usage status of every source that has a limit.
 	 *
 	 * @since x.x.x
 	 *
-	 * @param object $event The before-generate event.
-	 *
-	 * @throws \WordPress\AI\Embeddings\Sync\Embedding_Client_Exception When the source is blocked.
+	 * @param bool $force_refresh Whether to bypass the usage cache.
+	 * @return list<array<string, mixed>> Statuses, most used first.
 	 */
-	public function maybe_block_embedding( object $event ): void {
-		$status = $this->check_request( $event );
+	public function get_statuses( bool $force_refresh = false ): array {
+		$limits = $this->limits->get_limits();
 
-		if ( null === $status ) {
-			return;
+		if ( array() === $limits ) {
+			return array();
 		}
 
-		throw new Embedding_Client_Exception( esc_html( $this->get_blocked_message( $status ) ), Embedding_Client_Exception::PROVIDER ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The second argument is a class constant naming the failure type, not output.
+		$usage    = $this->usage->get_by_source( $force_refresh );
+		$statuses = array();
+
+		foreach ( $limits as $key => $limit ) {
+			$statuses[] = $this->build_source_status( $key, $limit, $usage[ $key ] ?? 0 );
+		}
+
+		return $this->sort_statuses( $statuses );
 	}
 
 	/**
-	 * Checks whether the source making a request has exceeded its limit, and logs and reports the block if so.
-	 *
-	 * @param object $event The before-generate event.
-	 * @return array{source: string, type: string, slug: string, name: string, limit: int, used: int, percent: int, state: string}|null The blocked source's usage status, or null when the request may run.
+	 * {@inheritDoc}
 	 */
-	private function check_request( object $event ): ?array {
+	protected function match_request(): ?array {
 		$limits = $this->limits->get_limits();
 
 		if ( array() === $limits ) {
@@ -199,12 +123,17 @@ class Source_Limit_Enforcer {
 			return null;
 		}
 
-		$status = $this->build_status( $key, $limits[ $key ], $this->usage->get_by_source()[ $key ] ?? 0 );
+		return array(
+			'key'     => $key,
+			'status'  => $this->build_source_status( $key, $limits[ $key ], $this->usage->get_by_source()[ $key ] ?? 0 ),
+			'context' => array( 'source' => $source ),
+		);
+	}
 
-		if ( Usage_Limit_Monitor::STATE_EXCEEDED !== $status['state'] ) {
-			return null;
-		}
-
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function should_enforce( array $limited ): bool {
 		/**
 		 * Filters whether to block an AI request from a source that exceeded its monthly token limit.
 		 *
@@ -216,72 +145,53 @@ class Source_Limit_Enforcer {
 		 * @param array<string, mixed> $source  Source that made the request: type, slug, name and file.
 		 * @param array<string, mixed> $status  The source's usage status from Source_Limit_Enforcer::get_statuses().
 		 */
-		if ( ! apply_filters( 'wpai_enforce_source_limits', true, $source, $status ) ) {
-			return null;
-		}
-
-		// Log one row per source per PHP request, so a feature that retries or loops is not logged many times.
-		if ( ! isset( $this->logged_blocks[ $key ] ) ) {
-			$this->logged_blocks[ $key ] = true;
-			$this->log_blocked_request( $source, $status, $event );
-			$this->maybe_send_block_alert( $status );
-		}
-
-		return $status;
+		return (bool) apply_filters( 'wpai_enforce_source_limits', true, $limited['context']['source'], $limited['status'] );
 	}
 
 	/**
-	 * Gets the usage status of every source that has a limit.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param bool $force_refresh Whether to bypass the usage cache.
-	 * @return list<array{source: string, type: string, slug: string, name: string, limit: int, used: int, percent: int, state: string}> Statuses, most used first.
+	 * {@inheritDoc}
 	 */
-	public function get_statuses( bool $force_refresh = false ): array {
-		$limits = $this->limits->get_limits();
-
-		if ( array() === $limits ) {
-			return array();
-		}
-
-		$usage    = $this->usage->get_by_source( $force_refresh );
-		$statuses = array();
-
-		foreach ( $limits as $key => $limit ) {
-			$statuses[] = $this->build_status( $key, $limit, $usage[ $key ] ?? 0 );
-		}
-
-		usort(
-			$statuses,
-			static function ( array $a, array $b ): int {
-				return array( $b['percent'], $a['source'] ) <=> array( $a['percent'], $b['source'] );
-			}
+	protected function get_blocked_message( array $status ): string {
+		return sprintf(
+			/* translators: 1: Plugin, theme, or core name. 2: Monthly token limit. 3: Date the limit resets. */
+			__( '%1$s has exceeded its monthly AI limit of %2$s tokens. Its AI requests are paused until %3$s. An administrator can change the limit on the AI Usage Limits screen under Tools.', 'ai' ),
+			$status['name'],
+			number_format_i18n( $status['limit'] ),
+			Usage_Month::resets_on()
 		);
-
-		return $statuses;
 	}
 
 	/**
-	 * Emails administrators the first time a source is blocked in a month.
-	 *
-	 * Uses the same filters as the site-wide limit's emails: `wpai_usage_limit_send_email`
-	 * and `wpai_usage_limit_email_recipients`. The status has a `source` key.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param array{source: string, type: string, slug: string, name: string, limit: int, used: int, percent: int, state: string} $status The blocked source's usage status.
-	 * @return bool Whether an email was sent.
+	 * {@inheritDoc}
 	 */
-	public function maybe_send_block_alert( array $status ): bool {
-		return $this->alerts->send(
-			array( $status['source'] ),
-			sprintf(
+	protected function get_status_key( array $status ): string {
+		return (string) $status['source'];
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function get_blocked_log_message( array $status ): string {
+		return sprintf(
+			/* translators: 1: Plugin, theme, or core name. 2: Tokens used this month. 3: Monthly token limit. */
+			__( 'Blocked: %1$s exceeded its monthly token limit (%2$s of %3$s tokens).', 'ai' ),
+			$status['name'],
+			number_format_i18n( $status['used'] ),
+			number_format_i18n( $status['limit'] )
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function get_block_email( array $status ): array {
+		return array(
+			'subject'    => sprintf(
 				/* translators: %s: Plugin, theme, or core name. */
 				__( 'AI requests from %s are paused: monthly token limit exceeded', 'ai' ),
 				$status['name']
 			),
-			array(
+			'paragraphs' => array(
 				sprintf(
 					/* translators: 1: Plugin, theme, or core name. 2: Tokens used this month. 3: Monthly token limit. 4: Date the limit resets. */
 					__( '%1$s has used %2$s tokens this month, exceeding its monthly limit of %3$s tokens. Its AI requests are blocked until %4$s. Other plugins and themes are not affected.', 'ai' ),
@@ -296,68 +206,48 @@ class Source_Limit_Enforcer {
 					Usage_Limits_Page::get_url()
 				),
 			),
-			$status
 		);
 	}
 
 	/**
-	 * Lists sources at or over their limit, or close to it, to administrators.
-	 *
-	 * @since x.x.x
+	 * {@inheritDoc}
 	 */
-	public function render_admin_notice(): void {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
-		}
-
-		$blocked = array();
-		$warning = array();
-
-		foreach ( $this->get_statuses() as $status ) {
-			if ( Usage_Limit_Monitor::STATE_EXCEEDED === $status['state'] ) {
-				$blocked[] = $status['name'];
-			} elseif ( Usage_Limit_Monitor::STATE_WARNING === $status['state'] ) {
-				$warning[] = $status['name'];
-			}
-		}
-
-		if ( array() !== $blocked ) {
-			Usage_Alerts::render_notice(
-				sprintf(
-					/* translators: 1: Comma-separated list of plugin, theme, or core names. 2: Date the limits reset. */
-					_n(
-						'AI requests from %1$s are blocked until %2$s because it exceeded its monthly token limit.',
-						'AI requests from %1$s are blocked until %2$s because they exceeded their monthly token limits.',
-						count( $blocked ),
-						'ai'
-					),
-					wp_sprintf_l( '%l', $blocked ),
-					Usage_Month::resets_on()
-				),
-				'error',
-				'wpai-source-limit-notice'
-			);
-		}
-
-		if ( array() === $warning ) {
-			return;
-		}
-
-		Usage_Alerts::render_notice(
-			sprintf(
-				/* translators: 1: Comma-separated list of plugin, theme, or core names. 2: Alert threshold percentage. */
-				_n(
-					'%1$s has used %2$s%% or more of its monthly AI token limit. Its AI requests will be blocked once it exceeds the limit.',
-					'%1$s have used %2$s%% or more of their monthly AI token limits. Their AI requests will be blocked once they exceed the limit.',
-					count( $warning ),
-					'ai'
-				),
-				wp_sprintf_l( '%l', $warning ),
-				number_format_i18n( $this->threshold )
+	protected function get_blocked_notice( array $names ): string {
+		return sprintf(
+			/* translators: 1: Comma-separated list of plugin, theme, or core names. 2: Date the limits reset. */
+			_n(
+				'AI requests from %1$s are blocked until %2$s because it exceeded its monthly token limit.',
+				'AI requests from %1$s are blocked until %2$s because they exceeded their monthly token limits.',
+				count( $names ),
+				'ai'
 			),
-			'warning',
-			'wpai-source-limit-notice'
+			wp_sprintf_l( '%l', $names ),
+			Usage_Month::resets_on()
 		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function get_warning_notice( array $names ): string {
+		return sprintf(
+			/* translators: 1: Comma-separated list of plugin, theme, or core names. 2: Alert threshold percentage. */
+			_n(
+				'%1$s has used %2$s%% or more of its monthly AI token limit. Its AI requests will be blocked once it exceeds the limit.',
+				'%1$s have used %2$s%% or more of their monthly AI token limits. Their AI requests will be blocked once they exceed the limit.',
+				count( $names ),
+				'ai'
+			),
+			wp_sprintf_l( '%l', $names ),
+			number_format_i18n( $this->threshold )
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function get_notice_class(): string {
+		return 'wpai-source-limit-notice';
 	}
 
 	/**
@@ -366,76 +256,13 @@ class Source_Limit_Enforcer {
 	 * @param string $key   Source key.
 	 * @param int    $limit Monthly token limit.
 	 * @param int    $used  Tokens used this month.
-	 * @return array{source: string, type: string, slug: string, name: string, limit: int, used: int, percent: int, state: string} Status.
+	 * @return array<string, mixed> Status.
 	 */
-	private function build_status( string $key, int $limit, int $used ): array {
-		return array_merge(
-			array( 'source' => $key ),
-			$this->manager->describe_source( $key ),
-			array(
-				'limit' => $limit,
-				'used'  => $used,
-			),
-			Usage_Limit_Monitor::evaluate( $used, $limit, $this->threshold )
+	private function build_source_status( string $key, int $limit, int $used ): array {
+		return $this->build_status(
+			array_merge( array( 'source' => $key ), $this->manager->describe_source( $key ) ),
+			$limit,
+			$used
 		);
-	}
-
-	/**
-	 * Describes why a request was blocked, for the error the caller receives.
-	 *
-	 * @param array{source: string, type: string, slug: string, name: string, limit: int, used: int, percent: int, state: string} $status The blocked source's usage status.
-	 * @return string Message.
-	 */
-	private function get_blocked_message( array $status ): string {
-		return sprintf(
-			/* translators: 1: Plugin, theme, or core name. 2: Monthly token limit. 3: Date the limit resets. */
-			__( '%1$s has exceeded its monthly AI limit of %2$s tokens. Its AI requests are paused until %3$s. An administrator can change the limit on the AI Usage Limits screen under Tools.', 'ai' ),
-			$status['name'],
-			number_format_i18n( $status['limit'] ),
-			Usage_Month::resets_on()
-		);
-	}
-
-	/**
-	 * Logs a blocked request as a failure.
-	 *
-	 * @param array<string, mixed>                                                                                    $source Source that made the request.
-	 * @param array{source: string, type: string, slug: string, name: string, limit: int, used: int, percent: int, state: string} $status Source usage status.
-	 * @param object                                                                                                  $event  The before-generate event.
-	 */
-	private function log_blocked_request( array $source, array $status, object $event ): void {
-		$row = array(
-			'type'          => 'ai_client',
-			'operation'     => 'blocked',
-			'status'        => 'error',
-			'error_message' => sprintf(
-				/* translators: 1: Plugin, theme, or core name. 2: Tokens used this month. 3: Monthly token limit. */
-				__( 'Blocked: %1$s exceeded its monthly token limit (%2$s of %3$s tokens).', 'ai' ),
-				$status['name'],
-				number_format_i18n( $status['used'] ),
-				number_format_i18n( $status['limit'] )
-			),
-			'user_id'       => get_current_user_id(),
-			'context'       => array(
-				'source'     => $source,
-				'blocked_by' => self::BLOCKED_REASON,
-				'limit'      => $status['limit'],
-				'used'       => $status['used'],
-			),
-		);
-
-		if ( $event instanceof BeforeGenerateResultEvent || $event instanceof BeforeGenerateEmbeddingEvent ) {
-			$model      = $event->getModel();
-			$capability = $event->getCapability();
-
-			$row['provider'] = $model->providerMetadata()->getId();
-			$row['model']    = $model->metadata()->getId();
-
-			if ( null !== $capability ) {
-				$row['operation'] = 'blocked:' . (string) $capability;
-			}
-		}
-
-		$this->manager->log( $row );
 	}
 }

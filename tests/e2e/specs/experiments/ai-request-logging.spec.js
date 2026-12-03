@@ -19,6 +19,27 @@ const {
 const EXPERIMENT_LABEL = 'AI Request Logging';
 const PAGE_HEADING = 'AI Request Logs';
 
+/**
+ * Opens a new post with enough content and asks for a title. The mocked response uses 500 tokens.
+ *
+ * @param {Object} admin  Admin utils.
+ * @param {Object} editor Editor utils.
+ */
+const generateTitle = async ( admin, editor ) => {
+	await admin.createNewPost( {
+		postType: 'post',
+		title: '',
+		content:
+			'Artificial intelligence is rapidly changing how content is created, edited, and published across the web today. Writers increasingly rely on automated tools to draft outlines, summarize research, and suggest improvements to their work. These systems analyze large amounts of text and surface patterns that would take a human many hours to find on their own. As the technology matures, editors are learning to combine their own judgment with machine generated suggestions to produce stronger results. This paragraph exists only to provide enough words for the title generation experiment to run, because the feature now requires a reasonable amount of content before it will offer to generate a brand new title for the post.',
+	} );
+	await editor.saveDraft();
+	await editor.canvas.getByRole( 'textbox', { name: 'Add Title' } ).click();
+	await editor.canvas
+		.getByRole( 'toolbar', { name: 'Generate title toolbar' } )
+		.getByRole( 'button', { name: 'Generate', exact: true } )
+		.click();
+};
+
 test.describe( 'AI Request Logging Experiment', () => {
 	test.beforeAll( async ( { requestUtils } ) => {
 		await requestUtils.activatePlugin( 'e2e-testing' );
@@ -240,22 +261,6 @@ test.describe( 'AI Request Logging Experiment', () => {
 				path: '/ai/v1/logs/source-limits',
 				data: { source: 'plugin:ai', limit },
 			} );
-		const generateTitle = async () => {
-			await admin.createNewPost( {
-				postType: 'post',
-				title: '',
-				content:
-					'Artificial intelligence is rapidly changing how content is created, edited, and published across the web today. Writers increasingly rely on automated tools to draft outlines, summarize research, and suggest improvements to their work. These systems analyze large amounts of text and surface patterns that would take a human many hours to find on their own. As the technology matures, editors are learning to combine their own judgment with machine generated suggestions to produce stronger results. This paragraph exists only to provide enough words for the title generation experiment to run, because the feature now requires a reasonable amount of content before it will offer to generate a brand new title for the post.',
-			} );
-			await editor.saveDraft();
-			await editor.canvas
-				.getByRole( 'textbox', { name: 'Add Title' } )
-				.click();
-			await editor.canvas
-				.getByRole( 'toolbar', { name: 'Generate title toolbar' } )
-				.getByRole( 'button', { name: 'Generate', exact: true } )
-				.click();
-		};
 
 		await enableExperiment( admin, page, EXPERIMENT_LABEL );
 		await enableExperiment( admin, page, 'Title Generation' );
@@ -264,7 +269,7 @@ test.describe( 'AI Request Logging Experiment', () => {
 
 		try {
 			// The mocked response uses 500 tokens.
-			await generateTitle();
+			await generateTitle( admin, editor );
 			const modal = page.getByRole( 'dialog', {
 				name: 'Title suggestion',
 			} );
@@ -308,7 +313,7 @@ test.describe( 'AI Request Logging Experiment', () => {
 					'abilities/ai/title-generation/run'
 				)
 			);
-			await generateTitle();
+			await generateTitle( admin, editor );
 			expect( ( await blockedResponse ).ok() ).toBe( false );
 			await expect(
 				page.getByRole( 'dialog', { name: 'Title suggestion' } )
@@ -401,6 +406,90 @@ test.describe( 'AI Request Logging Experiment', () => {
 			).toBeVisible();
 		} finally {
 			await setSiteLimit( 0 );
+		}
+	} );
+
+	test( 'A user over the monthly token limit for their role is blocked', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		const setAdministratorLimit = ( limit ) =>
+			requestUtils.rest( {
+				method: 'POST',
+				path: '/ai/v1/logs/role-limits',
+				data: { role: 'administrator', limit },
+			} );
+
+		await enableExperiment( admin, page, EXPERIMENT_LABEL );
+		await enableExperiment( admin, page, 'Title Generation' );
+		await purgeRequestLogs( requestUtils );
+		await setAdministratorLimit( 0 );
+
+		try {
+			await generateTitle( admin, editor );
+			const modal = page.getByRole( 'dialog', {
+				name: 'Title suggestion',
+			} );
+			await modal.getByRole( 'button', { name: 'Insert' } ).click();
+			await expect( modal ).not.toBeVisible();
+
+			await visitUsageLimitsPage( admin );
+
+			const roleCard = page.locator( '.ai-request-logs__role-limits' );
+			const roleRow = roleCard.getByRole( 'row' ).filter( {
+				has: page.getByRole( 'rowheader', {
+					name: 'Administrator',
+					exact: true,
+				} ),
+			} );
+			await roleRow
+				.getByRole( 'button', {
+					name: 'Set a monthly token limit for Administrator',
+				} )
+				.click();
+			await roleRow
+				.getByRole( 'spinbutton', {
+					name: 'Monthly token limit for Administrator',
+				} )
+				.fill( '500' );
+			await roleRow
+				.getByRole( 'button', { name: 'Save', exact: true } )
+				.click();
+
+			await expect( roleRow.getByText( '500 tokens' ) ).toBeVisible();
+			await expect(
+				roleCard
+					.getByRole( 'row' )
+					.filter( { hasText: 'Administrator' } )
+					.getByText( 'Limit exceeded' )
+			).toBeVisible();
+
+			// The next request from this user is blocked, whichever plugin makes it.
+			const blockedResponse = page.waitForResponse( ( response ) =>
+				decodeURIComponent( response.url() ).includes(
+					'abilities/ai/title-generation/run'
+				)
+			);
+			await generateTitle( admin, editor );
+			expect( ( await blockedResponse ).ok() ).toBe( false );
+			await expect(
+				page
+					.getByText(
+						/You have exceeded the monthly AI limit of .* tokens for your role/
+					)
+					.first()
+			).toBeVisible();
+
+			await visitRequestLogsPage( admin );
+			await expect(
+				page.getByText(
+					/are blocked until .* because they exceeded the monthly token limit for their role/
+				)
+			).toBeVisible();
+		} finally {
+			await setAdministratorLimit( 0 );
 		}
 	} );
 

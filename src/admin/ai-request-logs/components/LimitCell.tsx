@@ -19,9 +19,9 @@ export interface LimitUsage {
 }
 
 interface LimitCellProps {
-	/** Key the limit is saved under, such as a source key. */
+	/** Key the limit is saved under, such as a source key or a role slug. */
 	limitKey: string;
-	/** Name read out in labels, such as a plugin name. */
+	/** Name read out in labels, such as a plugin or role name. */
 	name: string;
 	/** Current monthly token limit; 0 means none. */
 	limit: number;
@@ -85,7 +85,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					min={ 0 }
 					step={ 1 }
 					label={ sprintf(
-						/* translators: %s: Plugin, theme, or core name. */
+						/* translators: %s: Plugin, theme, core, or role name. */
 						__( 'Monthly token limit for %s', 'ai' ),
 						name
 					) }
@@ -122,7 +122,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 				variant="link"
 				onClick={ startEditing }
 				aria-label={ sprintf(
-					/* translators: %s: Plugin, theme, or core name. */
+					/* translators: %s: Plugin, theme, core, or role name. */
 					__( 'Set a monthly token limit for %s', 'ai' ),
 					name
 				) }
@@ -160,7 +160,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 				variant="link"
 				onClick={ startEditing }
 				aria-label={ sprintf(
-					/* translators: %s: Plugin, theme, or core name. */
+					/* translators: %s: Plugin, theme, core, or role name. */
 					__( 'Edit the monthly token limit for %s', 'ai' ),
 					name
 				) }

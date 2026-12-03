@@ -31,6 +31,28 @@ export interface SourceLimitStatus extends SourceMonthlyUsage {
 	state: LimitState;
 }
 
+export interface RoleLimit {
+	role: string;
+	name: string;
+	limit: number;
+}
+
+export interface UserLimitStatus {
+	user_id: number;
+	name: string;
+	roles: string[];
+	limit: number;
+	used: number;
+	percent: number;
+	state: LimitState;
+}
+
+export interface RoleLimitsData {
+	roles: RoleLimit[];
+	users: UserLimitStatus[];
+	resets_at: string;
+}
+
 export interface UsageLimitsSettings {
 	rest: {
 		nonce: string;
@@ -38,12 +60,14 @@ export interface UsageLimitsSettings {
 		routes: {
 			settings: string;
 			sourceLimits: string;
+			roleLimits: string;
 		};
 	};
 	resetsAt: string;
 	siteLimit: SiteLimit;
 	sources: SourceMonthlyUsage[];
 	sourceLimits: SourceLimitStatus[];
+	roleLimits: RoleLimitsData | null;
 	logsUrl: string;
 	connectorApprovalUrl: string | null;
 }
