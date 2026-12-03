@@ -17,6 +17,8 @@ export type TopicState = {
 		{
 			approved: { preview_html?: string } | null;
 			draft: { preview_html?: string } | null;
+			can_publish: boolean;
+			publish_error: string;
 		}
 	>;
 	hidden: Section[];
@@ -25,10 +27,11 @@ export type TopicState = {
 	timeline: string;
 };
 type Entry = {
-	data?: TopicState;
+	data?: TopicState | null;
 	busy?: boolean;
-	error?: string;
+	error?: { message: string; section?: Section } | null;
 	conflict?: boolean;
+	permissionDenied?: boolean;
 };
 type Action = { type: 'RECEIVE'; id: number; changes: Entry };
 
@@ -69,7 +72,7 @@ export async function requestTopic(
 		return;
 	}
 	const { receive } = dispatch( topicStore );
-	receive( id, { busy: true, error: '' } );
+	receive( id, { busy: true, error: null } );
 	try {
 		const data = await apiFetch< TopicState >( {
 			path: `/ai/v1/topic-pages/${ id }`,
@@ -84,13 +87,35 @@ export async function requestTopic(
 				  }
 				: {} ),
 		} );
-		receive( id, { data, conflict: false } );
+		receive( id, { data, conflict: false, permissionDenied: false } );
 		return true;
 	} catch ( error ) {
+		const failure = error as { code?: string; data?: { status?: number } };
+		const conflict = failure?.code === 'topic_conflict';
+		const permissionDenied = failure?.data?.status === 403;
 		receive( id, {
-			error: getErrorMessage( error ),
-			conflict: ( error as { code?: string } )?.code === 'topic_conflict',
+			error: {
+				message: getErrorMessage( error ),
+				...( section && ! conflict ? { section } : {} ),
+			},
+			conflict,
+			permissionDenied,
+			...( permissionDenied ? { data: null } : {} ),
 		} );
+		// A source can change after loading the preview but before publication.
+		if (
+			failure?.code === 'topic_invalid_content' ||
+			failure?.code === 'topic_sources_changed'
+		) {
+			try {
+				const data = await apiFetch< TopicState >( {
+					path: `/ai/v1/topic-pages/${ id }`,
+				} );
+				receive( id, { data } );
+			} catch {
+				// Keep the original error and let the editor retry the read.
+			}
+		}
 		return false;
 	} finally {
 		receive( id, { busy: false } );
