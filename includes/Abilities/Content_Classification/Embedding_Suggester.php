@@ -261,7 +261,7 @@ final class Embedding_Suggester {
 		}
 
 		$hash      = self::hash( $text );
-		$cacheable = $post instanceof WP_Post && '' === $post->post_password;
+		$cacheable = $post instanceof WP_Post && ( new Post_Source() )->is_indexable( $post->ID );
 
 		if ( $cacheable && $this->repository->get_content_hash( Post_Source::OBJECT_TYPE, $post->ID, $provider, $model ) === $hash ) {
 			$stored = $this->get_complete_vectors(
@@ -285,7 +285,7 @@ final class Embedding_Suggester {
 			return self::failed( __( 'The embedding provider returned an unexpected number of vectors.', 'ai' ) );
 		}
 
-		if ( $cacheable ) {
+		if ( $cacheable && self::build_text( $post, '' ) === $text ) {
 			$this->store( $post, $provider, $model, $vectors, $hash );
 		}
 

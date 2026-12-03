@@ -353,11 +353,11 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that changed editor content is embedded again and replaces the stored hash.
+	 * Tests that unsaved editor content is embedded on each click but never stored for the post.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_reembeds_when_editor_content_changes(): void {
+	public function test_reembeds_unsaved_editor_content_without_storing_it(): void {
 		$this->configure( 'embeddings' );
 		$this->allow_unused_terms();
 		$post    = $this->make_post();
@@ -381,10 +381,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 2, count( $this->fake->calls ) );
-		$this->assertSame(
-			Object_Processor::hash_text( ( new Post_Source() )->build_text( $post, 'Second draft about risotto.' ), Object_Processor::max_chunks(), null ),
-			Embedding_Sync::instance()->get_repository()->get_content_hash( 'post', $post->ID, self::PROVIDER, self::MODEL )
-		);
+		$this->assertSame( 0, Embedding_Sync::instance()->get_repository()->count_objects( 'post', self::PROVIDER, self::MODEL ) );
 	}
 
 	/**
@@ -422,6 +419,31 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 		$this->configure( 'embeddings' );
 		$this->allow_unused_terms();
 		$post    = $this->make_post( array( 'post_password' => 'secret' ) );
+		$cooking = $this->make_term( 'Cooking', 'post_tag' );
+		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
+		$this->seed_default_category();
+
+		$result = $this->execute(
+			array(
+				'post_id'  => $post->ID,
+				'taxonomy' => 'post_tag',
+			)
+		);
+
+		$this->assertSame( array( 'Cooking' ), $this->names( $result ) );
+		$this->assertSame( 1, count( $this->fake->calls ) );
+		$this->assertSame( 0, Embedding_Sync::instance()->get_repository()->count_objects( 'post', self::PROVIDER, self::MODEL ) );
+	}
+
+	/**
+	 * Tests that a draft is embedded but its vectors are not stored, since sync only indexes published posts.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_draft_post_is_embedded_but_not_stored(): void {
+		$this->configure( 'embeddings' );
+		$this->allow_unused_terms();
+		$post    = $this->make_post( array( 'post_status' => 'draft' ) );
 		$cooking = $this->make_term( 'Cooking', 'post_tag' );
 		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
 		$this->seed_default_category();

@@ -162,7 +162,7 @@ Embedding mode is only active once the method is `embeddings` and an embedding m
 
 ### What is sent, and when
 
-- **When you click Suggest Tags or Suggest Categories:** the post title and content, as plain text, go to your embedding provider. Long posts are split into chunks, and all chunks go in one request. The post's vectors are saved and reused while its text is unchanged, so clicking again on an unchanged post makes no request. Password-protected posts are embedded on every click and never saved.
+- **When you click Suggest Tags or Suggest Categories:** the post title and content, as plain text, go to your embedding provider. Long posts are split into chunks, and all chunks go in one request. For a published post with no unsaved changes, the vectors are saved and reused while its text is unchanged, so clicking again makes no request. Unsaved changes, drafts and other unpublished posts, and password-protected posts are embedded on every click and never saved.
 - **In the background:** the name and description of every category and tag go to your embedding provider once, when you generate term embeddings. After that, terms you add or edit while embedding mode is on are embedded automatically, and vectors for deleted terms are removed.
 
 Nothing else about the post (slug, author, excerpt, assigned terms) is sent.
@@ -534,7 +534,7 @@ add_filter( 'wpai_normalize_content', function( $content ) {
 
 ### Limitations
 
-- Suggestions are generated in real time and not cached (embedding mode reuses a post's stored vectors while its text is unchanged, but still ranks terms on every click)
+- Suggestions are generated in real time and not cached (embedding mode reuses a published post's stored vectors while its saved text is unchanged, but still ranks terms on every click)
 - The ability processes one taxonomy per request
 - Generated suggestions should be reviewed before publishing
 - The experiment requires JavaScript to be enabled in the admin
