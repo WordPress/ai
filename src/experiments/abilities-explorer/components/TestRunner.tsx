@@ -32,8 +32,7 @@ export interface TestRunnerProps {
  * What the Result panel shows.
  */
 type RunnerResult =
-	| { success: true; data: unknown }
-	| { success: false; error: unknown };
+	{ success: true; data: unknown } | { success: false; error: unknown };
 
 /**
  * The runner's state.

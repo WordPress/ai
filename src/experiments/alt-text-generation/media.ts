@@ -57,7 +57,7 @@ function getAltTextField(
 		? modal.querySelector< HTMLTextAreaElement >( MODAL_ALT_TEXT_SELECTOR )
 		: document.querySelector< HTMLTextAreaElement >(
 				EDIT_SCREEN_ALT_TEXT_SELECTOR
-		  );
+			);
 }
 
 /**
@@ -159,7 +159,7 @@ class AltTextMediaControls {
 				? __(
 						'Image identified as decorative. Alt text cleared.',
 						'ai'
-				  )
+					)
 				: __( 'Alt text generated and applied.', 'ai' );
 
 			this.setStatus( message );
@@ -227,7 +227,7 @@ if ( window.aiAltTextGenerationMediaData?.enabled ) {
 			event.target instanceof Element
 				? event.target.closest< HTMLButtonElement >(
 						GENERATE_BUTTON_SELECTOR
-				  )
+					)
 				: null;
 
 		if ( button ) {

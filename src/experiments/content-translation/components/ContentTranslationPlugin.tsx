@@ -43,7 +43,7 @@ export default function ContentTranslationPlugin() {
 					__( 'Translating content… (%1$d/%2$d)', 'ai' ),
 					progress,
 					total
-			  )
+				)
 			: __( 'Translating…', 'ai' );
 
 	const buttonLabel = isTranslating
@@ -58,11 +58,11 @@ export default function ContentTranslationPlugin() {
 					'ai'
 				),
 				minContentLength
-		  )
+			)
 		: __(
 				'Translates this post block by block and applies the translated content to each block.',
 				'ai'
-		  );
+			);
 
 	return (
 		<PluginPostStatusInfo>

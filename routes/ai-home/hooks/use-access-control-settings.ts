@@ -41,11 +41,9 @@ export function useAccessControlSettings(
 			const store: any = select( coreStore );
 			return {
 				record: store.getEntityRecord( 'root', 'site' ) as
-					| Record< string, unknown >
-					| undefined,
+					Record< string, unknown > | undefined,
 				editedRecord: store.getEditedEntityRecord( 'root', 'site' ) as
-					| Record< string, unknown >
-					| undefined,
+					Record< string, unknown > | undefined,
 				nonTransientEdits: ( store.getEntityRecordNonTransientEdits(
 					'root',
 					'site'
@@ -124,7 +122,7 @@ export function useAccessControlSettings(
 						pending.enabled !== undefined ? enabledKey : '',
 						pending.roles !== undefined ? rolesKey : '',
 						pending.users !== undefined ? usersKey : '',
-				  ]
+					]
 				: [];
 			const editedKeys = [ enabledKey, rolesKey, usersKey ].filter(
 				( key ) =>

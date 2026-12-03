@@ -1,5 +1,5 @@
 name: Repo Automator
- 
+
 on:
   # Re-checks every open pull request for merge conflicts when develop moves.
   push:
@@ -18,11 +18,11 @@ on:
       - ready_for_review
     branches:
       - develop
- 
+
 # Disable permissions for all available scopes by default.
 # Any needed permissions should be configured at the job level.
 permissions: {}
- 
+
 jobs:
   Validate:
     runs-on: ubuntu-24.04
@@ -34,15 +34,15 @@ jobs:
       # Label, comment on, assign and set the milestone of pull requests.
       pull-requests: write
     timeout-minutes: 10
- 
+
     steps:
       - uses: 10up/action-repo-automator@f0ff58439399d51249154b351f411d77966dcdc8 # v2.3.0
         with:
-          fail-label: "Needs Feedback"
-          pass-label: "Needs Code Review"
-          conflict-label: "Needs Refresh"
-          comment-template: "{author} thanks for the PR!  Could you please fill out the PR template with description, AI tool usage, and changelog information so that we can properly review and merge this?"
-          conflict-comment: "{author} could you please rebase your PR on top of the latest changes from the `develop` branch?"
+          fail-label: 'Needs Feedback'
+          pass-label: 'Needs Code Review'
+          conflict-label: 'Needs Refresh'
+          comment-template: '{author} thanks for the PR!  Could you please fill out the PR template with description, AI tool usage, and changelog information so that we can properly review and merge this?'
+          conflict-comment: '{author} could you please rebase your PR on top of the latest changes from the `develop` branch?'
           # GITHUB_TOKEN cannot request a review from a team, and CODEOWNERS already requests one from
           # @WordPress/ai-maintainers. Leaving this out would fall back to the action's default 10up team.
           reviewers: false
@@ -57,4 +57,3 @@ jobs:
             Changelog Entry
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
- 

@@ -226,11 +226,11 @@ export function AccessControlSettings( {
 								? __(
 										'Only selected roles and users can access this feature.',
 										'ai'
-								  )
+									)
 								: __(
 										'Currently disabled so default permissions will apply.',
 										'ai'
-								  )
+									)
 						}
 						checked={ effectiveEnabled }
 						onChange={ handleToggleEnabled }
