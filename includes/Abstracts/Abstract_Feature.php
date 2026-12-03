@@ -312,17 +312,6 @@ abstract class Abstract_Feature implements Feature {
 	}
 
 	/**
-	 * Gets the AI capability the developer-mode model picker filters by.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return string The capability.
-	 */
-	public function get_model_capability(): string {
-		return $this->get_capability();
-	}
-
-	/**
 	 * Gets the condition under which the developer-mode model picker is disabled.
 	 *
 	 * @since x.x.x

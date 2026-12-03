@@ -101,7 +101,6 @@ interface FeatureData {
 	stability: string;
 	image: string;
 	capability: string;
-	modelCapability: string;
 	developerLock: DeveloperLock | null;
 	usage: FeatureUsage | null;
 	docsUrl: string;
@@ -191,8 +190,6 @@ function parseFeature( value: unknown ): FeatureData | null {
 		toStringValue( feature.id ) ||
 		getFeatureIdFromSettingName( settingName );
 
-	const capability = toStringValue( feature.capability ) || 'text_generation';
-
 	const rawFields = Array.isArray( feature.settingsFields )
 		? feature.settingsFields
 		: [];
@@ -206,8 +203,7 @@ function parseFeature( value: unknown ): FeatureData | null {
 		settingsFields: ( rawFields as unknown[] ).filter( isSettingsField ),
 		stability: toStringValue( feature.stability ) || 'experimental',
 		image: toStringValue( feature.image ),
-		capability,
-		modelCapability: toStringValue( feature.modelCapability ) || capability,
+		capability: toStringValue( feature.capability ) || 'text_generation',
 		developerLock: parseDeveloperLock( feature.developerLock ),
 		usage: parseFeatureUsage( feature.usage ),
 		docsUrl: toStringValue( feature.docsUrl ),
@@ -777,7 +773,7 @@ function FeatureToggleWithSettings( {
 			{ checked && isDeveloperMode && feature && (
 				<DeveloperSettings
 					featureId={ feature.id }
-					capability={ feature.modelCapability }
+					capability={ feature.capability }
 					disabled={ isDeveloperLocked }
 					disabledNote={ feature.developerLock?.note }
 				/>
@@ -833,7 +829,7 @@ function VisualCardToggle( {
 				{ checked && isDeveloperMode && feature && (
 					<DeveloperSettings
 						featureId={ feature.id }
-						capability={ feature.modelCapability }
+						capability={ feature.capability }
 						disabled={ isDeveloperLocked }
 						disabledNote={ feature.developerLock?.note }
 					/>
@@ -911,7 +907,6 @@ function AISettingsPage() {
 					stability: 'experimental',
 					image: '',
 					capability: 'text_generation',
-					modelCapability: 'text_generation',
 					developerLock: null,
 					usage: null,
 					docsUrl: '',
@@ -1038,7 +1033,7 @@ function AISettingsPage() {
 				baseField.Edit = FeatureToggleWithSettings;
 			} else {
 				const featureId = feature.id;
-				const featureCapability = feature.modelCapability;
+				const featureCapability = feature.capability;
 				const featureDeveloperLock = feature.developerLock;
 				const featureUsage = feature.usage;
 				const featureDocsUrl = feature.docsUrl;

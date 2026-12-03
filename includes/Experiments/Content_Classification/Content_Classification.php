@@ -153,15 +153,6 @@ class Content_Classification extends Abstract_Feature {
 	 *
 	 * @since x.x.x
 	 */
-	public function get_capability(): string {
-		return self::METHOD_EMBEDDINGS === $this->get_method() ? 'embedding_generation' : parent::get_capability();
-	}
-
-	/**
-	 * {@inheritDoc}
-	 *
-	 * @since x.x.x
-	 */
 	public function get_usage(): array {
 		$usage = parent::get_usage();
 
@@ -185,15 +176,6 @@ class Content_Classification extends Abstract_Feature {
 			static::get_field_option_name( 'method' ),
 			static::get_field_option_name( 'embedding_model' ),
 		);
-	}
-
-	/**
-	 * {@inheritDoc}
-	 *
-	 * @since x.x.x
-	 */
-	public function get_model_capability(): string {
-		return 'text_generation';
 	}
 
 	/**

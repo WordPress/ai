@@ -281,7 +281,6 @@ class Settings_Page {
 				'stability'             => $feature->get_stability(),
 				'image'                 => esc_url( $feature->get_image() ),
 				'capability'            => $feature->get_capability(),
-				'modelCapability'       => $feature instanceof Abstract_Feature ? $feature->get_model_capability() : $feature->get_capability(),
 				'developerLock'         => self::get_developer_lock( $feature ),
 				'usage'                 => $feature instanceof Abstract_Feature ? $feature->get_usage() : array(),
 				'docsUrl'               => self::get_feature_docs_url( $feature ),
