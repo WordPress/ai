@@ -866,8 +866,14 @@ function AISettingsPage() {
 				: ( onboarding?.selected ?? [] ),
 		[ onboarding, onboardingSelectedValue ]
 	);
+	// A setting saved as false comes back from the REST API as null, which
+	// still means "not finished". The value from PHP only stands in until
+	// the site settings have loaded, since it can be out of date after that.
+	const onboardingCompletedValue = editedRecord?.[ COMPLETED_SETTING ];
 	const onboardingCompleted = Boolean(
-		editedRecord?.[ COMPLETED_SETTING ] ?? onboarding?.completed ?? false
+		onboardingCompletedValue === undefined
+			? onboarding?.completed
+			: onboardingCompletedValue
 	);
 	const enabledFeatureCount = useMemo( () => {
 		if ( ! editedRecord ) {

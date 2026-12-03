@@ -391,6 +391,123 @@ test.describe( 'Get started guide', () => {
 		);
 	} );
 
+	test( 'Shows Try it again when a later change adds a use case', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// The tour was finished a while ago with one use case.
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'images-audio' ],
+				wpai_onboarding_completed: true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+
+		await expect(
+			guide.getByRole( 'heading', {
+				name: "That's the tour. You're all set.",
+			} )
+		).toBeVisible();
+
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await guide
+			.getByRole( 'checkbox', { name: 'Comments', exact: true } )
+			.check();
+		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
+
+		// The added use case has a tool the owner has not been shown yet.
+		await expect(
+			guide.getByRole( 'heading', {
+				name: /Let me show you the first one\.$/,
+			} )
+		).toBeVisible();
+
+		// The next step is the tool that was added, not one from last time.
+		const startHere = guide.locator( '.ai-get-started__start' );
+		await expect( startHere.getByText( 'Draft a reply' ) ).toBeVisible();
+		await expect(
+			startHere.getByRole( 'link', { name: 'Go to Comments' } )
+		).toBeVisible();
+		await expect(
+			guide
+				.locator( '.ai-get-started__tries' )
+				.getByRole( 'link', { name: 'Generate an image' } )
+		).toBeVisible();
+
+		// Saving something else on the page does not end the last step early.
+		await page
+			.getByRole( 'checkbox', { name: 'Title Generation' } )
+			.check();
+		await expect(
+			page.locator( '.components-snackbar__content', {
+				hasText: 'Title Generation enabled.',
+			} )
+		).toBeVisible();
+		await expect( startHere.getByText( 'Draft a reply' ) ).toBeVisible();
+
+		// The last step is still there on the next visit.
+		const settings = await getSettings( requestUtils );
+		expect( settings.wpai_onboarding_completed ).toBeFalsy();
+		await page.reload();
+		await expect(
+			guide.getByRole( 'heading', {
+				name: /Let me show you the first one\.$/,
+			} )
+		).toBeVisible();
+	} );
+
+	test( 'Stays finished when a later change only removes use cases', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'images-audio', 'comments' ],
+				wpai_onboarding_completed: true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await guide
+			.getByRole( 'checkbox', { name: 'Comments', exact: true } )
+			.uncheck();
+		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
+
+		// The snackbar confirms the save has finished.
+		await expect(
+			page.locator( '.components-snackbar__content', {
+				hasText: /tools? (is|are) on\./,
+			} )
+		).toBeVisible();
+
+		// Nothing new to try, so the guide has nothing more to show.
+		await expect(
+			guide.getByRole( 'heading', {
+				name: "That's the tour. You're all set.",
+			} )
+		).toBeVisible();
+
+		const settings = await getSettings( requestUtils );
+		expect( settings.wpai_onboarding_use_cases ).toEqual( [
+			'images-audio',
+		] );
+		expect( settings.wpai_onboarding_completed ).toBe( true );
+	} );
+
 	test( 'Can be skipped, closed and reopened', async ( {
 		admin,
 		page,

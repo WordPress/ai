@@ -20,6 +20,7 @@ import {
 	COMPLETED_SETTING,
 	HIDDEN_USER_META,
 	buildUseCaseEdits,
+	getAddedTryIds,
 	getChosenFeatureIds,
 	normalizeChosen,
 } from '../onboarding';
@@ -453,6 +454,8 @@ export function GetStarted( {
 	const [ isChoosing, setIsChoosing ] = useState( false );
 	const [ isSaving, setIsSaving ] = useState( false );
 	const [ chosen, setChosen ] = useState< string[] >( selected );
+	// The use cases the last change added, so Try it can start with one of them.
+	const [ addedIds, setAddedIds ] = useState< string[] >( [] );
 
 	// Keep the ticked choices in step with what is saved, unless the owner is
 	// in the middle of changing them.
@@ -553,6 +556,12 @@ export function GetStarted( {
 		setIsChoosing( true );
 		setIsSaving( true );
 		const edits = buildUseCaseEdits( useCases, selected, chosen );
+		// A use case added after the tour has a tool the owner has not been
+		// shown yet, so the last step comes back for it.
+		const added = getAddedTryIds( useCases, selected, chosen );
+		if ( completed && added.length > 0 ) {
+			edits[ COMPLETED_SETTING ] = false;
+		}
 		const toolCount = getChosenFeatureIds( useCases, chosen ).length;
 		const saved = await onSave( edits, {
 			message:
@@ -562,9 +571,10 @@ export function GetStarted( {
 		} );
 		setIsSaving( false );
 		if ( saved ) {
+			setAddedIds( added );
 			setIsChoosing( false );
 		}
-	}, [ chosen, onSave, selected, useCases ] );
+	}, [ chosen, completed, onSave, selected, useCases ] );
 
 	const completeGuide = useCallback( async () => {
 		setIsSaving( true );
@@ -653,14 +663,19 @@ export function GetStarted( {
 		}
 	}
 
-	// The tool Wapuu suggested comes first when it was chosen.
-	const startIndex = Math.max(
-		0,
-		tryPointers.findIndex( ( pointer ) => pointer.key === suggested )
+	// The place to start is a tool the last change added, so a later change
+	// does not point back at one the owner has already been shown. The tool
+	// Wapuu suggested comes first when it is one of them.
+	const addedPointers = tryPointers.filter( ( pointer ) =>
+		addedIds.includes( pointer.key )
 	);
-	const startPointer = tryPointers[ startIndex ];
+	const startCandidates =
+		addedPointers.length > 0 ? addedPointers : tryPointers;
+	const startPointer =
+		startCandidates.find( ( pointer ) => pointer.key === suggested ) ??
+		startCandidates[ 0 ];
 	const otherPointers = tryPointers.filter(
-		( _pointer, index ) => index !== startIndex
+		( pointer ) => pointer !== startPointer
 	);
 
 	// Wapuu suggests a place to start the first time around, and never

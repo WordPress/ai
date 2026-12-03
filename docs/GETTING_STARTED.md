@@ -51,7 +51,7 @@ Nothing is turned on until you choose it. The first time through, Wapuu suggests
 
 The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone.
 
-The third step picks one tool to start with and links to the screen where you can try it. Your other tools are listed below it, along with any add-ons that are now running on their own.
+The third step picks one tool to start with and links to the screen where you can try it. Your other tools are listed below it, along with any add-ons that are now running on their own. If you add a use case after finishing the guide, the third step comes back to show you where to try it.
 
 Select "Hide guide" to put the guide away. It is hidden for your user only, and a short line at the top of the page lets you open it again. A site that already has tools turned on starts with the guide collapsed.
 

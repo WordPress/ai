@@ -259,6 +259,32 @@ export function buildUseCaseEdits(
 }
 
 /**
+ * Returns the use cases a change adds that have a tool to try.
+ *
+ * Add-ons are left out: they run on their own, so adding one gives the owner
+ * nothing new to click.
+ *
+ * @param useCases The use case definitions.
+ * @param previous The previously saved use case and add-on IDs.
+ * @param next     The newly chosen use case and add-on IDs.
+ * @return The added use case IDs, in the order of the definitions.
+ */
+export function getAddedTryIds(
+	useCases: UseCase[],
+	previous: string[],
+	next: string[]
+): string[] {
+	return useCases
+		.filter(
+			( useCase ) =>
+				useCase.try &&
+				next.includes( useCase.id ) &&
+				! previous.includes( useCase.id )
+		)
+		.map( ( useCase ) => useCase.id );
+}
+
+/**
  * Orders chosen IDs like the definitions and drops add-ons without their use case.
  *
  * @param useCases The use case definitions.
