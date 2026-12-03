@@ -20,6 +20,51 @@ final class Template {
 	public const SLUG = 'topic-category';
 
 	/**
+	 * Starts a new eligible category template with the existing public layout.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \stdClass|\WP_Error $prepared Template changes prepared by WordPress.
+	 * @param \WP_REST_Request $request Template creation request.
+	 * @return \stdClass|\WP_Error Unchanged input or the initial archive layout.
+	 */
+	public function prepare_new_template( $prepared, \WP_REST_Request $request ) {
+		if (
+			is_wp_error( $prepared ) ||
+			'POST' !== $request->get_method() ||
+			! empty( $request['id'] ) ||
+			! empty( $prepared->ID ) ||
+			'' !== trim( $prepared->post_content ?? '' ) ||
+			! wp_is_block_theme() ||
+			( isset( $request['theme'] ) && get_stylesheet() !== $request['theme'] )
+		) {
+			return $prepared;
+		}
+
+		$slug = (string) $request['slug'];
+		if ( 0 !== strpos( $slug, 'category-' ) || get_block_template( get_stylesheet() . '//' . $slug ) ) {
+			return $prepared;
+		}
+
+		$suffix = substr( $slug, strlen( 'category-' ) );
+		$term   = get_term_by( 'slug', urldecode( $suffix ), 'category' );
+		if ( ! $term && ctype_digit( $suffix ) ) {
+			$term = get_term( (int) $suffix, 'category' );
+		}
+
+		if ( ! $term instanceof \WP_Term || ! ( new Sources() )->eligible( $term->term_id ) ) {
+			return $prepared;
+		}
+
+		$preset = get_block_template( get_stylesheet() . '//' . self::SLUG );
+		if ( $preset ) {
+			$prepared->post_content = $preset->content;
+		}
+
+		return $prepared;
+	}
+
+	/**
 	 * Adds the Topic blocks to a copy of the current theme's archive template.
 	 *
 	 * @since x.x.x

@@ -72,7 +72,9 @@ final class Store {
 		$state['stale']   = array();
 
 		foreach ( $state['sections'] as $name => $item ) {
-			$version = $item['draft'] ?? $item['approved'];
+			$state['sections'][ $name ]['can_publish']   = false;
+			$state['sections'][ $name ]['publish_error'] = '';
+			$version                                     = $item['draft'] ?? $item['approved'];
 
 			if ( ! $version ) {
 				continue;
@@ -87,7 +89,9 @@ final class Store {
 			$fingerprint = is_wp_error( $records ) ? '' : Sources::fingerprint( $records );
 
 			if ( $item['draft'] ) {
-				$reviewed = $this->review( $term_id, $item['draft'], $name );
+				$reviewed                                    = $this->validate_for_publication( $term_id, $item['draft'], $name );
+				$state['sections'][ $name ]['can_publish']   = ! is_wp_error( $reviewed );
+				$state['sections'][ $name ]['publish_error'] = is_wp_error( $reviewed ) ? $reviewed->get_error_message() : '';
 				$state['sections'][ $name ]['draft']['preview_html'] = is_wp_error( $reviewed ) ? '' : $this->render_content( $reviewed['content'] );
 			}
 
@@ -209,10 +213,10 @@ final class Store {
 				}
 			}
 
-			$validated = $this->review( $term_id, $version, $section );
+			$validated = $this->validate_for_publication( $term_id, $version, $section );
 
-			if ( is_wp_error( $validated ) || ! $this->can_display( $term_id, $validated ) ) {
-				return $this->invalid();
+			if ( is_wp_error( $validated ) ) {
+				return $validated;
 			}
 
 			if ( 'generate' === $action ) {
@@ -229,6 +233,34 @@ final class Store {
 			: add_term_meta( $term_id, self::META_KEY, wp_slash( $state ), true );
 
 		return $saved && ! is_wp_error( $saved ) ? $this->get( $term_id ) : $this->conflict();
+	}
+
+	/**
+	 * Checks the same content and source rules for previewing and publishing.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $term_id Topic term ID.
+	 * @param array<string,mixed> $version Pending or approved section.
+	 * @param string $section Section name.
+	 * @return array<string,mixed>|\WP_Error Validated content or its blocking reason.
+	 */
+	private function validate_for_publication( int $term_id, array $version, string $section ) {
+		$term = ( new Sources() )->eligible_term( $term_id );
+		if ( is_wp_error( $term ) ) {
+			$term->add_data( array( 'status' => 400 ) );
+			return $term;
+		}
+
+		if ( ! $this->can_display( $term_id, $version ) ) {
+			return new WP_Error(
+				'topic_invalid_content',
+				__( 'A source used for this section is no longer public or part of this category. Regenerate it using the current public posts.', 'ai' ),
+				array( 'status' => 400 )
+			);
+		}
+
+		return $this->review( $term_id, $version, $section );
 	}
 
 	/**

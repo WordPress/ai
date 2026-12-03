@@ -199,7 +199,7 @@ final class Sources {
 				'topic_below_minimum',
 				sprintf(
 					/* translators: %s: Minimum number of public posts. */
-					_n( 'This category needs at least %s public post before a topic guide can be generated.', 'This category needs at least %s public posts before a topic guide can be generated.', $minimum, 'ai' ),
+					_n( 'This category needs at least %s public post before topic content is available.', 'This category needs at least %s public posts before topic content is available.', $minimum, 'ai' ),
 					number_format_i18n( $minimum )
 				)
 			);
