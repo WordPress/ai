@@ -46,10 +46,11 @@ class Excerpt_Generation extends Abstract_Feature {
 	 */
 	protected function load_metadata(): array {
 		return array(
-			'label'       => __( 'Excerpt Generation', 'ai' ),
-			'description' => __( 'Generates excerpt suggestions from content. Requires an AI connector that includes support for text generation models.', 'ai' ),
-			'category'    => Experiment_Category::EDITOR,
-			'usage'       => array(
+			'label'          => __( 'Excerpt Generation', 'ai' ),
+			'description'    => __( 'Generates excerpt suggestions from content. Requires an AI connector that includes support for text generation models.', 'ai' ),
+			'category'       => Experiment_Category::EDITOR,
+			'access_control' => true,
+			'usage'          => array(
 				'trigger'  => 'on_demand',
 				'runs'     => __( 'When you click Generate excerpt', 'ai' ),
 				'sends'    => __( 'Post content, title, slug, author name, excerpt, content type, and assigned categories and tags', 'ai' ),
@@ -63,8 +64,28 @@ class Excerpt_Generation extends Abstract_Feature {
 	 */
 	public function register(): void {
 		add_action( 'wp_abilities_api_init', array( $this, 'register_abilities' ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function register_ui(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 		add_action( 'wp_entity_fields_api_init', array( $this, 'update_excerpt_field' ) );
+
+		if ( ! $this->uses_entity_fields_api() ) {
+			return;
+		}
+
+		foreach ( get_post_types( array(), 'names' ) as $post_type ) {
+			if ( ! $this->supports_excerpt_generation( $post_type ) ) {
+				continue;
+			}
+
+			$this->filter_view_config( $post_type );
+		}
 	}
 
 	/**
@@ -73,11 +94,12 @@ class Excerpt_Generation extends Abstract_Feature {
 	 * @since 0.2.0
 	 */
 	public function register_abilities(): void {
-		wp_register_ability(
+		$this->register_feature_ability(
 			'ai/' . $this->get_id(),
 			array(
 				'label'         => $this->get_label(),
 				'description'   => $this->get_description(),
+				'category'      => WPAI_DEFAULT_ABILITY_CATEGORY,
 				'ability_class' => Excerpt_Generation_Ability::class,
 			),
 		);
@@ -128,27 +150,43 @@ class Excerpt_Generation extends Abstract_Feature {
 				array( array( 'id' => 'excerpt' ) ),
 				self::EXCERPT_FIELD_MODULE
 			);
-			add_filter(
-				"get_entity_view_config_posttype_{$post_type}",
-				array( $this, 'keep_excerpt_summary_when_empty' )
-			);
+
+			// Covers the post types registered after register_ui() ran.
+			$this->filter_view_config( $post_type );
 		}
+	}
+
+	/**
+	 * Filters the view configuration of a post type.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $post_type The post type.
+	 */
+	private function filter_view_config( string $post_type ): void {
+		add_filter(
+			"get_entity_view_config_posttype_{$post_type}",
+			array( $this, 'keep_excerpt_summary_when_empty' ),
+			10,
+			2
+		);
 	}
 
 	/**
 	 * Keeps the excerpt field's own summary in charge of empty excerpts.
 	 *
-	 * The panel layout can show the field's placeholder instead of its
-	 * summary when the value is empty. Core's post form does not set the
-	 * option as of 7.2, so this is a no-op until it does, see
-	 * https://github.com/WordPress/gutenberg/pull/85842.
-	 *
 	 * @since x.x.x
 	 *
-	 * @param \WP_View_Config_Data $data The view configuration of the post type.
+	 * @param \WP_View_Config_Data              $data   The view configuration of the post type.
+	 * @param array{kind: string, name: string} $entity The entity the configuration is built for.
 	 * @return \WP_View_Config_Data The view configuration.
 	 */
-	public function keep_excerpt_summary_when_empty( $data ) {
+	public function keep_excerpt_summary_when_empty( $data, array $entity ) {
+		$fields = wp_get_registered_entity_fields( 'postType', $entity['name'] );
+		if ( ! in_array( 'excerpt', array_column( $fields, 'id' ), true ) ) {
+			return $data;
+		}
+
 		$data->merge(
 			array(
 				'form' => array(

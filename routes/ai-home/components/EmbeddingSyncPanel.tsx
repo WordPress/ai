@@ -319,8 +319,8 @@ export function EmbeddingSyncPanel( {
 		? Math.max( 0, status.totals.indexable - status.totals.indexed )
 		: 0;
 	const providerName = status
-		? providers.find( ( p ) => p.id === status.target.provider )?.name ??
-		  status.target.provider
+		? ( providers.find( ( p ) => p.id === status.target.provider )?.name ??
+			status.target.provider )
 		: '';
 
 	let message = '';

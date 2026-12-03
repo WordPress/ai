@@ -25,11 +25,11 @@ import type { MediaEditorAttachment } from '../types';
  *
  * Replaces the core `alt_text` field to add a generate/regenerate button.
  *
- * @param {DataFormControlProps<MediaEditorAttachment>} props                     The DataForm control props.
- * @param {MediaEditorAttachment}                       props.data                The attachment record.
- * @param {Object}                                      props.field               The normalized field definition.
- * @param {Function}                                    props.onChange            Callback to update the attachment record.
- * @param {boolean}                                     props.hideLabelFromVision Whether to visually hide the textarea label.
+ * @param {DataFormControlProps<MediaEditorAttachment>}             props                     The DataForm control props.
+ * @param {MediaEditorAttachment}                                   props.data                The attachment record.
+ * @param {Object}                                                  props.field               The normalized field definition.
+ * @param {DataFormControlProps<MediaEditorAttachment>['onChange']} props.onChange            Callback to update the attachment record.
+ * @param {boolean}                                                 props.hideLabelFromVision Whether to visually hide the textarea label.
  * @return {React.JSX.Element|null} The control.
  */
 export function MediaEditorAltTextControl( {
@@ -51,6 +51,7 @@ export function MediaEditorAltTextControl( {
 	const hasExistingAlt =
 		typeof currentAlt === 'string' && currentAlt.trim().length > 0;
 	const canGenerate = !! attachmentId || !! imageUrl;
+	const isDisabled = field.isDisabled?.( { item: data, field } ) ?? false;
 
 	/**
 	 * Handles the generate/regenerate button click.
@@ -90,9 +91,11 @@ export function MediaEditorAltTextControl( {
 			{ /* Core alt text textarea (mirrors the field being replaced). */ }
 			<TextareaControl
 				label={ field.label }
+				help={ field.description }
 				hideLabelFromVision={ !! hideLabelFromVision }
 				value={ currentAlt || '' }
 				onChange={ ( value ) => onChange( { alt_text: value } ) }
+				disabled={ isDisabled }
 				rows={ 2 }
 			/>
 
@@ -113,7 +116,7 @@ export function MediaEditorAltTextControl( {
 				<Button
 					variant="secondary"
 					onClick={ handleGenerate }
-					disabled={ isGenerating }
+					disabled={ isGenerating || isDisabled }
 					style={ {
 						width: '100%',
 						justifyContent: 'center',
@@ -122,6 +125,7 @@ export function MediaEditorAltTextControl( {
 					isBusy={ isGenerating }
 					icon={ update }
 					__next40pxDefaultSize
+					accessibleWhenDisabled
 				>
 					{ getButtonLabel( hasExistingAlt, isGenerating ) }
 				</Button>

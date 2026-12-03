@@ -115,6 +115,17 @@ test.describe( 'Custom Abilities Experiment', () => {
 
 		await admin.editPost( seededPostId );
 
+		// The admin body carries the WordPress branch, as `branch-7-2`.
+		const [ major, minor ] = await page.evaluate( () =>
+			( document.body.className.match( /\bbranch-(\d+)-(\d+)/ ) || [] )
+				.slice( 1 )
+				.map( Number )
+		);
+		test.skip(
+			major > 7 || ( major === 7 && minor >= 2 ),
+			'WordPress 7.2+ provides the gated abilities itself.'
+		);
+
 		const outcome = await runAbility( page, 'core/content-query', {
 			where: { type: 'post', ids: [ seededPostId ] },
 			fields: [ 'title.rendered' ],

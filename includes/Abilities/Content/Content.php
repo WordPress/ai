@@ -46,7 +46,7 @@ defined( 'ABSPATH' ) || exit;
  * so the two implementations stay in sync. Differences from the core class are marked with
  * `// Plugin:` comments. Additionally, all user-facing strings use the 'ai' text domain.
  *
- * Plugin: last synced from WordPress core r64907.
+ * Plugin: last synced from WordPress core r65075.
  *
  * Plugin: init() and register_category() are also public. They hook register() into the
  * Abilities API and register the `content` category when core does not.
@@ -714,8 +714,9 @@ final class Content {
 			return $this->prepare_output( array(), 0, 0 );
 		}
 
-		$query = new WP_Query( $query_args );
-		$total = $this->get_query_total( $query, $query_args, $page );
+		$query       = new WP_Query();
+		$query_posts = $query->query( $query_args );
+		$total       = $this->get_query_total( $query, $query_args, $page );
 
 		/*
 		 * Count the pages with the page size the query ran with, as the REST posts controller
@@ -744,11 +745,11 @@ final class Content {
 		 * inherited read permissions read the parent, and format_post() sets up every post
 		 * with setup_postdata(), which reads the author.
 		 */
-		update_post_parent_caches( $query->posts ); // @phpstan-ignore argument.type (Plugin: the query does not set `fields`, so it returns WP_Post objects.)
-		update_post_author_caches( $query->posts ); // @phpstan-ignore argument.type (Plugin: the query does not set `fields`, so it returns WP_Post objects.)
+		update_post_parent_caches( $query_posts );
+		update_post_author_caches( $query_posts );
 
 		$posts = array();
-		foreach ( $query->posts as $post ) {
+		foreach ( $query_posts as $post ) {
 			/*
 			 * Skip posts of other post types, which query filters can add, such as a
 			 * `pre_get_posts` callback that adds post types to the blog home without an
@@ -1110,6 +1111,7 @@ final class Content {
 			),
 			'link'     => array(
 				'type'        => 'string',
+				'format'      => 'uri',
 				'description' => __( 'The permalink URL.', 'ai' ),
 			),
 			'title'    => array(
@@ -1422,10 +1424,10 @@ final class Content {
 	 * Returns a user when the current user may see them as an author.
 	 *
 	 * The current user may see themselves, the users they can edit, every user when they can
-	 * list users, and otherwise the authors of posts they can read in a post type exposed to
-	 * abilities: this ability returns those posts with their author, so the author is already
-	 * in view. Which post types the REST API exposes plays no part. A user the current user
-	 * may not see is reported like a missing one.
+	 * list users, and otherwise the authors of posts they can read in a publicly viewable post
+	 * type exposed to abilities: this ability returns those posts with their author, so the
+	 * author is already in view. Which post types the REST API exposes plays no part. A user
+	 * the current user may not see is reported like a missing one.
 	 *
 	 * The `author` field and the `author` slug filter share this rule, so the filter never
 	 * confirms a slug the field withholds. The post count is kept per author for the query,
@@ -1447,7 +1449,7 @@ final class Content {
 		}
 
 		if ( ! isset( $this->visible_authors[ $user_id ] ) ) {
-			$post_types                        = get_post_types( array( 'show_in_abilities' => true ), 'names' );
+			$post_types                        = array_values( array_filter( get_post_types( array( 'show_in_abilities' => true ), 'names' ), 'is_post_type_viewable' ) );
 			$this->visible_authors[ $user_id ] = (int) count_user_posts( $user_id, $post_types ) > 0; // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.count_user_posts_count_user_posts -- The count is kept per author for the query.
 		}
 
@@ -1639,8 +1641,8 @@ final class Content {
 	 *
 	 * @since 1.2.0
 	 *
-	 * @param mixed $required Whether the post currently requires a password.
-	 * @param mixed $post     The post being checked; a WP_Post when invoked by the core filter.
+	 * @param bool          $required Whether the post currently requires a password.
+	 * @param \WP_Post|null $post     The post being checked, or null if no post is found.
 	 * @return bool Whether the post still requires a password.
 	 */
 	private function allow_password_content( $required, $post ): bool {

@@ -4,12 +4,7 @@
 import type { ProviderMetadataMap } from '../types/providers';
 
 export type SummaryPeriod =
-	| 'minute'
-	| 'hour'
-	| 'day'
-	| 'week'
-	| 'month'
-	| 'all';
+	'minute' | 'hour' | 'day' | 'week' | 'month' | 'all';
 
 export interface LogEntrySource {
 	type?: string;

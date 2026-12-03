@@ -105,7 +105,7 @@ final class Featured_Connectors {
 	 *
 	 * @since 1.5.0
 	 *
-	 * @return array<string, array{name: string, description: string, plugin_file: string, credentials_url?: string, logo_url?: string}> The featured connectors.
+	 * @return array<string, array{name: non-empty-string, description: string, plugin_file: non-empty-string, credentials_url?: non-empty-string, logo_url?: non-empty-string}> The featured connectors.
 	 */
 	public function get_featured_connectors(): array {
 		$connectors = array(
@@ -239,9 +239,9 @@ final class Featured_Connectors {
 	 *
 	 * @since 1.5.0
 	 *
-	 * @param string                                                                                              $connector_id Connector ID.
-	 * @param array{name: string, description: string, plugin_file: string, credentials_url?: string, logo_url?: string} $connector    Featured connector data.
-	 * @return array<string, mixed> Connector registry arguments.
+	 * @param string                                                                                                                                  $connector_id Connector ID.
+	 * @param array{name: non-empty-string, description: string, plugin_file: non-empty-string, credentials_url?: non-empty-string, logo_url?: non-empty-string} $connector    Featured connector data.
+	 * @return array{name: non-empty-string, description: string, logo_url?: non-empty-string, type: non-empty-string, authentication: array{method: 'api_key', credentials_url?: non-empty-string, setting_name: non-empty-string, constant_name: non-empty-string, env_var_name: non-empty-string}, plugin: array{file: non-empty-string, is_active: callable(): bool}} Connector registry arguments.
 	 */
 	public function get_connector_args( string $connector_id, array $connector ): array {
 		$authentication = array_merge(
@@ -283,7 +283,7 @@ final class Featured_Connectors {
 	 * @since 1.5.0
 	 *
 	 * @param string $connector_id Connector ID.
-	 * @return array{setting_name: string, constant_name: string, env_var_name: string} The names.
+	 * @return array{setting_name: non-empty-string, constant_name: non-empty-string, env_var_name: non-empty-string} The names.
 	 */
 	public static function get_api_key_names( string $connector_id ): array {
 		$sanitized_id = str_replace( '-', '_', $connector_id );

@@ -32,13 +32,17 @@ import { store as noticesStore } from '@wordpress/notices';
  * Internal dependencies
  */
 import AIIcon from './ai-icon';
+import { EmbeddingModelField } from './components/EmbeddingModelField';
+import { EmbeddingSyncPanel } from './components/EmbeddingSyncPanel';
 import {
 	DeveloperSettings,
 	useIsDeveloperLocked,
 } from './components/DeveloperSettings';
 import type { DeveloperLock } from './components/DeveloperSettings';
-import { EmbeddingModelField } from './components/EmbeddingModelField';
-import { EmbeddingSyncPanel } from './components/EmbeddingSyncPanel';
+import {
+	AccessControlSettings,
+	AccessRestrictedNotice,
+} from './components/AccessControlSettings';
 import { FeatureToggle } from './components/FeatureToggle';
 import {
 	FeatureToggleControl,
@@ -56,6 +60,13 @@ import {
 	useDeveloperMode,
 	useDeveloperModeContext,
 } from './hooks/use-developer-mode';
+import {
+	AccessControlModeContext,
+	useAccessControlMode,
+	useAccessControlModeContext,
+} from './hooks/use-access-control-mode';
+import { RolesUsersProvider } from './hooks/use-roles-users';
+import type { Role } from './hooks/use-roles-users';
 import { useSettingsImportExport } from './hooks/use-settings-import-export';
 import './style.scss';
 
@@ -94,6 +105,7 @@ interface FeatureData {
 	developerLock: DeveloperLock | null;
 	usage: FeatureUsage | null;
 	docsUrl: string;
+	supportsAccessControl: boolean;
 }
 
 interface PageData {
@@ -102,9 +114,13 @@ interface PageData {
 	connectorsUrl: string;
 	featureGroups: FeatureGroupData[];
 	features: FeatureData[];
+	roles: Role[];
+	defaultAccessRoles: string[];
 }
 
-const FEATURE_SETTING_PATTERN = /^wpai_feature_(.+)_enabled$/;
+// Feature toggles only; access control toggles also end in `_enabled`.
+const FEATURE_SETTING_PATTERN =
+	/^wpai_feature_(?!.*_access_control_enabled$)(.+)_enabled$/;
 
 function isRecord( value: unknown ): value is Record< string, unknown > {
 	return typeof value === 'object' && value !== null;
@@ -195,7 +211,17 @@ function parseFeature( value: unknown ): FeatureData | null {
 		developerLock: parseDeveloperLock( feature.developerLock ),
 		usage: parseFeatureUsage( feature.usage ),
 		docsUrl: toStringValue( feature.docsUrl ),
+		supportsAccessControl: feature.supportsAccessControl === true,
 	};
+}
+
+function parseRole( value: unknown ): Role | null {
+	if ( ! isRecord( value ) ) {
+		return null;
+	}
+	const role = value as Partial< Role >;
+	const id = toStringValue( role.id );
+	return id ? { id, name: toStringValue( role.name ) || id } : null;
 }
 
 function getFeatureIdFromSettingName( settingName: string ): string {
@@ -242,6 +268,8 @@ function getPageData(): PageData {
 		connectorsUrl: '',
 		featureGroups: [],
 		features: [],
+		roles: [],
+		defaultAccessRoles: [],
 	};
 
 	try {
@@ -274,6 +302,14 @@ function getPageData(): PageData {
 			connectorsUrl: toStringValue( pageData.connectorsUrl ),
 			featureGroups,
 			features,
+			roles: Array.isArray( pageData.roles )
+				? pageData.roles.map( parseRole ).filter( isDefined )
+				: [],
+			defaultAccessRoles: Array.isArray( pageData.defaultAccessRoles )
+				? pageData.defaultAccessRoles.filter(
+						( id ): id is string => typeof id === 'string'
+					)
+				: [],
 		};
 	} catch {
 		return fallback;
@@ -362,9 +398,9 @@ function buildToggleMessage(
 	const label = feature?.label ?? entry[ 0 ];
 	return entry[ 1 ]
 		? // translators: %s: Feature label.
-		  sprintf( __( '%s enabled.', 'ai' ), label )
+			sprintf( __( '%s enabled.', 'ai' ), label )
 		: // translators: %s: Feature label.
-		  sprintf( __( '%s disabled.', 'ai' ), label );
+			sprintf( __( '%s disabled.', 'ai' ), label );
 }
 
 interface SectionActionsProps extends DataFormControlProps< AISettings > {
@@ -510,8 +546,7 @@ function InlineFeatureSettings( { feature }: { feature: FeatureData } ) {
 		const store: any = select( coreStore );
 		return {
 			editedRecord: store.getEditedEntityRecord( 'root', 'site' ) as
-				| Record< string, unknown >
-				| undefined,
+				Record< string, unknown > | undefined,
 			nonTransientEdits: ( store.getEntityRecordNonTransientEdits(
 				'root',
 				'site'
@@ -713,6 +748,7 @@ function FeatureToggleWithSettings( {
 	const feature = FEATURES_BY_SETTING.get( field.id );
 	const checked = !! field.getValue( { item: data } );
 	const isDeveloperMode = useDeveloperModeContext();
+	const isAccessControlMode = useAccessControlModeContext();
 	const { isAdvancedSettingsEnabled } = useAdvancedSettingsContext();
 	const isDeveloperLocked = useIsDeveloperLocked( feature?.developerLock );
 
@@ -731,6 +767,13 @@ function FeatureToggleWithSettings( {
 			{ checked && isAdvancedSettingsEnabled && feature && (
 				<InlineFeatureSettings feature={ feature } />
 			) }
+			{ checked &&
+				feature?.supportsAccessControl &&
+				( isAccessControlMode ? (
+					<AccessControlSettings featureId={ feature.id } />
+				) : (
+					<AccessRestrictedNotice featureId={ feature.id } />
+				) ) }
 			{ checked && isDeveloperMode && feature && (
 				<DeveloperSettings
 					featureId={ feature.id }
@@ -758,6 +801,7 @@ function VisualCardToggle( {
 	const checked = !! field.getValue( { item: data } );
 	const isDeveloperMode = useDeveloperModeContext();
 	const isDeveloperLocked = useIsDeveloperLocked( feature?.developerLock );
+	const isAccessControlMode = useAccessControlModeContext();
 
 	return (
 		<Card.Root className="ai-showcase-card">
@@ -779,6 +823,13 @@ function VisualCardToggle( {
 					}
 					help={ field.description }
 				/>
+				{ checked &&
+					feature?.supportsAccessControl &&
+					( isAccessControlMode ? (
+						<AccessControlSettings featureId={ feature.id } />
+					) : (
+						<AccessRestrictedNotice featureId={ feature.id } />
+					) ) }
 				{ checked && isDeveloperMode && feature && (
 					<DeveloperSettings
 						featureId={ feature.id }
@@ -802,8 +853,7 @@ function AISettingsPage() {
 		store.getEntityRecord( 'root', 'site' );
 		return {
 			editedRecord: store.getEditedEntityRecord( 'root', 'site' ) as
-				| Record< string, unknown >
-				| undefined,
+				Record< string, unknown > | undefined,
 			isLoading: ! store.hasFinishedResolution( 'getEntityRecord', [
 				'root',
 				'site',
@@ -829,6 +879,8 @@ function AISettingsPage() {
 		handleImportConfirm,
 		handleImportCancel,
 	} = useSettingsImportExport();
+	const { isAccessControlMode, toggleAccessControlMode } =
+		useAccessControlMode();
 
 	const featureDefinitions = useMemo< FeatureData[] >( () => {
 		// Return the stable module-level reference when page data is available so
@@ -863,6 +915,7 @@ function AISettingsPage() {
 					developerLock: null,
 					usage: null,
 					docsUrl: '',
+					supportsAccessControl: false,
 				} );
 				return acc;
 			}, [] );
@@ -914,8 +967,7 @@ function AISettingsPage() {
 				const serverRecord = registry
 					.select( coreStore )
 					.getEntityRecord( 'root', 'site' ) as
-					| Record< string, unknown >
-					| undefined;
+					Record< string, unknown > | undefined;
 				const revert: Record< string, unknown > = {};
 				for ( const key of keys ) {
 					revert[ key ] = serverRecord?.[ key ];
@@ -990,6 +1042,8 @@ function AISettingsPage() {
 				const featureDeveloperLock = feature.developerLock;
 				const featureUsage = feature.usage;
 				const featureDocsUrl = feature.docsUrl;
+				const featureSupportsAccessControl =
+					feature.supportsAccessControl;
 				baseField.Edit = ( props ) => (
 					<FeatureToggle
 						{ ...props }
@@ -998,6 +1052,7 @@ function AISettingsPage() {
 						developerLock={ featureDeveloperLock }
 						usage={ featureUsage }
 						docsUrl={ featureDocsUrl }
+						supportsAccessControl={ featureSupportsAccessControl }
 					/>
 				);
 			}
@@ -1104,197 +1159,239 @@ function AISettingsPage() {
 	return (
 		<AdvancedSettingsContext.Provider value={ advancedSettings }>
 			<DeveloperModeContext.Provider value={ isDeveloperMode }>
-				<Page
-					visual={ <AIIcon /> }
-					title={ __( 'AI', 'ai' ) }
-					subTitle={
-						<span className="ai-settings-page__subtitle">
-							{ __(
-								'Turn on stable Features and early-stage Experiments. Experiments may change or be removed in any release, and some run automatically once enabled, so try them on a staging site first.',
-								'ai'
-							) }
-						</span>
-					}
-					actions={
-						<>
-							<Link
-								href="https://learn.wordpress.org/course/ai-powered-wordpress/"
-								openInNewTab
-							>
-								{ __( 'Learn', 'ai' ) }
-							</Link>
-							<Link
-								href="https://github.com/WordPress/ai/blob/trunk/docs/GETTING_STARTED.md"
-								openInNewTab
-							>
-								{ __( 'Docs', 'ai' ) }
-							</Link>
-							<Link
-								href="https://github.com/WordPress/ai/blob/develop/CONTRIBUTING.md"
-								openInNewTab
-							>
-								{ __( 'Contribute', 'ai' ) }
-							</Link>
-							<DropdownMenu
-								icon={ toolIcon }
-								label={ __( 'Developer Tools', 'ai' ) }
-							>
-								{ () => (
-									<>
-										<MenuGroup
-											label={ __(
-												'Developer Tools',
-												'ai'
-											) }
-										>
-											<MenuItem
-												role="menuitemcheckbox"
-												isSelected={ isDeveloperMode }
-												info={ __(
-													'Select a specific provider and model per feature',
-													'ai'
-												) }
-												icon={
-													isDeveloperMode
-														? checkIcon
-														: null
-												}
-												onClick={ () => {
-													toggleDeveloperMode();
-												} }
-											>
-												{ __(
-													'Model selection',
-													'ai'
-												) }
-											</MenuItem>
-											<MenuItem
-												role="menuitemcheckbox"
-												isSelected={
-													advancedSettings.isAdvancedSettingsEnabled
-												}
-												info={ __(
-													'Show advanced feature configuration options',
-													'ai'
-												) }
-												icon={
-													advancedSettings.isAdvancedSettingsEnabled
-														? checkIcon
-														: null
-												}
-												onClick={
-													advancedSettings.toggleAdvancedSettings
-												}
-											>
-												{ __(
-													'Advanced settings',
-													'ai'
-												) }
-											</MenuItem>
-										</MenuGroup>
-										<MenuGroup
-											label={ __( 'Settings', 'ai' ) }
-										>
-											<MenuItem
-												icon={ downloadIcon }
-												onClick={ () => {
-													void handleExport();
-												} }
-											>
-												{ __(
-													'Export settings',
-													'ai'
-												) }
-											</MenuItem>
-											<MenuItem
-												icon={ uploadIcon }
-												onClick={ () => {
-													fileInputRef.current?.click();
-												} }
-											>
-												{ __(
-													'Import settings',
-													'ai'
-												) }
-											</MenuItem>
-										</MenuGroup>
-									</>
-								) }
-							</DropdownMenu>
-							{ /* Hidden file input for import */ }
-							<input
-								ref={ fileInputRef }
-								type="file"
-								accept="application/json,.json"
-								style={ { display: 'none' } }
-								aria-hidden="true"
-								onChange={ handleImportFileSelect }
-							/>
-							{ pendingImport && (
-								<ImportConfirmModal
-									onConfirm={ () => {
-										void handleImportConfirm();
-									} }
-									onCancel={ handleImportCancel }
-									isImporting={ isImporting }
-								/>
-							) }
-						</>
-					}
+				<AccessControlModeContext.Provider
+					value={ isAccessControlMode }
 				>
-					<Stack
-						className="ai-settings-page"
-						direction="column"
-						gap="md"
+					<RolesUsersProvider
+						roles={ PAGE_DATA.roles }
+						defaultRoles={ PAGE_DATA.defaultAccessRoles }
 					>
-						{ ! PAGE_DATA.hasValidCredentials && (
-							<Notice.Root
-								intent={
-									PAGE_DATA.hasCredentials
-										? 'warning'
-										: 'error'
-								}
-							>
-								<Notice.Description>
-									{ ! PAGE_DATA.hasCredentials
-										? __(
-												'The AI plugin requires a valid AI Connector to function properly. Verify you have one or more AI Connectors configured.',
-												'ai'
-										  )
-										: __(
-												"Your configured AI Connectors don't support text generation, which most AI features require.",
-												'ai'
-										  ) }
-								</Notice.Description>
-								{ PAGE_DATA.connectorsUrl && (
-									<Notice.Actions>
-										<Notice.ActionLink
-											href={ PAGE_DATA.connectorsUrl }
-										>
-											{ __( 'Manage Connectors', 'ai' ) }
-										</Notice.ActionLink>
-									</Notice.Actions>
-								) }
-							</Notice.Root>
-						) }
-						{ isLoading ? (
+						<Page
+							visual={ <AIIcon /> }
+							title={ __( 'AI', 'ai' ) }
+							subTitle={
+								<span className="ai-settings-page__subtitle">
+									{ __(
+										'Turn on stable Features and early-stage Experiments. Experiments may change or be removed in any release, and some run automatically once enabled, so try them on a staging site first.',
+										'ai'
+									) }
+								</span>
+							}
+							actions={
+								<>
+									<Link
+										href="https://learn.wordpress.org/course/ai-powered-wordpress/"
+										openInNewTab
+									>
+										{ __( 'Learn', 'ai' ) }
+									</Link>
+									<Link
+										href="https://github.com/WordPress/ai/blob/trunk/docs/GETTING_STARTED.md"
+										openInNewTab
+									>
+										{ __( 'Docs', 'ai' ) }
+									</Link>
+									<Link
+										href="https://github.com/WordPress/ai/blob/develop/CONTRIBUTING.md"
+										openInNewTab
+									>
+										{ __( 'Contribute', 'ai' ) }
+									</Link>
+									<DropdownMenu
+										icon={ toolIcon }
+										label={ __( 'Developer Tools', 'ai' ) }
+									>
+										{ () => (
+											<>
+												<MenuGroup
+													label={ __(
+														'Developer Tools',
+														'ai'
+													) }
+												>
+													<MenuItem
+														role="menuitemcheckbox"
+														isSelected={
+															isDeveloperMode
+														}
+														info={ __(
+															'Select a specific provider and model per feature',
+															'ai'
+														) }
+														icon={
+															isDeveloperMode
+																? checkIcon
+																: null
+														}
+														onClick={ () => {
+															toggleDeveloperMode();
+														} }
+													>
+														{ __(
+															'Model selection',
+															'ai'
+														) }
+													</MenuItem>
+													<MenuItem
+														role="menuitemcheckbox"
+														isSelected={
+															advancedSettings.isAdvancedSettingsEnabled
+														}
+														info={ __(
+															'Show advanced feature configuration options',
+															'ai'
+														) }
+														icon={
+															advancedSettings.isAdvancedSettingsEnabled
+																? checkIcon
+																: null
+														}
+														onClick={
+															advancedSettings.toggleAdvancedSettings
+														}
+													>
+														{ __(
+															'Advanced settings',
+															'ai'
+														) }
+													</MenuItem>
+													<MenuItem
+														role="menuitemcheckbox"
+														isSelected={
+															isAccessControlMode
+														}
+														info={ __(
+															'Select roles and users that can access each feature',
+															'ai'
+														) }
+														icon={
+															isAccessControlMode
+																? checkIcon
+																: null
+														}
+														onClick={
+															toggleAccessControlMode
+														}
+													>
+														{ __(
+															'Access controls',
+															'ai'
+														) }
+													</MenuItem>
+												</MenuGroup>
+												<MenuGroup
+													label={ __(
+														'Settings',
+														'ai'
+													) }
+												>
+													<MenuItem
+														icon={ downloadIcon }
+														onClick={ () => {
+															void handleExport();
+														} }
+													>
+														{ __(
+															'Export settings',
+															'ai'
+														) }
+													</MenuItem>
+													<MenuItem
+														icon={ uploadIcon }
+														onClick={ () => {
+															fileInputRef.current?.click();
+														} }
+													>
+														{ __(
+															'Import settings',
+															'ai'
+														) }
+													</MenuItem>
+												</MenuGroup>
+											</>
+										) }
+									</DropdownMenu>
+									{ /* Hidden file input for import */ }
+									<input
+										ref={ fileInputRef }
+										type="file"
+										accept="application/json,.json"
+										style={ { display: 'none' } }
+										aria-hidden="true"
+										onChange={ handleImportFileSelect }
+									/>
+									{ pendingImport && (
+										<ImportConfirmModal
+											onConfirm={ () => {
+												void handleImportConfirm();
+											} }
+											onCancel={ handleImportCancel }
+											isImporting={ isImporting }
+										/>
+									) }
+								</>
+							}
+						>
 							<Stack
-								align="center"
-								className="ai-settings-page__loading"
-								justify="center"
+								className="ai-settings-page"
+								direction="column"
+								gap="md"
 							>
-								<Spinner />
+								{ ! PAGE_DATA.hasValidCredentials && (
+									<Notice.Root
+										intent={
+											PAGE_DATA.hasCredentials
+												? 'warning'
+												: 'error'
+										}
+									>
+										<Notice.Description>
+											{ ! PAGE_DATA.hasCredentials
+												? __(
+														'The AI plugin requires a valid AI Connector to function properly. Verify you have one or more AI Connectors configured.',
+														'ai'
+													)
+												: __(
+														"Your configured AI Connectors don't support text generation, which most AI features require.",
+														'ai'
+													) }
+										</Notice.Description>
+										{ PAGE_DATA.connectorsUrl && (
+											<Notice.Actions>
+												<Notice.ActionLink
+													href={
+														PAGE_DATA.connectorsUrl
+													}
+												>
+													{ __(
+														'Manage Connectors',
+														'ai'
+													) }
+												</Notice.ActionLink>
+											</Notice.Actions>
+										) }
+									</Notice.Root>
+								) }
+								{ isLoading ? (
+									<Stack
+										align="center"
+										className="ai-settings-page__loading"
+										justify="center"
+									>
+										<Spinner />
+									</Stack>
+								) : (
+									<DataForm< AISettings >
+										data={ data }
+										fields={ fields }
+										form={ form }
+										onChange={ handleChange }
+									/>
+								) }
 							</Stack>
-						) : (
-							<DataForm< AISettings >
-								data={ data }
-								fields={ fields }
-								form={ form }
-								onChange={ handleChange }
-							/>
-						) }
-					</Stack>
-				</Page>
+						</Page>
+					</RolesUsersProvider>
+				</AccessControlModeContext.Provider>
 			</DeveloperModeContext.Provider>
 		</AdvancedSettingsContext.Provider>
 	);

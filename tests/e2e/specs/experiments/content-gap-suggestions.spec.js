@@ -52,6 +52,29 @@ test.describe( 'Content Gap Suggestions Experiment', () => {
 		).toBeVisible();
 	} );
 
+	test( 'Keeps percentages in the suggested outline', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( 'index.php' );
+
+		await page
+			.getByRole( 'button', { name: 'Generate suggestions' } )
+			.click();
+
+		// The mocked outline contains "- Mix %20 compost into your soil".
+		await expect(
+			page
+				.getByRole( 'listitem' )
+				.filter( {
+					has: page.getByText( SUGGESTION_TITLE, { exact: true } ),
+				} )
+				.getByText( 'Mix %20 compost into your soil' )
+		).toBeVisible( {
+			timeout: 15000,
+		} );
+	} );
+
 	test( 'Shows the error message when generation fails', async ( {
 		admin,
 		page,
@@ -75,7 +98,7 @@ test.describe( 'Content Gap Suggestions Experiment', () => {
 
 		await expect(
 			page
-				.locator( '#ai-content-gap-suggestions-root' )
+				.getByRole( 'main' )
 				.getByText( 'No connected analytics plugin was found.' )
 		).toBeVisible();
 		await expect(
@@ -107,7 +130,7 @@ test.describe( 'Content Gap Suggestions Experiment', () => {
 
 		await expect(
 			page
-				.locator( '#ai-content-gap-suggestions-root' )
+				.getByRole( 'main' )
 				.getByText( 'did not report any search terms' )
 		).toBeVisible();
 		await expect(

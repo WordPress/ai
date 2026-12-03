@@ -47,6 +47,99 @@ class Test_Content_Gap_Suggestions_Experiment extends Abstract_Feature {
 }
 
 /**
+ * Stats provider whose only term is dropped by the Search_Term_Filter.
+ *
+ * @since x.x.x
+ */
+class Test_Single_Term_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'test-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		// A single-occurrence term is dropped by the Search_Term_Filter.
+		return array(
+			array(
+				'term'  => 'one off query',
+				'count' => 1,
+			),
+		);
+	}
+}
+
+/**
+ * Stats provider that reports no terms.
+ *
+ * @since x.x.x
+ */
+class Test_Empty_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'empty-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return array();
+	}
+}
+
+/**
+ * Stats provider whose queries fail.
+ *
+ * @since x.x.x
+ */
+class Test_Failing_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'failing-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return new WP_Error( 'upstream_failure', 'Upstream API failed.' );
+	}
+}
+
+/**
  * Content_Gap_Suggestions Ability test case.
  *
  * @since x.x.x
@@ -260,25 +353,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'test-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							// A single-occurrence term is dropped by the Search_Term_Filter.
-							return array(
-								array(
-									'term'  => 'one off query',
-									'count' => 1,
-								),
-							);
-						}
-					},
+					Test_Single_Term_Stats_Provider::class,
 				);
 			}
 		);
@@ -303,19 +378,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'empty-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							return array();
-						}
-					},
+					Test_Empty_Stats_Provider::class,
 				);
 			}
 		);
@@ -340,19 +403,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'failing-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							return new WP_Error( 'upstream_failure', 'Upstream API failed.' );
-						}
-					},
+					Test_Failing_Stats_Provider::class,
 				);
 			}
 		);
@@ -462,6 +513,75 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $result );
 		$this->assertSame( 'Complete', $result[0]['title'] );
+	}
+
+	/**
+	 * Test that parse_suggestions() keeps percentages such as "%100" in the outline.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_parse_suggestions_keeps_percent_signs_in_outline(): void {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'parse_suggestions' );
+		$method->setAccessible( true );
+
+		$response = wp_json_encode(
+			array(
+				'suggestions' => array(
+					array(
+						'title'   => 'Pamuk tişört rehberi',
+						'outline' => "- Kumaş %100 pamuk\n- %50 indirim",
+					),
+				),
+			)
+		);
+
+		$result = $method->invoke( $this->ability, $response, 5 );
+
+		$this->assertCount( 1, $result );
+		$this->assertSame( "- Kumaş %100 pamuk\n- %50 indirim", $result[0]['outline'] );
+	}
+
+	/**
+	 * Test that parse_suggestions() skips entries whose title or outline is not a string.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_parse_suggestions_skips_non_string_fields(): void {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'parse_suggestions' );
+		$method->setAccessible( true );
+
+		$response = wp_json_encode(
+			array(
+				'suggestions' => array(
+					array(
+						'title'   => array( 'Nested title' ),
+						'outline' => '- a',
+					),
+					array(
+						'title'   => 'Nested outline',
+						'outline' => array( '- b' ),
+					),
+					array(
+						'title'   => 'Complete',
+						'outline' => '- c',
+					),
+				),
+			)
+		);
+
+		$result = $method->invoke( $this->ability, $response, 5 );
+
+		$this->assertSame(
+			array(
+				array(
+					'title'   => 'Complete',
+					'outline' => '- c',
+				),
+			),
+			$result
+		);
 	}
 
 	/**

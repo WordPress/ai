@@ -5,11 +5,9 @@
  * `window.aiMetaDescriptionData.seoPlugin`. Adapter selection is keyed by that slug.
  *
  * The default adapter writes to core/editor post meta, which works for the fallback meta
- * key (registered for all REST post types) and for any SEO plugin whose meta key is
- * REST-registered for the current post type. Plugin-specific adapters instead target the
- * plugin's own editor store so the value updates the plugin UI and persists on every post
- * type — including pages and CPTs, where a plugin may expose its meta to REST only for the
- * `post` post type.
+ * key and for any SEO plugin whose meta key is REST-registered for the current post type.
+ * Plugin-specific adapters instead target the plugin's own editor store so the value
+ * updates the plugin UI and persists on every post type.
  */
 
 /**
@@ -40,6 +38,17 @@ export interface ApplyContext extends ReadContext {
  */
 export interface SeoEditorAdapter {
 	/**
+	 * Optional source for a description held outside the data stores, such as a meta box field.
+	 *
+	 * A snapshot of `undefined` means the source is unavailable, and the modal then
+	 * disables Apply and offers copy only.
+	 */
+	externalDescription?: {
+		subscribe: ( onChange: () => void ) => () => void;
+		getSnapshot: () => string | undefined;
+	};
+
+	/**
 	 * Writes the description so the SEO plugin UI updates and the value persists on save.
 	 *
 	 * @param text Description to apply.
@@ -58,6 +67,7 @@ export interface SeoEditorAdapter {
 }
 
 const YOAST_STORE = 'yoast-seo/editor';
+const RANK_MATH_STORE = 'rank-math';
 
 /**
  * Default adapter: stores the description in core/editor post meta.
@@ -68,8 +78,7 @@ export const defaultAdapter: SeoEditorAdapter = {
 	},
 	read: ( select, { metaKey } ) => {
 		const meta = select( editorStore ).getEditedPostAttribute( 'meta' ) as
-			| Record< string, string >
-			| undefined;
+			Record< string, string > | undefined;
 		return meta?.[ metaKey ] ?? '';
 	},
 };
@@ -99,8 +108,7 @@ export const yoastAdapter: SeoEditorAdapter = {
 	read: ( select, { metaKey } ) => {
 		try {
 			const yoast = select( YOAST_STORE ) as unknown as
-				| { getSnippetEditorDescription?: () => string }
-				| undefined;
+				{ getSnippetEditorDescription?: () => string } | undefined;
 			if ( typeof yoast?.getSnippetEditorDescription === 'function' ) {
 				return yoast.getSnippetEditorDescription() ?? '';
 			}
@@ -113,10 +121,95 @@ export const yoastAdapter: SeoEditorAdapter = {
 };
 
 /**
+ * Rank Math adapter: writes to the `rank-math` store.
+ *
+ * Rank Math does not expose `rank_math_description` to REST, so core/editor meta is dropped on
+ * save. Its `updateDescription` action instead adds the key to the store's dirty metadata, which
+ * Rank Math persists through its own `rankmath/v1/updateMeta` request when the post is saved.
+ * `updateSerpDescription` refreshes the snippet preview, as Rank Math's own description field
+ * does. The extra `editPost` marks the editor dirty so the Save button enables.
+ */
+export const rankMathAdapter: SeoEditorAdapter = {
+	apply: ( text, { metaKey, meta, editPost } ) => {
+		try {
+			const rankMath = dispatch( RANK_MATH_STORE ) as unknown as
+				| {
+						updateDescription?: ( description: string ) => void;
+						updateSerpDescription?: ( description: string ) => void;
+				  }
+				| undefined;
+			rankMath?.updateDescription?.( text );
+			rankMath?.updateSerpDescription?.( text );
+		} catch {
+			// Rank Math store not registered; the editPost below still applies the value.
+		}
+
+		// Mark the editor dirty so the post can be saved.
+		editPost( { meta: { ...meta, [ metaKey ]: text } } );
+	},
+	read: ( select, { metaKey } ) => {
+		try {
+			const rankMath = select( RANK_MATH_STORE ) as unknown as
+				{ getDescription?: () => string } | undefined;
+			if ( typeof rankMath?.getDescription === 'function' ) {
+				return rankMath.getDescription() ?? '';
+			}
+		} catch {
+			// Fall through to the core/editor meta fallback below.
+		}
+
+		return defaultAdapter.read( select, { metaKey } );
+	},
+};
+
+/**
+ * Returns The SEO Framework's meta box description field.
+ *
+ * @return The description textarea, or null when the meta box is unavailable.
+ */
+function getTsfDescriptionField(): HTMLTextAreaElement | null {
+	return document.querySelector( '#autodescription_description' );
+}
+
+/**
+ * The SEO Framework adapter: writes to its meta box field.
+ */
+const theSeoFrameworkAdapter: SeoEditorAdapter = {
+	externalDescription: {
+		subscribe: ( onChange ) => {
+			const onInput = ( event: Event ) => {
+				if ( event.target === getTsfDescriptionField() ) {
+					onChange();
+				}
+			};
+
+			document.addEventListener( 'input', onInput, true );
+			return () => document.removeEventListener( 'input', onInput, true );
+		},
+		getSnapshot: () => getTsfDescriptionField()?.value,
+	},
+	apply: ( text, context ) => {
+		const field = getTsfDescriptionField();
+		if ( ! field ) {
+			return;
+		}
+
+		field.value = text;
+		field.dispatchEvent( new Event( 'input', { bubbles: true } ) );
+
+		// Mark the post dirty so WordPress saves the metabox with the post.
+		defaultAdapter.apply( text, context );
+	},
+	read: defaultAdapter.read,
+};
+
+/**
  * Registry of SEO plugin adapters, keyed by the plugin slug from `SEO_Integration`.
  */
 const ADAPTERS: Record< string, SeoEditorAdapter > = {
 	'yoast-seo': yoastAdapter,
+	'rank-math': rankMathAdapter,
+	'the-seo-framework': theSeoFrameworkAdapter,
 };
 
 /**

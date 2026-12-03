@@ -26,7 +26,7 @@ const getConnectorItem = ( page: Page, connectorId: string ) => {
 		return null;
 	}
 
-	return page.locator( '[role="listitem"]', {
+	return page.getByRole( 'listitem' ).filter( {
 		has: page.getByRole( 'heading', { name: label, exact: true } ),
 	} );
 };
@@ -237,9 +237,9 @@ export const enableExperiment = async (
 
 	// Ensure the save was successful.
 	await expect(
-		page.locator( '.components-snackbar__content', {
-			hasText: `${ experimentLabel } enabled.`,
-		} )
+		page
+			.getByRole( 'button', { name: 'Dismiss this notice', exact: true } )
+			.getByText( `${ experimentLabel } enabled.`, { exact: true } )
 	).toBeVisible();
 };
 
@@ -270,11 +270,16 @@ export const disableExperiment = async (
 
 	// Ensure the save was successful.
 	await expect(
-		page.locator( '.components-snackbar__content', {
-			hasText: `${ experimentLabel } disabled.`,
-		} )
+		page
+			.getByRole( 'button', { name: 'Dismiss this notice', exact: true } )
+			.getByText( `${ experimentLabel } disabled.`, { exact: true } )
 	).toBeVisible();
 };
+
+const getExperimentGroup = ( page: Page, groupName: string ) =>
+	page.locator( '.dataforms-layouts-card__field' ).filter( {
+		has: page.getByRole( 'button', { name: groupName, exact: true } ),
+	} );
 
 /**
  * Gets the "Enable all" button for a specific experiment group.
@@ -284,12 +289,7 @@ export const disableExperiment = async (
  * @return The "Enable all" button locator.
  */
 export const getEnableAllButton = ( page: Page, groupName: string ) => {
-	// Find the section by its heading.
-	const section = page
-		.locator(
-			'.ai-settings-page .dataforms-layouts__wrapper .dataforms-layouts-card__field'
-		)
-		.filter( { has: page.getByText( groupName, { exact: true } ) } );
+	const section = getExperimentGroup( page, groupName );
 
 	return section.getByRole( 'button', { name: 'Enable all' } );
 };
@@ -302,12 +302,7 @@ export const getEnableAllButton = ( page: Page, groupName: string ) => {
  * @return The "Disable all" button locator.
  */
 export const getDisableAllButton = ( page: Page, groupName: string ) => {
-	// Find the section by its heading.
-	const section = page
-		.locator(
-			'.ai-settings-page .dataforms-layouts__wrapper .dataforms-layouts-card__field'
-		)
-		.filter( { has: page.getByText( groupName, { exact: true } ) } );
+	const section = getExperimentGroup( page, groupName );
 
 	return section.getByRole( 'button', { name: 'Disable all' } );
 };
@@ -340,9 +335,9 @@ export const enableAllExperimentsInGroup = async (
 	await expect( enableAllButton ).toBeDisabled();
 	await expect( disableAllButton ).toBeEnabled();
 	await expect(
-		page.getByTestId( 'snackbar' ).filter( {
-			hasText: /enabled/i,
-		} )
+		page
+			.getByRole( 'button', { name: 'Dismiss this notice', exact: true } )
+			.filter( { hasText: /enabled/i } )
 	).toBeVisible();
 };
 
@@ -374,9 +369,9 @@ export const disableAllExperimentsInGroup = async (
 	await expect( disableAllButton ).toBeDisabled();
 	await expect( enableAllButton ).toBeEnabled();
 	await expect(
-		page.getByTestId( 'snackbar' ).filter( {
-			hasText: /disabled/i,
-		} )
+		page
+			.getByRole( 'button', { name: 'Dismiss this notice', exact: true } )
+			.filter( { hasText: /disabled/i } )
 	).toBeVisible();
 };
 
@@ -391,15 +386,10 @@ export const getExperimentTogglesInGroup = async (
 	page: Page,
 	groupName: string
 ) => {
-	// Find the section by its heading.
-	const section = page
-		.locator(
-			'.ai-settings-page .dataforms-layouts__wrapper .dataforms-layouts-card__field'
-		)
-		.filter( { has: page.getByText( groupName, { exact: true } ) } );
+	const section = getExperimentGroup( page, groupName );
 
 	// Get all checkboxes in that section (experiment toggles are checkboxes, buttons are for bulk actions).
-	const allToggles = section.locator( '.components-form-toggle__input' );
+	const allToggles = section.getByRole( 'checkbox' );
 	const count = await allToggles.count();
 	const experimentToggles: Locator[] = [];
 
@@ -422,7 +412,7 @@ export const getExperimentTogglesInGroup = async (
  */
 export const selectFirstParagraph = async ( editor: Editor ) => {
 	const paragraph = editor.canvas
-		.locator( '[data-type="core/paragraph"]' )
+		.getByRole( 'document', { name: 'Block: Paragraph', exact: true } )
 		.first();
 	await editor.selectBlocks( paragraph );
 	return paragraph;
@@ -468,6 +458,27 @@ export const clearCredentials = async ( requestUtils: RequestUtils ) => {
 	await requestUtils.rest( {
 		path: '/ai-e2e/v1/credentials/clear',
 		method: 'POST',
+	} );
+};
+
+/**
+ * Resets a feature's access control settings to their defaults.
+ *
+ * @param requestUtils The requestUtils fixture from the test context.
+ * @param featureId    The feature ID, e.g. 'title-generation'.
+ */
+export const resetFeatureAccessSettings = async (
+	requestUtils: RequestUtils,
+	featureId: string
+) => {
+	await requestUtils.rest( {
+		path: '/wp/v2/settings',
+		method: 'POST',
+		data: {
+			[ `wpai_feature_${ featureId }_access_control_enabled` ]: false,
+			[ `wpai_feature_${ featureId }_roles` ]: null,
+			[ `wpai_feature_${ featureId }_users` ]: [],
+		},
 	} );
 };
 
@@ -615,6 +626,67 @@ export const disableAdvancedSettings = async ( page: Page ) => {
 };
 
 /**
+ * Enables the Access Controls feature via the Developer Tools menu.
+ *
+ * Opens the Developer Tools menu, checks whether Access Controls is already
+ * enabled, and clicks it only when it is not. Closes the menu afterwards.
+ *
+ * @param page The page object.
+ */
+export const enableAccessControls = async ( page: Page ) => {
+	await page.getByRole( 'button', { name: 'Developer Tools' } ).click();
+
+	await expect( page.getByText( 'DEVELOPER TOOLS' ) ).toBeVisible();
+
+	const accessControls = page.getByRole( 'menuitemcheckbox', {
+		name: /Access controls/,
+	} );
+
+	await expect( accessControls ).toBeVisible();
+
+	if ( ( await accessControls.getAttribute( 'aria-checked' ) ) !== 'true' ) {
+		await accessControls.click();
+
+		// Verify the menu remains open after toggling the option.
+		await expect(
+			page.getByRole( 'menuitemcheckbox', { name: /Access controls/ } )
+		).toBeVisible();
+	}
+
+	// Close the menu.
+	await page.keyboard.press( 'Escape' );
+};
+
+/**
+ * Disables the Access Controls feature via the Developer Tools menu.
+ *
+ * Opens the Developer Tools menu and clicks the Access Controls item to
+ * toggle it off, then closes the menu.
+ *
+ * @param page The page object.
+ */
+export const disableAccessControls = async ( page: Page ) => {
+	await page.getByRole( 'button', { name: 'Developer Tools' } ).click();
+
+	const accessControls = page.getByRole( 'menuitemcheckbox', {
+		name: /Access controls/,
+	} );
+
+	// Only click if it is currently enabled.
+	if ( ( await accessControls.getAttribute( 'aria-checked' ) ) === 'true' ) {
+		await accessControls.click();
+
+		// Verify the menu remains open after toggling the option.
+		await expect(
+			page.getByRole( 'menuitemcheckbox', { name: /Access controls/ } )
+		).toBeVisible();
+	}
+
+	// Close the menu.
+	await page.keyboard.press( 'Escape' );
+};
+
+/**
  * Opens the Document Overview (List View) in the block editor.
  *
  * @param page The page object.
@@ -630,7 +702,7 @@ export const openListView = async ( page: Page ) => {
 		await documentOverviewBtn.click();
 	}
 	await expect(
-		page.locator( '.editor-list-view-sidebar__list-view-container' )
+		page.getByRole( 'tabpanel', { name: 'List View', exact: true } )
 	).toBeVisible();
 };
 

@@ -19,7 +19,7 @@ Nothing is turned on when you activate the plugin. You choose what to enable in 
 * **Feature** – Stable and supported. Changes avoid breaking existing behavior. Image Generation and Editing is currently the only Feature.
 * **Experiment** – Early-stage and actively being developed. Experiments may change significantly or be removed in any release, so we recommend trying them on a staging site before using them on a live site.
 
-Once enabled, most Experiments only send a request to your AI provider when you click a button, but some run on their own. Comment Moderation, for example, checks every new comment, including comments from site visitors. In `Settings -> AI`, Experiments that run on their own are marked "Runs automatically", and the info icon next to each item's name shows when it runs, what it sends to your AI provider, and how many requests it makes.
+Once enabled, most Experiments only send a request to your AI provider when you click a button, but some run on their own. Comment Moderation, for example, checks every new comment, including comments from site visitors. Optional comment-form checks also send draft text after a pause or before submission. In `Settings -> AI`, Experiments that run on their own are marked "Runs automatically", and the info icon next to each item's name shows when it runs, what it sends to your AI provider, and how many requests it makes.
 
 Read the [Feature and Experiment Lifecycle](https://github.com/WordPress/ai/blob/trunk/docs/FEATURE_EXPERIMENT_LIFECYCLE.md) to learn how Experiments are evaluated and how they can become Features.
 
@@ -44,7 +44,7 @@ Experiments marked "runs automatically" do their work without you clicking anyth
 * **AI Request Logging** – Logs AI requests, including short previews of prompts and responses, for observability and debugging.
 * **Alt Text Generation** – Generate descriptive alt text for images to improve accessibility.
 * **Block Container Label Generation** – Generates short List View labels for Group, Columns, and other container blocks.
-* **Comment Moderation** (runs automatically) – Checks each new comment for toxicity and sentiment, gives it a value score, and can hold comments for moderation. Includes comments from site visitors by default.
+* **Comment Moderation** (runs automatically) – Checks each new comment for toxicity and sentiment, gives it a value score, and can hold comments for moderation. Includes comments from site visitors by default. Optional draft checks send comment text after a pause or before submission so readers can revise it before posting.
 * **Connector Approval** – Require administrator approval before other plugins or themes can use the AI connectors configured on this site.
 * **Content Classification** – Suggests relevant tags and categories to organize content.
 * **Content Resizing** – Shorten, expand, or rephrase selected block content.
@@ -55,7 +55,7 @@ Experiments marked "runs automatically" do their work without you clicking anyth
 * **Editorial Notes** – Reviews post content block-by-block and adds Notes with suggestions for Accessibility, Readability, Grammar, and SEO.
 * **Editorial Updates** – Applies pending editorial Notes to your content and saves the post, without a preview.
 * **Excerpt Generation** – Generates excerpt suggestions for your posts.
-* **Key Encryption** – Encrypts AI provider API keys stored in your database. Disabling the experiment or deactivating the plugin restores plaintext keys.
+* **Key Encryption** – Encrypts AI provider API keys stored in your database. Requires `WP_SECRETS_KEY` in `wp-config.php`. Disabling the experiment or deactivating the plugin restores plaintext keys.
 * **Markdown Feeds** – Publishes a Markdown feed and Markdown versions of your public posts and pages for AI agents and other machine readers.
 * **MCP Access** – Controls which abilities AI agents can use over the Model Context Protocol (MCP). Installs and activates the MCP Adapter plugin when enabled.
 * **Meta Description Generation** – Generates meta description suggestions and integrates them with several SEO plugins.
@@ -145,7 +145,7 @@ Image Generation and Editing is a stable Feature that only runs when you ask for
 
 Experiments may change or be removed in any release, so we recommend trying them on a staging site before enabling them on a live site. Once enabled, most Experiments only run when you click a button. A few run automatically:
 
-* **Comment Moderation** sends every new comment, including comments from site visitors, to your AI provider and can hold comments for moderation.
+* **Comment Moderation** sends every new comment, including comments from site visitors, to your AI provider and can hold comments for moderation. If you enable comment-form checks, it also sends unsaved comment text after a pause or before submission. Draft prompt and response previews are omitted from request logs, but error messages are retained.
 * **Type-ahead Text** requests suggestions while you type in the Block Editor.
 * **Content Verification** checks each new image upload for Content Credentials. It doesn't send anything to your AI provider.
 
@@ -165,7 +165,7 @@ Yes, currently you need to provide your own API key for the configured AI Connec
 
 The plugin itself is free, but you'll need to pay for API usage from your chosen AI provider. Costs vary by provider and usage. Most providers offer free trial credits to get started. There are some local, open source, and free providers (like [Ollama](https://wordpress.org/plugins/ai-provider-for-ollama/)) that can be used as well.
 
-Experiments that run automatically can use requests without anyone clicking a button. Comment Moderation, for example, makes one request for each new comment, including comments from site visitors and spam that your spam filter hasn't already caught. Check your provider's usage dashboard after enabling an Experiment, and turn on AI Request Logging to see each request the plugin makes.
+Experiments that run automatically can use requests without anyone clicking a button. Comment Moderation, for example, makes one request for each new comment, including comments from site visitors and spam that your spam filter hasn't already caught. Optional comment-form checks make additional requests as readers revise their drafts. Draft checks have per-visitor and site-wide limits; guests sharing a proxy or network address may share a limit. If a check fails or reaches a limit, WordPress still accepts the submission for its usual moderation. Check your provider's usage dashboard after enabling an Experiment, and turn on AI Request Logging to see each request the plugin makes.
 
 = Can I use this without coding knowledge? =
 
@@ -232,10 +232,10 @@ Go to `Plugins` and deactivate AI. If you can't reach the admin, deactivate it w
 
 - New Experiment: Content Verification, that adds read-only detection of C2PA Content Credentials in uploaded JPEG/PNG/WebP images ([#459](https://github.com/WordPress/ai/pull/459)).
 - New Experiment: Text to Speech, that allows you to generate audio for a specific post and then render audio controls on the frontend ([#888](https://github.com/WordPress/ai/pull/888)).
-- New Experiment: MCP Access, that installs and activates the MCP Adapter plugin from WordPress.org when enabled, and adds a `Tools → MCP Access` screen to control which abilities are exposed to AI agents over MCP ([#992](https://github.com/WordPress/ai/pull/992)).
+- New Experiment: MCP Access, which installs and activates the MCP Adapter plugin from WordPress.org when enabled and adds a `Tools → MCP Access` screen to control which abilities are exposed to AI agents over MCP ([#992](https://github.com/WordPress/ai/pull/992)).
 - New Experiment: WebMCP, that lets an agent browser work in the block editor through `document.modelContext`, with tools that set the title, insert and edit blocks, save and publish, with every change visible on the page as it happens ([#1081](https://github.com/WordPress/ai/pull/1081)).
 - New Experiment: Revision Change Summary, that summarizes what changed between two revisions of a post on the visual and classic revisions screens ([#1159](https://github.com/WordPress/ai/pull/1159)).
-- New Experiment: Block Container Label Generation, that generates concise block container labels in List View and the block Rename modal ([#1175](https://github.com/WordPress/ai/pull/1175), ([#1218](https://github.com/WordPress/ai/pull/1218)).
+- New Experiment: Block Container Label Generation, that generates concise block container labels in List View and the block Rename modal ([#1175](https://github.com/WordPress/ai/pull/1175), [#1218](https://github.com/WordPress/ai/pull/1218)).
 - A post's Markdown document (`?output_format=markdown`) has approved comments appended ([#1121](https://github.com/WordPress/ai/pull/1121)).
 - New background sync processing to handle generating embeddings for posts and terms ([#1135](https://github.com/WordPress/ai/pull/1135)).
 - "Generate title" button in the post Rename modal ([#1140](https://github.com/WordPress/ai/pull/1140)).
@@ -324,7 +324,7 @@ Go to `Plugins` and deactivate AI. If you can't reach the admin, deactivate it w
 
 **Changed**
 
-- Bump minimum supported WordPress version to 7.0.3 ([#1001](https://github.com/WordPress/ai/pull/1011)).
+- Bump minimum supported WordPress version to 7.0.3 ([#1011](https://github.com/WordPress/ai/pull/1011)).
 - Display specific taxonomy labels in Content Classification notice error messages instead of generic terminology ([#916](https://github.com/WordPress/ai/pull/916)).
 - Show a notice and disable title translation when the post title is too short ([#967](https://github.com/WordPress/ai/pull/967)).
 - Update to the latest version of the embedding code from the

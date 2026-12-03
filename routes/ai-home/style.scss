@@ -25,9 +25,10 @@
 	.components-checkbox-control:has(:disabled) {
 		svg.components-checkbox-control__checked,
 		svg.components-checkbox-control__indeterminate {
+			// @todo Drop fallback when WP7.0 is no longer supported.
 			color: var(
 				--wpds-color-foreground-interactive-neutral-disabled,
-				#8d8d8d
+				var(--wpds-color-fg-interactive-neutral-disabled, #8d8d8d)
 			);
 		}
 	}
@@ -179,6 +180,52 @@ fieldset.ai-embedding-model-field {
 		color: var(--wpds-color-foreground-content-neutral-weak, #757575);
 		font-size: 12px;
 	}
+}
+
+.ai-access-control-mode-fields {
+	margin-top: var(--wpds-dimension-gap-md, 12px);
+
+	&__fieldset {
+		border: none;
+		margin: 0;
+		padding: 0;
+	}
+
+	&__legend {
+		font-size: 11px;
+		font-weight: 500;
+		text-transform: uppercase;
+		letter-spacing: 0.5px;
+		margin-bottom: 8px;
+	}
+
+	&__roles-grid {
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 12px;
+	}
+
+	&__user-search-wrapper {
+		position: relative;
+	}
+
+	&__user-search-input {
+		flex: 1;
+	}
+
+	&__user-search-spinner {
+		margin-top: 4px;
+		position: absolute;
+		inset-inline-end: 0;
+		top: 20px;
+	}
+}
+
+.ai-access-restricted-notice {
+	margin: 8px 0 0;
+	font-size: 12px;
+	// @todo Drop fallback when WP7.0 is no longer supported.
+	color: var(--wpds-color-foreground-content-neutral-weak, var(--wpds-color-fg-content-neutral-weak, #757575));
 }
 
 /**

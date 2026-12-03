@@ -28,6 +28,12 @@ add_action( 'rest_api_init', 'ai_e2e_register_embeddings_endpoints' );
 // Mock the HTTP requests and provide known responses.
 add_filter( 'pre_http_request', 'ai_e2e_test_request_mocking', 10, 3 );
 
+// The Available Tools spec checks menu registration, so skip the companion install on that visit.
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- E2E test query flag.
+if ( isset( $_GET['ai-e2e-skip-mcp-install'] ) ) {
+	add_filter( 'pre_option_wpai_mcp_adapter_autoinstall_handled', '__return_true' );
+}
+
 // Register a sample setting flagged for the Abilities API, used by the core/settings-get E2E spec
 // to verify the ability exposes settings registered by other active plugins.
 add_action( 'init', 'ai_e2e_register_sample_setting' );
@@ -45,6 +51,17 @@ add_action( 'init', 'ai_e2e_register_classic_post_type' );
 add_action( 'wp_abilities_api_categories_init', 'ai_e2e_register_explorer_category' );
 add_action( 'wp_abilities_api_init', 'ai_e2e_register_explorer_abilities' );
 add_action( 'admin_enqueue_scripts', 'ai_e2e_enqueue_explorer_field' );
+
+// Treat Hello Dolly as a Markdown-serving plugin, so the Markdown Feeds conflict notice can be tested.
+add_filter( 'wpai_markdown_feeds_conflicting_plugins', 'ai_e2e_markdown_conflicting_plugins' );
+
+// On an editor visit with `?ai-e2e-rank-math`, report Rank Math as the
+// active SEO plugin and register a stand-in `rank-math` store.
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- E2E test query flag.
+if ( isset( $_GET['ai-e2e-rank-math'] ) ) {
+	add_filter( 'pre_transient_wpai_active_seo_plugin', 'ai_e2e_fake_rank_math_slug' );
+	add_action( 'enqueue_block_editor_assets', 'ai_e2e_enqueue_rank_math_store', 1 );
+}
 
 /**
  * Registers REST endpoints for seeding and clearing dummy AI provider credentials.
@@ -496,7 +513,7 @@ if ( interface_exists( '\WordPress\AI\Stats\Stats_Provider_Interface' ) ) {
 	add_filter(
 		'wpai_stats_providers',
 		function ( array $providers ): array {
-			$providers[] = new AI_E2E_Fake_Stats_Provider();
+			$providers[] = AI_E2E_Fake_Stats_Provider::class;
 			return $providers;
 		}
 	);
@@ -603,6 +620,28 @@ function ai_e2e_enqueue_explorer_field( $hook_suffix ) {
 }
 
 /**
+ * Reports Rank Math as the active SEO plugin, through the detection cache.
+ *
+ * @return string The Rank Math slug used by SEO_Integration.
+ */
+function ai_e2e_fake_rank_math_slug() {
+	return 'rank-math';
+}
+
+/**
+ * Enqueues the stand-in `rank-math` store before the editor scripts that read it.
+ */
+function ai_e2e_enqueue_rank_math_store() {
+	wp_enqueue_script(
+		'ai-e2e-rank-math-store',
+		plugins_url( 'rank-math-store.js', __FILE__ ),
+		array( 'wp-data' ),
+		'0.1.0',
+		false
+	);
+}
+
+/**
  * Mock the HTTP requests and provide known responses.
  *
  * @param mixed  $preempt     Whether to preempt an HTTP request's return value.
@@ -703,7 +742,9 @@ function ai_e2e_test_request_mocking( $preempt, $parsed_args, $url ) {
 				'\"value_score\":0.15',
 			);
 
-			if ( str_contains( $body, 'This is a positive comment' ) ) {
+			if ( str_contains( $body, 'This plugin did not work for me.' ) ) {
+				$response = str_replace( $search[0], '\\"toxicity_score\\":0.1', $response );
+			} elseif ( str_contains( $body, 'This is a positive comment' ) ) {
 				$response = str_replace(
 					$search,
 					array(
@@ -790,4 +831,15 @@ function ai_e2e_test_request_mocking( $preempt, $parsed_args, $url ) {
 
 	// Return the original response if the URL is not a known request.
 	return $preempt;
+}
+
+/**
+ * Adds Hello Dolly to the plugins that also serve Markdown.
+ *
+ * @param array<string, string> $plugins Map of plugin file to plugin name.
+ * @return array<string, string>
+ */
+function ai_e2e_markdown_conflicting_plugins( array $plugins ): array {
+	$plugins['hello.php'] = 'Hello Dolly';
+	return $plugins;
 }

@@ -1,5 +1,6 @@
 version: 2
 updates:
+  # Update all GitHub Actions together. If CI passes, you know it's working.
   - package-ecosystem: github-actions
     directory: '/'
     schedule:
@@ -26,7 +27,7 @@ updates:
       semver-patch-days: 7
     versioning-strategy: increase
     commit-message:
-      prefix: 'fix'
+      prefix: 'build'
       include: 'scope'
     labels:
       - dependencies
@@ -50,7 +51,7 @@ updates:
       semver-patch-days: 7
     versioning-strategy: increase
     commit-message:
-      prefix: 'fix'
+      prefix: 'build'
       include: 'scope'
     labels:
       - dependencies
@@ -61,33 +62,32 @@ updates:
       npm-prod-minor-patch:
         dependency-type: 'production'
         update-types: [minor, patch]
-
-    # WordPress packages are bundled with WordPress core, and bumped manually when the minimum supported version changes.
-    # `@wordpress/admin-ui` and `@wordpress/ui` are not bundled and can be updated independently.
-    # New WordPress packages should be added to the ignore list here.
-    ignore:
-      - dependency-name: '@wordpress/a11y'
-      - dependency-name: '@wordpress/abilities'
-      - dependency-name: '@wordpress/api-fetch'
-      - dependency-name: '@wordpress/block-editor'
-      - dependency-name: '@wordpress/blocks'
-      - dependency-name: '@wordpress/components'
-      - dependency-name: '@wordpress/compose'
-      - dependency-name: '@wordpress/core-abilities'
-      - dependency-name: '@wordpress/core-data'
-      - dependency-name: '@wordpress/data'
+    # @wordpress/dependency-extraction-webpack-plugin externalizes certain WordPress packages, so they shouldn't be autoupdated without a min WordPress version bump too.
+    allow:
+      # Development dependencies should be updated freely.
+      - dependency-type: 'development'
+      # Locked to patch updates, so only fixes that don't break compatibility are allowed.
+      - dependency-name: '@wordpress/*'
+        dependency-type: 'production'
+        update-types: ['version-update:semver-patch']
+      - dependency-name: 'react'
+        update-types: ['version-update:semver-patch']
+      - dependency-name: 'react-dom'
+        update-types: ['version-update:semver-patch']
+      # Production dependencies that WordPress bundles.
+      # Keep in sync with https://github.com/WordPress/gutenberg/blob/%40wordpress/dependency-extraction-webpack-plugin%407.0.0/packages/dependency-extraction-webpack-plugin/lib/util.js#L2
+      - dependency-name: '@wordpress/admin-ui'
       - dependency-name: '@wordpress/dataviews'
-      - dependency-name: '@wordpress/date'
-      - dependency-name: '@wordpress/dom'
-      - dependency-name: '@wordpress/dom-ready'
-      - dependency-name: '@wordpress/edit-post'
-      - dependency-name: '@wordpress/editor'
-      - dependency-name: '@wordpress/element'
-      - dependency-name: '@wordpress/hooks'
-      - dependency-name: '@wordpress/i18n'
+      - dependency-name: '@wordpress/fields'
+      - dependency-name: '@wordpress/global-styles-engine'
+      - dependency-name: '@wordpress/global-styles-ui'
+      - dependency-name: '@wordpress/grid'
       - dependency-name: '@wordpress/icons'
-      - dependency-name: '@wordpress/notices'
-      - dependency-name: '@wordpress/plugins'
-      - dependency-name: '@wordpress/primitives'
-      - dependency-name: '@wordpress/url'
-      - dependency-name: '@wordpress/wordcount'
+      - dependency-name: '@wordpress/interface'
+      - dependency-name: '@wordpress/kebab-case'
+      - dependency-name: '@wordpress/react-inert-value'
+      - dependency-name: '@wordpress/style-runtime'
+      - dependency-name: '@wordpress/sync'
+      - dependency-name: '@wordpress/ui'
+      - dependency-name: '@wordpress/undo-manager'
+      - dependency-name: '@wordpress/views'
