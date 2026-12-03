@@ -8,7 +8,7 @@ import './index.scss';
  */
 import { Page } from '@wordpress/admin-ui';
 import apiFetch from '@wordpress/api-fetch';
-import { Notice } from '@wordpress/components';
+import { Button, Notice } from '@wordpress/components';
 import { dispatch } from '@wordpress/data';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import { SnackbarNotices, store as noticesStore } from '@wordpress/notices';
@@ -17,6 +17,7 @@ import {
 	useCallback,
 	useDeferredValue,
 	useEffect,
+	useRef,
 	useState,
 } from '@wordpress/element';
 
@@ -34,6 +35,7 @@ import {
 	serializeOperationSelection,
 } from './query';
 import SettingsPanel from './components/SettingsPanel';
+import SourceUsage from './components/SourceUsage';
 import SummaryCards from './components/SummaryCards';
 import type {
 	FilterOptions,
@@ -41,6 +43,7 @@ import type {
 	LogEntry,
 	LogSummary,
 	LogsQuery,
+	SourceUsage as SourceUsageEntry,
 	SummaryPeriod,
 } from './types';
 
@@ -132,6 +135,14 @@ const App: React.FC = () => {
 	const [ total, setTotal ] = useState( 0 );
 	const [ logsQuery, setLogsQuery ] =
 		useState< LogsQuery >( getInitialLogsQuery );
+	const [ sourceFilter, setSourceFilter ] =
+		useState< SourceUsageEntry | null >( null );
+	const sourceKey = sourceFilter
+		? ( sourceFilter.source ?? 'unattributed' )
+		: '';
+	const sourceName = sourceFilter?.name || __( 'Unattributed', 'ai' );
+	const logsRequest = useRef< AbortController | null >( null );
+	const logsSection = useRef< HTMLDivElement | null >( null );
 	const serializedOperationSelection = serializeOperationSelection(
 		logsQuery.operation
 	);
@@ -171,6 +182,9 @@ const App: React.FC = () => {
 	}, [] );
 
 	const fetchLogs = useCallback( async () => {
+		logsRequest.current?.abort();
+		const controller = new AbortController();
+		logsRequest.current = controller;
 		setLogsLoading( true );
 
 		try {
@@ -181,6 +195,9 @@ const App: React.FC = () => {
 
 			if ( logsQuery.type ) {
 				params.append( 'type', logsQuery.type );
+			}
+			if ( sourceKey ) {
+				params.append( 'source', sourceKey );
 			}
 			if ( logsQuery.status ) {
 				params.append( 'status', logsQuery.status );
@@ -212,9 +229,14 @@ const App: React.FC = () => {
 			const response = await apiFetch< LogEntry[], false >( {
 				path: `${ settings.rest.routes.logs }?${ params.toString() }`,
 				parse: false,
+				signal: controller.signal,
 			} );
 
 			const data = ( await response.json() ) as LogEntry[];
+
+			if ( controller.signal.aborted ) {
+				return;
+			}
 
 			setLogs( data );
 			setTotal(
@@ -225,9 +247,13 @@ const App: React.FC = () => {
 			);
 			setError( null );
 		} catch ( apiError ) {
-			setError( getErrorMessage( apiError ) );
+			if ( ! controller.signal.aborted ) {
+				setError( getErrorMessage( apiError ) );
+			}
 		} finally {
-			setLogsLoading( false );
+			if ( ! controller.signal.aborted ) {
+				setLogsLoading( false );
+			}
 		}
 	}, [
 		deferredSearch,
@@ -241,6 +267,7 @@ const App: React.FC = () => {
 		logsQuery.orderby,
 		logsQuery.order,
 		summaryPeriod,
+		sourceKey,
 		hasOperationSelection,
 		serializedOperationSelection,
 	] );
@@ -275,6 +302,32 @@ const App: React.FC = () => {
 	useEffect( () => {
 		fetchLogs();
 	}, [ fetchLogs ] );
+
+	const handleSelectSource = (
+		source: SourceUsageEntry,
+		failed: boolean
+	) => {
+		setSourceFilter( source );
+		setLogsQuery( ( previous ) => ( {
+			...getDefaultLogsQuery(),
+			perPage: previous.perPage,
+			orderby: previous.orderby,
+			order: previous.order,
+			fields: previous.fields,
+			status: failed ? 'failed' : '',
+		} ) );
+		logsSection.current?.focus();
+	};
+
+	const handleClearSource = () => {
+		setSourceFilter( null );
+		setLogsQuery( ( previous ) => ( {
+			...previous,
+			page: 1,
+			status: previous.status === 'failed' ? '' : previous.status,
+		} ) );
+		logsSection.current?.focus();
+	};
 
 	const handlePeriodChange = ( period: SummaryPeriod ) => {
 		setSummaryPeriod( period );
@@ -374,23 +427,63 @@ const App: React.FC = () => {
 
 				<SummaryCards summary={ summary } loading={ summaryLoading } />
 
+				<SourceUsage
+					sources={ summary.by_source ?? [] }
+					onSelectSource={ handleSelectSource }
+				/>
+
 				<div className="ai-request-logs__main">
-					<LogsTable
-						logs={ logs }
-						filterOptions={ filterOptions }
-						onViewLog={ setSelectedLog }
-						loading={ logsLoading }
-						totalPages={ totalPages }
-						total={ total }
-						query={ logsQuery }
-						setQuery={ setLogsQuery }
-						providerMetadata={ providerMetadata }
-						connectorsUrl={ connectorsUrl }
-						onRefresh={ () => {
-							fetchLogs();
-							fetchSummary( summaryPeriod );
-						} }
-					/>
+					<div
+						ref={ logsSection }
+						tabIndex={ -1 }
+						role="region"
+						aria-label={ __( 'Request logs', 'ai' ) }
+						className="ai-request-logs__results"
+					>
+						{ sourceFilter && (
+							<div className="ai-request-logs__source-filter">
+								<span>
+									{ logsQuery.status === 'failed'
+										? sprintf(
+												/* translators: %s: Request source name. */
+												__(
+													'Failed requests from %s',
+													'ai'
+												),
+												sourceName
+											)
+										: sprintf(
+												/* translators: %s: Request source name. */
+												__( 'Source: %s', 'ai' ),
+												sourceName
+											) }
+								</span>
+								<Button
+									variant="secondary"
+									size="compact"
+									onClick={ handleClearSource }
+								>
+									{ __( 'Clear source filter', 'ai' ) }
+								</Button>
+							</div>
+						) }
+						<LogsTable
+							logs={ logs }
+							filterOptions={ filterOptions }
+							onViewLog={ setSelectedLog }
+							loading={ logsLoading }
+							totalPages={ totalPages }
+							total={ total }
+							query={ logsQuery }
+							setQuery={ setLogsQuery }
+							providerMetadata={ providerMetadata }
+							connectorsUrl={ connectorsUrl }
+							onRefresh={ () => {
+								fetchLogs();
+								fetchSummary( summaryPeriod );
+							} }
+						/>
+					</div>
 
 					<SettingsPanel
 						// The table only counts the selected period, so also check

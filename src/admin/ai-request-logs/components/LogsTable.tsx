@@ -249,10 +249,30 @@ const viewToQuery = ( view: View ): LogsQuery => {
  * @param viewConfig UI-only view configuration.
  */
 const queryToView = ( query: LogsQuery, viewConfig: ViewConfig ): View => {
+	const appliedFilters = new Map(
+		buildFiltersFromQuery( query ).map( ( filter ) => [
+			filter.field,
+			filter,
+		] )
+	);
+	// Preserve the order of filter chips and keep newly opened filters visible.
+	const filters = viewConfig.filters.flatMap( ( filter ) => {
+		const applied = appliedFilters.get( filter.field );
+		if ( applied ) {
+			appliedFilters.delete( filter.field );
+			return [ applied ];
+		}
+
+		const isEmpty =
+			filter.value === undefined ||
+			( Array.isArray( filter.value ) && filter.value.length === 0 );
+		return isEmpty ? [ filter ] : [];
+	} );
+
 	return {
 		type: 'table' as const,
 		search: query.search,
-		filters: viewConfig.filters,
+		filters: [ ...filters, ...appliedFilters.values() ],
 		page: query.page,
 		perPage: query.perPage,
 		sort: {
@@ -629,7 +649,9 @@ const LogsTable: React.FC< LogsTableProps > = ( {
 				id: 'status',
 				label: __( 'Status', 'ai' ),
 				enableSorting: true,
-				elements: filterOptions.statuses.map( ( value ) => ( {
+				elements: Array.from(
+					new Set( [ ...filterOptions.statuses, 'failed' ] )
+				).map( ( value ) => ( {
 					label: getStatusLabel( value ),
 					value,
 				} ) ),

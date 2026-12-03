@@ -155,6 +155,7 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 		$args = array(
 			'type'             => $request->get_param( 'type' ) ?? '',
 			'status'           => $request->get_param( 'status' ) ?? '',
+			'source'           => $request->get_param( 'source' ) ?? '',
 			'provider'         => $request->get_param( 'provider' ) ?? '',
 			'operation'        => $request->get_param( 'operation' ) ?? '',
 			'tokens_filter'    => $request->get_param( 'tokens_filter' ) ?? '',
@@ -269,7 +270,12 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 			'status'           => array(
 				'description' => __( 'Filter by status.', 'ai' ),
 				'type'        => 'string',
-				'enum'        => array( '', 'success', 'error', 'timeout' ),
+				'enum'        => array( '', 'success', 'error', 'timeout', 'failed' ),
+				'default'     => '',
+			),
+			'source'           => array(
+				'description' => __( 'Filter by stored request source key. Use unattributed for requests without a source.', 'ai' ),
+				'type'        => 'string',
 				'default'     => '',
 			),
 			'provider'         => array(

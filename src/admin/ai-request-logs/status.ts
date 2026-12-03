@@ -15,6 +15,8 @@ export const getStatusLabel = ( status: string ): string => {
 			return __( 'Success', 'ai' );
 		case 'error':
 			return __( 'Error', 'ai' );
+		case 'failed':
+			return __( 'Failed', 'ai' );
 		case 'timeout':
 			return __( 'Timeout', 'ai' );
 		default:
