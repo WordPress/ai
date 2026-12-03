@@ -137,7 +137,9 @@ final class Controller {
 	}
 
 	/**
-	 * Include the query-based timeline for the Site Editor canvas.
+	 * Includes the query-based timeline for the Site Editor canvas.
+	 *
+	 * @since x.x.x
 	 *
 	 * @param int $term_id Category ID.
 	 * @return array<string,mixed> Review state and timeline HTML.

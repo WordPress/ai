@@ -96,4 +96,59 @@ class TemplateTest extends WP_UnitTestCase {
 			$this->assertSame( 1, substr_count( $preset->content, '<!-- wp:ai/topic-' . $section ) );
 		}
 	}
+
+	public function test_rest_creation_prefills_only_new_empty_eligible_category_templates(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$template = new Template();
+		$template->register();
+		add_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
+		$term = get_term( $this->term_id );
+
+		try {
+			$request = new \WP_REST_Request( 'POST', '/wp/v2/templates' );
+			$request->set_body_params(
+				array(
+					'slug'  => 'category-' . $term->slug,
+					'title' => 'Native category template',
+				)
+			);
+			$response = rest_do_request( $request );
+			$this->assertSame( 201, $response->get_status() );
+			$data = $response->get_data();
+			$this->assertStringContainsString( '"slug":"header"', $data['content']['raw'] );
+			$this->assertStringContainsString( '"slug":"footer"', $data['content']['raw'] );
+			$this->assertStringContainsString( 'wp:query', $data['content']['raw'] );
+			foreach ( array( 'summary', 'overview', 'timeline' ) as $section ) {
+				$this->assertSame( 1, substr_count( $data['content']['raw'], '<!-- wp:ai/topic-' . $section ) );
+			}
+
+			// Clearing an existing template must remain an intentional user edit.
+			$update = new \WP_REST_Request( 'POST', '/wp/v2/templates/' . $data['id'] );
+			$update->set_body_params( array( 'content' => '' ) );
+			$this->assertSame( '', rest_do_request( $update )->get_data()['content']['raw'] );
+
+			// Explicit content is preserved, including when a numeric term template is created.
+			$request->set_body_params(
+				array(
+					'slug'    => 'category-' . $this->term_id,
+					'content' => '<!-- wp:paragraph --><p>Custom.</p><!-- /wp:paragraph -->',
+				)
+			);
+			$this->assertSame( $request['content'], rest_do_request( $request )->get_data()['content']['raw'] );
+
+			$empty_term = get_term( self::factory()->category->create() );
+			foreach ( array( 'category-' . $empty_term->slug, 'category', 'tag-example' ) as $slug ) {
+				$request->set_body_params(
+					array(
+						'slug'    => $slug,
+						'title'   => 'Empty template',
+						'content' => '',
+					)
+				);
+				$this->assertSame( '', rest_do_request( $request )->get_data()['content']['raw'] );
+			}
+		} finally {
+			remove_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
+		}
+	}
 }

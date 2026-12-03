@@ -113,6 +113,15 @@ class Topic_PagesTest extends WP_UnitTestCase {
 			$this->assertSame( in_array( $role, array( 'editor', 'administrator' ), true ), $controller->permission( $request ), $role );
 		}
 
+		$user = wp_get_current_user();
+		$user->add_cap( 'manage_categories', false );
+		$this->assertTrue( current_user_can( 'edit_theme_options' ) );
+		$this->assertFalse( $controller->permission( $request ) );
+		add_action( 'rest_api_init', array( $controller, 'register_routes' ) );
+		do_action( 'rest_api_init', rest_get_server() );
+		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+		remove_action( 'rest_api_init', array( $controller, 'register_routes' ) );
+
 		wp_set_current_user( 0 );
 		$this->assertFalse( $controller->permission( $request ) );
 	}
@@ -252,6 +261,54 @@ class Topic_PagesTest extends WP_UnitTestCase {
 		);
 		$this->assertWPError( $store->change( $this->term_id, 'save', 'overview', $state['revision'] ) );
 		$this->assertSame( '', $store->render( $this->term_id, 'overview' ) );
+	}
+
+	/** @dataProvider invalid_draft_cases */
+	public function test_publishability_checks_all_draft_sources_and_keeps_valid_approved_text( string $section, bool $cite_extra ): void {
+		$store    = new Store();
+		$approved = $this->version( 'Approved text.' );
+		if ( 'overview' === $section ) {
+			$link                = '<a data-wpai-source-id="' . $this->posts[0] . '" href="' . get_permalink( $this->posts[0] ) . '">Source</a>';
+			$approved['content'] = str_repeat( '<!-- wp:paragraph --><p>Approved text. ' . $link . '</p><!-- /wp:paragraph -->', 2 );
+		}
+		$state                 = $store->save_generated( $this->term_id, $section, $approved, '' );
+		$state                 = $store->change( $this->term_id, 'save', $section, $state['revision'] );
+		$extra                 = self::factory()->post->create(
+			array(
+				'post_status'   => 'publish',
+				'post_category' => array( $this->term_id ),
+			)
+		);
+		$draft                 = $approved;
+		$draft['source_ids'][] = $extra;
+		$draft['content']      = str_replace( 'Approved text.', 'Pending replacement.', $draft['content'] );
+		if ( $cite_extra ) {
+			$draft['content'] = str_replace( 'data-wpai-source-id="' . $this->posts[0] . '"', 'data-wpai-source-id="' . $extra . '"', $draft['content'] );
+		}
+		$state = $store->save_generated( $this->term_id, $section, $draft, $state['revision'] );
+		$this->assertTrue( $store->state( $this->term_id )['sections'][ $section ]['can_publish'] );
+		wp_update_post(
+			array(
+				'ID'          => $extra,
+				'post_status' => 'private',
+			)
+		);
+		$review = $store->state( $this->term_id )['sections'][ $section ];
+		$this->assertFalse( $review['can_publish'] );
+		$this->assertNotEmpty( $review['publish_error'] );
+		$this->assertSame( '', $review['draft']['preview_html'] );
+		$this->assertStringContainsString( 'Approved text.', $review['approved']['preview_html'] );
+		$this->assertWPError( $store->change( $this->term_id, 'save', $section, $state['revision'] ) );
+		$this->assertSame( $approved, $store->get( $this->term_id )['sections'][ $section ]['approved'] );
+		$this->assertNotWPError( $store->change( $this->term_id, 'discard', $section, $state['revision'] ) );
+	}
+
+	public function invalid_draft_cases(): array {
+		return array(
+			'summary context'          => array( 'summary', false ),
+			'uncited overview context' => array( 'overview', false ),
+			'overview citation'        => array( 'overview', true ),
+		);
 	}
 
 	public function test_overview_requires_exactly_two_cited_paragraphs(): void {

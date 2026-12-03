@@ -64,6 +64,7 @@ class Topic_Pages extends Abstract_Feature {
 		add_action( 'clean_term_cache', array( Sources::class, 'invalidate' ), 10, 2 );
 
 		add_filter( 'category_template_hierarchy', array( new Template(), 'hierarchy' ) );
+		add_filter( 'rest_pre_insert_wp_template', array( new Template(), 'prepare_new_template' ), 10, 2 );
 		( new Template() )->register();
 
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_blocks' ) );
