@@ -37,6 +37,17 @@ class AI_Request_Log_Page {
 	private ?Usage_Limit_Monitor $usage_limit_monitor;
 
 	/**
+	 * Gets the URL of the AI Request Logs screen.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return string
+	 */
+	public static function get_url(): string {
+		return admin_url( 'tools.php?page=' . self::PAGE_SLUG );
+	}
+
+	/**
 	 * Constructor.
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager   $manager             Manager dependency.
@@ -113,6 +124,7 @@ class AI_Request_Log_Page {
 					'filters' => $this->manager->get_filter_options(),
 				),
 				'usageLimit'       => $this->get_usage_limit_data(),
+				'limitsUrl'        => Usage_Limits_Page::get_url(),
 				'connectorsUrl'    => admin_url( 'options-connectors.php' ),
 				'providerMetadata' => $this->get_provider_metadata(),
 			)
@@ -150,7 +162,7 @@ class AI_Request_Log_Page {
 
 		$status = $this->usage_limit_monitor->get_status( true );
 
-		$status['settings_url'] = admin_url( 'options-general.php?page=ai-wp-admin' );
+		$status['settings_url'] = Usage_Limits_Page::get_url();
 
 		return $status;
 	}

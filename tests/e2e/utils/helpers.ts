@@ -88,6 +88,15 @@ export const visitRequestLogsPage = async ( admin: Admin ) => {
 };
 
 /**
+ * Navigates to the AI Usage Limits page.
+ *
+ * @param admin The admin fixture from the test context.
+ */
+export const visitUsageLimitsPage = async ( admin: Admin ) => {
+	await admin.visitAdminPage( 'tools.php', 'page=ai-usage-limits' );
+};
+
+/**
  * Empties the AI request log table via the REST endpoint.
  *
  * @param requestUtils The request utils fixture from the test context.

@@ -15,6 +15,8 @@ use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
+use WordPress\AI\Logging\Source_Limit_Enforcer;
+use WordPress\AI\Logging\Source_Token_Limits;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -40,14 +42,21 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 	private AI_Request_Log_Manager $manager;
 
 	/**
+	 * Per-source monthly token limit enforcer.
+	 */
+	private ?Source_Limit_Enforcer $source_limit_enforcer;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager $manager Log manager.
+	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager     $manager               Log manager.
+	 * @param \WordPress\AI\Logging\Source_Limit_Enforcer|null $source_limit_enforcer Optional per-source limit enforcer.
 	 */
-	public function __construct( AI_Request_Log_Manager $manager ) {
-		$this->namespace = self::API_NAMESPACE;
-		$this->rest_base = 'logs';
-		$this->manager   = $manager;
+	public function __construct( AI_Request_Log_Manager $manager, ?Source_Limit_Enforcer $source_limit_enforcer = null ) {
+		$this->namespace             = self::API_NAMESPACE;
+		$this->rest_base             = 'logs';
+		$this->manager               = $manager;
+		$this->source_limit_enforcer = $source_limit_enforcer;
 	}
 
 	/**
@@ -115,6 +124,43 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 			)
 		);
 
+		// GET /ai/v1/logs/source-limits - Usage against each source's monthly token limit.
+		// POST /ai/v1/logs/source-limits - Set or clear one source's limit.
+		if ( null !== $this->source_limit_enforcer ) {
+			register_rest_route(
+				self::API_NAMESPACE,
+				'/' . $this->rest_base . '/source-limits',
+				array(
+					array(
+						'methods'             => WP_REST_Server::READABLE,
+						'callback'            => array( $this, 'get_source_limits' ),
+						'permission_callback' => array( $this, 'permissions_check' ),
+					),
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'update_source_limit' ),
+						'permission_callback' => array( $this, 'permissions_check' ),
+						'args'                => array(
+							'source' => array(
+								'description'       => __( 'Source key, such as plugin:my-plugin.', 'ai' ),
+								'type'              => 'string',
+								'required'          => true,
+								'validate_callback' => static function ( $value ): bool {
+									return is_string( $value ) && Source_Token_Limits::is_valid_source_key( $value );
+								},
+							),
+							'limit'  => array(
+								'description' => __( 'Monthly token limit. 0 removes the limit.', 'ai' ),
+								'type'        => 'integer',
+								'minimum'     => 0,
+								'required'    => true,
+							),
+						),
+					),
+				)
+			);
+		}
+
 		// GET /ai/v1/logs/{id} - Get single log entry.
 		register_rest_route(
 			self::API_NAMESPACE,
@@ -143,6 +189,52 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 	 */
 	public function permissions_check(): bool {
 		return current_user_can( 'manage_options' );
+	}
+
+	/**
+	 * Gets usage against each source's monthly token limit.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function get_source_limits(): WP_REST_Response {
+		return new WP_REST_Response( $this->get_source_limit_statuses( true ) );
+	}
+
+	/**
+	 * Sets or clears one source's monthly token limit.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function update_source_limit( WP_REST_Request $request ) {
+		if ( null === $this->source_limit_enforcer ) {
+			return new WP_Error( 'rest_no_route', __( 'Source limits are not available.', 'ai' ), array( 'status' => 404 ) );
+		}
+
+		$saved = $this->source_limit_enforcer->get_limits_store()->set_limit(
+			(string) $request->get_param( 'source' ),
+			(int) $request->get_param( 'limit' )
+		);
+
+		if ( ! $saved ) {
+			return new WP_Error( 'rest_invalid_param', __( 'Invalid source.', 'ai' ), array( 'status' => 400 ) );
+		}
+
+		return new WP_REST_Response( $this->get_source_limit_statuses( false ) );
+	}
+
+	/**
+	 * Gets the source limit statuses.
+	 *
+	 * @param bool $force_refresh Whether to recount usage from the logs.
+	 * @return list<array<string, mixed>>
+	 */
+	private function get_source_limit_statuses( bool $force_refresh ): array {
+		return null !== $this->source_limit_enforcer ? $this->source_limit_enforcer->get_statuses( $force_refresh ) : array();
 	}
 
 	/**

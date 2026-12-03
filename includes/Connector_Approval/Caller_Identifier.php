@@ -235,6 +235,34 @@ final class Caller_Identifier {
 	}
 
 	/**
+	 * Returns the display name for an extension identified by type and slug.
+	 *
+	 * Accepts the slug half of an extension_key(), so stored keys can be shown
+	 * without a file path.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $type One of the TYPE_* constants.
+	 * @param string $slug Plugin directory (or single-file plugin), mu-plugin file, or theme stylesheet.
+	 * @return string Display name, or the slug when nothing better is known.
+	 */
+	public function get_name( string $type, string $slug ): string {
+		switch ( $type ) {
+			case self::TYPE_PLUGIN:
+				return $this->plugin_name( $this->resolve_plugin_basename( $slug ) );
+			case self::TYPE_THEME:
+				$theme = wp_get_theme( $slug );
+				$name  = $theme->exists() ? (string) $theme->get( 'Name' ) : '';
+
+				return '' !== $name ? $name : $slug;
+			case self::TYPE_CORE:
+				return __( 'WordPress Core', 'ai' );
+			default:
+				return $slug;
+		}
+	}
+
+	/**
 	 * Attempts to map a file path to a plugin, mu-plugin, or theme.
 	 *
 	 * @since 1.0.0

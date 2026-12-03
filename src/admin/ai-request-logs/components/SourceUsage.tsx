@@ -15,9 +15,11 @@ import type { SourceUsage as SourceUsageEntry } from '../types';
 interface SourceUsageProps {
 	sources: SourceUsageEntry[];
 	onSelectSource: ( source: SourceUsageEntry, failed: boolean ) => void;
+	/** URL of the AI Usage Limits screen. */
+	limitsUrl: string;
 }
 
-const getTypeLabel = ( type: string ): string => {
+export const getTypeLabel = ( type: string ): string => {
 	switch ( type ) {
 		case 'plugin':
 			return __( 'Plugin', 'ai' );
@@ -35,6 +37,7 @@ const getTypeLabel = ( type: string ): string => {
 const SourceUsage: React.FC< SourceUsageProps > = ( {
 	sources,
 	onSelectSource,
+	limitsUrl,
 } ) => {
 	const headingId = useInstanceId(
 		SourceUsage,
@@ -62,7 +65,10 @@ const SourceUsage: React.FC< SourceUsageProps > = ( {
 					{ __(
 						'Top 20 plugins, themes, and other sources by tokens used in the selected period. Requests without a detected source, including those logged before source tracking was added, are listed as Unattributed.',
 						'ai'
-					) }
+					) }{ ' ' }
+					<a href={ limitsUrl }>
+						{ __( 'Set monthly token limits', 'ai' ) }
+					</a>
 				</p>
 				<div className="ai-request-logs__source-table-wrap">
 					<table
