@@ -21,7 +21,7 @@ Since the `wordpress/abilities` package migration, the core-facing abilities (`c
 When enabled (Settings → AI → **Custom Abilities**), the plugin registers two sets together:
 
 1. The core-facing abilities from the `wordpress/abilities` package: the readonly queries (`core/content-query`, `core/users-query`, `core/settings-get`), the content create/update/delete set, and the experimental `wp/*` read and write set (media, settings, users, terms). The package's Registrar resolves them through the WordPress Abilities API. On WordPress 7.2+, where core itself ships the readonly queries, the package's copies stand down and core's own versions stay in effect; nothing is overridden or duplicated.
-2. The plugin's gated utility abilities: `ai/get-post-terms` and the deprecated `ai/get-post-details`.
+2. The plugin's gated utility ability: `ai/get-post-terms`.
 
 When disabled, none of these abilities are registered and they are absent everywhere.
 
@@ -35,7 +35,7 @@ The experiment is intentionally thin and delegates to two sources so abilities c
 2. **Gated_Abilities** (`includes/Abilities/Gated/Gated_Abilities.php`): the registry of the plugin's gated ability classes, filterable via `wpai_gated_abilities`.
 3. **Abstract_Gated_Ability** (`includes/Abstracts/Abstract_Gated_Ability.php`): the base class each gated ability wrapper extends. It exposes `register()` and `requires_core_object_exposure()`.
 4. **Gated ability wrappers** (`includes/Abilities/Gated/`): one wrapper per plugin-local gated ability.
-5. **The `wordpress/abilities` package** (`includes/Vendor/Abilities/`): the vendored snapshot of the core abilities package (`src/**`, its arbitration loader, package metadata, and license). Its `Registrar::register_all()` does the registering, timing (deferred onto `wp_abilities_api_init`), version gating, provenance stamping (`meta.source`, `meta.package_version`, `meta.stability`), category declarations (`content`, `media`, and the rest), and support-feature polyfill loading on hosts that lack the `show_in_abilities` flags. See `includes/Vendor/Abilities/VENDORED.md` for the pinned snapshot and the arbitration contract.
+5. **The `wordpress/abilities` package**: the core abilities package, consumed as a Composer dependency (`vendor/wordpress/abilities/`, `^0.2.0` — its `src/**`, arbitration loader, and license; dependency-managed in `composer.json`/`composer.lock`). Its `Registrar::register_all()` does the registering, timing (deferred onto `wp_abilities_api_init`), version gating, provenance stamping (`meta.source`, `meta.package_version`, `meta.stability`), category declarations (`content`, `media`, and the rest), and support-feature polyfill loading on hosts that lack the `show_in_abilities` flags.
 
 ## Architecture & Implementation
 
@@ -66,7 +66,7 @@ The package's `Registrar` owns the register-time contract for the core-facing se
 - **Timing:** the registration defers to `wp_abilities_api_init` (and declares its categories at priority 20 on `wp_abilities_api_categories_init`), exactly where the plugin's own copies used to register.
 - **Core-provided stand-down:** on WordPress 7.2+, core ships `core/content-query`, `core/users-query`, and `core/settings-get` itself. The Registrar skips anything the registry already provides, so core's versions (and their security fixes) stay in effect and nothing is overridden.
 - **Provenance:** every package ability carries `meta.source → wordpress/abilities`, `meta.package_version`, and its stability tier — visible in the Abilities Explorer, REST, and MCP discovery.
-- **Multi-copy safe:** the AI plugin and the MCP Adapter companion plugin can each bundle the package. The vendored `wordpress-abilities-loader.php` registers this plugin's copy at plugin load, and the newest registered copy wins for the site. See `VENDORED.md`.
+- **Multi-copy safe:** the AI plugin and the MCP Adapter companion plugin can each bundle the package. Each bundler requires its own copy's `wordpress-abilities-loader.php` at plugin file scope (`ai.php` for this plugin: `vendor/wordpress/abilities/wordpress-abilities-loader.php`) and calls `wordpress_abilities_register( '<version>', <own copy root> )`; the newest registered copy wins for the site.
 
 ## Extending the Experiment
 
@@ -99,7 +99,7 @@ add_filter(
 	function ( array $args ): array {
 		// Keep every package ability except the media query, e.g. for a
 		// managed site that already exposes media through another channel.
-		$args['filter'] = static fn ( string $name ): bool => 'wp/media-query' !== $name;
+		$args['filter'] = static fn ( string $name ): bool => 'core-experimental/media-query' !== $name;
 
 		return $args;
 	}
