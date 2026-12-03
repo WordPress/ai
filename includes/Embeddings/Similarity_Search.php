@@ -31,6 +31,11 @@ final class Similarity_Search {
 	public const DEFAULT_SHORTLIST = 200;
 
 	/**
+	 * Largest shortlist the filter may set.
+	 */
+	public const MAX_SHORTLIST = 1000;
+
+	/**
 	 * Repository the vectors are read from.
 	 *
 	 * @var \WordPress\AI\Embeddings\Embedding_Repository_Interface
@@ -79,16 +84,13 @@ final class Similarity_Search {
 		 * Filters how many rows the coarse pass of a similarity search keeps
 		 * for the exact rerank.
 		 *
-		 * Larger shortlists trade speed for recall. The value is never allowed
-		 * below the requested limit.
-		 *
 		 * @since x.x.x
 		 *
 		 * @param int          $shortlist   Rows to rerank. Default 200.
 		 * @param string       $object_type Object type being searched.
 		 * @param list<string> $subtypes    Object subtypes being searched.
 		 */
-		$shortlist = max( $limit, (int) apply_filters( 'wpai_embedding_search_shortlist_size', self::DEFAULT_SHORTLIST, $object_type, $subtypes ) );
+		$shortlist = max( $limit, min( self::MAX_SHORTLIST, (int) apply_filters( 'wpai_embedding_search_shortlist_size', self::DEFAULT_SHORTLIST, $object_type, $subtypes ) ) );
 
 		$allowed = null === $object_ids ? null : array_flip( $object_ids );
 		$row_ids = $this->shortlist( $code, $provider, $model, $object_type, $subtypes, $shortlist, $allowed );

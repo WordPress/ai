@@ -245,7 +245,7 @@ add_filter( 'wpai_content_classification_embedding_min_term_count', function( $m
 }, 10, 2 );
 ```
 
-Use `wpai_embedding_search_shortlist_size` to change how many candidates the first search pass keeps for the exact rerank (default `200`). A larger shortlist can find more good matches on sites with many thousands of terms, at the cost of speed. It is never allowed below the number of results requested:
+Use `wpai_embedding_search_shortlist_size` to change how many candidates the first search pass keeps for the exact rerank (default `200`). A larger shortlist can find more good matches on sites with many thousands of terms, at the cost of speed. It is capped at `1000`, because the rerank loads every shortlisted vector into memory at once, and it is never allowed below the number of results requested:
 
 ```php
 add_filter( 'wpai_embedding_search_shortlist_size', function( $shortlist, $object_type, $subtypes ) {
