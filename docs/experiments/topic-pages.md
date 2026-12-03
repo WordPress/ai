@@ -26,7 +26,7 @@ Each AI request receives at most 60 KB of post text. Sampling includes the first
 
 ## Review replacements
 
-Open **Appearance → Editor → Templates → Add Template → Category Archives** and choose a specific category. Add the **Topic Summary**, **Topic Overview**, and **Topic Timeline** blocks.
+Open **Appearance → Editor → Templates → Add Template → Category Archives** and choose a specific category. For an eligible category, its new empty template starts with the theme’s archive layout and the **Topic Summary**, **Topic Overview**, and **Topic Timeline** blocks. This only happens during creation; existing templates and supplied non-empty layouts are preserved. If you already have a category-specific template, add the Topic blocks where they fit your layout.
 
 Select Summary or Overview and open **Settings → Block → Topic content**. The category is taken from the template. The canvas shows the pending preview, or the published text when no preview exists. The Timeline block shows real posts without an AI request.
 
@@ -37,7 +37,7 @@ Select Summary or Overview and open **Settings → Block → Topic content**. Th
 
 The category edit screen has no Topic Pages controls. Users need Site Editor access and permission to manage the category. Shared archive templates can display topic blocks on the public site, but generation and canvas previews require a template for a specific category. There is no category picker in this version.
 
-Previews survive a page reload. Provider failures leave saved content unchanged. If another editor changes the guide, load the latest version before continuing.
+Previews survive a page reload. An invalid preview cannot be published. Its source warning explains why, and the canvas shows the valid published version when one exists. Regenerate or discard the invalid preview to continue. Returning to a category template reloads its review state. A failed action’s error stays with its section. Provider failures leave saved content unchanged. If another editor changes the guide, load the latest version before continuing.
 
 The preset archive template keeps the theme's header, footer, and post list. Category-specific templates take priority. Blocks can also be placed manually in archive templates. They inherit the current archive’s term and render nothing outside a supported term archive. There is no category selector or search endpoint. Classic themes require a separate block placement; the preset applies only to block themes. Some pattern-only archive layouts still require placing the blocks manually.
 
@@ -45,7 +45,7 @@ The preset archive template keeps the theme's header, footer, and post list. Cat
 
 `Sources` selects bounded public excerpts. `Topic_Overview` makes and validates provider requests. `Store` keeps approved text and private previews in `_wpai_topic_page` term metadata. `Controller` provides authenticated REST actions. `Template` registers the preset through WordPress's template API.
 
-`GET /ai/v1/topic-pages/<id>` returns review state. `POST` accepts `action` (`generate`, `save`, `discard`), `section` (`summary`, `overview`), and `revision`. Writes require category-management permission; browser requests use REST nonces.
+`GET /ai/v1/topic-pages/<id>` returns review state, including `can_publish` and `publish_error` for each section. These use the same source and content checks as publication. `POST` accepts `action` (`generate`, `save`, `discard`), `section` (`summary`, `overview`), and `revision`. Writes require category-management permission; browser requests use REST nonces.
 
 Every generation creates a private preview, including the first one. Publish section is always required to publish AI text. Public rendering makes no provider requests. The timeline appears immediately for eligible categories and needs no AI generation. Cached samples contain only post IDs and are invalidated when sources change. Every post supplied to the provider remains tracked, including uncited context. Withdrawn sources hide affected text without deleting it.
 
