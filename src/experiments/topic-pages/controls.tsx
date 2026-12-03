@@ -10,12 +10,20 @@ import { speak } from '@wordpress/a11y';
  * Internal dependencies
  */
 import { requestTopic, type Section } from './store';
-import { useTopic } from './use-topic';
+import type { useTopic } from './use-topic';
 
-export default function TopicControls( { section }: { section: Section } ) {
-	const { category, entry } = useTopic();
+export default function TopicControls( {
+	section,
+	topic,
+}: {
+	section: Section;
+	topic: ReturnType< typeof useTopic >;
+} ) {
+	const { category, entry } = topic;
 	const [ notice, setNotice ] = useState( '' );
 	const mounted = useRef( true );
+	const focusAfterRequest = useRef( false );
+	const statusElement = useRef< HTMLParagraphElement | null >( null );
 	const generateButton = useRef< HTMLButtonElement | null >( null );
 	useEffect( () => {
 		mounted.current = true;
@@ -23,10 +31,25 @@ export default function TopicControls( { section }: { section: Section } ) {
 			mounted.current = false;
 		};
 	}, [] );
+	useEffect( () => {
+		if ( ! entry?.busy && focusAfterRequest.current ) {
+			focusAfterRequest.current = false;
+			if ( generateButton.current && ! generateButton.current.disabled ) {
+				generateButton.current.focus();
+			} else {
+				statusElement.current?.focus();
+			}
+		}
+	}, [ entry?.busy, notice ] );
 	if ( ! category || ! entry?.data ) {
 		return null;
 	}
-	const { data, busy, error, conflict } = entry;
+	const { data, busy, conflict } = entry;
+	const error =
+		entry.error &&
+		( ! entry.error.section || entry.error.section === section )
+			? entry.error.message
+			: '';
 	const item = data.sections[ section ];
 	const label =
 		section === 'summary'
@@ -50,21 +73,35 @@ export default function TopicControls( { section }: { section: Section } ) {
 			save: __( 'Section published.', 'ai' ),
 			discard: __( 'Preview discarded.', 'ai' ),
 		}[ action ];
+		focusAfterRequest.current = true;
 		setNotice( text );
 		speak( text );
-		generateButton.current?.focus();
+	}
+	async function loadLatest() {
+		setNotice( '' );
+		const loaded = await requestTopic( category!.id );
+		if ( loaded && mounted.current ) {
+			focusAfterRequest.current = true;
+			const text = __( 'Latest version loaded.', 'ai' );
+			setNotice( text );
+			speak( text );
+		}
 	}
 	let status: string = __( 'Not generated yet', 'ai' );
 	if ( item.approved ) {
 		status = __( 'Published', 'ai' );
 	}
 	if ( item.draft ) {
-		status = __( 'Private preview awaiting review.', 'ai' );
+		status = item.can_publish
+			? __( 'Private preview awaiting review.', 'ai' )
+			: __( 'Preview needs regeneration.', 'ai' );
 	}
 	return (
 		<div className="ai-topic-review">
 			<p>{ category.name }</p>
-			<p>{ status }</p>
+			<p ref={ statusElement } tabIndex={ -1 }>
+				{ status }
+			</p>
 			<p>
 				{ __(
 					'Generate creates a private preview in the canvas. Publish section updates the public topic text. Save in the editor toolbar saves the template layout.',
@@ -81,7 +118,12 @@ export default function TopicControls( { section }: { section: Section } ) {
 					{ error }
 				</Notice>
 			) }
-			{ data.generationError && (
+			{ item.publish_error && (
+				<Notice status="warning" isDismissible={ false }>
+					{ item.publish_error }
+				</Notice>
+			) }
+			{ data.generationError && ! item.publish_error && (
 				<Notice status="warning" isDismissible={ false }>
 					{ data.generationError }
 				</Notice>
@@ -107,7 +149,7 @@ export default function TopicControls( { section }: { section: Section } ) {
 					__next40pxDefaultSize
 					variant="secondary"
 					disabled={ !! busy }
-					onClick={ () => void requestTopic( category.id ) }
+					onClick={ () => void loadLatest() }
 				>
 					{ __( 'Load latest version', 'ai' ) }
 				</Button>
@@ -138,9 +180,7 @@ export default function TopicControls( { section }: { section: Section } ) {
 							__next40pxDefaultSize
 							variant="primary"
 							disabled={
-								!! busy ||
-								!! conflict ||
-								!! data.generationError
+								!! busy || !! conflict || ! item.can_publish
 							}
 							onClick={ () => void act( 'save' ) }
 						>

@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { useSelect, select as selectStore } from '@wordpress/data';
+import { useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { store as coreStore } from '@wordpress/core-data';
 import { useEffect } from '@wordpress/element';
@@ -38,7 +38,8 @@ export function useTopic() {
 		} catch {
 			/* Keep a literal malformed slug. */
 		}
-		const query = { slug: decoded, per_page: 1 };
+		// Resolving a public term must not require permission to edit its taxonomy.
+		const query = { slug: decoded, per_page: 1, context: 'view' };
 		const categories = core.getEntityRecords(
 			'taxonomy',
 			'category',
@@ -55,16 +56,19 @@ export function useTopic() {
 		}
 		let category = categories?.[ 0 ];
 		if ( ! category && /^\d+$/.test( suffix ) ) {
+			const termQuery = { context: 'view' };
 			category = core.getEntityRecord(
 				'taxonomy',
 				'category',
-				Number( suffix )
+				Number( suffix ),
+				termQuery
 			) as Category | undefined;
 			if (
 				! core.hasFinishedResolution( 'getEntityRecord', [
 					'taxonomy',
 					'category',
 					Number( suffix ),
+					termQuery,
 				] )
 			) {
 				return { loading: true };
@@ -78,7 +82,7 @@ export function useTopic() {
 		[ id ]
 	);
 	useEffect( () => {
-		if ( id && ! selectStore( topicStore ).getTopic( id ) ) {
+		if ( id ) {
 			void requestTopic( id );
 		}
 	}, [ id ] );
