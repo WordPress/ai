@@ -114,6 +114,26 @@ final class Feature_Access {
 	}
 
 	/**
+	 * Reports whether a feature's saved access control settings decide who may use it.
+	 *
+	 * False until access control is turned on and saved for the feature.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $feature_id The feature ID.
+	 * @return bool True when the feature's roles and users decide access.
+	 */
+	public static function is_restricted( string $feature_id ): bool {
+		if ( ! (bool) get_option( self::enabled_option( $feature_id ), false ) ) {
+			return false;
+		}
+
+		// Unset roles mean "no role restriction".
+		// The explicit null default bypasses the registered setting default.
+		return null !== get_option( self::roles_option( $feature_id ), null );
+	}
+
+	/**
 	 * Checks whether a user may use a feature under its access control settings.
 	 *
 	 * @since x.x.x
@@ -127,16 +147,11 @@ final class Feature_Access {
 			return true;
 		}
 
-		if ( ! (bool) get_option( self::enabled_option( $feature_id ), false ) ) {
+		if ( ! self::is_restricted( $feature_id ) ) {
 			return true;
 		}
 
-		// Unset roles mean "no role restriction".
-		// The explicit null default bypasses the registered setting default.
 		$roles = get_option( self::roles_option( $feature_id ), null );
-		if ( null === $roles ) {
-			return true;
-		}
 
 		if ( $user_id > 0 && is_multisite() && is_super_admin( $user_id ) ) {
 			return true;
