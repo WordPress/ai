@@ -352,7 +352,7 @@ const TypeAheadBlock = ( {
 				ownerDocument={ caret?.ownerDocument ?? document }
 				rect={ rect }
 				container={ editable ?? null }
-				text={ caretAtEnd ? suggestion?.text ?? null : null }
+				text={ caretAtEnd ? ( suggestion?.text ?? null ) : null }
 			/>
 			<TypeAheadLoadingIndicator
 				ownerDocument={ caret?.ownerDocument ?? document }

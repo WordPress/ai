@@ -42,5 +42,6 @@
 }
 
 .ai-excerpt-field__placeholder {
-	color: var(--wpds-color-foreground-content-neutral-weak);
+	// @todo Drop fallback when WP7.0 is no longer supported.
+	color: var(--wpds-color-foreground-content-neutral-weak, var(--wpds-color-fg-content-neutral-weak, #707070));
 }
