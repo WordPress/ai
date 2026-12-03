@@ -214,16 +214,8 @@ class Content_Classification extends Abstract_Feature {
 	 */
 	public function register(): void {
 		add_action( 'wp_abilities_api_init', array( $this, 'register_abilities' ) );
-	}
 
-	/**
-	 * {@inheritDoc}
-	 *
-	 * @since x.x.x
-	 */
-	public function register_ui(): void {
-		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
-
+		// Sync needs the consumer on every request, including cron and users without access to the feature.
 		if ( ! $this->is_embedding_mode() ) {
 			return;
 		}
@@ -238,6 +230,15 @@ class Content_Classification extends Abstract_Feature {
 				'objects'  => array( 'term' => self::EMBEDDING_TAXONOMIES ),
 			)
 		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function register_ui(): void {
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 	}
 
 	/**
