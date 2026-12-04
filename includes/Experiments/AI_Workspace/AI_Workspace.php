@@ -10,7 +10,6 @@ declare( strict_types=1 );
 namespace WordPress\AI\Experiments\AI_Workspace;
 
 use WP_Error;
-use WordPress\Abilities\Support\Features;
 use WordPress\AI\Abilities\AI_Workspace\Ask_User;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
@@ -29,6 +28,7 @@ use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Stream_Responder;
 use WordPress\AI\Experiments\AI_Workspace\REST\Turn_Controller;
 use WordPress\AI\Experiments\Experiment_Category;
+use WordPress\Abilities\Support\Features;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
