@@ -152,7 +152,8 @@ final class Onboarding {
 			return;
 		}
 
-		add_filter( 'script_module_data_' . self::SETTINGS_PAGE_SLUG, array( $this, 'add_page_data' ) );
+		// After the settings page adds its own data, so the guide can reuse its provider check.
+		add_filter( 'script_module_data_' . self::SETTINGS_PAGE_SLUG, array( $this, 'add_page_data' ), 20 );
 		add_action( 'load-settings_page_' . self::SETTINGS_PAGE_SLUG, array( $this, 'clear_welcome_flag' ) );
 
 		( new Guide_Notices( $this ) )->register();
@@ -413,7 +414,11 @@ final class Onboarding {
 	public function add_page_data( $data ): array {
 		$data = is_array( $data ) ? $data : array();
 
-		$has_valid_credentials = has_valid_ai_credentials();
+		// The settings page has usually asked the provider already, and each
+		// check can be a request to it, so its answer is reused when it is there.
+		$has_valid_credentials = isset( $data['hasValidCredentials'] ) && is_bool( $data['hasValidCredentials'] )
+			? $data['hasValidCredentials']
+			: has_valid_ai_credentials();
 		$sprites               = array();
 
 		foreach ( self::SPRITES as $pose ) {

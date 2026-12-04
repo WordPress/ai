@@ -355,6 +355,55 @@ class OnboardingTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the guide reuses the provider check the settings page already made.
+	 *
+	 * Each check can be a request to the provider, so one page load should
+	 * not make it twice.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_add_page_data_reuses_the_settings_page_provider_check(): void {
+		$checks = 0;
+		add_filter( 'wpai_has_ai_credentials', '__return_true' );
+		add_filter(
+			'wpai_pre_has_valid_credentials_check',
+			static function () use ( &$checks ): bool {
+				++$checks;
+				return true;
+			}
+		);
+
+		$data = $this->onboarding->add_page_data( array( 'hasValidCredentials' => false ) );
+
+		$this->assertSame( 0, $checks );
+		$this->assertSame( '', $data['onboarding']['suggested'] );
+
+		// Without the settings page's answer, the guide checks for itself.
+		$data = $this->onboarding->add_page_data( array() );
+
+		$this->assertSame( 1, $checks );
+		$this->assertSame( 'write-publish', $data['onboarding']['suggested'] );
+	}
+
+	/**
+	 * Tests that the guide adds its page data after the settings page has added its own.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_page_data_is_added_after_the_settings_page_data(): void {
+		set_current_screen( 'dashboard' );
+
+		$this->onboarding->init();
+
+		$this->assertSame(
+			20,
+			has_filter( 'script_module_data_ai-wp-admin', array( $this->onboarding, 'add_page_data' ) )
+		);
+
+		set_current_screen( 'front' );
+	}
+
+	/**
 	 * Returns the guide data for a site with a writing tool and Image Generation.
 	 *
 	 * @since x.x.x
