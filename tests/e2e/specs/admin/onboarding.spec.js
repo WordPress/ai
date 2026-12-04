@@ -697,6 +697,81 @@ test.describe( 'Get started guide', () => {
 		).toBeChecked();
 	} );
 
+	test( 'Says which use cases already have their tools on', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// Tools turned on by hand, without the guide: every tool in "Write
+		// and publish", and one of the tools in "Edit and translate".
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				'wpai_feature_title-generation_enabled': true,
+				'wpai_feature_excerpt-generation_enabled': true,
+				'wpai_feature_meta-description_enabled': true,
+				'wpai_feature_slug-generation_enabled': true,
+				wpai_feature_summarization_enabled: true,
+				'wpai_feature_content-resizing_enabled': true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const card = ( name ) =>
+			guide.locator( '.ai-get-started__card', {
+				has: page.getByRole( 'checkbox', { name, exact: true } ),
+			} );
+		const writeAndPublish = guide.getByRole( 'checkbox', {
+			name: 'Write and publish',
+		} );
+
+		await guide.getByRole( 'button', { name: 'Use cases' } ).click();
+
+		// The card says its tools are on, without being ticked for the owner.
+		await expect(
+			card( 'Write and publish' ).getByText( 'Already on', {
+				exact: true,
+			} )
+		).toBeVisible();
+		await expect( writeAndPublish ).not.toBeChecked();
+		await expect( writeAndPublish ).toHaveAccessibleDescription(
+			/Already on/
+		);
+
+		// A use case with only some of its tools on says how many.
+		await expect(
+			card( 'Edit and translate' ).getByText( /^1 of \d+ already on$/ )
+		).toBeVisible();
+
+		// The others say nothing.
+		await expect(
+			card( 'Images and audio' ).getByText( /already on/i )
+		).toBeHidden();
+		await expect(
+			card( 'Comments' ).getByText( /already on/i )
+		).toBeHidden();
+
+		// The note follows the list of settings below the guide.
+		await page.getByRole( 'checkbox', { name: 'Suggest Reply' } ).check();
+		await expect(
+			card( 'Comments' ).getByText( 'Already on', { exact: true } )
+		).toBeVisible();
+
+		// Once a use case is chosen in the guide, its tick says it all.
+		await writeAndPublish.check();
+		await guide
+			.getByRole( 'button', { name: 'Turn on 1 use case' } )
+			.click();
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await expect( writeAndPublish ).toBeChecked();
+		await expect(
+			card( 'Write and publish' ).getByText( /already on/i )
+		).toBeHidden();
+	} );
+
 	test( 'Cancel goes back to where the guide was', async ( {
 		admin,
 		page,

@@ -882,6 +882,14 @@ function AISettingsPage() {
 		return Object.values( data ).filter( Boolean ).length;
 	}, [ data, editedRecord, onboarding ] );
 
+	const enabledFeatureIds = useMemo(
+		() =>
+			featureDefinitions
+				.filter( ( feature ) => data[ feature.settingName ] )
+				.map( ( feature ) => feature.id ),
+		[ data, featureDefinitions ]
+	);
+
 	const showAllSettings = useCallback( () => {
 		const allSettings = document.getElementById( ALL_SETTINGS_ID );
 		allSettings?.scrollIntoView( { behavior: 'smooth', block: 'start' } );
@@ -1272,6 +1280,7 @@ function AISettingsPage() {
 										selected={ onboardingSelected }
 										completed={ onboardingCompleted }
 										enabledCount={ enabledFeatureCount }
+										enabledFeatureIds={ enabledFeatureIds }
 										onSave={ handleChange }
 										onShowAllSettings={ showAllSettings }
 										collapsedNotice={ providerNotice }

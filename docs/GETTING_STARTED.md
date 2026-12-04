@@ -49,7 +49,7 @@ In the second step you pick one or more use cases, and each one turns on a group
 
 Nothing is turned on until you choose it. The first time through, Wapuu suggests one use case to start with: "Images and audio" when your provider can generate images, because Image Generation and Editing is the plugin's stable Feature, and "Write and publish" otherwise. The suggestion is a badge on the card, and the box stays unticked until you tick it.
 
-The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone.
+The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone. A use case whose tools you turned on yourself says so on its card ("Already on", or "2 of 5 already on" when only some are), and its box stays unticked until you choose it in the guide.
 
 The third step picks one tool to start with and links to the screen where you can try it. Your other tools are listed below it, along with any add-ons that are now running on their own. If you add a use case after finishing the guide, the third step comes back to show you where to try it.
 

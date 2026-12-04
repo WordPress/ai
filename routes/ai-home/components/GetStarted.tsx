@@ -43,6 +43,8 @@ interface GetStartedProps {
 	completed: boolean;
 	/** The number of Features and Experiments that are on. */
 	enabledCount: number;
+	/** The IDs of the Features and Experiments that are on. */
+	enabledFeatureIds: string[];
 	/** Saves settings edits. Resolves to whether the save succeeded. */
 	onSave: (
 		edits: Record< string, unknown >,
@@ -276,6 +278,7 @@ function StepTracker( { current }: { current: GuideStep } ): React.JSX.Element {
  * @param props.sprites     Sprite URLs by pose.
  * @param props.chosen      The chosen use case and add-on IDs.
  * @param props.isSuggested Whether Wapuu suggests starting with this use case.
+ * @param props.alreadyOn   How many of its tools were turned on outside the guide.
  * @param props.isDisabled  Whether choices are locked, such as while saving.
  * @param props.onToggle    Called with an ID and whether it is now chosen.
  * @return The use case card.
@@ -285,6 +288,7 @@ function UseCaseCard( {
 	sprites,
 	chosen,
 	isSuggested,
+	alreadyOn,
 	isDisabled,
 	onToggle,
 }: {
@@ -292,6 +296,7 @@ function UseCaseCard( {
 	sprites: Record< string, string >;
 	chosen: string[];
 	isSuggested: boolean;
+	alreadyOn: number;
 	isDisabled: boolean;
 	onToggle: ( id: string, isChosen: boolean ) => void;
 } ): React.JSX.Element {
@@ -308,6 +313,20 @@ function UseCaseCard( {
 					useCase.unsupported.join( ', ' )
 				)
 			: '';
+
+	// A tick shows what was chosen in the guide. Tools turned on elsewhere
+	// are named here, so the card does not read as switched off.
+	let alreadyOnNote = '';
+	if ( alreadyOn >= useCase.features.length ) {
+		alreadyOnNote = __( 'Already on', 'ai' );
+	} else if ( alreadyOn > 0 ) {
+		alreadyOnNote = sprintf(
+			// translators: 1: Number of the use case's tools that are on. 2: Number of tools in the use case.
+			__( '%1$d of %2$d already on', 'ai' ),
+			alreadyOn,
+			useCase.features.length
+		);
+	}
 
 	return (
 		<div
@@ -330,7 +349,8 @@ function UseCaseCard( {
 					aria-describedby={
 						( isSuggested ? `${ baseId }-suggested ` : '' ) +
 						`${ baseId }-description` +
-						( note ? ` ${ baseId }-note` : '' )
+						( note ? ` ${ baseId }-note` : '' ) +
+						( alreadyOnNote ? ` ${ baseId }-already-on` : '' )
 					}
 					onChange={ ( event ) =>
 						onToggle( useCase.id, event.target.checked )
@@ -367,6 +387,14 @@ function UseCaseCard( {
 			{ note && (
 				<p id={ `${ baseId }-note` } className="ai-get-started__note">
 					{ note }
+				</p>
+			) }
+			{ alreadyOnNote && (
+				<p
+					id={ `${ baseId }-already-on` }
+					className="ai-get-started__note"
+				>
+					{ alreadyOnNote }
 				</p>
 			) }
 			{ addon && (
@@ -419,6 +447,7 @@ function UseCaseCard( {
  * @param props.selected            The saved use case and add-on IDs.
  * @param props.completed           Whether the last step was finished or skipped.
  * @param props.enabledCount        The number of Features and Experiments that are on.
+ * @param props.enabledFeatureIds   The IDs of the Features and Experiments that are on.
  * @param props.onSave              Saves settings edits.
  * @param props.onShowAllSettings   Moves to the full list of settings.
  * @param props.collapsedNotice     Shown above the guide while it is collapsed.
@@ -432,6 +461,7 @@ export function GetStarted( {
 	selected,
 	completed,
 	enabledCount,
+	enabledFeatureIds,
 	onSave,
 	onShowAllSettings,
 	collapsedNotice,
@@ -872,6 +902,13 @@ export function GetStarted( {
 								chosen={ chosen }
 								isSuggested={
 									useCase.id === suggestedUseCase?.id
+								}
+								alreadyOn={
+									selected.includes( useCase.id )
+										? 0
+										: useCase.features.filter( ( id ) =>
+												enabledFeatureIds.includes( id )
+											).length
 								}
 								isDisabled={ isSaving }
 								onToggle={ toggleChoice }
