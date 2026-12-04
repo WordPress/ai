@@ -244,11 +244,15 @@ export interface ToolState {
 /**
  * Builds the settings edits that move from one set of choices to another.
  *
- * Tools in the new choices are turned on, and the ones that were off are
- * noted as turned on by the guide. Of the tools that only the previous
- * choices covered, the ones the guide turned on are turned off. A tool that
- * was already on when its use case was chosen is the owner's own choice, so
- * it is left on.
+ * A save acts only on what changed. Tools the new choices add are turned on,
+ * and the ones that were off are noted as turned on by the guide. Of the
+ * tools the new choices drop, the ones the guide turned on are turned off. A
+ * tool that was already on when its use case was chosen is the owner's own
+ * choice, so it is left on.
+ *
+ * Tools of a use case that stays chosen are left as they are, so one the
+ * owner has since switched off stays off. It also comes off the guide's
+ * list, since the guide no longer has it on.
  *
  * @param useCases The use case definitions.
  * @param previous The previously saved use case and add-on IDs.
@@ -263,10 +267,11 @@ export function buildUseCaseEdits(
 	tools: ToolState
 ): Record< string, unknown > {
 	const edits: Record< string, unknown > = {};
+	const previousFeatureIds = getChosenFeatureIds( useCases, previous );
 	const nextFeatureIds = getChosenFeatureIds( useCases, next );
 	const guideEnabled: string[] = [];
 
-	for ( const featureId of getChosenFeatureIds( useCases, previous ) ) {
+	for ( const featureId of previousFeatureIds ) {
 		if (
 			! nextFeatureIds.includes( featureId ) &&
 			tools.guideEnabled.includes( featureId )
@@ -276,12 +281,19 @@ export function buildUseCaseEdits(
 	}
 
 	for ( const featureId of nextFeatureIds ) {
+		const isOn = tools.enabled.includes( featureId );
+		const isGuideEnabled = tools.guideEnabled.includes( featureId );
+
+		if ( previousFeatureIds.includes( featureId ) ) {
+			if ( isOn && isGuideEnabled ) {
+				guideEnabled.push( featureId );
+			}
+			continue;
+		}
+
 		edits[ getFeatureSettingName( featureId ) ] = true;
 
-		if (
-			! tools.enabled.includes( featureId ) ||
-			tools.guideEnabled.includes( featureId )
-		) {
+		if ( ! isOn || isGuideEnabled ) {
 			guideEnabled.push( featureId );
 		}
 	}
@@ -290,6 +302,58 @@ export function buildUseCaseEdits(
 	edits[ GUIDE_FEATURES_SETTING ] = guideEnabled;
 
 	return edits;
+}
+
+/**
+ * Counts the tools of a set of choices that are on once its edits are saved.
+ *
+ * @param useCases The use case definitions.
+ * @param chosen   The chosen use case and add-on IDs.
+ * @param enabled  The IDs of the tools that are on now.
+ * @param edits    The edits about to be saved, keyed by setting name.
+ * @return The number of chosen tools that are on after the save.
+ */
+export function countChosenToolsOn(
+	useCases: UseCase[],
+	chosen: string[],
+	enabled: string[],
+	edits: Record< string, unknown > = {}
+): number {
+	return getChosenFeatureIds( useCases, chosen ).filter( ( featureId ) => {
+		const edit = edits[ getFeatureSettingName( featureId ) ];
+
+		return edit === undefined ? enabled.includes( featureId ) : !! edit;
+	} ).length;
+}
+
+/**
+ * Takes tools the owner switched by hand off the guide's list.
+ *
+ * A tool switched on or off in the settings is the owner's own choice from
+ * then on, so a later change of use cases leaves it as it is. Edits from the
+ * guide carry the list themselves and are returned unchanged.
+ *
+ * @param edits        The settings edits about to be saved.
+ * @param guideEnabled The IDs of the tools the guide turned on itself.
+ * @return The edits, with the shorter list when a listed tool is among them.
+ */
+export function releaseToolsSwitchedByHand(
+	edits: Record< string, unknown >,
+	guideEnabled: string[]
+): Record< string, unknown > {
+	if ( GUIDE_FEATURES_SETTING in edits ) {
+		return edits;
+	}
+
+	const remaining = guideEnabled.filter(
+		( featureId ) => ! ( getFeatureSettingName( featureId ) in edits )
+	);
+
+	if ( remaining.length === guideEnabled.length ) {
+		return edits;
+	}
+
+	return { ...edits, [ GUIDE_FEATURES_SETTING ]: remaining };
 }
 
 /**

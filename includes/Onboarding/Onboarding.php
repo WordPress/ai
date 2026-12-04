@@ -49,6 +49,7 @@ final class Onboarding {
 	 *
 	 * Tools that were already on when their use case was chosen are not in
 	 * it, so the guide knows to leave them on when the use case is unticked.
+	 * A tool the owner switches on or off in the settings comes off it too.
 	 *
 	 * @since x.x.x
 	 *

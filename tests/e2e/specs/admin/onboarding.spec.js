@@ -15,6 +15,17 @@ const {
 } = require( '../../utils/helpers' );
 
 /**
+ * The tools the "Write and publish" use case turns on.
+ */
+const WRITE_AND_PUBLISH_TOOLS = [
+	'title-generation',
+	'excerpt-generation',
+	'meta-description',
+	'slug-generation',
+	'summarization',
+];
+
+/**
  * Puts the Get started guide back to its state on a new install.
  *
  * @param {Object} requestUtils The requestUtils fixture from the test context.
@@ -502,6 +513,188 @@ test.describe( 'Get started guide', () => {
 		).toBeVisible();
 	} );
 
+	test( 'Adding a use case leaves alone a tool that was switched off by hand', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// "Write and publish" was chosen in the guide, which turned on its
+		// five tools.
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'write-publish' ],
+				wpai_onboarding_completed: true,
+				wpai_onboarding_enabled_features: WRITE_AND_PUBLISH_TOOLS,
+				...Object.fromEntries(
+					WRITE_AND_PUBLISH_TOOLS.map( ( id ) => [
+						`wpai_feature_${ id }_enabled`,
+						true,
+					] )
+				),
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const saved = ( text ) =>
+			page.locator( '.components-snackbar__content', {
+				hasText: text,
+			} );
+
+		// The owner switches one of them off in the settings list.
+		await page
+			.getByRole( 'checkbox', { name: 'Content Summarization' } )
+			.uncheck();
+		await expect(
+			saved( 'Content Summarization disabled.' )
+		).toBeVisible();
+
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await guide
+			.getByRole( 'checkbox', { name: 'Comments', exact: true } )
+			.check();
+		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
+
+		// Four of the five, plus the one "Comments" adds.
+		await expect( saved( '5 tools are on.' ) ).toBeVisible();
+		await expect(
+			guide.getByRole( 'heading', {
+				name: '5 tools are on. Let me show you the first one.',
+			} )
+		).toBeVisible();
+
+		const settings = await getSettings( requestUtils );
+		expect( settings.wpai_feature_summarization_enabled ).toBeFalsy();
+		expect( settings[ 'wpai_feature_suggest-reply_enabled' ] ).toBe( true );
+		expect( settings[ 'wpai_feature_title-generation_enabled' ] ).toBe(
+			true
+		);
+	} );
+
+	test( 'A tool switched by hand stays as it is when its use case is unticked', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'write-publish' ],
+				wpai_onboarding_completed: true,
+				wpai_onboarding_enabled_features: WRITE_AND_PUBLISH_TOOLS,
+				...Object.fromEntries(
+					WRITE_AND_PUBLISH_TOOLS.map( ( id ) => [
+						`wpai_feature_${ id }_enabled`,
+						true,
+					] )
+				),
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const saved = ( text ) =>
+			page.locator( '.components-snackbar__content', {
+				hasText: text,
+			} );
+		const summarization = page.getByRole( 'checkbox', {
+			name: 'Content Summarization',
+		} );
+
+		// Off and back on by hand: the tool is the owner's choice from now on.
+		await summarization.uncheck();
+		await expect(
+			saved( 'Content Summarization disabled.' )
+		).toBeVisible();
+		await summarization.check();
+		await expect( saved( 'Content Summarization enabled.' ) ).toBeVisible();
+
+		let settings = await getSettings( requestUtils );
+		expect(
+			[ ...settings.wpai_onboarding_enabled_features ].sort()
+		).toEqual( [
+			'excerpt-generation',
+			'meta-description',
+			'slug-generation',
+			'title-generation',
+		] );
+
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await guide
+			.getByRole( 'checkbox', { name: 'Write and publish' } )
+			.uncheck();
+		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
+		await expect( saved( 'Use cases saved.' ) ).toBeVisible();
+
+		// The guide's four go off, and the owner's one stays on.
+		settings = await getSettings( requestUtils );
+		expect( settings.wpai_feature_summarization_enabled ).toBe( true );
+		expect(
+			settings[ 'wpai_feature_title-generation_enabled' ]
+		).toBeFalsy();
+		expect(
+			settings[ 'wpai_feature_slug-generation_enabled' ]
+		).toBeFalsy();
+		expect( settings.wpai_onboarding_enabled_features ).toEqual( [] );
+	} );
+
+	test( 'Stops listing a tool that was switched off somewhere else', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// The guide turned on all five, and one was then switched off
+		// without this page, such as with WP-CLI.
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'write-publish' ],
+				wpai_onboarding_completed: true,
+				wpai_onboarding_enabled_features: WRITE_AND_PUBLISH_TOOLS,
+				...Object.fromEntries(
+					WRITE_AND_PUBLISH_TOOLS.map( ( id ) => [
+						`wpai_feature_${ id }_enabled`,
+						id !== 'summarization',
+					] )
+				),
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await guide
+			.getByRole( 'checkbox', { name: 'Comments', exact: true } )
+			.check();
+		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
+		await expect(
+			page.locator( '.components-snackbar__content', {
+				hasText: '5 tools are on.',
+			} )
+		).toBeVisible();
+
+		// It stays off, and the guide no longer counts it as its own.
+		const settings = await getSettings( requestUtils );
+		expect( settings.wpai_feature_summarization_enabled ).toBeFalsy();
+		expect(
+			[ ...settings.wpai_onboarding_enabled_features ].sort()
+		).toEqual( [
+			'excerpt-generation',
+			'meta-description',
+			'slug-generation',
+			'suggest-reply',
+			'title-generation',
+		] );
+	} );
+
 	test( 'Shows Try it again when a later change adds a use case', async ( {
 		admin,
 		page,
@@ -579,12 +772,26 @@ test.describe( 'Get started guide', () => {
 		page,
 		requestUtils,
 	} ) => {
+		// Both use cases were chosen in the guide, which turned on their tools.
+		const tools = [
+			'image-generation',
+			'alt-text-generation',
+			'text-to-speech',
+			'suggest-reply',
+		];
 		await requestUtils.rest( {
 			method: 'POST',
 			path: '/wp/v2/settings',
 			data: {
 				wpai_onboarding_use_cases: [ 'images-audio', 'comments' ],
 				wpai_onboarding_completed: true,
+				wpai_onboarding_enabled_features: tools,
+				...Object.fromEntries(
+					tools.map( ( id ) => [
+						`wpai_feature_${ id }_enabled`,
+						true,
+					] )
+				),
 			},
 		} );
 
@@ -601,7 +808,7 @@ test.describe( 'Get started guide', () => {
 		// The snackbar confirms the save has finished.
 		await expect(
 			page.locator( '.components-snackbar__content', {
-				hasText: /tools? (is|are) on\./,
+				hasText: '3 tools are on.',
 			} )
 		).toBeVisible();
 

@@ -67,6 +67,7 @@ import {
 	GUIDE_FEATURES_SETTING,
 	USE_CASES_SETTING,
 	parseOnboardingData,
+	releaseToolsSwitchedByHand,
 	toStringList,
 } from './onboarding';
 import type { OnboardingData } from './onboarding';
@@ -806,21 +807,37 @@ function AISettingsPage() {
 		return aiSettings;
 	}, [ aiSettingKeys, editedRecord ] );
 
+	const onboarding = PAGE_DATA.onboarding;
+	const guideFeaturesValue = editedRecord?.[ GUIDE_FEATURES_SETTING ];
+	const guideFeatureIds = useMemo(
+		() =>
+			Array.isArray( guideFeaturesValue )
+				? toStringList( guideFeaturesValue )
+				: ( onboarding?.guideFeatures ?? [] ),
+		[ onboarding, guideFeaturesValue ]
+	);
+
 	const handleChange = useCallback(
 		async (
-			edits: Record< string, unknown >,
+			changes: Record< string, unknown >,
 			options?: { message?: string }
 		): Promise< boolean > => {
+			// The guide passes its own message, or an empty one to save quietly.
+			const message =
+				options?.message ??
+				buildToggleMessage( changes, featureDefinitions );
+
+			// A tool switched by hand is the owner's choice from then on, so
+			// it is saved together with the guide's shorter list of its own.
+			const edits = releaseToolsSwitchedByHand(
+				changes,
+				guideFeatureIds
+			);
 			const keys = Object.keys( edits );
 
 			// Optimistic update — the UI reflects the new value immediately.
 			// @ts-expect-error -- core-data types don't expose editEntityRecord for 'root'/'site' args.
 			editEntityRecord( 'root', 'site', undefined, edits );
-
-			// The guide passes its own message, or an empty one to save quietly.
-			const message =
-				options?.message ??
-				buildToggleMessage( edits, featureDefinitions );
 
 			try {
 				await saveSpecifiedEdits( 'root', 'site', undefined, keys, {
@@ -854,11 +871,11 @@ function AISettingsPage() {
 			createSuccessNotice,
 			createErrorNotice,
 			featureDefinitions,
+			guideFeatureIds,
 			registry,
 		]
 	);
 
-	const onboarding = PAGE_DATA.onboarding;
 	const onboardingSelectedValue = editedRecord?.[ USE_CASES_SETTING ];
 	const onboardingSelected = useMemo(
 		() =>
@@ -866,14 +883,6 @@ function AISettingsPage() {
 				? toStringList( onboardingSelectedValue )
 				: ( onboarding?.selected ?? [] ),
 		[ onboarding, onboardingSelectedValue ]
-	);
-	const guideFeaturesValue = editedRecord?.[ GUIDE_FEATURES_SETTING ];
-	const guideFeatureIds = useMemo(
-		() =>
-			Array.isArray( guideFeaturesValue )
-				? toStringList( guideFeaturesValue )
-				: ( onboarding?.guideFeatures ?? [] ),
-		[ onboarding, guideFeaturesValue ]
 	);
 	// A setting saved as false comes back from the REST API as null, which
 	// still means "not finished". The value from PHP only stands in until
@@ -891,17 +900,24 @@ function AISettingsPage() {
 		return Object.values( data ).filter( Boolean ).length;
 	}, [ data, editedRecord, onboarding ] );
 
-	// Until the site settings have loaded, every toggle reads as off. The
-	// list from PHP stands in until then, so a use case saved straight away
-	// still knows which tools were on before the guide touched them.
+	// A toggle reads as off until the site settings have loaded, and an edit
+	// made before then leaves the record holding only that edit. The list
+	// from PHP stands in for each setting the record does not have yet, so
+	// a use case saved straight away still knows which tools were already
+	// on, and the guide's count of them does not drop to nothing.
 	const enabledFeatureIds = useMemo( () => {
-		if ( ! editedRecord ) {
-			return onboarding?.enabledFeatures ?? [];
-		}
+		const enabledAtLoad = onboarding?.enabledFeatures ?? [];
+
 		return featureDefinitions
-			.filter( ( feature ) => data[ feature.settingName ] )
+			.filter( ( feature ) => {
+				const value = editedRecord?.[ feature.settingName ];
+
+				return value === undefined
+					? enabledAtLoad.includes( feature.id )
+					: Boolean( value );
+			} )
 			.map( ( feature ) => feature.id );
-	}, [ data, editedRecord, featureDefinitions, onboarding ] );
+	}, [ editedRecord, featureDefinitions, onboarding ] );
 
 	const showAllSettings = useCallback( () => {
 		const allSettings = document.getElementById( ALL_SETTINGS_ID );

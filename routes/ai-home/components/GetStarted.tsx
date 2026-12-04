@@ -20,6 +20,7 @@ import {
 	COMPLETED_SETTING,
 	HIDDEN_USER_META,
 	buildUseCaseEdits,
+	countChosenToolsOn,
 	getAddedTryIds,
 	getChosenFeatureIds,
 	normalizeChosen,
@@ -642,7 +643,14 @@ export function GetStarted( {
 		if ( completed && added.length > 0 ) {
 			edits[ COMPLETED_SETTING ] = false;
 		}
-		const toolCount = getChosenFeatureIds( useCases, chosen ).length;
+		// Tools of a use case that stays ticked are left as they are, so
+		// the count is of the ones that will be on, not of every tool chosen.
+		const toolCount = countChosenToolsOn(
+			useCases,
+			chosen,
+			enabledFeatureIds,
+			edits
+		);
 		const saved = await onSave( edits, {
 			message:
 				toolCount > 0
@@ -783,7 +791,11 @@ export function GetStarted( {
 		? undefined
 		: useCases.find( ( useCase ) => useCase.id === suggested );
 
-	const selectedToolCount = getChosenFeatureIds( useCases, selected ).length;
+	const selectedToolCount = countChosenToolsOn(
+		useCases,
+		selected,
+		enabledFeatureIds
+	);
 
 	let pose = 'celebrating';
 	let heading: string = __( "That's the tour. You're all set.", 'ai' );
