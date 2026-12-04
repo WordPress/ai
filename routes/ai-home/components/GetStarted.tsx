@@ -186,19 +186,22 @@ function getToolsOnLabel( count: number ): string {
  *
  * It stays a button because it acts on the page instead of leaving it.
  *
- * @param props          The component props.
- * @param props.onClick  Called when the action is chosen.
- * @param props.disabled Whether the action is unavailable, such as while saving.
- * @param props.children The action's label.
+ * @param props           The component props.
+ * @param props.onClick   Called when the action is chosen.
+ * @param props.disabled  Whether the action is unavailable, such as while saving.
+ * @param props.buttonRef Ref to the button, for moving focus to it.
+ * @param props.children  The action's label.
  * @return The action.
  */
 function QuietAction( {
 	onClick,
 	disabled = false,
+	buttonRef,
 	children,
 }: {
 	onClick: () => void;
 	disabled?: boolean;
+	buttonRef?: React.Ref< HTMLButtonElement >;
 	children: React.ReactNode;
 } ): React.JSX.Element {
 	return (
@@ -206,6 +209,7 @@ function QuietAction( {
 			className="ai-get-started__link"
 			render={
 				<button
+					ref={ buttonRef }
 					type="button"
 					disabled={ disabled }
 					onClick={ onClick }
@@ -469,6 +473,7 @@ export function GetStarted( {
 	const { useCases, sprites, providerName, suggested } = onboarding;
 	const headingId = useId();
 	const headingRef = useRef< HTMLHeadingElement >( null );
+	const openButtonRef = useRef< HTMLButtonElement >( null );
 
 	// A site that already has tools on, but never used the guide, is treated
 	// as set up: the guide starts collapsed and stays out of the way.
@@ -529,13 +534,15 @@ export function GetStarted( {
 	}, [] );
 
 	// Move focus to the heading when the step changes, so keyboard and screen
-	// reader users land on the new content instead of a removed button.
+	// reader users land on the new content instead of a removed button. The
+	// closed line has no heading, so the button that opens the guide takes
+	// the focus there.
 	const previousStep = useRef< string >( `${ step }:${ isExpanded }` );
 	useEffect( () => {
 		const current = `${ step }:${ isExpanded }`;
 		if ( previousStep.current !== current ) {
 			previousStep.current = current;
-			headingRef.current?.focus();
+			( isExpanded ? headingRef : openButtonRef ).current?.focus();
 		}
 	}, [ step, isExpanded ] );
 
@@ -701,7 +708,10 @@ export function GetStarted( {
 					<span className="ai-get-started__resting-text">
 						{ restingText }
 					</span>
-					<QuietAction onClick={ openGuide }>
+					<QuietAction
+						buttonRef={ openButtonRef }
+						onClick={ openGuide }
+					>
 						{ hasSavedChoices || enabledCount > 0
 							? __( 'Use cases', 'ai' )
 							: __( 'Open guide', 'ai' ) }

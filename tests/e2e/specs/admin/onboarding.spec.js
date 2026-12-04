@@ -697,6 +697,40 @@ test.describe( 'Get started guide', () => {
 		).toBeChecked();
 	} );
 
+	test( 'Moves focus to the closed line when the guide closes', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'comments' ],
+				wpai_onboarding_completed: true,
+				'wpai_feature_suggest-reply_enabled': true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const openButton = guide.getByRole( 'button', { name: 'Use cases' } );
+
+		// The button that was clicked goes away with the guide, so focus
+		// moves to the one control the closed line has.
+		await guide.getByRole( 'button', { name: 'Close guide' } ).click();
+		await expect( openButton ).toBeFocused();
+
+		await openButton.click();
+		await guide.getByRole( 'button', { name: 'Hide guide' } ).click();
+		await expect( openButton ).toBeFocused();
+
+		await openButton.click();
+		await guide.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( openButton ).toBeFocused();
+	} );
+
 	test( 'Says which use cases already have their tools on', async ( {
 		admin,
 		page,
