@@ -326,7 +326,7 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 		$result = $this->repository->query( array( 'operation' => ',openai:completions' ) );
 
 		$this->assertSame( 1, $result['total'] );
-		$this->assertSame( 'openai:completions', $result['items'][0]->operation );
+		$this->assertSame( 'openai:completions', $result['items'][0]['operation'] );
 	}
 
 	/**
