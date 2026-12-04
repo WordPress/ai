@@ -27,7 +27,7 @@ defined( 'ABSPATH' ) || exit;
  * abilities without toggling anything else on.
  *
  * The core-facing abilities (`core/*` and `core-experimental/*`) are provided by the
- * Composer-bundled `wordpress/abilities` package (v0.2.0) and registered through its
+ * Composer-bundled `wordpress/abilities` package and registered through its
  * Registrar. The package registration can be skipped with one filter:
  *
  * - `wpai_register_wordpress_abilities` (bool, default `true`): pass `false`
