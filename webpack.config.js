@@ -35,6 +35,11 @@ module.exports = {
 			'src/admin/dashboard',
 			'index.scss'
 		),
+		'admin/onboarding-connectors': path.resolve(
+			process.cwd(),
+			'src/admin/onboarding-connectors',
+			'index.ts'
+		),
 		'experiments/connector-approval': path.resolve(
 			process.cwd(),
 			'src/experiments/connector-approval',
