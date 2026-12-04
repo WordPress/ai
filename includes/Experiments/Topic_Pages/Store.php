@@ -144,7 +144,7 @@ final class Store {
 	 */
 	public function change( int $term_id, string $action, string $section, string $revision ) {
 		if ( ! in_array( $action, array( 'save', 'discard' ), true ) ) {
-			return new WP_Error( 'topic_invalid_action', __( 'Choose a valid topic action.', 'ai' ) );
+			return new WP_Error( 'topic_invalid_action', __( 'Choose a valid topic action.', 'ai' ), array( 'status' => 400 ) );
 		}
 
 		return $this->write( $term_id, $action, $section, array(), $revision );
@@ -164,7 +164,7 @@ final class Store {
 	 */
 	private function write( int $term_id, string $action, string $section, array $version, string $revision ) {
 		if ( ! in_array( $section, self::SECTIONS, true ) ) {
-			return new WP_Error( 'topic_invalid_section', __( 'Choose a valid topic section.', 'ai' ) );
+			return new WP_Error( 'topic_invalid_section', __( 'Choose a valid topic section.', 'ai' ), array( 'status' => 400 ) );
 		}
 
 		wp_cache_delete( $term_id, 'term_meta' );
@@ -181,7 +181,7 @@ final class Store {
 			$version = $this->version( 'generate' === $action ? $version : $state['sections'][ $section ]['draft'] );
 
 			if ( ! $version ) {
-				return 'save' === $action ? new WP_Error( 'topic_no_draft', __( 'There are no changes to save.', 'ai' ) ) : $this->invalid();
+				return 'save' === $action ? new WP_Error( 'topic_no_draft', __( 'There are no changes to save.', 'ai' ), array( 'status' => 400 ) ) : $this->invalid();
 			}
 
 			if ( 'generate' === $action ) {

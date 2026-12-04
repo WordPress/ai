@@ -67,9 +67,16 @@ class Topic_Pages extends Abstract_Feature {
 		add_filter( 'rest_pre_insert_wp_template', array( new Template(), 'prepare_new_template' ), 10, 2 );
 		( new Template() )->register();
 
-		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_blocks' ) );
-
 		$this->register_blocks();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function register_ui(): void {
+		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_blocks' ) );
 	}
 
 	/**
@@ -164,7 +171,7 @@ class Topic_Pages extends Abstract_Feature {
 	 * @since x.x.x
 	 */
 	public function register_abilities(): void {
-		wp_register_ability(
+		$this->register_feature_ability(
 			'ai/topic-overview',
 			array(
 				'label'         => __( 'Topic Overview', 'ai' ),

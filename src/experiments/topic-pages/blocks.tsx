@@ -20,7 +20,7 @@ import { __ } from '@wordpress/i18n';
  */
 import TopicControls from './controls';
 import { useTopic } from './use-topic';
-import { requestTopic, type Section } from './store';
+import { getTopicError, requestTopic, type Section } from './store';
 import './index.scss';
 
 type TopicSection = Section | 'timeline';
@@ -48,28 +48,23 @@ function TopicBlockEdit( {
 		className: `wpai-topic-block wpai-topic-${ section }`,
 	} );
 	const state = entry?.data;
-	const version = section === 'timeline' ? null : state?.sections[ section ];
-	const invalidDraft = !! version?.draft && ! version.can_publish;
+	const item = section === 'timeline' ? null : state?.sections[ section ];
+	const invalidDraft = !! item?.draft && ! item.can_publish;
 	const content =
 		section === 'timeline'
 			? state?.timeline
-			: ( version?.can_publish ? version.draft : version?.approved )
-					?.preview_html;
-	const error =
-		entry?.error &&
-		( ! entry.error.section || entry.error.section === section )
-			? entry.error.message
-			: '';
+			: ( item?.can_publish ? item.draft : item?.approved )?.preview_html;
+	const error = getTopicError( entry, section );
 	let instructions: string =
 		section === 'timeline'
 			? __(
 					'The public archive shows posts for its current category. Open a template for one category to preview its timeline.',
 					'ai'
-			  )
+				)
 			: __(
 					'Open or create a template for a specific category to generate its topic content.',
 					'ai'
-			  );
+				);
 	if ( loading || ( entry?.busy && ! state ) ) {
 		instructions = __( 'Loading topic content…', 'ai' );
 	} else if ( entry?.permissionDenied ) {
@@ -80,13 +75,13 @@ function TopicBlockEdit( {
 	} else if ( category ) {
 		instructions =
 			state?.generationError ||
-			version?.publish_error ||
+			item?.publish_error ||
 			( section === 'timeline'
 				? __( 'No public posts are available for this timeline.', 'ai' )
 				: __(
 						'Select this block and use Topic content in the settings sidebar.',
 						'ai'
-				  ) );
+					) );
 	}
 	return (
 		<div { ...blockProps }>
@@ -135,7 +130,7 @@ function TopicBlockEdit( {
 			{ loading || entry?.busy ? <Spinner /> : null }
 			{ content ? (
 				<>
-					{ version?.draft && ! invalidDraft && (
+					{ item?.draft && ! invalidDraft && (
 						<p className="wpai-topic-note">
 							{ __( 'Private preview', 'ai' ) }
 						</p>
@@ -143,7 +138,7 @@ function TopicBlockEdit( {
 					{ invalidDraft && (
 						<>
 							<Notice status="warning" isDismissible={ false }>
-								{ version?.publish_error }
+								{ item?.publish_error }
 							</Notice>
 							<p className="wpai-topic-note">
 								{ __( 'Showing the published version.', 'ai' ) }
@@ -176,7 +171,7 @@ function TopicBlockEdit( {
 					instructions={ instructions }
 				>
 					{ category && <p>{ category.name }</p> }
-					{ error && ! entry?.permissionDenied && (
+					{ error && ! state && ! entry?.permissionDenied && (
 						<>
 							<Notice status="error" isDismissible={ false }>
 								{ error }
@@ -210,11 +205,11 @@ for ( const section of sections ) {
 				? __(
 						'Displays public posts in date order. No AI generation is needed.',
 						'ai'
-				  )
+					)
 				: __(
 						'Displays a category guide. Generate and publish its content in the Site Editor.',
 						'ai'
-				  ),
+					),
 		attributes: {},
 		supports: {
 			html: false,

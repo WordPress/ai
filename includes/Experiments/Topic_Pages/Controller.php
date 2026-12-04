@@ -121,7 +121,7 @@ final class Controller {
 		$ability = wp_get_ability( 'ai/topic-overview' );
 
 		if ( ! $ability ) {
-			return new WP_Error( 'topic_unavailable', __( 'The topic generation ability is unavailable.', 'ai' ) );
+			return new WP_Error( 'topic_unavailable', __( 'The topic generation ability is unavailable.', 'ai' ), array( 'status' => 503 ) );
 		}
 
 		$result = $ability->execute(

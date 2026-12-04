@@ -37,13 +37,21 @@ Select Summary or Overview and open **Settings → Block → Topic content**. Th
 
 The category edit screen has no Topic Pages controls. Users need Site Editor access and permission to manage the category. Shared archive templates can display topic blocks on the public site, but generation and canvas previews require a template for a specific category. There is no category picker in this version.
 
+In a standard WordPress installation, Administrators have Site Editor access; Editors do not. This starter interface does not change role permissions. Editors who can manage categories can still use the REST endpoint and generation ability through other tools.
+
 Previews survive a page reload. An invalid preview cannot be published. Its source warning explains why, and the canvas shows the valid published version when one exists. Regenerate or discard the invalid preview to continue. Returning to a category template reloads its review state. A failed action’s error stays with its section. Provider failures leave saved content unchanged. If another editor changes the guide, load the latest version before continuing.
+
+If topic content fails to reload, choose **Load latest version** before generating, publishing, or discarding a preview. The template layout can still be saved.
+
+When a valid replacement is ready, **View published version** in the sidebar lets you compare it with the current public text. Creating a category template makes its initial layout public immediately, following WordPress’s native template flow. Later layout changes still need toolbar Save. Category slugs that would make the template slug longer than WordPress’s 200-byte limit must be shortened before creation.
 
 The preset archive template keeps the theme's header, footer, and post list. Category-specific templates take priority. Blocks can also be placed manually in archive templates. They inherit the current archive’s term and render nothing outside a supported term archive. There is no category selector or search endpoint. Classic themes require a separate block placement; the preset applies only to block themes. Some pattern-only archive layouts still require placing the blocks manually.
 
 ## Developer notes
 
 `Sources` selects bounded public excerpts. `Topic_Overview` makes and validates provider requests. `Store` keeps approved text and private previews in `_wpai_topic_page` term metadata. `Controller` provides authenticated REST actions. `Template` registers the preset through WordPress's template API.
+
+The starter Site Editor interface and automatic template setup support categories only. `wpai_topic_pages_taxonomies` still extends the source layer, generation ability, REST endpoint, and public Topic blocks to other public taxonomies, but it does not add a Site Editor interface or preset for them. That broader interface remains V1 follow-up work.
 
 `GET /ai/v1/topic-pages/<id>` returns review state, including `can_publish` and `publish_error` for each section. These use the same source and content checks as publication. `POST` accepts `action` (`generate`, `save`, `discard`), `section` (`summary`, `overview`), and `revision`. Writes require category-management permission; browser requests use REST nonces.
 

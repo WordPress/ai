@@ -151,4 +151,40 @@ class TemplateTest extends WP_UnitTestCase {
 			remove_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
 		}
 	}
+
+	/**
+	 * Preserves encoded term slugs and rejects template names WordPress would truncate.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_template_creation_handles_encoded_and_overlong_slugs(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$template = new Template();
+		$template->register();
+		add_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
+		try {
+			foreach ( array( 'caf%c3%a9', str_repeat( 'a', 191 ), str_repeat( 'a', 192 ), str_repeat( '庭', 22 ) ) as $slug ) {
+				wp_update_term( $this->term_id, 'category', array( 'slug' => $slug ) );
+				$request = new \WP_REST_Request( 'POST', '/wp/v2/templates' );
+				$request->set_body_params(
+					array(
+						'slug'  => 'category-' . $slug,
+						'title' => 'Category template',
+					)
+				);
+				$response = rest_do_request( $request );
+				if ( strlen( 'category-' . sanitize_title( $slug ) ) > 200 ) {
+					$this->assertSame( 400, $response->get_status() );
+					$this->assertSame( 'topic_template_slug_too_long', $response->get_data()['code'] );
+					$this->assertNull( get_block_template( get_stylesheet() . '//category-' . $slug ) );
+				} else {
+					$this->assertSame( 201, $response->get_status() );
+					$this->assertStringContainsString( 'wp:ai/topic-summary', $response->get_data()['content']['raw'] );
+					wp_delete_post( (int) $response->get_data()['wp_id'], true );
+				}
+			}
+		} finally {
+			remove_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
+		}
+	}
 }
