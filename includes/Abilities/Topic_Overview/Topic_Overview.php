@@ -128,6 +128,10 @@ class Topic_Overview extends Abstract_Ability {
 	 * @return bool|\WP_Error Whether the user can manage the term, or a validation error.
 	 */
 	protected function permission_callback( $input ) {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+
 		$sources = new Sources();
 		$term    = $sources->term( absint( $input['term_id'] ?? 0 ) );
 

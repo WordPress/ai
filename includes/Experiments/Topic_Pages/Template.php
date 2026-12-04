@@ -17,6 +17,13 @@ namespace WordPress\AI\Experiments\Topic_Pages;
  */
 final class Template {
 
+	/**
+	 * Preset category archive template slug.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
 	public const SLUG = 'topic-category';
 
 	/**

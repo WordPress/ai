@@ -133,6 +133,16 @@ class Topic_PagesTest extends WP_UnitTestCase {
 
 		wp_set_current_user( 0 );
 		$this->assertFalse( $controller->permission( $request ) );
+
+		$invalid_request       = new \WP_REST_Request( 'GET', '/ai/v1/topic-pages/0' );
+		$invalid_request['id'] = 0;
+		$this->assertFalse( $controller->permission( $invalid_request ) );
+
+		add_action( 'rest_api_init', array( $controller, 'register_routes' ) );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Initialize WordPress routes for the unauthenticated permission check.
+		do_action( 'rest_api_init', rest_get_server() );
+		$this->assertSame( 401, rest_do_request( $invalid_request )->get_status() );
+		remove_action( 'rest_api_init', array( $controller, 'register_routes' ) );
 	}
 
 	public function test_large_topics_use_a_bounded_sample(): void {

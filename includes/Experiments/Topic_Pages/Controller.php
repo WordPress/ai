@@ -72,6 +72,10 @@ final class Controller {
 	 * @return bool|\WP_Error Whether this user manages the requested term.
 	 */
 	public function permission( WP_REST_Request $request ) {
+		if ( ! is_user_logged_in() ) {
+			return false;
+		}
+
 		$sources = new Sources();
 		$term    = $sources->term( (int) $request['id'] );
 
