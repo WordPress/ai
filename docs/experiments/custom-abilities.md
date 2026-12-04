@@ -70,7 +70,7 @@ The package's `Registrar` owns the register-time contract for the core-facing se
 
 ## Extending the Experiment
 
-Third parties register gated abilities with the `wpai_gated_abilities` filter — no other code needs to change. Each entry must be a class-string that extends `Abstract_Gated_Ability`. The core-facing abilities are **not** in that filter's list anymore: they come from the package, and their selection policy is the `wpai_wordpress_abilities_args` filter below.
+Third parties register gated abilities with the `wpai_gated_abilities` filter — no other code needs to change. Each entry must be a class-string that extends `Abstract_Gated_Ability`. The core-facing abilities are **not** in that filter's list anymore: they come from the package and register through its Registrar.
 
 ```php
 add_filter(
@@ -86,29 +86,17 @@ add_filter(
 
 A gated ability wrapper implements `register()` (to register its underlying ability) and `requires_core_object_exposure()` (return `true` if the ability reads curated core objects — `show_in_abilities`-style flags — that must be marked first, on hosts that lack them).
 
-### Selecting the package abilities
-
-Two filters control the package registration:
+### Opting out of the package registration
 
 - **`wpai_register_wordpress_abilities`** (bool, default `true`): pass `false` to skip the package registration entirely; the plugin's gated abilities still register.
-- **`wpai_wordpress_abilities_args`** (array, default `array()`): passed straight to `Registrar::register_all()`. Its `filter` callable is the per-ability selection policy — return `false` to leave an ability out — and `public_only` restricts the set to abilities carrying `meta.public`. Core-provided abilities (WordPress 7.2+) can never be vetoed; the register-time stand-down already covers them.
 
 ```php
-add_filter(
-	'wpai_wordpress_abilities_args',
-	function ( array $args ): array {
-		// Keep every package ability except the media query, e.g. for a
-		// managed site that already exposes media through another channel.
-		$args['filter'] = static fn ( string $name ): bool => 'core-experimental/media-query' !== $name;
-
-		return $args;
-	}
-);
+add_filter( 'wpai_register_wordpress_abilities', '__return_false' );
 ```
 
 The package's own category declarations can be declined with the `wordpress_abilities_declare_categories` filter (package-side contract), leaving a consumer free to declare the categories itself during `wp_abilities_api_categories_init`.
 
-**Boundary change (⚠️ PoC):** the `wpai_gated_abilities` filter keeps working for adding plugin-local gated abilities, but it can no longer remove or replace the core-facing package abilities — their classes no longer exist in the plugin. Removing or replacing package abilities goes through `wpai_wordpress_abilities_args` → the Registrar's `filter` callable. This is a PoC shape for the team to review (see the roadmap in [WordPress/ai #1289](https://github.com/WordPress/ai/issues/1289)).
+**Boundary change (⚠️ PoC):** the `wpai_gated_abilities` filter keeps working for adding plugin-local gated abilities, but it can no longer remove or replace the core-facing package abilities — their classes no longer exist in the plugin, and the experiment registers all of them when it is enabled. This is a PoC shape for the team to review (see the roadmap in [WordPress/ai #1289](https://github.com/WordPress/ai/issues/1289)).
 
 ## Permissions
 
@@ -128,10 +116,10 @@ The package's own category declarations can be declined with the `wordpress_abil
 3. **Verify gating:**
    - Disable the experiment and confirm none of these abilities are registered.
 4. **Verify extensibility:**
-   - Add a class via the `wpai_gated_abilities` filter and confirm it registers when the experiment is enabled; narrow the package set via `wpai_wordpress_abilities_args` and confirm the change in the Explorer.
+   - Add a class via the `wpai_gated_abilities` filter and confirm it registers when the experiment is enabled.
 
 ## Notes & Considerations
 
-- **Single toggle, all-or-nothing:** enabling the experiment registers every gated ability together. Per-ability toggling is intentionally out of scope here; finer-grained control for the package set is the `wpai_wordpress_abilities_args` filter.
+- **Single toggle, all-or-nothing:** enabling the experiment registers every gated ability together. Per-ability toggling is intentionally out of scope here.
 - **Default off:** as a new experiment it defaults to disabled, so these abilities are opt-in. Sites relying on them (e.g. via MCP/agents) must enable the experiment.
 - **Polyfills are conditional:** the package's support polyfills (`show_in_abilities`, `setting_show_in_abilities`, `taxonomy_show_in_abilities`) only load on hosts that lack the flag and when a registering ability needs them, so they are not loaded needlessly. The plugin's former standalone `Show_In_Abilities` polyfill class is replaced by the package's polyfills.

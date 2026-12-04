@@ -227,36 +227,6 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the wpai_wordpress_abilities_args filter's Registrar selection
-	 * policy removes a chosen package ability.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_args_filter_removes_a_chosen_ability(): void {
-		$this->reset_registrations();
-		$this->open_fresh_windows();
-
-		$callback = static function (): array {
-			return array(
-				'filter' => static function ( string $name, array $entry ): bool {
-					return 'core-experimental/media-query' !== $name;
-				},
-			);
-		};
-		add_filter( 'wpai_wordpress_abilities_args', $callback );
-
-		try {
-			$this->boot_with_experiment();
-		} finally {
-			remove_filter( 'wpai_wordpress_abilities_args', $callback );
-		}
-
-		$this->assertFalse( wp_has_ability( 'core-experimental/media-query' ), 'The filtered-out ability must not register.' );
-		$this->assertTrue( wp_has_ability( 'core-experimental/media-upload' ), 'Its siblings must register.' );
-		$this->assertTrue( wp_has_ability( 'core/content-query' ), 'The core trio must register.' );
-	}
-
-	/**
 	 * Tests a third-party gated ability added via wpai_gated_abilities still
 	 * registers alongside the package set.
 	 *

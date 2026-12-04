@@ -28,18 +28,12 @@ defined( 'ABSPATH' ) || exit;
  *
  * The core-facing abilities (`core/*` and `core-experimental/*`) are provided by the
  * Composer-bundled `wordpress/abilities` package (v0.2.0) and registered through its
- * Registrar. Selection policy for them ships through two filters:
+ * Registrar. The package registration can be skipped with one filter:
  *
  * - `wpai_register_wordpress_abilities` (bool, default `true`): pass `false`
  *   to skip the package registration entirely while the plugin-owned gated
  *   abilities still register. The package's core-provided stand-down is
  *   unaffected — that happens in the Registrar either way.
- * - `wpai_wordpress_abilities_args` (array, default `array()`): passed straight
- *   to `Registrar::register_all()`. Its `filter` callable is the per-ability
- *   selection policy (it can never veto a core-provided ability name);
- *   `public_only` restricts the set to abilities carrying `meta.public`. This
- *   is the replacement for removing or replacing package abilities through the
- *   `wpai_gated_abilities` filter, which no longer has package classes to act on.
  *
  * @since 1.3.0
  */
@@ -106,27 +100,7 @@ class Custom_Abilities extends Abstract_Feature {
 			return;
 		}
 
-		/**
-		 * Filters the selection policy passed to the package Registrar.
-		 *
-		 * This is the supported replacement for removing or replacing the
-		 * core-facing package abilities through `wpai_gated_abilities`, which
-		 * no longer sees them.
-		 *
-		 * @param array<string, mixed> $args {
-		 *     Optional. Selection policy for the package manifest abilities.
-		 *
-		 *     @type bool           $public_only Optional. Register only the abilities whose
-		 *                                        `public` meta is true, for MCP-tool style
-		 *                                        exposure. Default false.
-		 *     @type callable|null  $filter      Optional. Selection policy as
-		 *                                        `fn( string $name, array $entry ): bool`;
-		 *                                        return false to skip an ability. Core-provided
-		 *                                        ability names resolve before the filter runs,
-		 *                                        so it can never veto them.
-		 * }
-		 */
-		Registrar::register_all( apply_filters( 'wpai_wordpress_abilities_args', array() ) );
+		Registrar::register_all();
 	}
 
 	/**

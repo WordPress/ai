@@ -111,9 +111,7 @@ class Gated_AbilitiesTest extends WP_UnitTestCase {
 	 *
 	 * The filter can still add and remove plugin-local gated abilities. It can
 	 * no longer remove or replace the core-facing package abilities — there are
-	 * no package classes in the registry anymore; selection policy for those
-	 * ships through `wpai_wordpress_abilities_args` and the Registrar's `filter`
-	 * callable instead.
+	 * no package classes in the registry anymore.
 	 *
 	 * @since 1.3.0
 	 */
