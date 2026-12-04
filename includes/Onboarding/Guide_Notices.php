@@ -102,7 +102,7 @@ final class Guide_Notices {
 	}
 
 	/**
-	 * Stores the dismissal when the user follows a dismiss link.
+	 * Clears this site's welcome flag when the user follows a dismiss link.
 	 *
 	 * @since x.x.x
 	 */
@@ -122,7 +122,9 @@ final class Guide_Notices {
 			return;
 		}
 
-		update_user_meta( get_current_user_id(), Onboarding::META_WELCOME_DISMISSED, '1' );
+		// The flag belongs to this site, so the notice goes away here and not
+		// on the other sites of a network.
+		$this->onboarding->clear_welcome_flag();
 
 		wp_safe_redirect( remove_query_arg( array( self::DISMISS_QUERY_ARG, '_wpnonce' ) ) );
 		exit;
@@ -273,10 +275,6 @@ final class Guide_Notices {
 		}
 
 		if ( ! get_option( Onboarding::OPTION_WELCOME, false ) ) {
-			return false;
-		}
-
-		if ( get_user_meta( get_current_user_id(), Onboarding::META_WELCOME_DISMISSED, true ) ) {
 			return false;
 		}
 

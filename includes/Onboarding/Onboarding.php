@@ -63,22 +63,16 @@ final class Onboarding {
 	public const OPTION_WELCOME = 'wpai_onboarding_welcome';
 
 	/**
-	 * User meta recording that this user hid the guide.
+	 * REST name of the user meta recording that this user hid the guide.
+	 *
+	 * The value is stored for each site of a network under
+	 * {@see Onboarding::get_hidden_meta_key()}.
 	 *
 	 * @since x.x.x
 	 *
 	 * @var string
 	 */
 	public const META_HIDDEN = 'wpai_onboarding_guide_hidden';
-
-	/**
-	 * User meta recording that this user dismissed the welcome notice.
-	 *
-	 * @since x.x.x
-	 *
-	 * @var string
-	 */
-	public const META_WELCOME_DISMISSED = 'wpai_onboarding_welcome_dismissed';
 
 	/**
 	 * Slug of the Settings > AI page.
@@ -173,7 +167,8 @@ final class Onboarding {
 	}
 
 	/**
-	 * Clears the welcome flag once an administrator has opened Settings > AI.
+	 * Clears the welcome flag once an administrator has opened Settings > AI
+	 * or dismissed the welcome notice.
 	 *
 	 * @since x.x.x
 	 */
@@ -222,7 +217,7 @@ final class Onboarding {
 
 		register_meta(
 			'user',
-			self::META_HIDDEN,
+			self::get_hidden_meta_key(),
 			array(
 				'type'              => 'boolean',
 				'single'            => true,
@@ -231,6 +226,7 @@ final class Onboarding {
 				// Only edit requests carry this preference. User meta shown in
 				// the `view` context is listed with every public author.
 				'show_in_rest'      => array(
+					'name'   => self::META_HIDDEN,
 					'schema' => array(
 						'type'    => 'boolean',
 						'context' => array( 'edit' ),
@@ -293,14 +289,31 @@ final class Onboarding {
 	}
 
 	/**
-	 * Whether the current user hid the guide.
+	 * Returns the user meta key that holds the hidden preference for this site.
+	 *
+	 * User meta is shared by every site of a network. The key carries the
+	 * site's table prefix, as core's editor preferences do, so hiding the
+	 * guide on one site leaves it alone on the others.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return string The meta key for the current site.
+	 */
+	public static function get_hidden_meta_key(): string {
+		global $wpdb;
+
+		return $wpdb->get_blog_prefix() . self::META_HIDDEN;
+	}
+
+	/**
+	 * Whether the current user hid the guide on this site.
 	 *
 	 * @since x.x.x
 	 *
 	 * @return bool True when the guide is hidden for the current user.
 	 */
 	public function is_hidden_for_current_user(): bool {
-		return (bool) get_user_meta( get_current_user_id(), self::META_HIDDEN, true );
+		return (bool) get_user_meta( get_current_user_id(), self::get_hidden_meta_key(), true );
 	}
 
 	/**

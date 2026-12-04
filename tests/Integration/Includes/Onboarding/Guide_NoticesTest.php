@@ -431,7 +431,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	 */
 	public function test_toolbar_item_skips_when_guide_is_hidden(): void {
 		$this->connect_provider();
-		update_user_meta( $this->admin_id, Onboarding::META_HIDDEN, true );
+		update_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true );
 		set_current_screen( 'options-connectors' );
 
 		$this->assertNull( $this->get_toolbar_item() );
@@ -461,7 +461,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 
 		$this->notices->maybe_handle_dismiss();
 
-		$this->assertSame( '', get_user_meta( $this->admin_id, Onboarding::META_WELCOME_DISMISSED, true ) );
+		$this->assertSame( '1', get_option( Onboarding::OPTION_WELCOME ) );
 	}
 
 	/**
@@ -478,11 +478,14 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 
 		$this->notices->maybe_handle_dismiss();
 
-		$this->assertSame( '', get_user_meta( $editor_id, Onboarding::META_WELCOME_DISMISSED, true ) );
+		$this->assertSame( '1', get_option( Onboarding::OPTION_WELCOME ) );
 	}
 
 	/**
-	 * Tests that dismissing the welcome notice stores the choice and hides it.
+	 * Tests that dismissing the welcome notice clears this site's welcome flag.
+	 *
+	 * The flag is a site option, so the dismissal stays on the site it was
+	 * made on instead of following the user across a network.
 	 *
 	 * @since x.x.x
 	 */
@@ -504,8 +507,9 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 			$this->assertStringNotContainsString( 'wpai_guide_dismiss', $e->getMessage() );
 		}
 
-		$this->assertSame( '1', get_user_meta( $this->admin_id, Onboarding::META_WELCOME_DISMISSED, true ) );
-		$this->assertEmpty( get_user_meta( $this->admin_id, Onboarding::META_HIDDEN, true ) );
+		$this->assertFalse( get_option( Onboarding::OPTION_WELCOME, false ) );
+		$this->assertSame( '', get_user_meta( $this->admin_id, 'wpai_onboarding_welcome_dismissed', true ), 'The dismissal should not be stored against the user.' );
+		$this->assertFalse( ( new Onboarding( new Registry() ) )->is_hidden_for_current_user() );
 
 		unset( $_GET['wpai_guide_dismiss'], $_GET['_wpnonce'] );
 

@@ -162,7 +162,7 @@ class OnboardingTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( Onboarding::OPTION_COMPLETED, $settings );
 		$this->assertNotEmpty( $settings[ Onboarding::OPTION_USE_CASES ]['show_in_rest'] );
 		$this->assertTrue( $settings[ Onboarding::OPTION_COMPLETED ]['show_in_rest'] );
-		$this->assertTrue( registered_meta_key_exists( 'user', Onboarding::META_HIDDEN ) );
+		$this->assertTrue( registered_meta_key_exists( 'user', Onboarding::get_hidden_meta_key() ) );
 	}
 
 	/**
@@ -180,7 +180,7 @@ class OnboardingTest extends WP_UnitTestCase {
 				'post_status' => 'publish',
 			)
 		);
-		update_user_meta( $this->admin_id, Onboarding::META_HIDDEN, true );
+		update_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true );
 
 		// Build the REST server after the meta is registered.
 		global $wp_rest_server;
@@ -276,7 +276,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function test_hiding_the_guide_is_per_user(): void {
-		update_user_meta( $this->admin_id, Onboarding::META_HIDDEN, true );
+		update_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true );
 
 		$this->assertTrue( $this->onboarding->is_hidden_for_current_user() );
 		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user() );
@@ -285,6 +285,55 @@ class OnboardingTest extends WP_UnitTestCase {
 
 		$this->assertFalse( $this->onboarding->is_hidden_for_current_user() );
 		$this->assertTrue( $this->onboarding->is_setup_pending_for_current_user() );
+	}
+
+	/**
+	 * Tests that the hidden preference is saved for this site only.
+	 *
+	 * User meta is shared by every site of a network, so the preference is
+	 * kept under this site's own key, the way core keeps editor preferences.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_hiding_the_guide_is_saved_under_this_sites_key(): void {
+		global $wpdb;
+		global $wp_rest_server;
+		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Rebuilding the REST server for the test.
+
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/users/me' );
+		$request->set_param( 'meta', array( Onboarding::META_HIDDEN => true ) );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( $wpdb->get_blog_prefix() . Onboarding::META_HIDDEN, Onboarding::get_hidden_meta_key() );
+		$this->assertNotEmpty( get_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true ) );
+		$this->assertSame( '', get_user_meta( $this->admin_id, Onboarding::META_HIDDEN, true ) );
+		$this->assertTrue( $this->onboarding->is_hidden_for_current_user() );
+
+		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting the REST server after the test.
+	}
+
+	/**
+	 * Tests that hiding the guide on one site of a network leaves the others alone.
+	 *
+	 * @since x.x.x
+	 *
+	 * @group ms-required
+	 */
+	public function test_hiding_the_guide_stays_on_the_site_it_was_hidden_on(): void {
+		if ( ! is_multisite() ) {
+			$this->markTestSkipped( 'Needs a network of sites.' );
+		}
+
+		update_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true );
+		$this->assertTrue( $this->onboarding->is_hidden_for_current_user() );
+
+		$other_site_id = self::factory()->blog->create( array( 'user_id' => $this->admin_id ) );
+		switch_to_blog( $other_site_id ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.switch_to_blog_switch_to_blog -- Reading the preference as the other site sees it.
+
+		$this->assertFalse( $this->onboarding->is_hidden_for_current_user() );
+
+		restore_current_blog();
 	}
 
 	/**

@@ -278,11 +278,10 @@ final class Uninstall {
 		global $wpdb;
 
 		// User meta: connector approval notice dismissal flag, and the Get
-		// started guide's hidden and welcome-dismissed flags.
+		// started guide's hidden flag, which is kept under this site's own key.
 		$user_meta_keys = array(
 			self::CONNECTOR_APPROVAL_NOTICE_META,
-			Onboarding::META_HIDDEN,
-			Onboarding::META_WELCOME_DISMISSED,
+			Onboarding::get_hidden_meta_key(),
 		);
 
 		foreach ( $user_meta_keys as $user_meta_key ) {

@@ -53,7 +53,7 @@ The two add-ons run automatically once enabled, so each is a separate box that s
 
 The third step picks one tool to start with and links to the screen where you can try it. Your other tools are listed below it, along with any add-ons that are now running on their own. If you add a use case after finishing the guide, the third step comes back to show you where to try it.
 
-Select "Hide guide" to put the guide away. It is hidden for your user only, and a short line at the top of the page lets you open it again. A site that already has tools turned on starts with the guide collapsed.
+Select "Hide guide" to put the guide away. It is hidden for your user only, and on a multisite network for that site only. A short line at the top of the page lets you open it again. A site that already has tools turned on starts with the guide collapsed.
 
 ## Choosing What to Enable
 
