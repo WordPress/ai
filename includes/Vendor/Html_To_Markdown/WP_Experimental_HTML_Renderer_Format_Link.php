@@ -58,6 +58,14 @@ class WP_Experimental_HTML_Renderer_Format_Link extends WP_Experimental_HTML_Ren
 
 		$base_parts = \parse_url( $base_url );
 
+		if ( isset( $parts['path'], $base_parts['query'] ) ) {
+			unset( $base_parts['query'] );
+		}
+
+		if ( isset( $base_parts['fragment'] ) ) {
+			unset( $base_parts['fragment'] );
+		}
+
 		if ( $is_relatively_absolute ) {
 			// The path should replace the base path on the server.
 			$base_parts['path'] = $parts['path'];
