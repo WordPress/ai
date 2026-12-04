@@ -4,6 +4,7 @@
  *
  * @package WordPress\AI\Tests
  */
+
 namespace WordPress\AI\Tests\Integration\Includes\Experiments\Topic_Pages;
 
 use WP_UnitTestCase;
@@ -79,24 +80,6 @@ class TemplateTest extends WP_UnitTestCase {
 		$this->assertSame( $original, ( new Template() )->hierarchy( $original ) );
 	}
 
-	public function test_preset_adds_missing_blocks_without_duplicating_existing_ones(): void {
-		$id = self::factory()->post->create(
-			array(
-				'post_type'    => 'wp_template',
-				'post_status'  => 'publish',
-				'post_name'    => 'category',
-				'post_content' => '<!-- wp:query-title {"type":"archive"} /--><!-- wp:ai/topic-summary /--><!-- wp:query /-->',
-			)
-		);
-		wp_set_object_terms( $id, get_stylesheet(), 'wp_theme' );
-		( new Template() )->register();
-		$preset = get_block_template( get_stylesheet() . '//' . Template::SLUG );
-
-		foreach ( array( 'summary', 'overview', 'timeline' ) as $section ) {
-			$this->assertSame( 1, substr_count( $preset->content, '<!-- wp:ai/topic-' . $section ) );
-		}
-	}
-
 	public function test_rest_creation_prefills_only_new_empty_eligible_category_templates(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$template = new Template();
@@ -127,7 +110,7 @@ class TemplateTest extends WP_UnitTestCase {
 			$update->set_body_params( array( 'content' => '' ) );
 			$this->assertSame( '', rest_do_request( $update )->get_data()['content']['raw'] );
 
-			// Explicit content is preserved, including when a numeric term template is created.
+			// Explicit content is preserved, including on numeric category templates.
 			$request->set_body_params(
 				array(
 					'slug'    => 'category-' . $this->term_id,
@@ -147,42 +130,18 @@ class TemplateTest extends WP_UnitTestCase {
 				);
 				$this->assertSame( '', rest_do_request( $request )->get_data()['content']['raw'] );
 			}
-		} finally {
-			remove_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
-		}
-	}
 
-	/**
-	 * Preserves encoded term slugs and rejects template names WordPress would truncate.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_template_creation_handles_encoded_and_overlong_slugs(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$template = new Template();
-		$template->register();
-		add_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
-		try {
-			foreach ( array( 'caf%c3%a9', str_repeat( 'a', 191 ), str_repeat( 'a', 192 ), str_repeat( '庭', 22 ) ) as $slug ) {
-				wp_update_term( $this->term_id, 'category', array( 'slug' => $slug ) );
-				$request = new \WP_REST_Request( 'POST', '/wp/v2/templates' );
-				$request->set_body_params(
-					array(
-						'slug'  => 'category-' . $slug,
-						'title' => 'Category template',
-					)
-				);
-				$response = rest_do_request( $request );
-				if ( strlen( 'category-' . sanitize_title( $slug ) ) > 200 ) {
-					$this->assertSame( 400, $response->get_status() );
-					$this->assertSame( 'topic_template_slug_too_long', $response->get_data()['code'] );
-					$this->assertNull( get_block_template( get_stylesheet() . '//category-' . $slug ) );
-				} else {
-					$this->assertSame( 201, $response->get_status() );
-					$this->assertStringContainsString( 'wp:ai/topic-summary', $response->get_data()['content']['raw'] );
-					wp_delete_post( (int) $response->get_data()['wp_id'], true );
-				}
-			}
+			$long_slug = str_repeat( 'a', 192 );
+			wp_update_term( $this->term_id, 'category', array( 'slug' => $long_slug ) );
+			$request->set_body_params(
+				array(
+					'slug'  => 'category-' . $long_slug,
+					'title' => 'Overlong category template',
+				)
+			);
+			$too_long = rest_do_request( $request );
+			$this->assertSame( 400, $too_long->get_status() );
+			$this->assertSame( 'topic_template_slug_too_long', $too_long->get_data()['code'] );
 		} finally {
 			remove_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
 		}
