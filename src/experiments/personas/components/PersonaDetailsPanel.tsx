@@ -34,8 +34,7 @@ export default function PersonaDetailsPanel( {
 	const meta = useSelect(
 		( select ) =>
 			select( editorStore ).getEditedPostAttribute( 'meta' ) as
-				| Record< string, string >
-				| undefined,
+				Record< string, string > | undefined,
 		[]
 	);
 
