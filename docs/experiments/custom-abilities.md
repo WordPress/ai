@@ -4,7 +4,7 @@
 
 The Custom Abilities experiment gates the plugin's WordPress Abilities behind a single toggle. They are standalone abilities that are not tied to a user-facing editor feature. Because they expose site data through the Abilities API and MCP — and the set is expected to grow — they are registered only when a site owner explicitly enables this experiment, rather than always being on.
 
-Since the `wordpress/abilities` package migration, the core-facing abilities (`core/*` and `wp/*`) are provided by the package (as described in [WordPress/ai #1289](https://github.com/WordPress/ai/issues/1289)) and registered through its `Registrar`; the plugin's own utility abilities stay plugin-local.
+Since the `wordpress/abilities` package migration, the core-facing abilities (`core/*` and `core-experimental/*`) are provided by the package (as described in [WordPress/ai #1289](https://github.com/WordPress/ai/issues/1289)) and registered through its `Registrar`; the plugin's own utility abilities stay plugin-local.
 
 ## At a Glance
 
@@ -20,7 +20,7 @@ Since the `wordpress/abilities` package migration, the core-facing abilities (`c
 
 When enabled (Settings → AI → **Custom Abilities**), the plugin registers two sets together:
 
-1. The core-facing abilities from the `wordpress/abilities` package: the readonly queries (`core/content-query`, `core/users-query`, `core/settings-get`), the content create/update/delete set, and the experimental `wp/*` read and write set (media, settings, users, terms). The package's Registrar resolves them through the WordPress Abilities API. On WordPress 7.2+, where core itself ships the readonly queries, the package's copies stand down and core's own versions stay in effect; nothing is overridden or duplicated.
+1. The core-facing abilities from the `wordpress/abilities` package: the readonly queries (`core/content-query`, `core/users-query`, `core/settings-get`), the content create/update/delete set, and the experimental `core-experimental/*` read and write set (media, settings, users, terms). The package's Registrar resolves them through the WordPress Abilities API. On WordPress 7.2+, where core itself ships the readonly queries, the package's copies stand down and core's own versions stay in effect; nothing is overridden or duplicated.
 2. The plugin's gated utility ability: `ai/get-post-terms`.
 
 When disabled, none of these abilities are registered and they are absent everywhere.
