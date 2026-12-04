@@ -19,11 +19,58 @@ use WP_Error;
  */
 final class Store {
 
-	public const META_KEY     = '_wpai_topic_page';
-	public const SUMMARY      = 'summary';
-	public const OVERVIEW     = 'overview';
-	public const TIMELINE     = 'timeline';
-	public const SECTIONS     = array( self::SUMMARY, self::OVERVIEW ); // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- One array constant.
+	/**
+	 * Term meta key storing Topic Pages state.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	public const META_KEY = '_wpai_topic_page';
+
+	/**
+	 * Summary section identifier.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	public const SUMMARY = 'summary';
+
+	/**
+	 * Overview section identifier.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	public const OVERVIEW = 'overview';
+
+	/**
+	 * Timeline section identifier.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	public const TIMELINE = 'timeline';
+
+	/**
+	 * AI-generated section identifiers.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var list<string>
+	 */
+	public const SECTIONS = array( self::SUMMARY, self::OVERVIEW ); // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- One array constant.
+
+	/**
+	 * All Topic Pages section identifiers, including Timeline.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var list<string>
+	 */
 	public const ALL_SECTIONS = array( self::SUMMARY, self::OVERVIEW, self::TIMELINE ); // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- One array constant.
 
 	/**

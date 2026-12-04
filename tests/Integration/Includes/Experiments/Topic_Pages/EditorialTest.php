@@ -6,18 +6,26 @@
  */
 namespace WordPress\AI\Tests\Integration\Includes\Experiments\Topic_Pages;
 
+use WP_Term;
 use WP_UnitTestCase;
 use WordPress\AI\Experiments\Topic_Pages\Store;
 
 class EditorialTest extends WP_UnitTestCase {
 
-	private $term;
-	private $posts;
-	private $store;
+	private WP_Term $term;
+	/**
+	 * Seeded post IDs.
+	 *
+	 * @var list<int>
+	 */
+	private array $posts;
+	private Store $store;
 
 	public function setUp(): void {
 		parent::setUp();
-		$this->term  = get_term( self::factory()->category->create() );
+		$term = get_term( self::factory()->category->create() );
+		$this->assertInstanceOf( WP_Term::class, $term );
+		$this->term  = $term;
 		$this->posts = self::factory()->post->create_many(
 			6,
 			array(
@@ -28,12 +36,17 @@ class EditorialTest extends WP_UnitTestCase {
 		$this->store = new Store();
 	}
 
-	private function content( $text = 'Reviewed coverage', $post_id = null ): string {
+	private function content( string $text = 'Reviewed coverage', ?int $post_id = null ): string {
 		$id = $post_id ?? $this->posts[0];
 
 		return '<!-- wp:paragraph --><p>' . $text . ' <a data-wpai-source-id="' . $id . '" href="' . get_permalink( $id ) . '">Source</a></p><!-- /wp:paragraph -->';
 	}
 
+	/**
+	 * Seeds pending summary and overview previews.
+	 *
+	 * @return array<string,mixed>|\WP_Error Seeded state or error.
+	 */
 	private function seed() {
 		$state = $this->store->save_generated(
 			$this->term->term_id,

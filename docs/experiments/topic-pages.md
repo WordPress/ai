@@ -9,8 +9,8 @@ Categories qualify with **at least five public, password-free posts**, including
 - **Type:** Experiment; may change or be removed. Try it on a staging site first.
 - **Runs without a user action:** No AI requests. Eligible archives show a database-generated timeline automatically.
 - **When it runs:** When an editor clicks Generate or Regenerate in a category-specific template in the Site Editor.
-- **Sent to your AI provider:** The category name and selected public post IDs, titles, dates, and excerpts. Site and copy guidelines are included when configured.
-- **Requests and data:** One request per section, using at most 20 posts and 60 KB of article text.
+- **Sent to your AI provider:** The category name and selected public post IDs, titles, dates, and excerpts (up to 20 posts and 60 KB), plus site and copy guidelines when configured.
+- **Requests and data:** One text-generation request per regenerated section, using up to 20 posts and 60 KB of article text.
 - **Good to know:** Publish section is required to publish a preview. Discard preview keeps the published text. Provider charges may apply.
 
 ## Sections

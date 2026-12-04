@@ -83,6 +83,7 @@ function TopicBlockEdit( {
 						'ai'
 					) );
 	}
+	const timelineNote = category ? state?.generationError : instructions;
 	return (
 		<div { ...blockProps }>
 			<InspectorControls>
@@ -110,21 +111,40 @@ function TopicBlockEdit( {
 							) }
 						</p>
 					) }
-					{ section === 'timeline' && ( category || ! loading ) && (
-						<p>
-							{ category ? state?.generationError : instructions }
-						</p>
-					) }
+					{ section === 'timeline' &&
+						( category || ! loading ) &&
+						timelineNote && <p>{ timelineNote }</p> }
 					{ entry?.permissionDenied && (
 						<Notice status="warning" isDismissible={ false }>
 							{ instructions }
 						</Notice>
 					) }
-					{ error && ! state && ! entry?.permissionDenied && (
-						<Notice status="error" isDismissible={ false }>
-							{ error }
-						</Notice>
-					) }
+					{ error &&
+						( ! state || section === 'timeline' ) &&
+						! entry?.permissionDenied && (
+							<>
+								<Notice status="error" isDismissible={ false }>
+									{ error }
+								</Notice>
+								{ section === 'timeline' &&
+									category &&
+									state && (
+										<Button
+											__next40pxDefaultSize
+											variant="secondary"
+											disabled={ !! entry?.busy }
+											onClick={ () =>
+												void requestTopic( category.id )
+											}
+										>
+											{ __(
+												'Load latest version',
+												'ai'
+											) }
+										</Button>
+									) }
+							</>
+						) }
 				</PanelBody>
 			</InspectorControls>
 			{ loading || entry?.busy ? <Spinner /> : null }

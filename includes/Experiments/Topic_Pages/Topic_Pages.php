@@ -44,9 +44,9 @@ class Topic_Pages extends Abstract_Feature {
 			'category'    => Experiment_Category::ADMIN,
 			'usage'       => array(
 				'trigger'  => 'on_demand',
-				'runs'     => __( 'Runs when an editor clicks Generate or Regenerate in the Site Editor.', 'ai' ),
-				'sends'    => __( 'Selected public post excerpts from eligible categories, including child categories', 'ai' ),
-				'requests' => __( 'One text-generation request per regenerated section', 'ai' ),
+				'runs'     => __( 'When an editor clicks Generate or Regenerate in a category-specific template in the Site Editor', 'ai' ),
+				'sends'    => __( 'The category name and selected public post IDs, titles, dates, and excerpts (up to 20 posts and 60 KB), plus site and copy guidelines when configured', 'ai' ),
+				'requests' => __( 'One text-generation request per regenerated section, using up to 20 posts and 60 KB of article text', 'ai' ),
 				'details'  => __( 'Generated text stays private until an editor chooses Publish section. Provider charges may apply when generating.', 'ai' ),
 			),
 		);
@@ -63,9 +63,10 @@ class Topic_Pages extends Abstract_Feature {
 		add_action( 'save_post', array( Sources::class, 'post_changed' ), 20 );
 		add_action( 'clean_term_cache', array( Sources::class, 'invalidate' ), 10, 2 );
 
-		add_filter( 'category_template_hierarchy', array( new Template(), 'hierarchy' ) );
-		add_filter( 'rest_pre_insert_wp_template', array( new Template(), 'prepare_new_template' ), 10, 2 );
-		( new Template() )->register();
+		$template = new Template();
+		add_filter( 'category_template_hierarchy', array( $template, 'hierarchy' ) );
+		add_filter( 'rest_pre_insert_wp_template', array( $template, 'prepare_new_template' ), 10, 2 );
+		$template->register();
 
 		$this->register_blocks();
 	}
@@ -215,7 +216,7 @@ class Topic_Pages extends Abstract_Feature {
 	}
 
 	/**
-	 * Registers public display blocks in the Site Editor and post editor.
+	 * Enqueues Topic Pages block scripts and styles in the block editor.
 	 *
 	 * @since x.x.x
 	 */

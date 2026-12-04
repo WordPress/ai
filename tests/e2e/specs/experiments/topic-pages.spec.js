@@ -1181,6 +1181,61 @@ test.describe( 'Topic Pages in the Site Editor', () => {
 		await expect(
 			page.getByRole( 'button', { name: 'Publish section', exact: true } )
 		).toBeEnabled();
+		await page
+			.getByRole( 'button', { name: 'Publish section', exact: true } )
+			.click();
+		await expect( page.locator( '.ai-topic-review' ) ).toContainText(
+			'Published'
+		);
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await page.getByRole( 'combobox' ).fill( 'Topic category' );
+		await page.getByRole( 'option', { name: /Topic category/ } ).click();
+		await page.route( match, ( route ) =>
+			route.fulfill( {
+				status: 503,
+				contentType: 'application/json',
+				body: JSON.stringify( {
+					code: 'read_unavailable',
+					message: 'Could not reload the topic.',
+				} ),
+			} )
+		);
+		await page.keyboard.press( 'ControlOrMeta+k' );
+		await page
+			.getByRole( 'combobox' )
+			.fill( `Category: ${ category.name }` );
+		await page
+			.getByRole( 'option', {
+				name: new RegExp( `Category: ${ category.name }` ),
+			} )
+			.click();
+		await selectBlock( page, 'timeline' );
+		const settings = page.getByRole( 'region', {
+			name: 'Editor settings',
+		} );
+		await expect( settings ).toContainText( 'Could not reload the topic.' );
+		await expect(
+			settings.getByRole( 'button', {
+				name: 'Load latest version',
+				exact: true,
+			} )
+		).toBeEnabled();
+		await page.unroute( match );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: `/wp/v2/posts/${ posts[ 0 ].id }`,
+			data: { status: 'private' },
+		} );
+		await settings
+			.getByRole( 'button', { name: 'Load latest version', exact: true } )
+			.click();
+		await expect( settings ).not.toContainText(
+			'Could not reload the topic.'
+		);
+		await selectBlock( page, 'summary' );
+		await expect( page.locator( '.ai-topic-review' ) ).toContainText(
+			'Published text hidden'
+		);
 	} );
 
 	test( 'Encoded accented template resolves its exact category without selecting the plain slug', async ( {

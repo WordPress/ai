@@ -264,8 +264,8 @@ final class Uninstall {
 	/**
 	 * Deletes the plugin's metadata.
 	 *
-	 * Removes user meta, the C2PA Monitor and Text to Speech post meta, and the
-	 * Comment Moderation analysis comment meta.
+	 * Removes user meta, the C2PA Monitor and Text to Speech post meta, the
+	 * Comment Moderation analysis comment meta, and the Topic Pages term meta.
 	 *
 	 * Only metadata owned by the plugin is removed. Metadata that the plugin
 	 * writes to but does not own (e.g. core `_wp_attachment_image_alt` or

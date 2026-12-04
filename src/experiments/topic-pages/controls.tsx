@@ -87,7 +87,9 @@ export default function TopicControls( {
 	}
 	let status: string = __( 'Not generated yet', 'ai' );
 	if ( item.approved ) {
-		status = __( 'Published', 'ai' );
+		status = data.hidden.includes( section )
+			? __( 'Published text hidden', 'ai' )
+			: __( 'Published', 'ai' );
 	}
 	if ( item.draft ) {
 		status = item.can_publish

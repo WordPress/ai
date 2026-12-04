@@ -28,6 +28,12 @@ class Topic_OverviewTest extends WP_UnitTestCase {
 		$this->assertTrue( $ability->get_meta()['show_in_rest'] );
 	}
 
+	public function test_unauthenticated_caller_is_denied_before_term_validation(): void {
+		wp_set_current_user( 0 );
+		$result = $this->ability()->check_permissions( array( 'term_id' => 0 ) );
+		$this->assertFalse( $result );
+	}
+
 	public function test_author_cannot_generate_topic_content(): void {
 		$term_id = self::factory()->category->create();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
