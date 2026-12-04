@@ -20,7 +20,7 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 	/**
 	 * Converter under test.
 	 *
-	 * @var Markdown_Converter
+	 * @var \WordPress\AI\Experiments\Markdown_Feeds\Markdown_Converter
 	 */
 	private $converter;
 
@@ -70,6 +70,56 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 		);
 
 		$this->assertStringContainsString( 'https://example.com/about/', $markdown );
+	}
+
+	/**
+	 * Tests that contact links retain their schemes when a base URL is provided.
+	 *
+	 * @dataProvider data_contact_link_urls
+	 *
+	 * @param string $url Contact link URL.
+	 */
+	public function test_preserves_contact_link_urls( string $url ): void {
+		$markdown = $this->converter->convert(
+			'<p><a href="' . esc_url( $url ) . '">Contact</a></p>',
+			'https://example.com/blog/my-post/'
+		);
+
+		$this->assertSame( '[Contact](' . $url . ')', $markdown );
+	}
+
+	/**
+	 * Provides email and telephone link URLs.
+	 *
+	 * @return array<string, array{string}> Contact link URLs.
+	 */
+	public function data_contact_link_urls(): array {
+		return array(
+			'email'              => array( 'mailto:editor@example.com' ),
+			'email with subject' => array( 'mailto:editor@example.com?subject=Hello' ),
+			'telephone'          => array( 'tel:7478856289' ),
+			'international'      => array( 'tel:+15550102030' ),
+		);
+	}
+
+	/**
+	 * Tests that unsupported schemes do not become Markdown links.
+	 */
+	public function test_omits_links_with_unsupported_schemes(): void {
+		$this->assertSame(
+			'Contact',
+			$this->converter->convert(
+				'<p><a href="javascript:alert(1)">Contact</a></p>',
+				'https://example.com/blog/my-post/'
+			)
+		);
+		$this->assertSame(
+			'Contact',
+			$this->converter->convert(
+				'<p><a href="data:text/plain,hello">Contact</a></p>',
+				'https://example.com/blog/my-post/'
+			)
+		);
 	}
 
 	/**
