@@ -226,16 +226,11 @@ body.settings_page_ai-wp-admin {
  * Get started guide: Wapuu leads the owner through connecting a provider,
  * choosing use cases and trying a tool.
  */
-// These design tokens were renamed in WordPress 7.1, so each falls back to its
-// 7.0 name and then to a fixed colour.
 // @todo Drop the fallbacks when WP7.0 is no longer supported.
 $guide-text: var(--wpds-color-foreground-content-neutral, var(--wpds-color-fg-content-neutral, #1e1e1e));
 $guide-text-weak: var(--wpds-color-foreground-content-neutral-weak, var(--wpds-color-fg-content-neutral-weak, #757575));
 $guide-surface: var(--wpds-color-background-surface-neutral-strong, var(--wpds-color-bg-surface-neutral-strong, #fff));
 
-// The open guide is wider than the list of settings below it, so its use
-// cases fit side by side. It is sized against the screen's content area, so
-// the settings column, and the room beside it for snackbars, stay as they were.
 div:has(> .ai-settings-page) {
 	container-type: inline-size;
 }
@@ -292,8 +287,6 @@ div:has(> .ai-settings-page) {
 	}
 }
 
-// The tracker shows where you are. It uses no theme colour, so it does not
-// read as something to click.
 .ai-get-started__step-number {
 	display: inline-flex;
 	align-items: center;
@@ -311,7 +304,6 @@ div:has(> .ai-settings-page) {
 	}
 }
 
-// Secondary actions share the underlined style of the page's own links.
 .ai-get-started__link {
 	appearance: none;
 	margin: 0;
@@ -380,12 +372,9 @@ div:has(> .ai-settings-page) {
 	gap: 12px;
 	margin-block-start: 16px;
 
-	// The columns follow the room the guide has: one, then two, then all the
-	// use cases in a row, or three and two when there are five of them.
 	@container (min-width: 520px) {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 
-		// An odd card out takes the whole row instead of half of it.
 		> :last-child:nth-child(odd) {
 			grid-column: 1 / -1;
 		}
@@ -398,8 +387,6 @@ div:has(> .ai-settings-page) {
 			grid-column: auto;
 		}
 
-		// Five use cases sit as a row of three and a row of two, and both
-		// rows fill the width, so that no card is left alone on a row.
 		&:has(> :nth-child(5):last-child) {
 			grid-template-columns: repeat(6, minmax(0, 1fr));
 
@@ -414,8 +401,6 @@ div:has(> .ai-settings-page) {
 	}
 }
 
-// Cards in a row share one height, with the add-on at the bottom, so the
-// use case names line up.
 .ai-get-started__card {
 	position: relative;
 	display: flex;
@@ -433,7 +418,6 @@ div:has(> .ai-settings-page) {
 		opacity: 0.6;
 	}
 
-	// The wp-admin checkbox styles add a bottom margin that breaks alignment.
 	input[type="checkbox"] {
 		flex: none;
 		margin: 0;
@@ -471,7 +455,6 @@ div:has(> .ai-settings-page) {
 		color: $guide-text-weak;
 	}
 
-	// The text fills the row, so the Auto badge sits at the card's edge.
 	.ai-get-started__card-text {
 		flex: 1 1 auto;
 	}
@@ -495,8 +478,6 @@ div:has(> .ai-settings-page) {
 	font-size: 14px;
 }
 
-// Wapuu's suggestion sits on the card's top edge, so the use case names
-// still line up across the row.
 .ai-get-started__suggested {
 	position: absolute;
 	inset-block-start: -11px;
@@ -504,7 +485,6 @@ div:has(> .ai-settings-page) {
 	display: flex;
 }
 
-// The Auto badge stays on the first line of its label.
 .ai-get-started__addon-label {
 	display: flex;
 	align-items: flex-start;

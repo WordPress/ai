@@ -30,10 +30,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Holds the state of the Get started guide and passes it to Settings > AI.
  *
- * The guide walks a site owner through three steps: connect an AI provider,
- * choose what AI helps with, and try a tool. Nothing is turned on until the
- * owner chooses it.
- *
  * @since x.x.x
  */
 final class Onboarding {
@@ -49,10 +45,6 @@ final class Onboarding {
 
 	/**
 	 * Option holding the IDs of the tools the guide turned on itself.
-	 *
-	 * Tools that were already on when their use case was chosen are not in
-	 * it, so the guide knows to leave them on when the use case is unticked.
-	 * A tool the owner switches on or off in the settings comes off it too.
 	 *
 	 * @since x.x.x
 	 *
@@ -368,10 +360,6 @@ final class Onboarding {
 	/**
 	 * Returns the user meta key that holds the hidden preference for this site.
 	 *
-	 * User meta is shared by every site of a network. The key carries the
-	 * site's table prefix, as core's editor preferences do, so hiding the
-	 * guide on one site leaves it alone on the others.
-	 *
 	 * @since x.x.x
 	 *
 	 * @return string The meta key for the current site.
@@ -427,10 +415,6 @@ final class Onboarding {
 
 	/**
 	 * Whether the guide is still leading the current user through setup.
-	 *
-	 * True from activation until use cases are chosen. A site that already has
-	 * tools turned on without the guide is treated as set up, so its owners are
-	 * not walked through setup again.
 	 *
 	 * @since x.x.x
 	 *
@@ -515,8 +499,6 @@ final class Onboarding {
 	public function add_page_data( $data ): array {
 		$data = is_array( $data ) ? $data : array();
 
-		// The settings page has usually asked the provider already, and each
-		// check can be a request to it, so its answer is reused when it is there.
 		$has_valid_credentials = isset( $data['hasValidCredentials'] ) && is_bool( $data['hasValidCredentials'] )
 			? $data['hasValidCredentials']
 			: has_valid_ai_credentials();
@@ -561,11 +543,6 @@ final class Onboarding {
 
 	/**
 	 * Returns the use case Wapuu suggests as the place to start.
-	 *
-	 * The first choice is a use case with a stable Feature the connected
-	 * providers can run, which is Image Generation by default. Failing that,
-	 * it is the first use case every tool of which will work, so the
-	 * suggestion never points at a tool that cannot run.
 	 *
 	 * @since x.x.x
 	 *
@@ -636,7 +613,7 @@ final class Onboarding {
 			return false;
 		}
 
-		// Text generation is not enough for the Workspace: a model must be able to call functions too.
+		// Workspace requires a model that can call functions.
 		if ( AI_Workspace::get_id() === $feature_id ) {
 			return Function_Calling_Support::is_available();
 		}
@@ -646,9 +623,6 @@ final class Onboarding {
 
 	/**
 	 * Whether the connected providers can serve a capability.
-	 *
-	 * Only image generation and text to speech are checked. Every other tool
-	 * in the guide needs text generation, which step one already requires.
 	 *
 	 * @since x.x.x
 	 *

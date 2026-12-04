@@ -25,9 +25,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Renders Wapuu's welcome on the Plugins screen and keeps Wapuu on the Connectors screen.
  *
- * The messages are shown to administrators only, are never modal, and stop
- * once use cases are chosen or the administrator hides the guide.
- *
  * @since x.x.x
  */
 final class Guide_Notices {
@@ -225,9 +222,6 @@ final class Guide_Notices {
 	 * to step two, and a small script makes that change as soon as the
 	 * provider is saved, without a reload.
 	 *
-	 * The Connectors screen hides admin notices, and anything pinned over the
-	 * screen could cover its buttons, so the message lives in the toolbar.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param \WP_Admin_Bar $admin_bar The toolbar instance.
@@ -304,14 +298,6 @@ final class Guide_Notices {
 	/**
 	 * Returns the AI providers that connect with an API key.
 	 *
-	 * The Connectors screen saves each key to a site setting, so the script
-	 * can tell a provider is connected by watching those settings. A key set
-	 * in an environment variable or constant never changes on the screen.
-	 *
-	 * Providers whose plugin is not active are included too. A new site has
-	 * none installed, and the Connectors screen installs a plugin and saves
-	 * its key without a reload.
-	 *
 	 * @since x.x.x
 	 *
 	 * @return list<array{settingName: string, name: string, isConnected: bool, isFixed: bool}>
@@ -330,9 +316,8 @@ final class Guide_Notices {
 				continue;
 			}
 
-			// A provider whose plugin is not active cannot be connected yet, even if
-			// a key from an earlier install is still stored. It stays in the list so
-			// the message changes when its plugin is installed here and a key is saved.
+			// A provider whose plugin is not active cannot be connected yet.
+			// It stays in the list so the message can change when it's active.
 			$source = 'none';
 			if ( is_connector_plugin_active( $connector ) ) {
 				$env_var_name  = $auth['env_var_name'] ?? '';
@@ -371,8 +356,6 @@ final class Guide_Notices {
 
 	/**
 	 * Returns the image markup for a Wapuu sprite.
-	 *
-	 * The sprite is decorative, so it carries an empty alt attribute.
 	 *
 	 * @since x.x.x
 	 *
@@ -422,11 +405,6 @@ final class Guide_Notices {
 
 	/**
 	 * Returns the styles that put Wapuu in core's AI plugin banner on Connectors.
-	 *
-	 * The banner is about this plugin and sits at the top of the screen, so
-	 * Wapuu takes the place of its decoration while setup is pending. If the
-	 * banner's markup changes, these rules stop matching and the banner keeps
-	 * its own look.
 	 *
 	 * @since x.x.x
 	 *

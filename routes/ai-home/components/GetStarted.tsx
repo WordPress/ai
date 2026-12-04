@@ -187,8 +187,6 @@ function getToolsOnLabel( count: number ): string {
 /**
  * A secondary action, shown in the same underlined style as the page's links.
  *
- * It stays a button because it acts on the page instead of leaving it.
- *
  * @param props           The component props.
  * @param props.onClick   Called when the action is chosen.
  * @param props.disabled  Whether the action is unavailable, such as while saving.
@@ -442,10 +440,6 @@ function UseCaseCard( {
 /**
  * The Get started guide on Settings > AI.
  *
- * Wapuu leads the site owner through three steps: connect an AI provider,
- * choose what AI helps with, and try a tool. Nothing is turned on until the
- * owner chooses it, and the guide can be hidden at any point.
- *
  * @param props                     The component props.
  * @param props.onboarding          Guide data passed from PHP.
  * @param props.hasCredentials      Whether any AI provider has credentials.
@@ -509,7 +503,6 @@ export function GetStarted( {
 		if ( ! isChoosing ) {
 			setChosen( selected );
 		}
-		// `selectedKey` stands in for `selected`, which is a new array each render.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [ selectedKey, isChoosing ] );
 
@@ -519,15 +512,9 @@ export function GetStarted( {
 	} else if ( isChoosing || selected.length === 0 ) {
 		step = 'choose';
 	} else if ( ! completed || isLeaving ) {
-		// Following a Try it link finishes the tour, and that is saved
-		// before the page leaves. The guide stays as it is in the meantime,
-		// so it does not redraw under the owner on the way out.
 		step = 'try';
 	}
 
-	// A browser can keep this page as it was left and show it again when the
-	// owner comes back with the Back button. That is a new visit, so the
-	// guide catches up with the finished tour.
 	useEffect( () => {
 		const onPageShow = ( event: PageTransitionEvent ) => {
 			if ( event.persisted ) {
@@ -538,10 +525,6 @@ export function GetStarted( {
 		return () => window.removeEventListener( 'pageshow', onPageShow );
 	}, [] );
 
-	// Move focus to the heading when the step changes, so keyboard and screen
-	// reader users land on the new content instead of a removed button. The
-	// closed line has no heading, so the button that opens the guide takes
-	// the focus there.
 	const previousStep = useRef< string >( `${ step }:${ isExpanded }` );
 	useEffect( () => {
 		const current = `${ step }:${ isExpanded }`;
@@ -552,8 +535,6 @@ export function GetStarted( {
 	}, [ step, isExpanded ] );
 
 	const persistHidden = useCallback( ( hidden: boolean ) => {
-		// Hiding the guide is a personal preference, so a failed save only
-		// means the guide shows again on the next visit.
 		apiFetch( {
 			path: '/wp/v2/users/me',
 			method: 'POST',
@@ -575,8 +556,6 @@ export function GetStarted( {
 		persistHidden( false );
 	}, [ enabledCount, persistHidden, selected.length ] );
 
-	// Cancel goes back to where the owner was: the closed line when the
-	// guide was opened from there, otherwise the step before.
 	const cancelChoosing = useCallback( () => {
 		setChosen( selected );
 		if ( wasClosed ) {
@@ -584,7 +563,6 @@ export function GetStarted( {
 			return;
 		}
 		setIsChoosing( false );
-		// `selectedKey` stands in for `selected`, which is a new array each render.
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [ hideGuide, selectedKey, wasClosed ] );
 
@@ -629,8 +607,6 @@ export function GetStarted( {
 		normalizeChosen( useCases, selected ).join( ',' );
 
 	const saveChoices = useCallback( async () => {
-		// Stay on this step until the save succeeds, since the saved choices
-		// update optimistically and would otherwise move the guide on early.
 		setIsChoosing( true );
 		setIsSaving( true );
 		const edits = buildUseCaseEdits( useCases, selected, chosen, {
@@ -662,9 +638,7 @@ export function GetStarted( {
 			setAddedIds( added );
 			setIsChoosing( false );
 			setWasClosed( false );
-			// Saving with nothing chosen leaves the guide on this step with
-			// its button disabled, so focus goes back to the heading, as it
-			// does when a save moves the guide to another step.
+
 			if ( normalizeChosen( useCases, chosen ).length === 0 ) {
 				headingRef.current?.focus();
 			}

@@ -14,7 +14,6 @@ export interface UseCaseAddon {
 	label: string;
 	description: string;
 	features: string[];
-	/** Short phrase for what the automatic tool does, such as "comment checks". */
 	status: string;
 }
 
@@ -23,7 +22,6 @@ export interface UseCase {
 	label: string;
 	description: string;
 	sprite: string;
-	/** The sentence Wapuu uses to suggest this use case, when it has one. */
 	suggestion: string;
 	features: string[];
 	unsupported: string[];
@@ -33,15 +31,12 @@ export interface UseCase {
 
 export interface OnboardingData {
 	useCases: UseCase[];
-	/** The ID of the use case Wapuu suggests starting with, or an empty string. */
 	suggested: string;
 	selected: string[];
-	/** The IDs of the tools the guide turned on itself. */
 	guideFeatures: string[];
 	completed: boolean;
 	hidden: boolean;
 	enabledCount: number;
-	/** The IDs of the tools that were on when the page was built. */
 	enabledFeatures: string[];
 	providerName: string;
 	sprites: Record< string, string >;
@@ -204,8 +199,6 @@ export function getFeatureSettingName( featureId: string ): string {
 /**
  * Returns the feature IDs that a set of chosen use cases and add-ons turns on.
  *
- * An add-on only counts when its use case is chosen too.
- *
  * @param useCases The use case definitions.
  * @param chosen   The chosen use case and add-on IDs.
  * @return The feature IDs, without duplicates.
@@ -243,16 +236,6 @@ export interface ToolState {
 
 /**
  * Builds the settings edits that move from one set of choices to another.
- *
- * A save acts only on what changed. Tools the new choices add are turned on,
- * and the ones that were off are noted as turned on by the guide. Of the
- * tools the new choices drop, the ones the guide turned on are turned off. A
- * tool that was already on when its use case was chosen is the owner's own
- * choice, so it is left on.
- *
- * Tools of a use case that stays chosen are left as they are, so one the
- * owner has since switched off stays off. It also comes off the guide's
- * list, since the guide no longer has it on.
  *
  * @param useCases The use case definitions.
  * @param previous The previously saved use case and add-on IDs.
@@ -329,10 +312,6 @@ export function countChosenToolsOn(
 /**
  * Takes tools the owner switched by hand off the guide's list.
  *
- * A tool switched on or off in the settings is the owner's own choice from
- * then on, so a later change of use cases leaves it as it is. Edits from the
- * guide carry the list themselves and are returned unchanged.
- *
  * @param edits        The settings edits about to be saved.
  * @param guideEnabled The IDs of the tools the guide turned on itself.
  * @return The edits, with the shorter list when a listed tool is among them.
@@ -358,9 +337,6 @@ export function releaseToolsSwitchedByHand(
 
 /**
  * Returns the use cases a change adds that have a tool to try.
- *
- * Add-ons are left out: they run on their own, so adding one gives the owner
- * nothing new to click.
  *
  * @param useCases The use case definitions.
  * @param previous The previously saved use case and add-on IDs.

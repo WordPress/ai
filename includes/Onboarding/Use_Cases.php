@@ -21,11 +21,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Defines the use cases a site owner can choose in the Get started guide.
  *
- * A use case is a named group of Features and Experiments that are turned on
- * together. A use case can carry one add-on: a tool that runs on its own once
- * enabled, which is offered separately so that it is never turned on by a
- * broader choice.
- *
  * @since x.x.x
  */
 final class Use_Cases {
@@ -181,9 +176,7 @@ final class Use_Cases {
 		 * unticked choice under its use case. An add-on's `status` is a short
 		 * lowercase phrase for the "Running on their own" line, such as
 		 * "comment checks". A use case's optional `suggestion` is the sentence
-		 * Wapuu uses when suggesting it as the place to start. Features that
-		 * are not registered are removed, and a use case left with no features
-		 * is not shown.
+		 * Wapuu uses when suggesting it as the place to start.
 		 *
 		 * @since x.x.x
 		 *
@@ -355,11 +348,6 @@ final class Use_Cases {
 
 	/**
 	 * Checks whether the site has what a tool needs before it can do anything.
-	 *
-	 * Content Gap Suggestions works from the search terms an analytics source
-	 * reports, and its Dashboard widget only appears with one. Without one the
-	 * guide would turn on and count a tool the site owner cannot find, so the
-	 * tool stays in the full settings list instead.
 	 *
 	 * @since x.x.x
 	 *
