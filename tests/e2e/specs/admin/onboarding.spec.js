@@ -257,15 +257,32 @@ test.describe( 'Get started guide', () => {
 			.boundingBox();
 		expect( guideBox.width ).toBeGreaterThan( listBox.width + 100 );
 
-		const cardTops = await guide
+		// Five use cases sit as a row of three and a row of two, and both
+		// rows fill the width, so no card is left alone on a row.
+		const cardBoxes = await guide
 			.locator( '.ai-get-started__card' )
 			.evaluateAll( ( cards ) =>
-				cards.map( ( card ) =>
-					Math.round( card.getBoundingClientRect().top )
-				)
+				cards.map( ( card ) => {
+					const box = card.getBoundingClientRect();
+					return {
+						top: Math.round( box.top ),
+						left: Math.round( box.left ),
+						right: Math.round( box.right ),
+					};
+				} )
 			);
-		expect( cardTops ).toHaveLength( 4 );
-		expect( new Set( cardTops ).size ).toBe( 1 );
+		expect( cardBoxes ).toHaveLength( 5 );
+
+		const cardTops = cardBoxes.map( ( box ) => box.top );
+		expect( new Set( cardTops.slice( 0, 3 ) ).size ).toBe( 1 );
+		expect( new Set( cardTops.slice( 3 ) ).size ).toBe( 1 );
+		expect( cardTops[ 3 ] ).toBeGreaterThan( cardTops[ 0 ] );
+		expect(
+			Math.abs( cardBoxes[ 3 ].left - cardBoxes[ 0 ].left )
+		).toBeLessThanOrEqual( 1 );
+		expect(
+			Math.abs( cardBoxes[ 4 ].right - cardBoxes[ 2 ].right )
+		).toBeLessThanOrEqual( 1 );
 
 		// Wapuu suggests one place to start, without choosing it.
 		await expect( guide.getByText( 'Wapuu suggests' ) ).toHaveCount( 1 );
@@ -363,6 +380,60 @@ test.describe( 'Get started guide', () => {
 		await expect(
 			page.getByRole( 'checkbox', { name: 'Title Generation' } )
 		).toBeChecked();
+	} );
+
+	test( 'Offers the Workspace as a use case and links to it', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const chatCard = guide
+			.locator( '.ai-get-started__card' )
+			.filter( { hasText: 'Chat about your site' } );
+		const chat = guide.getByRole( 'checkbox', {
+			name: 'Chat about your site',
+		} );
+
+		// It is offered like the other use cases: unticked, and without
+		// taking Wapuu's suggestion.
+		await expect( chatCard ).toContainText(
+			'Ask questions in the Workspace, with changes for you to approve'
+		);
+		await expect( chat ).toBeEnabled();
+		await expect( chat ).not.toBeChecked();
+		await expect( chatCard.getByText( 'Wapuu suggests' ) ).toHaveCount( 0 );
+
+		await chat.check();
+		await guide
+			.getByRole( 'button', { name: 'Turn on 1 use case' } )
+			.click();
+
+		await expect(
+			guide.getByRole( 'heading', {
+				name: '1 tool is on. Let me show you the first one.',
+			} )
+		).toBeVisible();
+
+		const settings = await getSettings( requestUtils );
+		expect( settings.wpai_onboarding_use_cases ).toEqual( [ 'chat' ] );
+		expect( settings[ 'wpai_feature_ai-workspace_enabled' ] ).toBe( true );
+		expect( settings.wpai_onboarding_enabled_features ).toEqual( [
+			'ai-workspace',
+		] );
+
+		// The next step is the Workspace itself.
+		const startHere = guide.locator( '.ai-get-started__start' );
+		await expect(
+			startHere.getByText( 'Ask about your site' )
+		).toBeVisible();
+		await startHere
+			.getByRole( 'link', { name: 'Open the Workspace' } )
+			.click();
+		await page.waitForURL( /admin\.php\?page=ai-workspace/ );
+		await expect( page.locator( '.ai-workspace__empty' ) ).toBeVisible();
 	} );
 
 	test( 'Changing use cases turns off only what the guide turned on', async ( {

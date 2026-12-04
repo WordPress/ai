@@ -11,6 +11,9 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Onboarding;
 
+use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
+use WordPress\AI\Experiments\AI_Workspace\Admin_Page as Workspace_Page;
+use WordPress\AI\Experiments\AI_Workspace\Function_Calling_Support;
 use WordPress\AI\Features\Registry;
 use WordPress\AI\Settings\Settings_Registration;
 
@@ -530,6 +533,11 @@ final class Onboarding {
 				? $this->get_unsupported_feature_labels( $use_case['features'] )
 				: array();
 
+			// The Workspace has its own access rules, so its link is only for people who can open it.
+			if ( null !== $use_case['try'] && Workspace_Page::url() === $use_case['try']['url'] && ! AI_Workspace::user_can_use() ) {
+				$use_case['try'] = null;
+			}
+
 			$use_cases[] = $use_case;
 		}
 
@@ -572,7 +580,7 @@ final class Onboarding {
 					continue;
 				}
 
-				if ( ! $this->is_capability_supported( $feature->get_capability() ) ) {
+				if ( ! $this->is_feature_supported( $feature_id, $feature->get_capability() ) ) {
 					continue;
 				}
 
@@ -604,7 +612,7 @@ final class Onboarding {
 
 		foreach ( $feature_ids as $feature_id ) {
 			$feature = $this->registry->get_feature( $feature_id );
-			if ( null === $feature || $this->is_capability_supported( $feature->get_capability() ) ) {
+			if ( null === $feature || $this->is_feature_supported( $feature_id, $feature->get_capability() ) ) {
 				continue;
 			}
 
@@ -612,6 +620,28 @@ final class Onboarding {
 		}
 
 		return $labels;
+	}
+
+	/**
+	 * Whether the connected providers can run a feature.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $feature_id The feature ID.
+	 * @param string $capability The capability the feature needs, such as `image_generation`.
+	 * @return bool True when the feature can run.
+	 */
+	private function is_feature_supported( string $feature_id, string $capability ): bool {
+		if ( ! $this->is_capability_supported( $capability ) ) {
+			return false;
+		}
+
+		// Text generation is not enough for the Workspace: a model must be able to call functions too.
+		if ( AI_Workspace::get_id() === $feature_id ) {
+			return Function_Calling_Support::is_available();
+		}
+
+		return true;
 	}
 
 	/**

@@ -46,8 +46,11 @@ In the second step you pick one or more use cases, and each one turns on a group
 | Edit and translate | Content Resizing, Content Classification, Editorial Notes, Editorial Updates, Revision Change Summary, Content Translation | |
 | Images and audio | Image Generation and Editing, Alt Text Generation, Text to Speech | |
 | Comments | Suggest Reply | Comment Moderation |
+| Chat about your site | AI Workspace | |
 
 Nothing is turned on until you choose it. The first time through, Wapuu suggests one use case to start with: "Images and audio" when your provider can generate images, because Image Generation and Editing is the plugin's stable Feature, and "Write and publish" otherwise. The suggestion is a badge on the card, and the box stays unticked until you tick it.
+
+"Chat about your site" turns on the AI Workspace, a screen where you ask questions about your site and approve any change before it is made. It needs a provider with a model that can call functions; when yours has none, the card says it needs another provider and cannot be ticked.
 
 The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone. Once you switch a tool on or off yourself in the list below the guide, it stays as you set it when your use cases change. A use case whose tools you turned on yourself says so on its card ("Already on", or "2 of 5 already on" when only some are), and its box stays unticked until you choose it in the guide.
 

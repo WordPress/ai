@@ -9,6 +9,7 @@ namespace WordPress\AI\Tests\Integration\Includes\Onboarding;
 
 use WP_UnitTestCase;
 use WordPress\AI\Abstracts\Abstract_Feature;
+use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Features\Registry;
 use WordPress\AI\Onboarding\Onboarding;
 
@@ -73,6 +74,28 @@ class Onboarding_Test_Image_Generation extends Onboarding_Test_Title_Generation 
 			'description' => 'A stub feature for the onboarding tests.',
 			'stability'   => 'stable',
 			'capability'  => 'image_generation',
+		);
+	}
+}
+
+/**
+ * Stub for the AI Workspace, which needs a provider that can call functions.
+ */
+class Onboarding_Test_Workspace extends Onboarding_Test_Title_Generation {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'ai-workspace';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function load_metadata(): array {
+		return array(
+			'label'       => 'AI Workspace',
+			'description' => 'A stub feature for the onboarding tests.',
 		);
 	}
 }
@@ -146,6 +169,9 @@ class OnboardingTest extends WP_UnitTestCase {
 		remove_all_filters( 'wpai_has_ai_credentials' );
 		remove_all_filters( 'wpai_pre_has_valid_credentials_check' );
 		remove_all_filters( 'wpai_has_image_generation_support' );
+		remove_all_filters( 'wpai_has_function_calling_support' );
+		delete_option( Feature_Access::enabled_option( 'ai-workspace' ) );
+		delete_option( Feature_Access::roles_option( 'ai-workspace' ) );
 		has_image_generation_support( true );
 
 		parent::tearDown();
@@ -539,6 +565,80 @@ class OnboardingTest extends WP_UnitTestCase {
 		$data = $this->onboarding->add_page_data( array() );
 
 		$this->assertSame( '', $data['onboarding']['suggested'] );
+	}
+
+	/**
+	 * Returns the Workspace use case for a site with a connected provider.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param bool $can_call_functions Whether the connected provider has a model that can call functions.
+	 * @return array<string, mixed> The use case as it is passed to the page.
+	 */
+	private function get_workspace_use_case( bool $can_call_functions ): array {
+		add_filter( 'wpai_has_ai_credentials', '__return_true' );
+		add_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
+		add_filter( 'wpai_has_function_calling_support', $can_call_functions ? '__return_true' : '__return_false' );
+
+		$registry = new Registry();
+		$registry->register_feature( new Onboarding_Test_Title_Generation() );
+		$registry->register_feature( new Onboarding_Test_Workspace() );
+
+		$onboarding = ( new Onboarding( $registry ) )->add_page_data( array() )['onboarding'];
+
+		$this->assertSame( array( 'write-publish', 'chat' ), wp_list_pluck( $onboarding['useCases'], 'id' ) );
+		$this->assertSame( 'write-publish', $onboarding['suggested'], 'Wapuu does not suggest starting in the Workspace.' );
+
+		return $onboarding['useCases'][1];
+	}
+
+	/**
+	 * Tests that the Workspace is offered when the provider can call functions.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_workspace_is_supported_when_the_provider_can_call_functions(): void {
+		$use_case = $this->get_workspace_use_case( true );
+
+		$this->assertSame( array(), $use_case['unsupported'] );
+		$this->assertSame( admin_url( 'admin.php?page=ai-workspace' ), $use_case['try']['url'] );
+	}
+
+	/**
+	 * Tests that the Workspace is marked as needing another provider when no model can call functions.
+	 *
+	 * Text generation alone is not enough for it, so the usual capability check would let it through.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_workspace_is_unsupported_when_the_provider_cannot_call_functions(): void {
+		$use_case = $this->get_workspace_use_case( false );
+
+		$this->assertSame( array( 'AI Workspace' ), $use_case['unsupported'] );
+	}
+
+	/**
+	 * Tests that the link into the Workspace is left out for someone who cannot open it.
+	 *
+	 * The Workspace has its own access rules, and an administrator can be left out of them.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_workspace_link_is_left_out_for_someone_who_cannot_open_it(): void {
+		update_option( Feature_Access::enabled_option( 'ai-workspace' ), true );
+		update_option( Feature_Access::roles_option( 'ai-workspace' ), array( 'editor' ) );
+
+		$use_case = $this->get_workspace_use_case( true );
+
+		$this->assertNull( $use_case['try'] );
+		$this->assertSame( array(), $use_case['unsupported'], 'The use case can still be turned on for the people who may use it.' );
+
+		// Back in the list of roles, the link returns.
+		update_option( Feature_Access::roles_option( 'ai-workspace' ), array( 'administrator' ) );
+
+		$use_case = $this->get_workspace_use_case( true );
+
+		$this->assertSame( admin_url( 'admin.php?page=ai-workspace' ), $use_case['try']['url'] );
 	}
 
 	/**

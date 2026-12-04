@@ -69,6 +69,18 @@ class Use_Cases_Test_Suggest_Reply extends Use_Cases_Test_Feature {
 }
 
 /**
+ * Stub for the AI Workspace.
+ */
+class Use_Cases_Test_Workspace extends Use_Cases_Test_Feature {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'ai-workspace';
+	}
+}
+
+/**
  * Use_Cases test case.
  *
  * @covers \WordPress\AI\Onboarding\Use_Cases
@@ -213,6 +225,32 @@ class Use_CasesTest extends WP_UnitTestCase {
 			$this->assertNotContains( 'type-ahead', $use_case['features'] );
 			$this->assertNotContains( 'comment-moderation', $use_case['features'] );
 		}
+	}
+
+	/**
+	 * Tests that the Workspace is offered as its own use case, after the others.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_workspace_is_offered_as_the_chat_use_case(): void {
+		$use_cases = new Use_Cases(
+			$this->get_registry( new Use_Cases_Test_Title_Generation(), new Use_Cases_Test_Suggest_Reply(), new Use_Cases_Test_Workspace() )
+		);
+
+		$all = $use_cases->get_all();
+
+		$this->assertSame( array( 'write-publish', 'comments', 'chat' ), wp_list_pluck( $all, 'id' ) );
+
+		$chat = $all[2];
+
+		$this->assertSame( 'Chat about your site', $chat['label'] );
+		$this->assertSame( 'Ask questions in the Workspace, with changes for you to approve', $chat['description'] );
+		$this->assertSame( array( 'ai-workspace' ), $chat['features'] );
+		$this->assertSame( 'working', $chat['sprite'] );
+		$this->assertNull( $chat['addon'] );
+		$this->assertSame( '', $chat['suggestion'], 'Wapuu keeps suggesting a use case with a stable Feature.' );
+		$this->assertSame( admin_url( 'admin.php?page=ai-workspace' ), $chat['try']['url'] );
+		$this->assertSame( 'Open the Workspace', $chat['try']['linkText'] );
 	}
 
 	/**

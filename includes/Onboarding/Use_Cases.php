@@ -11,6 +11,7 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Onboarding;
 
+use WordPress\AI\Experiments\AI_Workspace\Admin_Page as Workspace_Page;
 use WordPress\AI\Features\Registry;
 
 // Exit if accessed directly.
@@ -151,6 +152,20 @@ final class Use_Cases {
 					'description' => __( 'Hover a comment and choose Suggest Reply. You edit the draft before it is sent.', 'ai' ),
 					'url'         => admin_url( 'edit-comments.php' ),
 					'linkText'    => __( 'Go to Comments', 'ai' ),
+				),
+			),
+			array(
+				'id'          => 'chat',
+				'label'       => __( 'Chat about your site', 'ai' ),
+				'description' => __( 'Ask questions in the Workspace, with changes for you to approve', 'ai' ),
+				'sprite'      => 'working',
+				'features'    => array( 'ai-workspace' ),
+				'addon'       => null,
+				'try'         => array(
+					'label'       => __( 'Ask about your site', 'ai' ),
+					'description' => __( 'Open the Workspace and ask a question. Nothing on your site changes until you approve it.', 'ai' ),
+					'url'         => Workspace_Page::url(),
+					'linkText'    => __( 'Open the Workspace', 'ai' ),
 				),
 			),
 		);

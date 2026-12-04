@@ -381,13 +381,36 @@ div:has(> .ai-settings-page) {
 	margin-block-start: 16px;
 
 	// The columns follow the room the guide has: one, then two, then all the
-	// use cases in a row.
+	// use cases in a row, or three and two when there are five of them.
 	@container (min-width: 520px) {
 		grid-template-columns: repeat(2, minmax(0, 1fr));
+
+		// An odd card out takes the whole row instead of half of it.
+		> :last-child:nth-child(odd) {
+			grid-column: 1 / -1;
+		}
 	}
 
 	@container (min-width: 920px) {
 		grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+
+		> :last-child:nth-child(odd) {
+			grid-column: auto;
+		}
+
+		// Five use cases sit as a row of three and a row of two, and both
+		// rows fill the width, so that no card is left alone on a row.
+		&:has(> :nth-child(5):last-child) {
+			grid-template-columns: repeat(6, minmax(0, 1fr));
+
+			> * {
+				grid-column: span 2;
+			}
+
+			> :nth-child(n + 4) {
+				grid-column: span 3;
+			}
+		}
 	}
 }
 
