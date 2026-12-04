@@ -7,7 +7,7 @@
  */
 import { Button, TextareaControl, Notice } from '@wordpress/components';
 import { update } from '@wordpress/icons';
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import type { DataFormControlProps } from '@wordpress/dataviews/wp';
 
@@ -46,6 +46,7 @@ export function MediaEditorAltTextControl( {
 	const [ showDecorativeNotice, setShowDecorativeNotice ] =
 		useState< boolean >( false );
 	const [ error, setError ] = useState< string | null >( null );
+	const generateButtonRef = useRef< HTMLButtonElement >( null );
 
 	const hasExistingAlt =
 		typeof currentAlt === 'string' && currentAlt.trim().length > 0;
@@ -108,7 +109,13 @@ export function MediaEditorAltTextControl( {
 			{ /* Generation error notice. */ }
 			{ error && (
 				<div style={ { marginTop: '12px' } }>
-					<Notice status="error" onRemove={ () => setError( null ) }>
+					<Notice
+						status="error"
+						onRemove={ () => {
+							setError( null );
+							generateButtonRef.current?.focus();
+						} }
+					>
 						{ error }
 					</Notice>
 				</div>
@@ -117,6 +124,7 @@ export function MediaEditorAltTextControl( {
 			{ /* Generate / Regenerate button. */ }
 			{ canGenerate && (
 				<Button
+					ref={ generateButtonRef }
 					variant="secondary"
 					onClick={ handleGenerate }
 					disabled={ isGenerating || isDisabled }
