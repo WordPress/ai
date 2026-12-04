@@ -98,7 +98,7 @@ class Custom_Abilities extends Abstract_Feature {
 		 * nothing from the package's manifest does. The Registrar's treatment
 		 * of core-provided abilities is unaffected either way.
 		 *
-		 * @since 1.6.0
+		 * @since x.x.x
 		 *
 		 * @param bool $register True to register the package abilities. Default true.
 		 */
