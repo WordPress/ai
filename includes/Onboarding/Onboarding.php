@@ -45,6 +45,18 @@ final class Onboarding {
 	public const OPTION_USE_CASES = 'wpai_onboarding_use_cases';
 
 	/**
+	 * Option holding the IDs of the tools the guide turned on itself.
+	 *
+	 * Tools that were already on when their use case was chosen are not in
+	 * it, so the guide knows to leave them on when the use case is unticked.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	public const OPTION_GUIDE_FEATURES = 'wpai_onboarding_enabled_features';
+
+	/**
 	 * Option recording that the guide's last step was finished or skipped.
 	 *
 	 * @since x.x.x
@@ -206,6 +218,24 @@ final class Onboarding {
 
 		register_setting(
 			Settings_Registration::OPTION_GROUP,
+			self::OPTION_GUIDE_FEATURES,
+			array(
+				'type'              => 'array',
+				'default'           => array(),
+				'sanitize_callback' => array( $this, 'sanitize_guide_feature_ids' ),
+				'show_in_rest'      => array(
+					'schema' => array(
+						'type'  => 'array',
+						'items' => array(
+							'type' => 'string',
+						),
+					),
+				),
+			)
+		);
+
+		register_setting(
+			Settings_Registration::OPTION_GROUP,
 			self::OPTION_COMPLETED,
 			array(
 				'type'              => 'boolean',
@@ -267,6 +297,38 @@ final class Onboarding {
 	}
 
 	/**
+	 * Keeps only the IDs of tools that a use case or add-on can turn on.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $value The submitted value.
+	 * @return list<string> The sanitized tool IDs.
+	 */
+	public function sanitize_guide_feature_ids( $value ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$allowed = array();
+
+		foreach ( $this->use_cases->get_all() as $use_case ) {
+			$allowed = array_merge( $allowed, $use_case['features'], $use_case['addon']['features'] ?? array() );
+		}
+
+		$ids = array();
+
+		foreach ( $value as $id ) {
+			if ( ! is_string( $id ) || ! in_array( $id, $allowed, true ) || in_array( $id, $ids, true ) ) {
+				continue;
+			}
+
+			$ids[] = $id;
+		}
+
+		return $ids;
+	}
+
+	/**
 	 * Returns the chosen use case and add-on IDs.
 	 *
 	 * @since x.x.x
@@ -275,6 +337,17 @@ final class Onboarding {
 	 */
 	public function get_selected_ids(): array {
 		return $this->sanitize_use_case_ids( get_option( self::OPTION_USE_CASES, array() ) );
+	}
+
+	/**
+	 * Returns the IDs of the tools the guide turned on itself.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return list<string> The tool IDs.
+	 */
+	public function get_guide_feature_ids(): array {
+		return $this->sanitize_guide_feature_ids( get_option( self::OPTION_GUIDE_FEATURES, array() ) );
 	}
 
 	/**
@@ -317,6 +390,27 @@ final class Onboarding {
 	}
 
 	/**
+	 * Returns the IDs of the Features and Experiments that are turned on.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return list<string> The IDs of the enabled features.
+	 */
+	public function get_enabled_feature_ids(): array {
+		$ids = array();
+
+		foreach ( $this->registry->get_all_features() as $feature ) {
+			if ( ! get_option( 'wpai_feature_' . $feature::get_id() . '_enabled', false ) ) {
+				continue;
+			}
+
+			$ids[] = $feature::get_id();
+		}
+
+		return $ids;
+	}
+
+	/**
 	 * Counts the Features and Experiments that are turned on.
 	 *
 	 * @since x.x.x
@@ -324,17 +418,7 @@ final class Onboarding {
 	 * @return int The number of enabled features.
 	 */
 	public function count_enabled_features(): int {
-		$count = 0;
-
-		foreach ( $this->registry->get_all_features() as $feature ) {
-			if ( ! get_option( 'wpai_feature_' . $feature::get_id() . '_enabled', false ) ) {
-				continue;
-			}
-
-			++$count;
-		}
-
-		return $count;
+		return count( $this->get_enabled_feature_ids() );
 	}
 
 	/**
@@ -448,15 +532,19 @@ final class Onboarding {
 			$use_cases[] = $use_case;
 		}
 
+		$enabled_feature_ids = $this->get_enabled_feature_ids();
+
 		$data['onboarding'] = array(
-			'useCases'     => $use_cases,
-			'suggested'    => $has_valid_credentials ? $this->get_suggested_use_case_id( $use_cases ) : '',
-			'selected'     => $this->get_selected_ids(),
-			'completed'    => $this->is_completed(),
-			'hidden'       => $this->is_hidden_for_current_user(),
-			'enabledCount' => $this->count_enabled_features(),
-			'providerName' => has_ai_credentials() ? $this->get_connected_provider_name() : '',
-			'sprites'      => $sprites,
+			'useCases'        => $use_cases,
+			'suggested'       => $has_valid_credentials ? $this->get_suggested_use_case_id( $use_cases ) : '',
+			'selected'        => $this->get_selected_ids(),
+			'guideFeatures'   => $this->get_guide_feature_ids(),
+			'completed'       => $this->is_completed(),
+			'hidden'          => $this->is_hidden_for_current_user(),
+			'enabledCount'    => count( $enabled_feature_ids ),
+			'enabledFeatures' => $enabled_feature_ids,
+			'providerName'    => has_ai_credentials() ? $this->get_connected_provider_name() : '',
+			'sprites'         => $sprites,
 		);
 
 		return $data;

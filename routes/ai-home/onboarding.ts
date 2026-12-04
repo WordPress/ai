@@ -36,14 +36,19 @@ export interface OnboardingData {
 	/** The ID of the use case Wapuu suggests starting with, or an empty string. */
 	suggested: string;
 	selected: string[];
+	/** The IDs of the tools the guide turned on itself. */
+	guideFeatures: string[];
 	completed: boolean;
 	hidden: boolean;
 	enabledCount: number;
+	/** The IDs of the tools that were on when the page was built. */
+	enabledFeatures: string[];
 	providerName: string;
 	sprites: Record< string, string >;
 }
 
 export const USE_CASES_SETTING = 'wpai_onboarding_use_cases';
+export const GUIDE_FEATURES_SETTING = 'wpai_onboarding_enabled_features';
 export const COMPLETED_SETTING = 'wpai_onboarding_completed';
 export const HIDDEN_USER_META = 'wpai_onboarding_guide_hidden';
 
@@ -176,10 +181,12 @@ export function parseOnboardingData( value: unknown ): OnboardingData | null {
 		sprites,
 		suggested: toStringValue( raw.suggested ),
 		selected: toStringList( raw.selected ),
+		guideFeatures: toStringList( raw.guideFeatures ),
 		completed: Boolean( raw.completed ),
 		hidden: Boolean( raw.hidden ),
 		enabledCount:
 			typeof raw.enabledCount === 'number' ? raw.enabledCount : 0,
+		enabledFeatures: toStringList( raw.enabledFeatures ),
 		providerName: toStringValue( raw.providerName ),
 	};
 }
@@ -225,35 +232,62 @@ export function getChosenFeatureIds(
 }
 
 /**
+ * Which tools are on, and which of them the guide turned on itself.
+ */
+export interface ToolState {
+	/** The IDs of the tools that are on now. */
+	enabled: string[];
+	/** The IDs of the tools the guide turned on itself. */
+	guideEnabled: string[];
+}
+
+/**
  * Builds the settings edits that move from one set of choices to another.
  *
- * Tools in the new choices are turned on. Tools that only the previous choices
- * turned on are turned off. Tools the guide never turned on are left alone.
+ * Tools in the new choices are turned on, and the ones that were off are
+ * noted as turned on by the guide. Of the tools that only the previous
+ * choices covered, the ones the guide turned on are turned off. A tool that
+ * was already on when its use case was chosen is the owner's own choice, so
+ * it is left on.
  *
  * @param useCases The use case definitions.
  * @param previous The previously saved use case and add-on IDs.
  * @param next     The newly chosen use case and add-on IDs.
+ * @param tools    Which tools are on, and which the guide turned on.
  * @return The edits to save, keyed by setting name.
  */
 export function buildUseCaseEdits(
 	useCases: UseCase[],
 	previous: string[],
-	next: string[]
+	next: string[],
+	tools: ToolState
 ): Record< string, unknown > {
 	const edits: Record< string, unknown > = {};
 	const nextFeatureIds = getChosenFeatureIds( useCases, next );
+	const guideEnabled: string[] = [];
 
 	for ( const featureId of getChosenFeatureIds( useCases, previous ) ) {
-		if ( ! nextFeatureIds.includes( featureId ) ) {
+		if (
+			! nextFeatureIds.includes( featureId ) &&
+			tools.guideEnabled.includes( featureId )
+		) {
 			edits[ getFeatureSettingName( featureId ) ] = false;
 		}
 	}
 
 	for ( const featureId of nextFeatureIds ) {
 		edits[ getFeatureSettingName( featureId ) ] = true;
+
+		if (
+			! tools.enabled.includes( featureId ) ||
+			tools.guideEnabled.includes( featureId )
+		) {
+			guideEnabled.push( featureId );
+		}
 	}
 
 	edits[ USE_CASES_SETTING ] = normalizeChosen( useCases, next );
+	edits[ GUIDE_FEATURES_SETTING ] = guideEnabled;
 
 	return edits;
 }

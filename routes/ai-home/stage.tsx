@@ -64,6 +64,7 @@ import type { Role } from './hooks/use-roles-users';
 import { useSettingsImportExport } from './hooks/use-settings-import-export';
 import {
 	COMPLETED_SETTING,
+	GUIDE_FEATURES_SETTING,
 	USE_CASES_SETTING,
 	parseOnboardingData,
 	toStringList,
@@ -866,6 +867,14 @@ function AISettingsPage() {
 				: ( onboarding?.selected ?? [] ),
 		[ onboarding, onboardingSelectedValue ]
 	);
+	const guideFeaturesValue = editedRecord?.[ GUIDE_FEATURES_SETTING ];
+	const guideFeatureIds = useMemo(
+		() =>
+			Array.isArray( guideFeaturesValue )
+				? toStringList( guideFeaturesValue )
+				: ( onboarding?.guideFeatures ?? [] ),
+		[ onboarding, guideFeaturesValue ]
+	);
 	// A setting saved as false comes back from the REST API as null, which
 	// still means "not finished". The value from PHP only stands in until
 	// the site settings have loaded, since it can be out of date after that.
@@ -882,13 +891,17 @@ function AISettingsPage() {
 		return Object.values( data ).filter( Boolean ).length;
 	}, [ data, editedRecord, onboarding ] );
 
-	const enabledFeatureIds = useMemo(
-		() =>
-			featureDefinitions
-				.filter( ( feature ) => data[ feature.settingName ] )
-				.map( ( feature ) => feature.id ),
-		[ data, featureDefinitions ]
-	);
+	// Until the site settings have loaded, every toggle reads as off. The
+	// list from PHP stands in until then, so a use case saved straight away
+	// still knows which tools were on before the guide touched them.
+	const enabledFeatureIds = useMemo( () => {
+		if ( ! editedRecord ) {
+			return onboarding?.enabledFeatures ?? [];
+		}
+		return featureDefinitions
+			.filter( ( feature ) => data[ feature.settingName ] )
+			.map( ( feature ) => feature.id );
+	}, [ data, editedRecord, featureDefinitions, onboarding ] );
 
 	const showAllSettings = useCallback( () => {
 		const allSettings = document.getElementById( ALL_SETTINGS_ID );
@@ -1281,6 +1294,7 @@ function AISettingsPage() {
 										completed={ onboardingCompleted }
 										enabledCount={ enabledFeatureCount }
 										enabledFeatureIds={ enabledFeatureIds }
+										guideFeatureIds={ guideFeatureIds }
 										onSave={ handleChange }
 										onShowAllSettings={ showAllSettings }
 										collapsedNotice={ providerNotice }

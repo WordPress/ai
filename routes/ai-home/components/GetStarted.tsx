@@ -45,6 +45,8 @@ interface GetStartedProps {
 	enabledCount: number;
 	/** The IDs of the Features and Experiments that are on. */
 	enabledFeatureIds: string[];
+	/** The IDs of the tools the guide turned on itself. */
+	guideFeatureIds: string[];
 	/** Saves settings edits. Resolves to whether the save succeeded. */
 	onSave: (
 		edits: Record< string, unknown >,
@@ -452,6 +454,7 @@ function UseCaseCard( {
  * @param props.completed           Whether the last step was finished or skipped.
  * @param props.enabledCount        The number of Features and Experiments that are on.
  * @param props.enabledFeatureIds   The IDs of the Features and Experiments that are on.
+ * @param props.guideFeatureIds     The IDs of the tools the guide turned on itself.
  * @param props.onSave              Saves settings edits.
  * @param props.onShowAllSettings   Moves to the full list of settings.
  * @param props.collapsedNotice     Shown above the guide while it is collapsed.
@@ -466,6 +469,7 @@ export function GetStarted( {
 	completed,
 	enabledCount,
 	enabledFeatureIds,
+	guideFeatureIds,
 	onSave,
 	onShowAllSettings,
 	collapsedNotice,
@@ -628,7 +632,10 @@ export function GetStarted( {
 		// update optimistically and would otherwise move the guide on early.
 		setIsChoosing( true );
 		setIsSaving( true );
-		const edits = buildUseCaseEdits( useCases, selected, chosen );
+		const edits = buildUseCaseEdits( useCases, selected, chosen, {
+			enabled: enabledFeatureIds,
+			guideEnabled: guideFeatureIds,
+		} );
 		// A use case added after the tour has a tool the owner has not been
 		// shown yet, so the last step comes back for it.
 		const added = getAddedTryIds( useCases, selected, chosen );
@@ -654,7 +661,15 @@ export function GetStarted( {
 				headingRef.current?.focus();
 			}
 		}
-	}, [ chosen, completed, onSave, selected, useCases ] );
+	}, [
+		chosen,
+		completed,
+		enabledFeatureIds,
+		guideFeatureIds,
+		onSave,
+		selected,
+		useCases,
+	] );
 
 	const completeGuide = useCallback( async () => {
 		setIsSaving( true );

@@ -26,6 +26,7 @@ async function resetGuide( requestUtils ) {
 		path: '/wp/v2/settings',
 		data: {
 			wpai_onboarding_use_cases: [],
+			wpai_onboarding_enabled_features: [],
 			wpai_onboarding_completed: false,
 		},
 	} );
@@ -363,6 +364,8 @@ test.describe( 'Get started guide', () => {
 			path: '/wp/v2/settings',
 			data: {
 				wpai_onboarding_use_cases: [ 'comments' ],
+				// Turned on by the guide when Comments was chosen.
+				wpai_onboarding_enabled_features: [ 'suggest-reply' ],
 				'wpai_feature_suggest-reply_enabled': true,
 				// Turned on by hand, outside the guide.
 				'wpai_feature_content-resizing_enabled': true,
@@ -414,6 +417,89 @@ test.describe( 'Get started guide', () => {
 		expect( settings[ 'wpai_feature_content-resizing_enabled' ] ).toBe(
 			true
 		);
+
+		// The guide keeps a note of the tools it turned on itself.
+		expect(
+			[ ...settings.wpai_onboarding_enabled_features ].sort()
+		).toEqual( [
+			'excerpt-generation',
+			'meta-description',
+			'slug-generation',
+			'summarization',
+			'title-generation',
+			'type-ahead',
+		] );
+	} );
+
+	test( 'Unticking a use case leaves on the tools that were on before it was chosen', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// Two of the five "Write and publish" tools, turned on by hand
+		// before the guide was ever used.
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				'wpai_feature_title-generation_enabled': true,
+				'wpai_feature_excerpt-generation_enabled': true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const saved = ( text ) =>
+			page.locator( '.components-snackbar__content', {
+				hasText: text,
+			} );
+
+		await guide.getByRole( 'button', { name: 'Use cases' } ).click();
+		await guide
+			.getByRole( 'checkbox', { name: 'Write and publish' } )
+			.check();
+		await guide
+			.getByRole( 'button', { name: 'Turn on 1 use case' } )
+			.click();
+		await expect( saved( '5 tools are on.' ) ).toBeVisible();
+
+		// The guide turned on the three that were off, and notes only those.
+		let settings = await getSettings( requestUtils );
+		expect( settings.wpai_feature_summarization_enabled ).toBe( true );
+		expect(
+			[ ...settings.wpai_onboarding_enabled_features ].sort()
+		).toEqual( [ 'meta-description', 'slug-generation', 'summarization' ] );
+
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await guide
+			.getByRole( 'checkbox', { name: 'Write and publish' } )
+			.uncheck();
+		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
+		await expect( saved( 'Use cases saved.' ) ).toBeVisible();
+
+		// Only the guide's three go off. The two turned on by hand stay on.
+		settings = await getSettings( requestUtils );
+		expect( settings.wpai_onboarding_use_cases ).toEqual( [] );
+		expect( settings.wpai_onboarding_enabled_features ).toEqual( [] );
+		expect(
+			settings[ 'wpai_feature_meta-description_enabled' ]
+		).toBeFalsy();
+		expect(
+			settings[ 'wpai_feature_slug-generation_enabled' ]
+		).toBeFalsy();
+		expect( settings.wpai_feature_summarization_enabled ).toBeFalsy();
+		expect( settings[ 'wpai_feature_title-generation_enabled' ] ).toBe(
+			true
+		);
+		expect( settings[ 'wpai_feature_excerpt-generation_enabled' ] ).toBe(
+			true
+		);
+
+		// The card says so, now that it is no longer a guide choice.
+		await expect(
+			guide.getByText( '2 of 5 already on', { exact: true } )
+		).toBeVisible();
 	} );
 
 	test( 'Shows Try it again when a later change adds a use case', async ( {

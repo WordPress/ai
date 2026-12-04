@@ -138,6 +138,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
 		delete_option( Onboarding::OPTION_USE_CASES );
+		delete_option( Onboarding::OPTION_GUIDE_FEATURES );
 		delete_option( Onboarding::OPTION_COMPLETED );
 		delete_option( Onboarding::OPTION_WELCOME );
 		delete_option( 'wpai_feature_title-generation_enabled' );
@@ -214,6 +215,37 @@ class OnboardingTest extends WP_UnitTestCase {
 			$this->onboarding->sanitize_use_case_ids( array( 'write-publish', 'unknown', 'type-ahead', 'write-publish', 12 ) )
 		);
 		$this->assertSame( array(), $this->onboarding->sanitize_use_case_ids( 'write-publish' ) );
+	}
+
+	/**
+	 * Tests that the list of tools the guide turned on keeps known, unique tool IDs.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_sanitize_guide_feature_ids_keeps_known_unique_ids(): void {
+		$this->assertSame(
+			array( 'title-generation', 'type-ahead' ),
+			$this->onboarding->sanitize_guide_feature_ids( array( 'title-generation', 'unknown', 'type-ahead', 'title-generation', 12 ) )
+		);
+		$this->assertSame( array(), $this->onboarding->sanitize_guide_feature_ids( 'title-generation' ) );
+	}
+
+	/**
+	 * Tests that the tools the guide turned on are saved over REST and passed to the page.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_guide_features_are_registered_and_passed_to_the_page(): void {
+		$settings = get_registered_settings();
+
+		$this->assertArrayHasKey( Onboarding::OPTION_GUIDE_FEATURES, $settings );
+		$this->assertNotEmpty( $settings[ Onboarding::OPTION_GUIDE_FEATURES ]['show_in_rest'] );
+
+		$this->assertSame( array(), $this->onboarding->add_page_data( array() )['onboarding']['guideFeatures'] );
+
+		update_option( Onboarding::OPTION_GUIDE_FEATURES, array( 'title-generation', 'not-a-tool' ) );
+
+		$this->assertSame( array( 'title-generation' ), $this->onboarding->add_page_data( array() )['onboarding']['guideFeatures'] );
 	}
 
 	/**
@@ -397,6 +429,7 @@ class OnboardingTest extends WP_UnitTestCase {
 		$this->assertFalse( $onboarding['completed'] );
 		$this->assertFalse( $onboarding['hidden'] );
 		$this->assertSame( 1, $onboarding['enabledCount'] );
+		$this->assertSame( array( 'title-generation' ), $onboarding['enabledFeatures'] );
 		$this->assertSame( array( 'write-publish' ), wp_list_pluck( $onboarding['useCases'], 'id' ) );
 		$this->assertSame( array(), $onboarding['useCases'][0]['unsupported'] );
 		$this->assertSame( 'type-ahead', $onboarding['useCases'][0]['addon']['id'] );
