@@ -51,5 +51,6 @@ class Topic_OverviewTest extends WP_UnitTestCase {
 		$result = $this->ability()->execute( array( 'term_id' => $term_id ) );
 		$this->assertWPError( $result );
 		$this->assertSame( 'topic_below_minimum', $result->get_error_code() );
+		$this->assertSame( array( 'status' => 400 ), $result->get_error_data() );
 	}
 }

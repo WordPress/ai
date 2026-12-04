@@ -201,7 +201,8 @@ final class Sources {
 					/* translators: %s: Minimum number of public posts. */
 					_n( 'This category needs at least %s public post before topic content is available.', 'This category needs at least %s public posts before topic content is available.', $minimum, 'ai' ),
 					number_format_i18n( $minimum )
-				)
+				),
+				array( 'status' => 400 )
 			);
 		}
 
@@ -397,7 +398,7 @@ final class Sources {
 			$post = get_post( $id );
 
 			if ( ! $post instanceof WP_Post || ! $this->is_public_source( $id, $term ) ) {
-				return new WP_Error( 'topic_sources_changed', __( 'Source articles changed. Please try again.', 'ai' ) );
+				return new WP_Error( 'topic_sources_changed', __( 'Source articles changed. Please try again.', 'ai' ), array( 'status' => 409 ) );
 			}
 
 			$text = substr( wp_scrub_utf8( wp_strip_all_tags( strip_shortcodes( $post->post_content ) ) ), 0, $budget );
@@ -509,7 +510,7 @@ final class Sources {
 						),
 						$extra
 					)
-				)->posts
+				)->posts ?? array()
 			)
 		);
 	}

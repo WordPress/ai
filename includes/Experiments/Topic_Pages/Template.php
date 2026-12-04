@@ -42,17 +42,24 @@ final class Template {
 		}
 
 		$slug = (string) $request['slug'];
-		if ( 0 !== strpos( $slug, 'category-' ) || get_block_template( get_stylesheet() . '//' . $slug ) ) {
+		if ( 0 !== strpos( $slug, 'category-' ) ) {
 			return $prepared;
 		}
-
-		$suffix = substr( $slug, strlen( 'category-' ) );
-		$term   = get_term_by( 'slug', urldecode( $suffix ), 'category' );
+		$suffix = sanitize_title( substr( $slug, strlen( 'category-' ) ) );
+		$slug   = 'category-' . $suffix;
+		$term   = get_term_by( 'slug', $suffix, 'category' );
 		if ( ! $term && ctype_digit( $suffix ) ) {
 			$term = get_term( (int) $suffix, 'category' );
 		}
 
 		if ( ! $term instanceof \WP_Term || ! ( new Sources() )->eligible( $term->term_id ) ) {
+			return $prepared;
+		}
+		// WordPress truncates post slugs to 200 bytes, losing the target category.
+		if ( strlen( $slug ) > 200 ) {
+			return new \WP_Error( 'topic_template_slug_too_long', __( 'Shorten this category’s slug before creating its Topic Page template.', 'ai' ), array( 'status' => 400 ) );
+		}
+		if ( get_block_template( get_stylesheet() . '//' . $slug ) ) {
 			return $prepared;
 		}
 

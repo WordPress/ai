@@ -174,6 +174,49 @@ class Topic_PagesTest extends WP_UnitTestCase {
 		}
 	}
 
+	/**
+	 * Keeps filtered taxonomies available to tools and public blocks outside the category-only UI.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_filtered_taxonomy_supports_review_and_public_blocks(): void {
+		register_taxonomy(
+			'topic_subject',
+			'post',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+			)
+		);
+		$filter  = static fn() => array( 'category', 'topic_subject' );
+		add_filter( 'wpai_topic_pages_taxonomies', $filter );
+		$feature = new \WordPress\AI\Experiments\Topic_Pages\Topic_Pages();
+		$feature->register();
+		try {
+			$id = self::factory()->term->create( array( 'taxonomy' => 'topic_subject' ) );
+			foreach ( $this->posts as $post_id ) {
+				wp_set_object_terms( $post_id, $id, 'topic_subject' );
+			}
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+			$request       = new \WP_REST_Request( 'GET', '/ai/v1/topic-pages/' . $id );
+			$request['id'] = $id;
+			$this->assertTrue( ( new Controller() )->permission( $request ) );
+			$this->assertTrue( ( new Sources() )->eligible( $id ) );
+			$store = new Store();
+			$state = $store->save_generated( $id, 'summary', $this->version( 'Subject summary' ), '' );
+			$this->assertNotWPError( $store->change( $id, 'save', 'summary', $state['revision'] ) );
+			$this->assertNotEmpty( ( new Controller() )->read( $request )['sections']['summary']['approved']['preview_html'] );
+			$this->go_to( get_term_link( $id ) );
+			$this->assertStringContainsString( 'Subject summary', do_blocks( '<!-- wp:ai/topic-summary /-->' ) );
+		} finally {
+			remove_filter( 'wpai_topic_pages_taxonomies', $filter );
+			unregister_taxonomy( 'topic_subject' );
+			foreach ( Store::ALL_SECTIONS as $section ) {
+				unregister_block_type( 'ai/topic-' . $section );
+			}
+		}
+	}
+
 	public function test_empty_eligible_post_types_return_no_sources(): void {
 		$filter = static fn() => array();
 		add_filter( 'wpai_topic_pages_post_types', $filter );
@@ -585,6 +628,70 @@ class Topic_PagesTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'at least 10 public posts', $result->get_error_message() );
 		} finally {
 			remove_filter( 'wpai_topic_pages_minimum_posts', $filter );
+		}
+	}
+
+	/**
+	 * Returns structured 4xx status codes when REST actions fail on eligibility or missing drafts.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_rest_update_returns_400_for_below_minimum_and_missing_draft(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		update_option( 'wpai_feature_topic-pages_enabled', true );
+
+		$feature            = new \WordPress\AI\Experiments\Topic_Pages\Topic_Pages();
+		$controller         = new Controller();
+		$registered_by_test = false;
+
+		if ( ! wp_has_ability( 'ai/topic-overview' ) ) {
+			global $wp_current_filter;
+			$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Initialize ability in test context.
+			$feature->register_abilities();
+			array_pop( $wp_current_filter );
+			$registered_by_test = true;
+		}
+
+		add_action( 'rest_api_init', array( $controller, 'register_routes' ) );
+		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Initialize REST routes in integration tests.
+		do_action( 'rest_api_init', rest_get_server() );
+
+		try {
+			$save = new \WP_REST_Request( 'POST', '/ai/v1/topic-pages/' . $this->term_id );
+			$save->set_body_params(
+				array(
+					'action'   => 'save',
+					'section'  => 'summary',
+					'revision' => '',
+				)
+			);
+			$save_response = rest_do_request( $save );
+			$this->assertSame( 400, $save_response->get_status() );
+			$this->assertSame( 'topic_no_draft', $save_response->get_data()['code'] );
+
+			wp_update_post(
+				array(
+					'ID'          => $this->posts[0],
+					'post_status' => 'draft',
+				)
+			);
+
+			$generate = new \WP_REST_Request( 'POST', '/ai/v1/topic-pages/' . $this->term_id );
+			$generate->set_body_params(
+				array(
+					'action'   => 'generate',
+					'section'  => 'summary',
+					'revision' => '',
+				)
+			);
+			$generate_response = rest_do_request( $generate );
+			$this->assertSame( 400, $generate_response->get_status() );
+			$this->assertSame( 'topic_below_minimum', $generate_response->get_data()['code'] );
+		} finally {
+			remove_action( 'rest_api_init', array( $controller, 'register_routes' ) );
+			if ( $registered_by_test ) {
+				wp_unregister_ability( 'ai/topic-overview' );
+			}
 		}
 	}
 }

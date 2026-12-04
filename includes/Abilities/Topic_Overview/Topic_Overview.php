@@ -161,7 +161,7 @@ class Topic_Overview extends Abstract_Ability {
 
 		foreach ( $sections as $section ) {
 			if ( ! in_array( $section, Store::SECTIONS, true ) ) {
-				return new WP_Error( 'topic_invalid_section', __( 'Choose Summary or Overview.', 'ai' ) );
+				return new WP_Error( 'topic_invalid_section', __( 'Choose Summary or Overview.', 'ai' ), array( 'status' => 400 ) );
 			}
 
 			$sources = $selector->collect_for_term( $term, $section );
@@ -262,7 +262,7 @@ class Topic_Overview extends Abstract_Ability {
 		$valid = rest_validate_value_from_schema( $decoded, $this->response_schema( $sections ), 'topic' );
 
 		if ( is_wp_error( $valid ) ) {
-			return new WP_Error( 'topic_invalid_response', __( 'The provider returned invalid topic content. Your saved content has not changed.', 'ai' ) );
+			return new WP_Error( 'topic_invalid_response', __( 'The provider returned invalid topic content. Your saved content has not changed.', 'ai' ), array( 'status' => 502 ) );
 		}
 
 		$by_id    = array_column( $sources, null, 'id' );
@@ -273,7 +273,7 @@ class Topic_Overview extends Abstract_Ability {
 
 			foreach ( $entries as $entry ) {
 				if ( '' === trim( $entry['text'] ) || array_diff( $entry['source_ids'], array_keys( $by_id ) ) ) {
-					return new WP_Error( 'topic_invalid_sources', __( 'The provider returned an empty section or an unknown source. Please regenerate.', 'ai' ) );
+					return new WP_Error( 'topic_invalid_sources', __( 'The provider returned an empty section or an unknown source. Please regenerate.', 'ai' ), array( 'status' => 502 ) );
 				}
 			}
 

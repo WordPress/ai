@@ -1,15 +1,15 @@
 /**
  * WordPress dependencies
  */
-import { Button, Notice } from '@wordpress/components';
-import { useEffect, useRef, useState } from '@wordpress/element';
+import { Button, Disabled, Notice } from '@wordpress/components';
+import { RawHTML, useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { speak } from '@wordpress/a11y';
 
 /**
  * Internal dependencies
  */
-import { requestTopic, type Section } from './store';
+import { getTopicError, requestTopic, type Section } from './store';
 import type { useTopic } from './use-topic';
 
 export default function TopicControls( {
@@ -45,12 +45,10 @@ export default function TopicControls( {
 		return null;
 	}
 	const { data, busy, conflict } = entry;
-	const error =
-		entry.error &&
-		( ! entry.error.section || entry.error.section === section )
-			? entry.error.message
-			: '';
+	const error = getTopicError( entry, section );
+	const actionsDisabled = !! busy || !! conflict || !! entry.error;
 	const item = data.sections[ section ];
+	const warning = item.publish_error || data.generationError;
 	const label =
 		section === 'summary'
 			? __( 'Summary', 'ai' )
@@ -61,8 +59,8 @@ export default function TopicControls( {
 			: __( 'Generate', 'ai' );
 	async function act( action: 'generate' | 'save' | 'discard' ) {
 		setNotice( '' );
-		const saved = await requestTopic( category!.id, action, section );
-		if ( ! saved || ! mounted.current ) {
+		const succeeded = await requestTopic( category!.id, action, section );
+		if ( ! succeeded || ! mounted.current ) {
 			return;
 		}
 		const text = {
@@ -113,19 +111,14 @@ export default function TopicControls( {
 					{ notice }
 				</Notice>
 			) }
-			{ error && (
+			{ error && error !== warning && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }
 				</Notice>
 			) }
-			{ item.publish_error && (
+			{ warning && (
 				<Notice status="warning" isDismissible={ false }>
-					{ item.publish_error }
-				</Notice>
-			) }
-			{ data.generationError && ! item.publish_error && (
-				<Notice status="warning" isDismissible={ false }>
-					{ data.generationError }
+					{ warning }
 				</Notice>
 			) }
 			{ data.hidden.includes( section ) && (
@@ -144,7 +137,15 @@ export default function TopicControls( {
 					) }
 				</p>
 			) }
-			{ conflict && (
+			{ item.draft && item.can_publish && item.approved?.preview_html && (
+				<details>
+					<summary>{ __( 'View published version', 'ai' ) }</summary>
+					<Disabled>
+						<RawHTML>{ item.approved.preview_html }</RawHTML>
+					</Disabled>
+				</details>
+			) }
+			{ ( conflict || entry.error ) && (
 				<Button
 					__next40pxDefaultSize
 					variant="secondary"
@@ -159,9 +160,7 @@ export default function TopicControls( {
 					__next40pxDefaultSize
 					ref={ generateButton }
 					variant="secondary"
-					disabled={
-						!! busy || !! data.generationError || !! conflict
-					}
+					disabled={ actionsDisabled || !! data.generationError }
 					onClick={ () => void act( 'generate' ) }
 					aria-label={ sprintf(
 						/* translators: 1: action, 2: section name. */ __(
@@ -179,9 +178,7 @@ export default function TopicControls( {
 						<Button
 							__next40pxDefaultSize
 							variant="primary"
-							disabled={
-								!! busy || !! conflict || ! item.can_publish
-							}
+							disabled={ actionsDisabled || ! item.can_publish }
 							onClick={ () => void act( 'save' ) }
 						>
 							{ __( 'Publish section', 'ai' ) }
@@ -189,7 +186,7 @@ export default function TopicControls( {
 						<Button
 							__next40pxDefaultSize
 							variant="tertiary"
-							disabled={ !! busy || !! conflict }
+							disabled={ actionsDisabled }
 							onClick={ () => void act( 'discard' ) }
 						>
 							{ __( 'Discard preview', 'ai' ) }

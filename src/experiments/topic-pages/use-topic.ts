@@ -10,6 +10,7 @@ import { useEffect } from '@wordpress/element';
  * Internal dependencies
  */
 import { topicStore, requestTopic } from './store';
+import type { MetadataSelectors } from '../../types/wordpress-data';
 
 type Category = { id: number; name: string; link: string };
 
@@ -32,25 +33,18 @@ export function useTopic() {
 		}
 		// WordPress creates category-{slug}. Older themes can also use category-{id}.
 		const suffix = slug.slice( 'category-'.length );
-		let decoded = suffix;
-		try {
-			decoded = decodeURIComponent( suffix );
-		} catch {
-			/* Keep a literal malformed slug. */
-		}
 		// Resolving a public term must not require permission to edit its taxonomy.
-		const query = { slug: decoded, per_page: 1, context: 'view' };
+		const query = { slug: suffix, per_page: 1, context: 'view' };
 		const categories = core.getEntityRecords(
 			'taxonomy',
 			'category',
 			query
 		) as Category[] | null;
 		if (
-			! core.hasFinishedResolution( 'getEntityRecords', [
-				'taxonomy',
-				'category',
-				query,
-			] )
+			! ( core as unknown as MetadataSelectors ).hasFinishedResolution(
+				'getEntityRecords',
+				[ 'taxonomy', 'category', query ]
+			)
 		) {
 			return { loading: true };
 		}
@@ -64,7 +58,9 @@ export function useTopic() {
 				termQuery
 			) as Category | undefined;
 			if (
-				! core.hasFinishedResolution( 'getEntityRecord', [
+				! (
+					core as unknown as MetadataSelectors
+				 ).hasFinishedResolution( 'getEntityRecord', [
 					'taxonomy',
 					'category',
 					Number( suffix ),
