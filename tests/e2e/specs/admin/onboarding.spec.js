@@ -731,6 +731,41 @@ test.describe( 'Get started guide', () => {
 		await expect( openButton ).toBeFocused();
 	} );
 
+	test( 'Moves focus to the heading after saving with no use cases', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'comments' ],
+				wpai_onboarding_completed: true,
+				'wpai_feature_suggest-reply_enabled': true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await guide
+			.getByRole( 'checkbox', { name: 'Comments', exact: true } )
+			.uncheck();
+		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
+
+		// The guide stays on this step with nothing to save, so focus must
+		// not be left on the button that was clicked.
+		await expect(
+			guide.getByRole( 'button', { name: 'Turn on use cases' } )
+		).toBeDisabled();
+		await expect(
+			guide.getByRole( 'heading', { level: 2 } )
+		).toBeFocused();
+	} );
+
 	test( 'Says which use cases already have their tools on', async ( {
 		admin,
 		page,

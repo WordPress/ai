@@ -647,6 +647,12 @@ export function GetStarted( {
 			setAddedIds( added );
 			setIsChoosing( false );
 			setWasClosed( false );
+			// Saving with nothing chosen leaves the guide on this step with
+			// its button disabled, so focus goes back to the heading, as it
+			// does when a save moves the guide to another step.
+			if ( normalizeChosen( useCases, chosen ).length === 0 ) {
+				headingRef.current?.focus();
+			}
 		}
 	}, [ chosen, completed, onSave, selected, useCases ] );
 
