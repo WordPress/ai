@@ -58,5 +58,3 @@ The starter Site Editor interface and automatic template setup support categorie
 Every generation creates a private preview, including the first one. Publish section is always required to publish AI text. Public rendering makes no provider requests. The timeline appears immediately for eligible categories and needs no AI generation. Cached samples contain only post IDs and are invalidated when sources change. Every post supplied to the provider remains tracked, including uncited context. Withdrawn sources hide affected text without deleting it.
 
 Explicit topic selection and search, embeddings, editable AI prose, and automatic generation are outside this first version.
-
-See the [short testing guide](topic-pages-testing.md).
