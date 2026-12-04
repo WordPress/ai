@@ -283,6 +283,37 @@ class SEO_IntegrationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that the cache is cleared when a plugin is activated with a null network flag.
+	 *
+	 * Core passes `activate_plugin()`'s `$network_wide` argument to `activated_plugin`
+	 * unchanged, and WP-CLI before 2.9.0 passes null for it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_cache_is_cleared_on_plugin_activation_with_null_network_flag() {
+		SEO_Integration::register_cache_invalidation();
+		set_transient( SEO_Integration::CACHE_KEY, 'yoast-seo', DAY_IN_SECONDS );
+
+		do_action( 'activated_plugin', 'some-plugin/some-plugin.php', null );
+
+		$this->assertFalse( get_transient( SEO_Integration::CACHE_KEY ), 'Activating a plugin with a null network flag should clear the cache.' );
+	}
+
+	/**
+	 * Test that the cache is cleared when a plugin is deactivated with a null network flag.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_cache_is_cleared_on_plugin_deactivation_with_null_network_flag() {
+		SEO_Integration::register_cache_invalidation();
+		set_transient( SEO_Integration::CACHE_KEY, 'yoast-seo', DAY_IN_SECONDS );
+
+		do_action( 'deactivated_plugin', 'some-plugin/some-plugin.php', null );
+
+		$this->assertFalse( get_transient( SEO_Integration::CACHE_KEY ), 'Deactivating a plugin with a null network flag should clear the cache.' );
+	}
+
+	/**
 	 * Test that a network-wide plugin change clears the per-site cache on every site.
 	 *
 	 * @group ms-required
