@@ -35,6 +35,10 @@ defined( 'ABSPATH' ) || exit;
  *   abilities still register. The package's core-provided stand-down is
  *   unaffected — that happens in the Registrar either way.
  *
+ * When the package is absent entirely — a source checkout without Composer
+ * dependencies — the package registration is skipped with a `_doing_it_wrong()`
+ * notice rather than erroring.
+ *
  * @since 1.3.0
  */
 class Custom_Abilities extends Abstract_Feature {
@@ -97,6 +101,16 @@ class Custom_Abilities extends Abstract_Feature {
 		 * @param bool $register True to register the package abilities. Default true.
 		 */
 		if ( ! apply_filters( 'wpai_register_wordpress_abilities', true ) ) {
+			return;
+		}
+
+		if ( ! WPAI_WORDPRESS_ABILITIES_AVAILABLE ) { // @phpstan-ignore booleanNot.alwaysFalse (The package can be absent from a source checkout; analysis always sees vendor/ installed.)
+			_doing_it_wrong(
+				self::class . '::register',
+				esc_html__( 'The `wordpress/abilities` package is not available. Install Composer dependencies to provide it, or use the `wpai_register_wordpress_abilities` filter to skip registering the package abilities on purpose.', 'ai' ),
+				'x.x.x'
+			);
+
 			return;
 		}
 

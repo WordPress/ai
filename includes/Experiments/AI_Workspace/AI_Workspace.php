@@ -173,7 +173,9 @@ class AI_Workspace extends Abstract_Feature {
 	public function register(): void {
 		// Core exposes `post` and `page` from WP 7.2; older hosts need the polyfill.
 		// Must run before the search ability builds its schema from `show_in_abilities` post types.
-		if ( ! Features::is_available( 'show_in_abilities' ) ) {
+		// The polyfill belongs to the Composer-bundled package, so with the package
+		// absent it cannot load — skip it rather than erroring.
+		if ( WPAI_WORDPRESS_ABILITIES_AVAILABLE && ! Features::is_available( 'show_in_abilities' ) ) { // @phpstan-ignore booleanAnd.leftAlwaysTrue (The package can be absent from a source checkout; analysis always sees vendor/ installed.)
 			Features::load_polyfill( 'show_in_abilities' );
 		}
 
