@@ -90,10 +90,42 @@ class Custom_Abilities extends Abstract_Feature {
 			$ability->register();
 		}
 
+		/**
+		 * Filters whether the experiment registers the core-facing package abilities.
+		 *
+		 * Returning false skips the `wordpress/abilities` package registration
+		 * entirely: the plugin's own gated abilities continue to register, and
+		 * nothing from the package's manifest does. The Registrar's treatment
+		 * of core-provided abilities is unaffected either way.
+		 *
+		 * @since 1.6.0
+		 *
+		 * @param bool $register True to register the package abilities. Default true.
+		 */
 		if ( ! apply_filters( 'wpai_register_wordpress_abilities', true ) ) {
 			return;
 		}
 
+		/**
+		 * Filters the selection policy passed to the package Registrar.
+		 *
+		 * This is the supported replacement for removing or replacing the
+		 * core-facing package abilities through `wpai_gated_abilities`, which
+		 * no longer sees them.
+		 *
+		 * @param array<string, mixed> $args {
+		 *     Optional. Selection policy for the package manifest abilities.
+		 *
+		 *     @type bool           $public_only Optional. Register only the abilities whose
+		 *                                        `public` meta is true, for MCP-tool style
+		 *                                        exposure. Default false.
+		 *     @type callable|null  $filter      Optional. Selection policy as
+		 *                                        `fn( string $name, array $entry ): bool`;
+		 *                                        return false to skip an ability. Core-provided
+		 *                                        ability names resolve before the filter runs,
+		 *                                        so it can never veto them.
+		 * }
+		 */
 		Registrar::register_all( apply_filters( 'wpai_wordpress_abilities_args', array() ) );
 	}
 
