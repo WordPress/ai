@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "2d7e8563d13a0db129e4cdb71289c4d9",
+    "content-hash": "8b490f86ddb1981dbdf94bb48d53d6c9",
     "packages": [
         {
             "name": "wordpress/abilities",

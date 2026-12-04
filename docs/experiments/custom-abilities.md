@@ -35,7 +35,7 @@ The experiment is intentionally thin and delegates to two sources so abilities c
 2. **Gated_Abilities** (`includes/Abilities/Gated/Gated_Abilities.php`): the registry of the plugin's gated ability classes, filterable via `wpai_gated_abilities`.
 3. **Abstract_Gated_Ability** (`includes/Abstracts/Abstract_Gated_Ability.php`): the base class each gated ability wrapper extends. It exposes `register()` and `requires_core_object_exposure()`.
 4. **Gated ability wrappers** (`includes/Abilities/Gated/`): one wrapper per plugin-local gated ability.
-5. **The `wordpress/abilities` package**: the core abilities package, consumed as a Composer dependency (`vendor/wordpress/abilities/`, `^0.2.0` — its `src/**`, arbitration loader, and license; dependency-managed in `composer.json`/`composer.lock`). Its `Registrar::register_all()` does the registering, timing (deferred onto `wp_abilities_api_init`), version gating, provenance stamping (`meta.source`, `meta.package_version`, `meta.stability`), category declarations (`content`, `media`, and the rest), and support-feature polyfill loading on hosts that lack the `show_in_abilities` flags.
+5. **The `wordpress/abilities` package**: the core abilities package, consumed as a Composer dependency (`vendor/wordpress/abilities/`, `0.2.0` — its `src/**`, arbitration loader, and license; dependency-managed in `composer.json`/`composer.lock`). Its `Registrar::register_all()` does the registering, timing (deferred onto `wp_abilities_api_init`), version gating, provenance stamping (`meta.source`, `meta.package_version`, `meta.stability`), category declarations (`content`, `media`, and the rest), and support-feature polyfill loading on hosts that lack the `show_in_abilities` flags.
 
 ## Architecture & Implementation
 

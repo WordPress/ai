@@ -6,7 +6,7 @@
 	"require": {
 		"ext-json": "*",
 		"php": ">=7.4",
-		"wordpress/abilities": "^0.2.0"
+		"wordpress/abilities": "0.2.0"
 	},
 	"require-dev": {
 		"automattic/vipwpcs": "^3.1",
