@@ -317,6 +317,19 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests filtering by a single operation when the comma-separated list has leading empty segments.
+	 */
+	public function test_query_filters_by_operation_with_leading_empty_segment(): void {
+		$this->insert_log( array( 'operation' => 'openai:completions' ) );
+		$this->insert_log( array( 'operation' => 'anthropic:messages' ) );
+
+		$result = $this->repository->query( array( 'operation' => ',openai:completions' ) );
+
+		$this->assertSame( 1, $result['total'] );
+		$this->assertSame( 'openai:completions', $result['items'][0]->operation );
+	}
+
+	/**
 	 * Tests filtering by user_id.
 	 *
 	 * @since 1.0.0
