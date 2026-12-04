@@ -18,8 +18,7 @@ import './index.scss';
 import type { MetaDescriptionData } from './types';
 
 const localized = ( window as any ).aiMetaDescriptionData as
-	| MetaDescriptionData
-	| undefined;
+	MetaDescriptionData | undefined;
 
 /**
  * Plugin component that renders the Meta Description panel in the editor sidebar.

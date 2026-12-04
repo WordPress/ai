@@ -263,6 +263,10 @@
 }
 
 .ai-generate-image-inline-modal {
+	.components-modal__icon-container svg {
+		fill: #000;
+	}
+
 	.ai-image-generation__actions + .components-notice {
 		margin-top: 15px;
 	}

@@ -62,7 +62,7 @@ export default function GenerateFeaturedImage(): React.JSX.Element | null {
 									label: __( 'Manage Connectors', 'ai' ),
 									url: getProviderData().connectorsUrl,
 								},
-						  ]
+							]
 						: [],
 				}
 			);

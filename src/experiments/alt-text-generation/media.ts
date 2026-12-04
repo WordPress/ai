@@ -57,7 +57,7 @@ function getAltTextField(
 		? modal.querySelector< HTMLTextAreaElement >( MODAL_ALT_TEXT_SELECTOR )
 		: document.querySelector< HTMLTextAreaElement >(
 				EDIT_SCREEN_ALT_TEXT_SELECTOR
-		  );
+			);
 }
 
 /**
@@ -119,13 +119,14 @@ class AltTextMediaControls {
 	/**
 	 * Handles the generate button click.
 	 *
-	 * The button stays disabled until the request finishes, which blocks
-	 * repeat clicks.
-	 *
 	 * @since 0.3.0
 	 */
 	public async handleGenerate(): Promise< void > {
 		if ( ! this.textarea || ! this.button || ! this.spinner ) {
+			return;
+		}
+
+		if ( this.button.getAttribute( 'aria-disabled' ) === 'true' ) {
 			return;
 		}
 
@@ -140,7 +141,7 @@ class AltTextMediaControls {
 			return;
 		}
 
-		this.button.disabled = true;
+		this.button.setAttribute( 'aria-disabled', 'true' );
 		this.spinner.classList.add( 'is-active' );
 		this.setStatus( __( 'Generating alt text…', 'ai' ) );
 
@@ -158,7 +159,7 @@ class AltTextMediaControls {
 				? __(
 						'Image identified as decorative. Alt text cleared.',
 						'ai'
-				  )
+					)
 				: __( 'Alt text generated and applied.', 'ai' );
 
 			this.setStatus( message );
@@ -172,7 +173,7 @@ class AltTextMediaControls {
 			);
 			this.setStatus( message, true );
 		} finally {
-			this.button.disabled = false;
+			this.button.removeAttribute( 'aria-disabled' );
 			this.spinner.classList.remove( 'is-active' );
 			updateButtonLabel( this.button, this.textarea );
 		}
@@ -226,7 +227,7 @@ if ( window.aiAltTextGenerationMediaData?.enabled ) {
 			event.target instanceof Element
 				? event.target.closest< HTMLButtonElement >(
 						GENERATE_BUTTON_SELECTOR
-				  )
+					)
 				: null;
 
 		if ( button ) {

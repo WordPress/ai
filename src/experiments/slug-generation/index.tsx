@@ -114,9 +114,9 @@ function SlugGenerationWrapper(): React.JSX.Element {
 				return;
 			}
 
-			// The slug panel in WordPress 7.0+ renders inside a Dropdown popover. The
-			// popover content uses the PostURL component, which wraps everything in a
-			// div with class "editor-post-url".
+			// The slug panel renders inside a Dropdown popover. Its content is the
+			// PostURL component, wrapped in a div with class "editor-post-url", or
+			// the slug field's fieldset in WordPress 7.2+.
 			const slugPanel =
 				document.querySelector< HTMLElement >( SLUG_PANEL_SELECTOR );
 

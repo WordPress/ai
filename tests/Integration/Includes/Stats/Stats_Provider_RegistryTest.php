@@ -13,6 +13,35 @@ use WordPress\AI\Stats\Stats_Provider_Interface;
 use WordPress\AI\Stats\Stats_Provider_Registry;
 
 /**
+ * Always-available stats provider.
+ *
+ * @since x.x.x
+ */
+class Test_Custom_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'custom-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return array();
+	}
+}
+
+/**
  * Stats_Provider_Registry test case.
  *
  * @since x.x.x
@@ -64,19 +93,7 @@ class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 		add_filter(
 			'wpai_stats_providers',
 			static function ( array $providers ): array {
-				$providers[] = new class() implements Stats_Provider_Interface {
-					public function get_id(): string {
-						return 'custom-provider';
-					}
-
-					public function is_available(): bool {
-						return true;
-					}
-
-					public function get_search_queries( array $args = array() ) {
-						return array();
-					}
-				};
+				$providers[] = Test_Custom_Stats_Provider::class;
 
 				return $providers;
 			}
@@ -136,7 +153,7 @@ class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 		add_filter(
 			'wpai_stats_providers',
 			static function ( array $providers ): array {
-				$providers[] = new Jetpack_Stats_Provider();
+				$providers[] = Jetpack_Stats_Provider::class;
 				return $providers;
 			}
 		);

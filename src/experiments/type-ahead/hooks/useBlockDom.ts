@@ -71,7 +71,7 @@ export const useBlockDom = ( clientId: string ): BlockDomState => {
 		};
 
 		const lookup = () => {
-			const selector = `[data-block="${ clientId }"]`;
+			const selector = `.block-editor-block-list__block[data-block="${ clientId }"]`;
 			for ( const doc of queryDocuments() ) {
 				const block = doc.querySelector< HTMLElement >( selector );
 				if ( block ) {

@@ -13,6 +13,8 @@ namespace WordPress\AI\Admin;
 use WordPress\AI\Embeddings\Embedding_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Queue_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Worker;
+use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
+use WordPress\AI\Experiments\AI_Workspace\Proposal_Writer;
 use WordPress\AI\Experiments\C2pa_Monitor\C2pa_Monitor;
 use WordPress\AI\Experiments\C2pa_Monitor\Sidecar_Writer;
 use WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation;
@@ -131,6 +133,7 @@ final class Uninstall {
 		self::delete_c2pa_sidecars();
 		self::delete_tts_temp_files();
 		self::delete_transients();
+		self::delete_workspace_chats();
 		self::clear_scheduled_events();
 
 		return true;
@@ -298,6 +301,10 @@ final class Uninstall {
 			delete_post_meta_by_key( $meta_key );
 		}
 
+		// Post meta: the AI Workspace token marking a draft or template created by an approved
+		// proposal, which only stops that approval writing twice. The posts themselves stay.
+		delete_post_meta_by_key( Proposal_Writer::IDEMPOTENCY_META );
+
 		// Comment Moderation analysis results and status.
 		$comment_meta_keys = array(
 			Comment_Moderation::META_TOXICITY_SCORE,
@@ -428,6 +435,7 @@ final class Uninstall {
 	 * @since 1.3.0
 	 */
 	private static function delete_transients(): void {
+		// Includes AI Workspace proposals, which can hold unwritten draft bodies.
 		$prefix = '_transient_';
 
 		foreach ( self::get_option_names_by_prefix( $prefix . 'wpai_' ) as $option_name ) {
@@ -446,6 +454,15 @@ final class Uninstall {
 		foreach ( self::get_option_names_by_prefix( $site_prefix . 'wpai_' ) as $option_name ) {
 			delete_site_transient( substr( $option_name, strlen( $site_prefix ) ) );
 		}
+	}
+
+	/**
+	 * Deletes every AI Workspace chat on the current site.
+	 *
+	 * @since x.x.x
+	 */
+	private static function delete_workspace_chats(): void {
+		Conversation_Store::delete_all_chats();
 	}
 
 	/**

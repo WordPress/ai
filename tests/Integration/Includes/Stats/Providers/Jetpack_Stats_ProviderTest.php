@@ -12,7 +12,7 @@ use WP_UnitTestCase;
 use WordPress\AI\Stats\Providers\Jetpack_Stats_Provider;
 
 /**
- * Jetpack provider with the Jetpack-dependent checks and client replaced.
+ * Jetpack provider with the Jetpack-dependent check and request replaced.
  *
  * Jetpack isn't installed in the test environment, and loading fake Jetpack
  * classes would leave them defined for every later test, so the provider's
@@ -23,95 +23,40 @@ use WordPress\AI\Stats\Providers\Jetpack_Stats_Provider;
 class Test_Jetpack_Stats_Provider extends Jetpack_Stats_Provider {
 
 	/**
-	 * Whether Jetpack is loaded.
+	 * Whether Jetpack Stats is ready.
 	 *
 	 * @var bool
 	 */
-	public bool $loaded = true;
+	public bool $ready = true;
 
 	/**
-	 * Whether Jetpack is connected.
-	 *
-	 * @var bool
-	 */
-	public bool $connected = true;
-
-	/**
-	 * Whether the Stats module is active.
-	 *
-	 * @var bool
-	 */
-	public bool $module_active = true;
-
-	/**
-	 * Response returned by the fake client.
+	 * Response returned by the fake request.
 	 *
 	 * @var mixed
 	 */
 	public $response = array();
 
 	/**
-	 * The last client call, as `[ method, args... ]`.
+	 * Args of the last request.
 	 *
-	 * @var array<int, mixed>
+	 * @var array<string, mixed>
 	 */
 	public array $request = array();
 
 	/**
 	 * {@inheritDoc}
 	 */
-	protected function is_jetpack_loaded(): bool {
-		return $this->loaded;
+	protected function is_jetpack_stats_ready(): bool {
+		return $this->ready;
 	}
 
 	/**
 	 * {@inheritDoc}
 	 */
-	protected function is_jetpack_connected(): bool {
-		return $this->connected;
-	}
+	protected function request_search_terms( array $args ) {
+		$this->request = $args;
 
-	/**
-	 * {@inheritDoc}
-	 */
-	protected function is_stats_module_active(): bool {
-		return $this->module_active;
-	}
-
-	/**
-	 * {@inheritDoc}
-	 */
-	protected function get_stats_client(): object {
-		$provider = $this;
-
-		return new class( $provider ) {
-			/**
-			 * The provider recording the calls.
-			 *
-			 * @var \WordPress\AI\Tests\Integration\Stats\Providers\Test_Jetpack_Stats_Provider
-			 */
-			private $provider;
-
-			/**
-			 * Constructor.
-			 *
-			 * @param \WordPress\AI\Tests\Integration\Stats\Providers\Test_Jetpack_Stats_Provider $provider The provider.
-			 */
-			public function __construct( $provider ) {
-				$this->provider = $provider;
-			}
-
-			/**
-			 * Fake search terms request.
-			 *
-			 * @param array<string, mixed> $args Request args.
-			 * @return mixed
-			 */
-			public function get_search_terms( $args = array() ) {
-				$this->provider->request = array( 'get_search_terms', $args );
-				return $this->provider->response;
-			}
-		};
+		return $this->response;
 	}
 }
 
@@ -178,34 +123,12 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the provider is unavailable when Jetpack isn't loaded.
+	 * Tests that the provider is unavailable when Jetpack Stats isn't ready.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_is_available_false_when_not_loaded(): void {
-		$this->provider->loaded = false;
-
-		$this->assertFalse( $this->provider->is_available() );
-	}
-
-	/**
-	 * Tests that the provider is unavailable when Jetpack isn't connected.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_is_available_false_when_not_connected(): void {
-		$this->provider->connected = false;
-
-		$this->assertFalse( $this->provider->is_available() );
-	}
-
-	/**
-	 * Tests that the provider is unavailable when the Stats module is off.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_is_available_false_when_stats_module_inactive(): void {
-		$this->provider->module_active = false;
+	public function test_is_available_false_when_not_ready(): void {
+		$this->provider->ready = false;
 
 		$this->assertFalse( $this->provider->is_available() );
 	}
@@ -227,7 +150,7 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function test_get_search_queries_errors_when_unavailable(): void {
-		$this->provider->connected = false;
+		$this->provider->ready = false;
 
 		$result = $this->provider->get_search_queries();
 
@@ -269,10 +192,9 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 			),
 			$result
 		);
-		$this->assertSame( 'get_search_terms', $this->provider->request[0] );
-		$this->assertSame( 7, $this->provider->request[1]['num'] );
-		$this->assertSame( 5, $this->provider->request[1]['max'] );
-		$this->assertSame( 1, $this->provider->request[1]['summarize'] );
+		$this->assertSame( 7, $this->provider->request['num'] );
+		$this->assertSame( 5, $this->provider->request['max'] );
+		$this->assertSame( 1, $this->provider->request['summarize'] );
 	}
 
 	/**
