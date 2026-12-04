@@ -16,6 +16,9 @@ const {
 
 /**
  * The tools the "Write and publish" use case turns on.
+ *
+ * Content Gap Suggestions is only part of it where an analytics source is
+ * connected, which the test site always has.
  */
 const WRITE_AND_PUBLISH_TOOLS = [
 	'title-generation',
@@ -23,7 +26,14 @@ const WRITE_AND_PUBLISH_TOOLS = [
 	'meta-description',
 	'slug-generation',
 	'summarization',
+	'block-container-label-generation',
+	'content-gap-suggestions',
 ];
+
+/**
+ * How many tools "Write and publish" turns on, for the counts the guide shows.
+ */
+const WRITE_AND_PUBLISH_COUNT = WRITE_AND_PUBLISH_TOOLS.length;
 
 /**
  * Puts the Get started guide back to its state on a new install.
@@ -334,7 +344,9 @@ test.describe( 'Get started guide', () => {
 
 		await expect(
 			guide.getByRole( 'heading', {
-				name: '6 tools are on. Let me show you the first one.',
+				name: `${
+					WRITE_AND_PUBLISH_COUNT + 1
+				} tools are on. Let me show you the first one.`,
 			} )
 		).toBeVisible();
 
@@ -358,7 +370,7 @@ test.describe( 'Get started guide', () => {
 		// The snackbar confirms the save has finished.
 		await expect(
 			page.locator( '.components-snackbar__content', {
-				hasText: '6 tools are on.',
+				hasText: `${ WRITE_AND_PUBLISH_COUNT + 1 } tools are on.`,
 			} )
 		).toBeVisible();
 
@@ -472,7 +484,9 @@ test.describe( 'Get started guide', () => {
 
 		await expect(
 			guide.getByRole( 'heading', {
-				name: '6 tools are on. Let me show you the first one.',
+				name: `${
+					WRITE_AND_PUBLISH_COUNT + 1
+				} tools are on. Let me show you the first one.`,
 			} )
 		).toBeVisible();
 
@@ -485,7 +499,7 @@ test.describe( 'Get started guide', () => {
 		// The snackbar confirms the save has finished.
 		await expect(
 			page.locator( '.components-snackbar__content', {
-				hasText: '6 tools are on.',
+				hasText: `${ WRITE_AND_PUBLISH_COUNT + 1 } tools are on.`,
 			} )
 		).toBeVisible();
 
@@ -503,14 +517,7 @@ test.describe( 'Get started guide', () => {
 		// The guide keeps a note of the tools it turned on itself.
 		expect(
 			[ ...settings.wpai_onboarding_enabled_features ].sort()
-		).toEqual( [
-			'excerpt-generation',
-			'meta-description',
-			'slug-generation',
-			'summarization',
-			'title-generation',
-			'type-ahead',
-		] );
+		).toEqual( [ ...WRITE_AND_PUBLISH_TOOLS, 'type-ahead' ].sort() );
 	} );
 
 	test( 'Unticking a use case leaves on the tools that were on before it was chosen', async ( {
@@ -518,8 +525,8 @@ test.describe( 'Get started guide', () => {
 		page,
 		requestUtils,
 	} ) => {
-		// Two of the five "Write and publish" tools, turned on by hand
-		// before the guide was ever used.
+		// Two of the "Write and publish" tools, turned on by hand before the
+		// guide was ever used.
 		await requestUtils.rest( {
 			method: 'POST',
 			path: '/wp/v2/settings',
@@ -544,14 +551,23 @@ test.describe( 'Get started guide', () => {
 		await guide
 			.getByRole( 'button', { name: 'Turn on 1 use case' } )
 			.click();
-		await expect( saved( '5 tools are on.' ) ).toBeVisible();
+		await expect(
+			saved( `${ WRITE_AND_PUBLISH_COUNT } tools are on.` )
+		).toBeVisible();
 
-		// The guide turned on the three that were off, and notes only those.
+		// The guide turned on the ones that were off, and notes only those.
 		let settings = await getSettings( requestUtils );
 		expect( settings.wpai_feature_summarization_enabled ).toBe( true );
 		expect(
 			[ ...settings.wpai_onboarding_enabled_features ].sort()
-		).toEqual( [ 'meta-description', 'slug-generation', 'summarization' ] );
+		).toEqual(
+			WRITE_AND_PUBLISH_TOOLS.filter(
+				( id ) =>
+					! [ 'title-generation', 'excerpt-generation' ].includes(
+						id
+					)
+			).sort()
+		);
 
 		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
 		await guide
@@ -560,7 +576,7 @@ test.describe( 'Get started guide', () => {
 		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
 		await expect( saved( 'Use cases saved.' ) ).toBeVisible();
 
-		// Only the guide's three go off. The two turned on by hand stay on.
+		// Only the guide's own go off. The two turned on by hand stay on.
 		settings = await getSettings( requestUtils );
 		expect( settings.wpai_onboarding_use_cases ).toEqual( [] );
 		expect( settings.wpai_onboarding_enabled_features ).toEqual( [] );
@@ -580,7 +596,9 @@ test.describe( 'Get started guide', () => {
 
 		// The card says so, now that it is no longer a guide choice.
 		await expect(
-			guide.getByText( '2 of 5 already on', { exact: true } )
+			guide.getByText( `2 of ${ WRITE_AND_PUBLISH_COUNT } already on`, {
+				exact: true,
+			} )
 		).toBeVisible();
 	} );
 
@@ -590,7 +608,7 @@ test.describe( 'Get started guide', () => {
 		requestUtils,
 	} ) => {
 		// "Write and publish" was chosen in the guide, which turned on its
-		// five tools.
+		// tools.
 		await requestUtils.rest( {
 			method: 'POST',
 			path: '/wp/v2/settings',
@@ -629,11 +647,13 @@ test.describe( 'Get started guide', () => {
 			.check();
 		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
 
-		// Four of the five, plus the one "Comments" adds.
-		await expect( saved( '5 tools are on.' ) ).toBeVisible();
+		// All but one of "Write and publish", plus the one "Comments" adds.
+		await expect(
+			saved( `${ WRITE_AND_PUBLISH_COUNT } tools are on.` )
+		).toBeVisible();
 		await expect(
 			guide.getByRole( 'heading', {
-				name: '5 tools are on. Let me show you the first one.',
+				name: `${ WRITE_AND_PUBLISH_COUNT } tools are on. Let me show you the first one.`,
 			} )
 		).toBeVisible();
 
@@ -688,12 +708,11 @@ test.describe( 'Get started guide', () => {
 		let settings = await getSettings( requestUtils );
 		expect(
 			[ ...settings.wpai_onboarding_enabled_features ].sort()
-		).toEqual( [
-			'excerpt-generation',
-			'meta-description',
-			'slug-generation',
-			'title-generation',
-		] );
+		).toEqual(
+			WRITE_AND_PUBLISH_TOOLS.filter(
+				( id ) => id !== 'summarization'
+			).sort()
+		);
 
 		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
 		await guide
@@ -719,7 +738,7 @@ test.describe( 'Get started guide', () => {
 		page,
 		requestUtils,
 	} ) => {
-		// The guide turned on all five, and one was then switched off
+		// The guide turned on all of them, and one was then switched off
 		// without this page, such as with WP-CLI.
 		await requestUtils.rest( {
 			method: 'POST',
@@ -748,7 +767,7 @@ test.describe( 'Get started guide', () => {
 		await guide.getByRole( 'button', { name: 'Save use cases' } ).click();
 		await expect(
 			page.locator( '.components-snackbar__content', {
-				hasText: '5 tools are on.',
+				hasText: `${ WRITE_AND_PUBLISH_COUNT } tools are on.`,
 			} )
 		).toBeVisible();
 
@@ -757,13 +776,14 @@ test.describe( 'Get started guide', () => {
 		expect( settings.wpai_feature_summarization_enabled ).toBeFalsy();
 		expect(
 			[ ...settings.wpai_onboarding_enabled_features ].sort()
-		).toEqual( [
-			'excerpt-generation',
-			'meta-description',
-			'slug-generation',
-			'suggest-reply',
-			'title-generation',
-		] );
+		).toEqual(
+			[
+				...WRITE_AND_PUBLISH_TOOLS.filter(
+					( id ) => id !== 'summarization'
+				),
+				'suggest-reply',
+			].sort()
+		);
 	} );
 
 	test( 'Shows Try it again when a later change adds a use case', async ( {
@@ -1141,11 +1161,12 @@ test.describe( 'Get started guide', () => {
 			method: 'POST',
 			path: '/wp/v2/settings',
 			data: {
-				'wpai_feature_title-generation_enabled': true,
-				'wpai_feature_excerpt-generation_enabled': true,
-				'wpai_feature_meta-description_enabled': true,
-				'wpai_feature_slug-generation_enabled': true,
-				wpai_feature_summarization_enabled: true,
+				...Object.fromEntries(
+					WRITE_AND_PUBLISH_TOOLS.map( ( id ) => [
+						`wpai_feature_${ id }_enabled`,
+						true,
+					] )
+				),
 				'wpai_feature_content-resizing_enabled': true,
 			},
 		} );

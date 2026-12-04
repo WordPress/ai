@@ -13,6 +13,7 @@ namespace WordPress\AI\Onboarding;
 
 use WordPress\AI\Experiments\AI_Workspace\Admin_Page as Workspace_Page;
 use WordPress\AI\Features\Registry;
+use WordPress\AI\Stats\Stats_Provider_Registry;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -79,6 +80,8 @@ final class Use_Cases {
 					'meta-description',
 					'slug-generation',
 					'summarization',
+					'block-container-label-generation',
+					'content-gap-suggestions',
 				),
 				'addon'       => array(
 					'id'          => 'type-ahead',
@@ -317,7 +320,7 @@ final class Use_Cases {
 	}
 
 	/**
-	 * Keeps the feature IDs that are registered, in the order given.
+	 * Keeps the feature IDs that are registered and can run on this site, in the order given.
 	 *
 	 * @since x.x.x
 	 *
@@ -340,10 +343,35 @@ final class Use_Cases {
 				continue;
 			}
 
+			if ( ! $this->can_run_on_this_site( $feature_id ) ) {
+				continue;
+			}
+
 			$registered[] = $feature_id;
 		}
 
 		return $registered;
+	}
+
+	/**
+	 * Checks whether the site has what a tool needs before it can do anything.
+	 *
+	 * Content Gap Suggestions works from the search terms an analytics source
+	 * reports, and its Dashboard widget only appears with one. Without one the
+	 * guide would turn on and count a tool the site owner cannot find, so the
+	 * tool stays in the full settings list instead.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $feature_id The feature ID.
+	 * @return bool Whether the tool can run on this site.
+	 */
+	private function can_run_on_this_site( string $feature_id ): bool {
+		if ( 'content-gap-suggestions' !== $feature_id ) {
+			return true;
+		}
+
+		return null !== ( new Stats_Provider_Registry() )->get_active_provider();
 	}
 
 	/**

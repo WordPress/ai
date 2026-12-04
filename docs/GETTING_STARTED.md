@@ -42,7 +42,7 @@ In the second step you pick one or more use cases, and each one turns on a group
 
 | Use case | Turns on | Optional add-on that runs on its own |
 | --- | --- | --- |
-| Write and publish | Title Generation, Excerpt Generation, Meta Description Generation, Slug Generation, Content Summarization | Type-ahead Text |
+| Write and publish | Title Generation, Excerpt Generation, Meta Description Generation, Slug Generation, Content Summarization, Block Container Label Generation, and Content Gap Suggestions when an analytics source is connected | Type-ahead Text |
 | Edit and translate | Content Resizing, Content Classification, Editorial Notes, Editorial Updates, Revision Change Summary, Content Translation | |
 | Images and audio | Image Generation and Editing, Alt Text Generation, Text to Speech | |
 | Comments | Suggest Reply | Comment Moderation |
@@ -52,7 +52,9 @@ Nothing is turned on until you choose it. The first time through, Wapuu suggests
 
 "Chat about your site" turns on the AI Workspace, a screen where you ask questions about your site and approve any change before it is made. It needs a provider with a model that can call functions; when yours has none, the card says it needs another provider and cannot be ticked.
 
-The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone. Once you switch a tool on or off yourself in the list below the guide, it stays as you set it when your use cases change. A use case whose tools you turned on yourself says so on its card ("Already on", or "2 of 5 already on" when only some are), and its box stays unticked until you choose it in the guide.
+Content Gap Suggestions works from the search terms your analytics plugin reports (currently Jetpack Stats), and its Dashboard widget only appears once one is connected. On a site without one, "Write and publish" leaves it out, and you can still turn it on in the list below the guide.
+
+The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone. Once you switch a tool on or off yourself in the list below the guide, it stays as you set it when your use cases change. A use case whose tools you turned on yourself says so on its card ("Already on", or "2 of 6 already on" when only some are), and its box stays unticked until you choose it in the guide.
 
 The third step picks one tool to start with and links to the screen where you can try it. Your other tools are listed below it, along with any add-ons that are now running on their own. If you add a use case after finishing the guide, the third step comes back to show you where to try it.
 

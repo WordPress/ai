@@ -11,6 +11,7 @@ use WP_UnitTestCase;
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Features\Registry;
 use WordPress\AI\Onboarding\Use_Cases;
+use WordPress\AI\Stats\Stats_Provider_Interface;
 
 /**
  * Base stub feature for the use case tests.
@@ -69,6 +70,56 @@ class Use_Cases_Test_Suggest_Reply extends Use_Cases_Test_Feature {
 }
 
 /**
+ * Stub for Block Container Label Generation.
+ */
+class Use_Cases_Test_Block_Labels extends Use_Cases_Test_Feature {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'block-container-label-generation';
+	}
+}
+
+/**
+ * Stub for Content Gap Suggestions.
+ */
+class Use_Cases_Test_Content_Gap extends Use_Cases_Test_Feature {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'content-gap-suggestions';
+	}
+}
+
+/**
+ * A connected analytics source, which Content Gap Suggestions needs.
+ */
+class Use_Cases_Test_Stats_Provider implements Stats_Provider_Interface {
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'use-cases-test-stats';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return array();
+	}
+}
+
+/**
  * Stub for the AI Workspace.
  */
 class Use_Cases_Test_Workspace extends Use_Cases_Test_Feature {
@@ -95,6 +146,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		remove_all_filters( 'wpai_onboarding_use_cases' );
+		remove_all_filters( 'wpai_stats_providers' );
 
 		parent::tearDown();
 	}
@@ -225,6 +277,60 @@ class Use_CasesTest extends WP_UnitTestCase {
 			$this->assertNotContains( 'type-ahead', $use_case['features'] );
 			$this->assertNotContains( 'comment-moderation', $use_case['features'] );
 		}
+	}
+
+	/**
+	 * Tests that block labels come with "Write and publish", beside the other things written about a post.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_block_labels_are_part_of_write_and_publish(): void {
+		$use_cases = new Use_Cases(
+			$this->get_registry( new Use_Cases_Test_Title_Generation(), new Use_Cases_Test_Block_Labels() )
+		);
+
+		$all = $use_cases->get_all();
+
+		$this->assertSame( array( 'write-publish' ), wp_list_pluck( $all, 'id' ) );
+		$this->assertSame( array( 'title-generation', 'block-container-label-generation' ), $all[0]['features'] );
+	}
+
+	/**
+	 * Tests that Content Gap Suggestions comes with "Write and publish" where an analytics source is connected.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_content_gap_suggestions_joins_write_and_publish_with_an_analytics_source(): void {
+		add_filter(
+			'wpai_stats_providers',
+			static function (): array {
+				return array( Use_Cases_Test_Stats_Provider::class );
+			}
+		);
+
+		$use_cases = new Use_Cases(
+			$this->get_registry( new Use_Cases_Test_Title_Generation(), new Use_Cases_Test_Content_Gap() )
+		);
+
+		$this->assertSame( array( 'title-generation', 'content-gap-suggestions' ), $use_cases->get_all()[0]['features'] );
+	}
+
+	/**
+	 * Tests that Content Gap Suggestions is left out where no analytics source is connected.
+	 *
+	 * Its Dashboard widget only appears with one, so the guide would otherwise
+	 * count a tool the site owner cannot find.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_content_gap_suggestions_is_left_out_without_an_analytics_source(): void {
+		add_filter( 'wpai_stats_providers', '__return_empty_array' );
+
+		$use_cases = new Use_Cases(
+			$this->get_registry( new Use_Cases_Test_Title_Generation(), new Use_Cases_Test_Content_Gap() )
+		);
+
+		$this->assertSame( array( 'title-generation' ), $use_cases->get_all()[0]['features'] );
 	}
 
 	/**
