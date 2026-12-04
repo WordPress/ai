@@ -697,6 +697,114 @@ test.describe( 'Get started guide', () => {
 		).toBeChecked();
 	} );
 
+	test( 'Cancel goes back to where the guide was', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_use_cases: [ 'comments' ],
+				wpai_onboarding_completed: true,
+				'wpai_feature_suggest-reply_enabled': true,
+			},
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const doneHeading = guide.getByRole( 'heading', {
+			name: "That's the tour. You're all set.",
+		} );
+		const resting = guide.getByText( "1 tool is on. I'm having a rest." );
+
+		// From an open guide, Cancel returns to the step it came from.
+		await guide.getByRole( 'button', { name: 'Change use cases' } ).click();
+		await guide.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( doneHeading ).toBeVisible();
+
+		// From a closed guide, Cancel closes it again.
+		await guide.getByRole( 'button', { name: 'Close guide' } ).click();
+		await expect( resting ).toBeVisible();
+		await guide.getByRole( 'button', { name: 'Use cases' } ).click();
+		await expect(
+			guide.getByRole( 'checkbox', { name: 'Comments', exact: true } )
+		).toBeChecked();
+		await guide.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( resting ).toBeVisible();
+		await expect( doneHeading ).toBeHidden();
+	} );
+
+	test( 'Cancel closes a guide opened with no saved use cases', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		// The tour was finished, the use cases were later cleared, and a
+		// tool was turned on by hand. The guide is closed.
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: {
+				wpai_onboarding_completed: true,
+				'wpai_feature_title-generation_enabled': true,
+			},
+		} );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/users/me',
+			data: { meta: { wpai_onboarding_guide_hidden: true } },
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const chooseHeading = guide.getByRole( 'heading', {
+			name: /What should I help with\?$/,
+		} );
+		const resting = guide.getByText( "1 tool is on. I'm having a rest." );
+
+		await guide.getByRole( 'button', { name: 'Use cases' } ).click();
+		await expect( chooseHeading ).toBeVisible();
+
+		await guide.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( resting ).toBeVisible();
+		await expect( chooseHeading ).toBeHidden();
+
+		// The guide stays closed on the next visit.
+		await page.reload();
+		await expect( resting ).toBeVisible();
+	} );
+
+	test( 'Offers Cancel when the guide is opened on a site set up by hand', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/wp/v2/settings',
+			data: { 'wpai_feature_title-generation_enabled': true },
+		} );
+
+		await visitSettingsPage( admin );
+
+		const guide = page.locator( '.ai-get-started' );
+		const resting = guide.getByText( "1 tool is on. I'm having a rest." );
+
+		await guide.getByRole( 'button', { name: 'Use cases' } ).click();
+		await expect(
+			guide.getByRole( 'heading', {
+				name: /What should I help with\?$/,
+			} )
+		).toBeVisible();
+
+		await guide.getByRole( 'button', { name: 'Cancel' } ).click();
+		await expect( resting ).toBeVisible();
+	} );
+
 	test( 'Stays collapsed on a site that already has tools on', async ( {
 		admin,
 		page,

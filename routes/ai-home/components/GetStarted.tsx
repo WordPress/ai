@@ -458,6 +458,9 @@ export function GetStarted( {
 	const [ addedIds, setAddedIds ] = useState< string[] >( [] );
 	// Set while a Try it link is taking the owner to another screen.
 	const [ isLeaving, setIsLeaving ] = useState( false );
+	// Set while the guide is open because the owner opened it from its closed
+	// line, so Cancel can put it back there.
+	const [ wasClosed, setWasClosed ] = useState( false );
 
 	// Keep the ticked choices in step with what is saved, unless the owner is
 	// in the middle of changing them.
@@ -519,14 +522,29 @@ export function GetStarted( {
 	const hideGuide = useCallback( () => {
 		setIsExpanded( false );
 		setIsChoosing( false );
+		setWasClosed( false );
 		persistHidden( true );
 	}, [ persistHidden ] );
 
 	const openGuide = useCallback( () => {
 		setIsExpanded( true );
 		setIsChoosing( selected.length > 0 || enabledCount > 0 );
+		setWasClosed( true );
 		persistHidden( false );
 	}, [ enabledCount, persistHidden, selected.length ] );
+
+	// Cancel goes back to where the owner was: the closed line when the
+	// guide was opened from there, otherwise the step before.
+	const cancelChoosing = useCallback( () => {
+		setChosen( selected );
+		if ( wasClosed ) {
+			hideGuide();
+			return;
+		}
+		setIsChoosing( false );
+		// `selectedKey` stands in for `selected`, which is a new array each render.
+		// eslint-disable-next-line react-hooks/exhaustive-deps
+	}, [ hideGuide, selectedKey, wasClosed ] );
 
 	const toggleChoice = useCallback(
 		( id: string, isChosen: boolean ) => {
@@ -591,6 +609,7 @@ export function GetStarted( {
 		if ( saved ) {
 			setAddedIds( added );
 			setIsChoosing( false );
+			setWasClosed( false );
 		}
 	}, [ chosen, completed, onSave, selected, useCases ] );
 
@@ -874,13 +893,12 @@ export function GetStarted( {
 						>
 							{ chooseButtonLabel }
 						</Button>
-						{ isChoosing && ( hasSavedChoices || completed ) && (
+						{ ( wasClosed ||
+							( isChoosing &&
+								( hasSavedChoices || completed ) ) ) && (
 							<QuietAction
 								disabled={ isSaving }
-								onClick={ () => {
-									setChosen( selected );
-									setIsChoosing( false );
-								} }
+								onClick={ cancelChoosing }
 							>
 								{ __( 'Cancel', 'ai' ) }
 							</QuietAction>
