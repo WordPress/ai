@@ -166,6 +166,44 @@ class OnboardingTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the hidden preference stays out of public REST responses.
+	 *
+	 * Authors with published posts are listed to signed-out visitors, and
+	 * user meta shown in the `view` context is listed with them.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_hidden_preference_is_only_in_the_edit_context(): void {
+		self::factory()->post->create(
+			array(
+				'post_author' => $this->admin_id,
+				'post_status' => 'publish',
+			)
+		);
+		update_user_meta( $this->admin_id, Onboarding::META_HIDDEN, true );
+
+		// Build the REST server after the meta is registered.
+		global $wp_rest_server;
+		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Rebuilding the REST server for the test.
+
+		wp_set_current_user( 0 );
+		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/users/' . $this->admin_id ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertArrayNotHasKey( Onboarding::META_HIDDEN, $data['meta'] ?? array() );
+
+		wp_set_current_user( $this->admin_id );
+		$request = new \WP_REST_Request( 'GET', '/wp/v2/users/me' );
+		$request->set_param( 'context', 'edit' );
+		$data = rest_get_server()->dispatch( $request )->get_data();
+
+		$this->assertTrue( $data['meta'][ Onboarding::META_HIDDEN ] );
+
+		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting the REST server after the test.
+	}
+
+	/**
 	 * Tests that only known, unique use case and add-on IDs are stored.
 	 *
 	 * @since x.x.x

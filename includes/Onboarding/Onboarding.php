@@ -227,7 +227,14 @@ final class Onboarding {
 				'single'            => true,
 				'default'           => false,
 				'sanitize_callback' => 'rest_sanitize_boolean',
-				'show_in_rest'      => true,
+				// Only edit requests carry this preference. User meta shown in
+				// the `view` context is listed with every public author.
+				'show_in_rest'      => array(
+					'schema' => array(
+						'type'    => 'boolean',
+						'context' => array( 'edit' ),
+					),
+				),
 				'auth_callback'     => static function (): bool {
 					return current_user_can( 'manage_options' );
 				},
