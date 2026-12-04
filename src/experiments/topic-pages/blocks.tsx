@@ -83,7 +83,6 @@ function TopicBlockEdit( {
 						'ai'
 					) );
 	}
-	const timelineNote = category ? state?.generationError : instructions;
 	return (
 		<div { ...blockProps }>
 			<InspectorControls>
@@ -111,38 +110,33 @@ function TopicBlockEdit( {
 							) }
 						</p>
 					) }
-					{ section === 'timeline' &&
-						( category || ! loading ) &&
-						timelineNote && <p>{ timelineNote }</p> }
+					{ section === 'timeline' && ! category && ! loading && (
+						<p>{ instructions }</p>
+					) }
 					{ entry?.permissionDenied && (
 						<Notice status="warning" isDismissible={ false }>
 							{ instructions }
 						</Notice>
 					) }
 					{ error &&
-						( ! state || section === 'timeline' ) &&
+						section === 'timeline' &&
+						category &&
+						state &&
 						! entry?.permissionDenied && (
 							<>
 								<Notice status="error" isDismissible={ false }>
 									{ error }
 								</Notice>
-								{ section === 'timeline' &&
-									category &&
-									state && (
-										<Button
-											__next40pxDefaultSize
-											variant="secondary"
-											disabled={ !! entry?.busy }
-											onClick={ () =>
-												void requestTopic( category.id )
-											}
-										>
-											{ __(
-												'Load latest version',
-												'ai'
-											) }
-										</Button>
-									) }
+								<Button
+									__next40pxDefaultSize
+									variant="secondary"
+									disabled={ !! entry?.busy }
+									onClick={ () =>
+										void requestTopic( category.id )
+									}
+								>
+									{ __( 'Load latest version', 'ai' ) }
+								</Button>
 							</>
 						) }
 				</PanelBody>
@@ -150,20 +144,10 @@ function TopicBlockEdit( {
 			{ loading || entry?.busy ? <Spinner /> : null }
 			{ content ? (
 				<>
-					{ item?.draft && ! invalidDraft && (
-						<p className="wpai-topic-note">
-							{ __( 'Private preview', 'ai' ) }
-						</p>
-					) }
 					{ invalidDraft && (
-						<>
-							<Notice status="warning" isDismissible={ false }>
-								{ item?.publish_error }
-							</Notice>
-							<p className="wpai-topic-note">
-								{ __( 'Showing the published version.', 'ai' ) }
-							</p>
-						</>
+						<p className="wpai-topic-note">
+							{ __( 'Showing the published version.', 'ai' ) }
+						</p>
 					) }
 					<header className="wpai-topic-header">
 						<h2 className="wpai-topic-title">

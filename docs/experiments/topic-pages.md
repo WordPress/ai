@@ -43,7 +43,7 @@ Previews survive a page reload. An invalid preview cannot be published. Its sour
 
 If topic content fails to reload, choose **Load latest version** before generating, publishing, or discarding a preview. The template layout can still be saved.
 
-When a valid replacement is ready, **View published version** in the sidebar lets you compare it with the current public text. Creating a category template makes its initial layout public immediately, following WordPress’s native template flow. Later layout changes still need toolbar Save. Category slugs that would make the template slug longer than WordPress’s 200-byte limit must be shortened before creation.
+Creating a category template makes its initial layout public immediately, following WordPress’s native template flow. Later layout changes still need toolbar Save. Category slugs that would make the template slug longer than WordPress’s 200-byte limit must be shortened before creation.
 
 The preset archive template keeps the theme's header, footer, and post list. Category-specific templates take priority. Blocks can also be placed manually in archive templates. They inherit the current archive’s term and render nothing outside a supported term archive. There is no category selector or search endpoint. Classic themes require a separate block placement; the preset applies only to block themes. Some pattern-only archive layouts still require placing the blocks manually.
 

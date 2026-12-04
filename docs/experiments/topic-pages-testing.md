@@ -13,7 +13,7 @@ Use a block theme such as Twenty Twenty-Five. Connect a text-generation provider
 9. Open a shared Category Archives template. Topic blocks should explain that a specific category template is required for generation. A regular post containing a Topic block must also offer no generation controls.
 10. Open a template for a different category. Check that its canvas and controls show only that category’s content.
 11. Make a source private or password-protected. Check that affected public text disappears. If fewer than five public posts remain, all topic sections should disappear.
-12. Open a topic in two editor tabs, generate in one, then try an action in the other. Check the conflict message and Load latest version action. Keyboard focus should return to Generate/Regenerate after loading.
+12. Open a topic in two editor tabs, generate in one, then try an action in the other. Check the conflict message and Load latest version action.
 13. Try an unavailable provider. Check that an error appears, buttons become available again, and published text stays intact.
 14. Generate and approve text using five posts. Add a sixth post and generate a replacement. Make that extra source private, leaving five public posts. After reopening the template, check that Publish is disabled, the source warning is visible, and valid approved text still appears. Check both cited and uncited withdrawn sources.
 15. Change a block’s alignment without saving the template. Publish section must remain available for a valid preview. Publishing text must leave those layout edits unsaved.

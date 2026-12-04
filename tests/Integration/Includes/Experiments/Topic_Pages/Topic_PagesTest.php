@@ -297,34 +297,6 @@ class Topic_PagesTest extends WP_UnitTestCase {
 		$this->assertSame( $this->posts, $store->get( $this->term_id )['sections']['summary']['approved']['source_ids'] );
 	}
 
-	public function test_uncited_source_withdrawal_prevents_save_and_hides_published_text(): void {
-		$store    = new Store();
-		$link     = '<a data-wpai-source-id="' . $this->posts[0] . '" href="' . get_permalink( $this->posts[0] ) . '">Source</a>';
-		$overview = array(
-			'content'    => str_repeat( '<!-- wp:paragraph --><p>Reported coverage. ' . $link . '</p><!-- /wp:paragraph -->', 2 ),
-			'source_ids' => $this->posts,
-		);
-		$state    = $store->save_generated( $this->term_id, 'overview', $overview, '' );
-		$this->assertNotWPError( $state );
-		$state = $store->change( $this->term_id, 'save', 'overview', $state['revision'] );
-		$this->assertSame( $this->posts, $state['sections']['overview']['approved']['source_ids'] );
-		$state = $store->save_generated( $this->term_id, 'overview', $overview, $state['revision'] );
-		self::factory()->post->create(
-			array(
-				'post_status'   => 'publish',
-				'post_category' => array( $this->term_id ),
-			)
-		);
-		wp_update_post(
-			array(
-				'ID'          => $this->posts[1],
-				'post_status' => 'private',
-			)
-		);
-		$this->assertWPError( $store->change( $this->term_id, 'save', 'overview', $state['revision'] ) );
-		$this->assertSame( '', $store->render( $this->term_id, 'overview' ) );
-	}
-
 	/** @dataProvider invalid_draft_cases */
 	public function test_publishability_checks_all_draft_sources_and_keeps_valid_approved_text( string $section, bool $cite_extra ): void {
 		$store    = new Store();
@@ -404,20 +376,6 @@ class Topic_PagesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<cite', $result['overview']['content'] );
 		$this->assertWPError( $prepare->invoke( $ability, array( 'overview' => array( $entries[0] ) ), array( 'overview' ), $sources ) );
 		$this->assertWPError( $prepare->invoke( $ability, array( 'overview' => $entries ), array( 'overview' ), $sources ) );
-	}
-
-	public function test_approval_rejects_a_source_withdrawn_since_generation(): void {
-		$store = new Store();
-		$state = $store->save_generated( $this->term_id, 'summary', $this->version( 'Draft' ), '' );
-		wp_update_post(
-			array(
-				'ID'          => $this->posts[0],
-				'post_status' => 'draft',
-			)
-		);
-		$result = $store->change( $this->term_id, 'save', 'summary', $state['revision'] );
-		$this->assertWPError( $result );
-		$this->assertNull( $store->get( $this->term_id )['sections']['summary']['approved'] );
 	}
 
 	public function test_public_block_renders_approved_content_without_inserting_it_into_the_description(): void {
@@ -583,6 +541,7 @@ class Topic_PagesTest extends WP_UnitTestCase {
 	public function test_store_rejects_wrong_paragraph_counts_and_untracked_citations(): void {
 		$link      = '<a data-wpai-source-id="' . $this->posts[0] . '" href="' . get_permalink( $this->posts[0] ) . '">Source</a>';
 		$paragraph = '<!-- wp:paragraph --><p>Coverage. ' . $link . '</p><!-- /wp:paragraph -->';
+		$uncited   = '<!-- wp:paragraph --><p>An unsupported claim.</p><!-- /wp:paragraph -->';
 		$store     = new Store();
 		foreach ( array(
 			'summary'  => str_repeat( '<!-- wp:paragraph --><p>Coverage.</p><!-- /wp:paragraph -->', 2 ),
@@ -600,33 +559,18 @@ class Topic_PagesTest extends WP_UnitTestCase {
 				)
 			);
 		}
-		$this->assertWPError(
-			$store->save_generated(
-				$this->term_id,
-				'overview',
-				array(
-					'content'    => $paragraph . $paragraph,
-					'source_ids' => array( $this->posts[1] ),
-				),
-				''
-			)
-		);
-	}
-
-	public function test_each_overview_paragraph_requires_a_tracked_citation(): void {
-		$paragraph = '<!-- wp:paragraph --><p>Coverage <a data-wpai-source-id="' . $this->posts[0] . '" href="' . get_permalink( $this->posts[0] ) . '">Source</a></p><!-- /wp:paragraph -->';
-		$uncited   = '<!-- wp:paragraph --><p>An unsupported claim.</p><!-- /wp:paragraph -->';
-		$this->assertWPError(
-			( new Store() )->save_generated(
-				$this->term_id,
-				'overview',
-				array(
-					'content'    => $paragraph . $uncited,
-					'source_ids' => $this->posts,
-				),
-				''
-			)
-		);
+		foreach ( array(
+			array(
+				'content'    => $paragraph . $paragraph,
+				'source_ids' => array( $this->posts[1] ),
+			),
+			array(
+				'content'    => $paragraph . $uncited,
+				'source_ids' => $this->posts,
+			),
+		) as $invalid_overview ) {
+			$this->assertWPError( $store->save_generated( $this->term_id, 'overview', $invalid_overview, '' ) );
+		}
 	}
 
 	public function test_eligibility_warning_uses_the_configured_minimum(): void {

@@ -1,10 +1,8 @@
 /**
  * WordPress dependencies
  */
-import { Button, Disabled, Notice } from '@wordpress/components';
-import { RawHTML, useEffect, useRef, useState } from '@wordpress/element';
+import { Button, Notice } from '@wordpress/components';
 import { __, sprintf } from '@wordpress/i18n';
-import { speak } from '@wordpress/a11y';
 
 /**
  * Internal dependencies
@@ -20,27 +18,6 @@ export default function TopicControls( {
 	topic: ReturnType< typeof useTopic >;
 } ) {
 	const { category, entry } = topic;
-	const [ notice, setNotice ] = useState( '' );
-	const mounted = useRef( true );
-	const focusAfterRequest = useRef( false );
-	const statusElement = useRef< HTMLParagraphElement | null >( null );
-	const generateButton = useRef< HTMLButtonElement | null >( null );
-	useEffect( () => {
-		mounted.current = true;
-		return () => {
-			mounted.current = false;
-		};
-	}, [] );
-	useEffect( () => {
-		if ( ! entry?.busy && focusAfterRequest.current ) {
-			focusAfterRequest.current = false;
-			if ( generateButton.current && ! generateButton.current.disabled ) {
-				generateButton.current.focus();
-			} else {
-				statusElement.current?.focus();
-			}
-		}
-	}, [ entry?.busy, notice ] );
 	if ( ! category || ! entry?.data ) {
 		return null;
 	}
@@ -57,62 +34,15 @@ export default function TopicControls( {
 		item.draft || item.approved
 			? __( 'Regenerate', 'ai' )
 			: __( 'Generate', 'ai' );
-	async function act( action: 'generate' | 'save' | 'discard' ) {
-		setNotice( '' );
-		const succeeded = await requestTopic( category!.id, action, section );
-		if ( ! succeeded || ! mounted.current ) {
-			return;
-		}
-		const text = {
-			generate: __(
-				'Preview ready. Publish this section when you have reviewed it.',
-				'ai'
-			),
-			save: __( 'Section published.', 'ai' ),
-			discard: __( 'Preview discarded.', 'ai' ),
-		}[ action ];
-		focusAfterRequest.current = true;
-		setNotice( text );
-		speak( text );
-	}
-	async function loadLatest() {
-		setNotice( '' );
-		const loaded = await requestTopic( category!.id );
-		if ( loaded && mounted.current ) {
-			focusAfterRequest.current = true;
-			const text = __( 'Latest version loaded.', 'ai' );
-			setNotice( text );
-			speak( text );
-		}
-	}
-	let status: string = __( 'Not generated yet', 'ai' );
-	if ( item.approved ) {
-		status = data.hidden.includes( section )
-			? __( 'Published text hidden', 'ai' )
-			: __( 'Published', 'ai' );
-	}
-	if ( item.draft ) {
-		status = item.can_publish
-			? __( 'Private preview awaiting review.', 'ai' )
-			: __( 'Preview needs regeneration.', 'ai' );
-	}
 	return (
 		<div className="ai-topic-review">
 			<p>{ category.name }</p>
-			<p ref={ statusElement } tabIndex={ -1 }>
-				{ status }
-			</p>
 			<p>
 				{ __(
-					'Generate creates a private preview in the canvas. Publish section updates the public topic text. Save in the editor toolbar saves the template layout.',
+					'Previews stay private until published. Toolbar Save saves the layout.',
 					'ai'
 				) }
 			</p>
-			{ notice && (
-				<Notice status="success" onRemove={ () => setNotice( '' ) }>
-					{ notice }
-				</Notice>
-			) }
 			{ error && error !== warning && (
 				<Notice status="error" isDismissible={ false }>
 					{ error }
@@ -124,35 +54,22 @@ export default function TopicControls( {
 				</Notice>
 			) }
 			{ data.hidden.includes( section ) && (
-				<p>
-					{ __(
-						'Published text is hidden because its sources no longer qualify.',
-						'ai'
-					) }
-				</p>
+				<p>{ __( 'Published text is hidden.', 'ai' ) }</p>
 			) }
 			{ data.stale.includes( section ) && (
 				<p>
 					{ __(
-						'Source articles have changed. Regenerate to review an update.',
+						'Source articles changed. Regenerate to update.',
 						'ai'
 					) }
 				</p>
-			) }
-			{ item.draft && item.can_publish && item.approved?.preview_html && (
-				<details>
-					<summary>{ __( 'View published version', 'ai' ) }</summary>
-					<Disabled>
-						<RawHTML>{ item.approved.preview_html }</RawHTML>
-					</Disabled>
-				</details>
 			) }
 			{ ( conflict || entry.error ) && (
 				<Button
 					__next40pxDefaultSize
 					variant="secondary"
 					disabled={ !! busy }
-					onClick={ () => void loadLatest() }
+					onClick={ () => void requestTopic( category.id ) }
 				>
 					{ __( 'Load latest version', 'ai' ) }
 				</Button>
@@ -160,10 +77,11 @@ export default function TopicControls( {
 			<div className="ai-topic-review__actions">
 				<Button
 					__next40pxDefaultSize
-					ref={ generateButton }
 					variant="secondary"
 					disabled={ actionsDisabled || !! data.generationError }
-					onClick={ () => void act( 'generate' ) }
+					onClick={ () =>
+						void requestTopic( category.id, 'generate', section )
+					}
 					aria-label={ sprintf(
 						/* translators: 1: action, 2: section name. */ __(
 							'%1$s %2$s',
@@ -181,7 +99,13 @@ export default function TopicControls( {
 							__next40pxDefaultSize
 							variant="primary"
 							disabled={ actionsDisabled || ! item.can_publish }
-							onClick={ () => void act( 'save' ) }
+							onClick={ () =>
+								void requestTopic(
+									category.id,
+									'save',
+									section
+								)
+							}
 						>
 							{ __( 'Publish section', 'ai' ) }
 						</Button>
@@ -189,7 +113,13 @@ export default function TopicControls( {
 							__next40pxDefaultSize
 							variant="tertiary"
 							disabled={ actionsDisabled }
-							onClick={ () => void act( 'discard' ) }
+							onClick={ () =>
+								void requestTopic(
+									category.id,
+									'discard',
+									section
+								)
+							}
 						>
 							{ __( 'Discard preview', 'ai' ) }
 						</Button>
