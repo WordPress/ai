@@ -574,6 +574,10 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$feature = new AI_Workspace();
 		$feature->register();
 
+		// The package polyfill marks these once per process, and tearDown() clears them.
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
+
 		if ( ! wp_has_ability_category( 'content' ) ) {
 			$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
 			try {

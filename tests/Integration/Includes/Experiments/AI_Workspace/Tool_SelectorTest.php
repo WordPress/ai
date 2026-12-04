@@ -16,7 +16,6 @@ use WordPress\AI\Abilities\AI_Workspace\Propose_Site_Identity;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Template;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 use WordPress\AI\Abilities\Content\Search_Content;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Abilities\Site\Find_Admin_Screens;
 use WordPress\AI\Abilities\Site\Get_Site_Info;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Policy;
@@ -117,7 +116,8 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
-		( new Show_In_Abilities() )->register();
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 
 		$this->ensure_ability_category( 'content' );
 		$this->register_abilities();

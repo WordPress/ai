@@ -12,7 +12,6 @@ use WP_REST_Request;
 use WP_UnitTestCase;
 use WP_User;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Template;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
@@ -102,7 +101,8 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
-		( new Show_In_Abilities() )->register();
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 		switch_theme( self::BLOCK_THEME );
 
 		// Writes are logged; with no log table in these tests, nothing is shared to log to.

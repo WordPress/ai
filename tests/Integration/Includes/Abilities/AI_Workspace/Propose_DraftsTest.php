@@ -11,7 +11,6 @@ use ReflectionProperty;
 use WP_Ability;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 use WordPress\AI\Logging\Logging_Integration;
@@ -73,7 +72,8 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 		$this->original_shared_manager = Logging_Integration::get_log_manager();
 		$this->set_shared_manager( null );
 
-		( new Show_In_Abilities() )->register();
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 		$this->ensure_ability_category( 'content' );
 		$this->register_ability();
 	}
