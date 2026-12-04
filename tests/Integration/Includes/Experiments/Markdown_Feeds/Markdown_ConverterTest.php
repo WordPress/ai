@@ -73,6 +73,25 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that protocol-relative link URLs take the scheme of the base URL.
+	 */
+	public function test_resolves_protocol_relative_urls_against_base_url(): void {
+		$markdown = $this->converter->convert(
+			'<p><a href="//cdn.example.org/file.pdf">File</a></p>',
+			'https://example.com/blog/my-post/'
+		);
+
+		$this->assertStringContainsString( '[File](https://cdn.example.org/file.pdf)', $markdown );
+
+		$markdown = $this->converter->convert(
+			'<p><a href="//cdn.example.org/file.pdf">File</a></p>',
+			'http://example.com/blog/my-post/'
+		);
+
+		$this->assertStringContainsString( '[File](http://cdn.example.org/file.pdf)', $markdown );
+	}
+
+	/**
 	 * Tests that list items each land on their own line.
 	 */
 	public function test_converts_unordered_lists(): void {

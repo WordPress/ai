@@ -72,6 +72,21 @@ Kept byte-for-byte identical to upstream **except**:
    		$this->line_buffer = new WP_Experimental_HTML_Renderer_Line_Buffer();
    	}
    ```
+5. **Protocol-relative link patch** in `WP_Experimental_HTML_Renderer_Format_Link.php` only. Upstream
+   returns `//host/path` links unchanged, and the line buffer then renders them as plain text because
+   they do not start with `http://` or `https://`. They now take the scheme of the base URL when it has
+   one, and are left unchanged otherwise:
+
+   ```diff
+   	$parts = \parse_url( $url );
+
+   +	if ( isset( $parts['host'] ) && ! isset( $parts['scheme'] ) ) {
+   +		$base_scheme = \parse_url( $base_url, PHP_URL_SCHEME );
+   +
+   +		return \is_string( $base_scheme ) ? "{$base_scheme}:{$url}" : $url;
+   +	}
+   +
+   ```
 
 No other changes were made. The `@since {WP_VERSION}` placeholders, the `\str_starts_with()` /
 `\str_ends_with()` calls (WordPress core polyfills these globally on PHP 7.4), coding style, and
@@ -86,8 +101,9 @@ everything else are left byte-identical to upstream.
 To pull a newer upstream version:
 
 1. Re-copy the 14 `lib/` files above at the newer commit.
-2. Re-apply the modifications listed above (namespace, `ABSPATH` guard, file renames, and the PHP 7.4
-   constructor patch — plus re-check for any new PHP 8+ syntax via `php -l` under PHP 7.4).
+2. Re-apply the modifications listed above (namespace, `ABSPATH` guard, file renames, the PHP 7.4
+   constructor patch, and the protocol-relative link patch — plus re-check for any new PHP 8+ syntax
+   via `php -l` under PHP 7.4).
 3. Bump the **Vendored commit** hash recorded at the top of this file.
 
 These files are excluded from the project's PHPCS rules and are only scanned by PHPStan for symbol
