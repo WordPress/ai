@@ -55,14 +55,14 @@ class Custom_Abilities extends Abstract_Feature {
 	protected function load_metadata(): array {
 		return array(
 			'label'       => __( 'Custom Abilities', 'ai' ),
-			'description' => __( 'Register the plugin\'s custom WordPress Abilities for use via the Abilities API and MCP.', 'ai' ),
+			'description' => __( 'Register extra WordPress Abilities from the plugin and the wordpress/abilities package for use via the Abilities API and MCP.', 'ai' ),
 			'category'    => Experiment_Category::ADMIN,
 			'capability'  => 'none',
 			'usage'       => array(
 				'trigger' => 'none',
 				'runs'    => __( 'When an authorized AI tool calls an ability', 'ai' ),
 				'sends'   => __( 'Nothing', 'ai' ),
-				'details' => __( 'Lets authorized tools read posts, users, and settings', 'ai' ),
+				'details' => __( 'Exposes core-facing abilities to authorized AI tools, including experimental ones that can change site data', 'ai' ),
 			),
 		);
 	}

@@ -12,7 +12,7 @@ Since the `wordpress/abilities` package migration, the core-facing abilities (`c
 - **Runs without a user action:** Doesn't call your AI provider
 - **When it runs:** When an authorized AI tool calls an ability
 - **Sent to your AI provider:** Nothing
-- **Requests and data:** Lets authorized tools read posts, users, media, terms, and settings
+- **Requests and data:** Lets authorized tools use core-facing abilities, including experimental ones that can change site data
 
 ## Overview
 
@@ -20,7 +20,9 @@ Since the `wordpress/abilities` package migration, the core-facing abilities (`c
 
 When enabled (Settings → AI → **Custom Abilities**), the plugin registers two sets together:
 
-1. The core-facing abilities from the `wordpress/abilities` package: the readonly queries (`core/content-query`, `core/users-query`, `core/settings-get`), the content create/update/delete set, and the experimental `core-experimental/*` read and write set (media, settings, users, terms). The package's Registrar resolves them through the WordPress Abilities API. On WordPress 7.2+, where core itself ships the readonly queries, the package's copies stand down and core's own versions stay in effect; nothing is overridden or duplicated.
+1. The core-facing abilities from the `wordpress/abilities` package. As of package v0.2.0, this includes abilities covering content, media, users, terms, and settings split into two sets:
+    - the read-only `core/*` abilities, and
+    - the `core-experimental/*` set, which extends the read queries and adds write operations.
 2. The plugin's gated utility ability: `ai/get-post-terms`.
 
 When disabled, none of these abilities are registered and they are absent everywhere.
@@ -121,5 +123,6 @@ The package's own category declarations can be declined with the `wordpress_abil
 ## Notes & Considerations
 
 - **Single toggle, all-or-nothing:** enabling the experiment registers every gated ability together. Per-ability toggling is intentionally out of scope here.
+- **Includes destructive abilities:** the experimental set writes — creates, updates, deletes — rather than only reading. Enabling the experiment is not a read-only grant; each ability's own permission callback still gates execution.
 - **Default off:** as a new experiment it defaults to disabled, so these abilities are opt-in. Sites relying on them (e.g. via MCP/agents) must enable the experiment.
 - **Polyfills are conditional:** the package's support polyfills (`show_in_abilities`, `setting_show_in_abilities`, `taxonomy_show_in_abilities`) only load on hosts that lack the flag and when a registering ability needs them, so they are not loaded needlessly. The plugin's former standalone `Show_In_Abilities` polyfill class is replaced by the package's polyfills.
