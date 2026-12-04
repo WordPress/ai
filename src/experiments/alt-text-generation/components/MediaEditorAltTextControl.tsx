@@ -9,8 +9,6 @@ import { Button, TextareaControl, Notice } from '@wordpress/components';
 import { update } from '@wordpress/icons';
 import { useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
-import { dispatch } from '@wordpress/data';
-import { store as noticesStore } from '@wordpress/notices';
 import type { DataFormControlProps } from '@wordpress/dataviews/wp';
 
 /**
@@ -47,6 +45,7 @@ export function MediaEditorAltTextControl( {
 	const [ isGenerating, setIsGenerating ] = useState< boolean >( false );
 	const [ showDecorativeNotice, setShowDecorativeNotice ] =
 		useState< boolean >( false );
+	const [ error, setError ] = useState< string | null >( null );
 
 	const hasExistingAlt =
 		typeof currentAlt === 'string' && currentAlt.trim().length > 0;
@@ -60,9 +59,7 @@ export function MediaEditorAltTextControl( {
 	const handleGenerate = async () => {
 		setIsGenerating( true );
 		setShowDecorativeNotice( false );
-
-		// Clear any previous notices.
-		dispatch( noticesStore ).removeNotice( 'ai_alt_text_generation_error' );
+		setError( null );
 
 		try {
 			const result = await generateAltText( attachmentId, imageUrl );
@@ -74,13 +71,10 @@ export function MediaEditorAltTextControl( {
 				onChange( { alt_text: result.alt_text } );
 			}
 		} catch ( err: any ) {
-			const errorMessage =
+			setError(
 				err?.message ||
-				__( 'An error occurred while generating alt text.', 'ai' );
-			dispatch( noticesStore ).createErrorNotice( errorMessage, {
-				id: 'ai_alt_text_generation_error',
-				isDismissible: true,
-			} );
+					__( 'An error occurred while generating alt text.', 'ai' )
+			);
 		} finally {
 			setIsGenerating( false );
 		}
@@ -107,6 +101,15 @@ export function MediaEditorAltTextControl( {
 							'This image appears to be decorative. Applying will set an empty alt attribute, which tells screen readers to skip it.',
 							'ai'
 						) }
+					</Notice>
+				</div>
+			) }
+
+			{ /* Generation error notice. */ }
+			{ error && (
+				<div style={ { marginTop: '12px' } }>
+					<Notice status="error" onRemove={ () => setError( null ) }>
+						{ error }
 					</Notice>
 				</div>
 			) }
