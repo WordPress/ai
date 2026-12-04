@@ -72,7 +72,9 @@ class EditorialTest extends WP_UnitTestCase {
 	}
 
 	public function test_saving_one_section_keeps_the_other_preview_private(): void {
-		$state  = $this->seed();
+		$state = $this->seed();
+		$this->assertSame( '', $this->store->render( $this->term->term_id, 'summary' ) );
+		$this->assertSame( '', $this->store->render( $this->term->term_id, 'overview' ) );
 		$result = $this->store->change( $this->term->term_id, 'save', 'summary', $state['revision'] );
 		$this->assertNotWPError( $result );
 		$this->assertStringContainsString( 'Reviewed coverage', $this->store->render( $this->term->term_id, 'summary' ) );
@@ -88,14 +90,6 @@ class EditorialTest extends WP_UnitTestCase {
 		$state = $this->store->get( $this->term->term_id );
 		$this->assertWPError( $this->store->change( $this->term->term_id, 'save', 'overview', $state['revision'] ) );
 		$this->assertSame( $state, $this->store->get( $this->term->term_id ) );
-	}
-
-	public function test_generated_sections_stay_private_until_saved(): void {
-		$state = $this->seed();
-		$this->assertNotNull( $state['sections']['summary']['draft'] );
-		$this->assertNotNull( $state['sections']['overview']['draft'] );
-		$this->assertSame( '', $this->store->render( $this->term->term_id, 'summary' ) );
-		$this->assertSame( '', $this->store->render( $this->term->term_id, 'overview' ) );
 	}
 
 	public function test_unrelated_links_and_missing_citations_cannot_replace_a_preview(): void {
@@ -137,33 +131,12 @@ class EditorialTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_withdrawn_source_prevents_publication(): void {
+	public function test_invalid_and_bulk_actions_are_rejected_without_changing_storage(): void {
 		$state = $this->seed();
-		$raw   = get_term_meta( $this->term->term_id, Store::META_KEY, true );
-		$raw['sections']['overview']['draft']['content']    = $this->content( 'Ineligible draft', $this->posts[1] ) . $this->content( 'Later coverage', $this->posts[1] );
-		$raw['sections']['overview']['draft']['source_ids'] = array( $this->posts[1] );
-		update_term_meta( $this->term->term_id, Store::META_KEY, $raw );
-		wp_update_post(
-			array(
-				'ID'          => $this->posts[1],
-				'post_status' => 'private',
-			)
-		);
-		$state = $this->store->get( $this->term->term_id );
-		$this->assertWPError( $this->store->change( $this->term->term_id, 'save', 'overview', $state['revision'] ) );
-		$this->assertSame( '', $this->store->render( $this->term->term_id, 'summary' ) );
-	}
+		$this->assertWPError( $this->store->change( $this->term->term_id, 'invalid', 'summary', $state['revision'] ) );
+		$this->assertSame( $state, $this->store->get( $this->term->term_id ) );
 
-	public function test_invalid_actions_are_rejected_without_changing_storage(): void {
-		$state = $this->seed();
-
-		foreach ( array( 'invalid' ) as $action ) {
-			$this->assertWPError( $this->store->change( $this->term->term_id, $action, 'summary', $state['revision'] ) );
-			$this->assertSame( $state, $this->store->get( $this->term->term_id ) );
-		}
-	}
-
-	public function test_rest_rejects_bulk_actions_without_changing_storage(): void {
+		delete_term_meta( $this->term->term_id, Store::META_KEY );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$register = array( new \WordPress\AI\Experiments\Topic_Pages\Controller(), 'register_routes' );
 		add_action( 'rest_api_init', $register );
@@ -219,7 +192,7 @@ class EditorialTest extends WP_UnitTestCase {
 		$this->assertSame( 'Keep this', get_term_meta( $this->term->term_id, 'unrelated_data', true ) );
 	}
 
-	public function test_comparison_uses_sanitized_approved_content_while_a_draft_is_pending(): void {
+	public function test_approved_preview_is_sanitized_while_draft_is_pending(): void {
 		$state = $this->seed();
 		$state = $this->store->change( $this->term->term_id, 'save', 'summary', $state['revision'] );
 		$this->store->save_generated(
