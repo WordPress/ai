@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace WordPress\AI\Experiments\AI_Workspace;
 
 use WP_Error;
+use WordPress\Abilities\Support\Features;
 use WordPress\AI\Abilities\AI_Workspace\Ask_User;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
@@ -18,7 +19,6 @@ use WordPress\AI\Abilities\AI_Workspace\Propose_Template;
 use WordPress\AI\Abilities\Command_Palette_Search\Command_Palette_Search;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 use WordPress\AI\Abilities\Content\Search_Content;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Abilities\Site\Find_Admin_Screens;
 use WordPress\AI\Abilities\Site\Get_Site_Info;
 use WordPress\AI\Abstracts\Abstract_Feature;
@@ -171,8 +171,11 @@ class AI_Workspace extends Abstract_Feature {
 	 * {@inheritDoc}
 	 */
 	public function register(): void {
+		// Core exposes `post` and `page` from WP 7.2; older hosts need the polyfill.
 		// Must run before the search ability builds its schema from `show_in_abilities` post types.
-		( new Show_In_Abilities() )->register();
+		if ( ! Features::is_available( 'show_in_abilities' ) ) {
+			Features::load_polyfill( 'show_in_abilities' );
+		}
 
 		// Registered here, not behind Custom Abilities, so the workspace's tools don't depend on another experiment.
 		$search = new Search_Content();

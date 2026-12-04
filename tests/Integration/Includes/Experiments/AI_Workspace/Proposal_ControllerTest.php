@@ -11,7 +11,6 @@ use ReflectionProperty;
 use WP_REST_Request;
 use WP_UnitTestCase;
 use WP_User;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Draft_Writer;
@@ -94,7 +93,8 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
-		( new Show_In_Abilities() )->register();
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 
 		$this->original_shared_manager = Logging_Integration::get_log_manager();
 		$this->set_shared_manager( null );
