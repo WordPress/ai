@@ -13,6 +13,7 @@ import {
 } from '@wordpress/components';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { external } from '@wordpress/icons';
 
 /**
  * Internal dependencies
@@ -124,6 +125,10 @@ function OutcomeRows( { items }: { items: ProposalItemOutcome[] } ) {
 							size="compact"
 							variant="secondary"
 							href={ item.edit_link }
+							target="_blank"
+							rel="noreferrer noopener"
+							icon={ external }
+							iconPosition="right"
 							label={ sprintf(
 								/* translators: %s: the item's title. */
 								__( 'Open “%s”', 'ai' ),
@@ -200,6 +205,10 @@ function UpdateOutcomes( {
 								size="compact"
 								variant="secondary"
 								href={ item.edit_link }
+								target="_blank"
+								rel="noreferrer noopener"
+								icon={ external }
+								iconPosition="right"
 							>
 								{ openChangeLabel( item ) }
 							</Button>
@@ -269,6 +278,10 @@ function Outcomes( {
 						__next40pxDefaultSize
 						variant="primary"
 						href={ only.edit_link }
+						target="_blank"
+						rel="noreferrer noopener"
+						icon={ external }
+						iconPosition="right"
 					>
 						{ openLabel( only ) }
 					</Button>
@@ -286,7 +299,14 @@ function Outcomes( {
 			<h3 className="ai-workspace__proposal-title">{ heading }</h3>
 			<OutcomeRows items={ execution.items } />
 			{ list && (
-				<Button variant="link" href={ list.url }>
+				<Button
+					variant="link"
+					href={ list.url }
+					target="_blank"
+					rel="noreferrer noopener"
+					icon={ external }
+					iconPosition="right"
+				>
 					{ list.label }
 				</Button>
 			) }
