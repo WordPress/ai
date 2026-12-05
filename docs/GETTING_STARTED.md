@@ -29,8 +29,36 @@ You need:
 1. Install and activate the AI plugin.
 2. Install and activate an AI Connector plugin.
 3. Go to `Settings -> Connectors` and add your API key.
-4. Go to `Settings -> AI`. If the page shows an error about AI Connectors, the key is missing or couldn't be verified; see [Troubleshooting](#troubleshooting).
-5. Read the description of each Feature or Experiment and select the info icon next to its name for details, then turn on the ones you want.
+4. Go to `Settings -> AI`. If the page asks you to connect an AI provider or shows an error about AI Connectors, the key is missing or couldn't be verified; see [Troubleshooting](#troubleshooting).
+5. Choose what you want help with in the Get started guide at the top of the page, or read the description of each Feature or Experiment below it and turn on the ones you want one by one.
+
+### The Get started guide
+
+On a new install, a guide at the top of `Settings -> AI` walks you through three steps: connect an AI provider, choose what AI helps with, and try a tool. Wapuu leads each step.
+
+The first step sends you to `Settings -> Connectors`. While you are there, a line in the toolbar keeps your place in the guide, and it changes as soon as a provider is connected so you can go straight to the second step.
+
+In the second step you pick one or more use cases, and each one turns on a group of tools together:
+
+| Use case | Turns on | Optional add-on that runs on its own |
+| --- | --- | --- |
+| Write and publish | Title Generation, Excerpt Generation, Meta Description Generation, Slug Generation, Content Summarization, Block Container Label Generation, and Content Gap Suggestions when an analytics source is connected | Type-ahead Text |
+| Edit and translate | Content Resizing, Content Classification, Editorial Notes, Editorial Updates, Revision Change Summary, Content Translation | |
+| Images and audio | Image Generation and Editing, Alt Text Generation, Text to Speech | |
+| Comments | Suggest Reply | Comment Moderation |
+| Chat about your site | AI Workspace | |
+
+Nothing is turned on until you choose it. The first time through, Wapuu suggests one use case to start with: "Images and audio" when your provider can generate images, because Image Generation and Editing is the plugin's stable Feature, and "Write and publish" otherwise. The suggestion is a badge on the card, and the box stays unticked until you tick it.
+
+"Chat about your site" turns on the AI Workspace, a screen where you ask questions about your site and approve any change before it is made. It needs a provider with a model that can call functions; when yours has none, the card says it needs another provider and cannot be ticked.
+
+Content Gap Suggestions works from the search terms your analytics plugin reports (currently Jetpack Stats), and its Dashboard widget only appears once one is connected. On a site without one, "Write and publish" leaves it out, and you can still turn it on in the list below the guide.
+
+The two add-ons run automatically once enabled, so each is a separate box that starts unticked. Changing your use cases later only turns off tools the guide turned on; tools you enabled yourself are left alone. Once you switch a tool on or off yourself in the list below the guide, it stays as you set it when your use cases change. A use case whose tools you turned on yourself says so on its card ("Already on", or "2 of 6 already on" when only some are), and its box stays unticked until you choose it in the guide.
+
+The third step picks one tool to start with and links to the screen where you can try it. Your other tools are listed below it, along with any add-ons that are now running on their own. If you add a use case after finishing the guide, the third step comes back to show you where to try it.
+
+Select "Hide guide" to put the guide away. It is hidden for your user only, and on a multisite network for that site only. A short line at the top of the page lets you open it again. A site that already has tools turned on starts with the guide collapsed.
 
 ## Choosing What to Enable
 
