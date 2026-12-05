@@ -12,7 +12,6 @@ use WP_REST_Server;
 use WP_UnitTestCase;
 use WP_UnitTest_Factory;
 use WordPress\AI\Abilities\Content\Search_Content;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 
 /**
@@ -66,7 +65,8 @@ class Search_Content_RestTest extends WP_UnitTestCase {
 		$this->server   = $wp_rest_server;
 		do_action( 'rest_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
 
-		( new Show_In_Abilities() )->register();
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 
 		if ( ! wp_has_ability_category( 'content' ) ) {
 			$wp_current_filter[] = 'wp_abilities_api_categories_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.

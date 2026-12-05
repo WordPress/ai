@@ -9,7 +9,6 @@ namespace WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace;
 
 use ReflectionProperty;
 use WP_UnitTestCase;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Draft_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Post_Field_Writer;
@@ -67,7 +66,8 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 		$this->original_shared_manager = Logging_Integration::get_log_manager();
 		$this->set_shared_manager( null );
 
-		( new Show_In_Abilities() )->register();
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 
 		$this->user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $this->user_id );

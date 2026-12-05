@@ -44,6 +44,7 @@ import {
 	AccessRestrictedNotice,
 } from './components/AccessControlSettings';
 import { FeatureToggle } from './components/FeatureToggle';
+import { GetStarted } from './components/GetStarted';
 import {
 	FeatureToggleControl,
 	parseFeatureUsage,
@@ -68,6 +69,15 @@ import {
 import { RolesUsersProvider } from './hooks/use-roles-users';
 import type { Role } from './hooks/use-roles-users';
 import { useSettingsImportExport } from './hooks/use-settings-import-export';
+import {
+	COMPLETED_SETTING,
+	GUIDE_FEATURES_SETTING,
+	USE_CASES_SETTING,
+	parseOnboardingData,
+	releaseToolsSwitchedByHand,
+	toStringList,
+} from './onboarding';
+import type { OnboardingData } from './onboarding';
 import './style.scss';
 
 type AISettings = Record< string, boolean >;
@@ -115,7 +125,10 @@ interface PageData {
 	features: FeatureData[];
 	roles: Role[];
 	defaultAccessRoles: string[];
+	onboarding: OnboardingData | null;
 }
+
+const ALL_SETTINGS_ID = 'ai-all-settings';
 
 // Feature toggles only; access control toggles also end in `_enabled`.
 const FEATURE_SETTING_PATTERN =
@@ -266,6 +279,7 @@ function getPageData(): PageData {
 		features: [],
 		roles: [],
 		defaultAccessRoles: [],
+		onboarding: null,
 	};
 
 	try {
@@ -306,6 +320,7 @@ function getPageData(): PageData {
 						( id ): id is string => typeof id === 'string'
 					)
 				: [],
+			onboarding: parseOnboardingData( pageData.onboarding ),
 		};
 	} catch {
 		return fallback;
@@ -942,21 +957,46 @@ function AISettingsPage() {
 		return aiSettings;
 	}, [ aiSettingKeys, editedRecord ] );
 
+	const onboarding = PAGE_DATA.onboarding;
+	const guideFeaturesValue = editedRecord?.[ GUIDE_FEATURES_SETTING ];
+	const guideFeatureIds = useMemo(
+		() =>
+			Array.isArray( guideFeaturesValue )
+				? toStringList( guideFeaturesValue )
+				: ( onboarding?.guideFeatures ?? [] ),
+		[ onboarding, guideFeaturesValue ]
+	);
+
 	const handleChange = useCallback(
-		async ( edits: Record< string, unknown > ) => {
+		async (
+			changes: Record< string, unknown >,
+			options?: { message?: string }
+		): Promise< boolean > => {
+			// The guide passes its own message, or an empty one to save quietly.
+			const message =
+				options?.message ??
+				buildToggleMessage( changes, featureDefinitions );
+
+			// A tool switched by hand is the owner's choice from then on, so
+			// it is saved together with the guide's shorter list of its own.
+			const edits = releaseToolsSwitchedByHand(
+				changes,
+				guideFeatureIds
+			);
 			const keys = Object.keys( edits );
 
 			// Optimistic update — the UI reflects the new value immediately.
 			// @ts-expect-error -- core-data types don't expose editEntityRecord for 'root'/'site' args.
 			editEntityRecord( 'root', 'site', undefined, edits );
 
-			const message = buildToggleMessage( edits, featureDefinitions );
-
 			try {
 				await saveSpecifiedEdits( 'root', 'site', undefined, keys, {
 					throwOnError: true,
 				} );
-				createSuccessNotice( message, { type: 'snackbar' } );
+				if ( message ) {
+					createSuccessNotice( message, { type: 'snackbar' } );
+				}
+				return true;
 			} catch {
 				// Revert only the toggled keys to their server-side values.
 				const serverRecord = registry
@@ -972,6 +1012,7 @@ function AISettingsPage() {
 				createErrorNotice( __( 'Failed to save settings.', 'ai' ), {
 					type: 'snackbar',
 				} );
+				return false;
 			}
 		},
 		[
@@ -980,9 +1021,59 @@ function AISettingsPage() {
 			createSuccessNotice,
 			createErrorNotice,
 			featureDefinitions,
+			guideFeatureIds,
 			registry,
 		]
 	);
+
+	const onboardingSelectedValue = editedRecord?.[ USE_CASES_SETTING ];
+	const onboardingSelected = useMemo(
+		() =>
+			Array.isArray( onboardingSelectedValue )
+				? toStringList( onboardingSelectedValue )
+				: ( onboarding?.selected ?? [] ),
+		[ onboarding, onboardingSelectedValue ]
+	);
+	// A setting saved as false comes back from the REST API as null, which
+	// still means "not finished". The value from PHP only stands in until
+	// the site settings have loaded, since it can be out of date after that.
+	const onboardingCompletedValue = editedRecord?.[ COMPLETED_SETTING ];
+	const onboardingCompleted = Boolean(
+		onboardingCompletedValue === undefined
+			? onboarding?.completed
+			: onboardingCompletedValue
+	);
+	const enabledFeatureCount = useMemo( () => {
+		if ( ! editedRecord ) {
+			return onboarding?.enabledCount ?? 0;
+		}
+		return Object.values( data ).filter( Boolean ).length;
+	}, [ data, editedRecord, onboarding ] );
+
+	// A toggle reads as off until the site settings have loaded, and an edit
+	// made before then leaves the record holding only that edit. The list
+	// from PHP stands in for each setting the record does not have yet, so
+	// a use case saved straight away still knows which tools were already
+	// on, and the guide's count of them does not drop to nothing.
+	const enabledFeatureIds = useMemo( () => {
+		const enabledAtLoad = onboarding?.enabledFeatures ?? [];
+
+		return featureDefinitions
+			.filter( ( feature ) => {
+				const value = editedRecord?.[ feature.settingName ];
+
+				return value === undefined
+					? enabledAtLoad.includes( feature.id )
+					: Boolean( value );
+			} )
+			.map( ( feature ) => feature.id );
+	}, [ editedRecord, featureDefinitions, onboarding ] );
+
+	const showAllSettings = useCallback( () => {
+		const allSettings = document.getElementById( ALL_SETTINGS_ID );
+		allSettings?.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+		allSettings?.focus( { preventScroll: true } );
+	}, [] );
 
 	const fields = useMemo< Field< AISettings >[] >( () => {
 		const sectionActionsFields: Field< AISettings >[] = [];
@@ -1150,6 +1241,29 @@ function AISettingsPage() {
 			fields: sectionFields,
 		};
 	}, [ featureDefinitions, featureGroups ] );
+
+	const providerNotice = ! PAGE_DATA.hasValidCredentials ? (
+		<Notice.Root intent={ PAGE_DATA.hasCredentials ? 'warning' : 'error' }>
+			<Notice.Description>
+				{ ! PAGE_DATA.hasCredentials
+					? __(
+							'The AI plugin requires a valid AI Connector to function properly. Verify you have one or more AI Connectors configured.',
+							'ai'
+						)
+					: __(
+							"Your configured AI Connectors don't support text generation, which most AI features require.",
+							'ai'
+						) }
+			</Notice.Description>
+			{ PAGE_DATA.connectorsUrl && (
+				<Notice.Actions>
+					<Notice.ActionLink href={ PAGE_DATA.connectorsUrl }>
+						{ __( 'Manage Connectors', 'ai' ) }
+					</Notice.ActionLink>
+				</Notice.Actions>
+			) }
+		</Notice.Root>
+	) : null;
 
 	return (
 		<AdvancedSettingsContext.Provider value={ advancedSettings }>
@@ -1332,40 +1446,29 @@ function AISettingsPage() {
 								direction="column"
 								gap="md"
 							>
-								{ ! PAGE_DATA.hasValidCredentials && (
-									<Notice.Root
-										intent={
+								{ onboarding ? (
+									<GetStarted
+										onboarding={ onboarding }
+										hasCredentials={
 											PAGE_DATA.hasCredentials
-												? 'warning'
-												: 'error'
 										}
-									>
-										<Notice.Description>
-											{ ! PAGE_DATA.hasCredentials
-												? __(
-														'The AI plugin requires a valid AI Connector to function properly. Verify you have one or more AI Connectors configured.',
-														'ai'
-													)
-												: __(
-														"Your configured AI Connectors don't support text generation, which most AI features require.",
-														'ai'
-													) }
-										</Notice.Description>
-										{ PAGE_DATA.connectorsUrl && (
-											<Notice.Actions>
-												<Notice.ActionLink
-													href={
-														PAGE_DATA.connectorsUrl
-													}
-												>
-													{ __(
-														'Manage Connectors',
-														'ai'
-													) }
-												</Notice.ActionLink>
-											</Notice.Actions>
-										) }
-									</Notice.Root>
+										hasValidCredentials={
+											PAGE_DATA.hasValidCredentials
+										}
+										connectorsUrl={
+											PAGE_DATA.connectorsUrl
+										}
+										selected={ onboardingSelected }
+										completed={ onboardingCompleted }
+										enabledCount={ enabledFeatureCount }
+										enabledFeatureIds={ enabledFeatureIds }
+										guideFeatureIds={ guideFeatureIds }
+										onSave={ handleChange }
+										onShowAllSettings={ showAllSettings }
+										collapsedNotice={ providerNotice }
+									/>
+								) : (
+									providerNotice
 								) }
 								{ isLoading ? (
 									<Stack
@@ -1376,12 +1479,18 @@ function AISettingsPage() {
 										<Spinner />
 									</Stack>
 								) : (
-									<DataForm< AISettings >
-										data={ data }
-										fields={ fields }
-										form={ form }
-										onChange={ handleChange }
-									/>
+									<div
+										id={ ALL_SETTINGS_ID }
+										className="ai-settings-page__all-settings"
+										tabIndex={ -1 }
+									>
+										<DataForm< AISettings >
+											data={ data }
+											fields={ fields }
+											form={ form }
+											onChange={ handleChange }
+										/>
+									</div>
 								) }
 							</Stack>
 						</Page>

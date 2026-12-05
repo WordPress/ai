@@ -18,7 +18,6 @@ use WordPress\AI\Abilities\AI_Workspace\Propose_Template;
 use WordPress\AI\Abilities\Command_Palette_Search\Command_Palette_Search;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 use WordPress\AI\Abilities\Content\Search_Content;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Abilities\Site\Find_Admin_Screens;
 use WordPress\AI\Abilities\Site\Get_Site_Info;
 use WordPress\AI\Abstracts\Abstract_Feature;
@@ -29,6 +28,7 @@ use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Stream_Responder;
 use WordPress\AI\Experiments\AI_Workspace\REST\Turn_Controller;
 use WordPress\AI\Experiments\Experiment_Category;
+use WordPress\Abilities\Support\Features;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -171,8 +171,13 @@ class AI_Workspace extends Abstract_Feature {
 	 * {@inheritDoc}
 	 */
 	public function register(): void {
+		// Core exposes `post` and `page` from WP 7.2; older hosts need the polyfill.
 		// Must run before the search ability builds its schema from `show_in_abilities` post types.
-		( new Show_In_Abilities() )->register();
+		// The polyfill belongs to the Composer-bundled package, so with the package
+		// absent it cannot load — skip it rather than erroring.
+		if ( WPAI_WORDPRESS_ABILITIES_AVAILABLE && ! Features::is_available( 'show_in_abilities' ) ) { // @phpstan-ignore booleanAnd.leftAlwaysTrue (The package can be absent from a source checkout; analysis always sees vendor/ installed.)
+			Features::load_polyfill( 'show_in_abilities' );
+		}
 
 		// Registered here, not behind Custom Abilities, so the workspace's tools don't depend on another experiment.
 		$search = new Search_Content();

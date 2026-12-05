@@ -10,7 +10,6 @@ namespace WordPress\AI\Tests\Integration\Includes\Abilities\Content;
 use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Content\Search_Content;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 
 /**
@@ -74,7 +73,8 @@ class Search_ContentTest extends WP_UnitTestCase {
 		parent::setUp();
 
 		// Expose post and page to abilities.
-		( new Show_In_Abilities() )->register();
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 
 		$this->ensure_ability_category( 'content' );
 	}

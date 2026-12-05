@@ -12,7 +12,6 @@ use WP_REST_Request;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
-use WordPress\AI\Abilities\Show_In_Abilities;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Post_Field_Writer;
@@ -85,7 +84,6 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
-		( new Show_In_Abilities() )->register();
 		get_post_type_object( 'post' )->show_in_abilities = true;
 		get_post_type_object( 'page' )->show_in_abilities = true;
 
