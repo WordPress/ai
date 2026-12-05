@@ -551,7 +551,32 @@ export function renderHtml(
 		'text/html'
 	);
 
-	const blocks = blockChildren( parsed.body, options );
+	let blocks: BlockNode[];
+
+	// Plain-text drafts use newlines for layout rather than HTML paragraphs.
+	if (
+		Array.from( parsed.body.childNodes ).every(
+			( node ) => node.nodeType === node.TEXT_NODE
+		)
+	) {
+		const children: InlineNode[] = [];
+
+		( parsed.body.textContent ?? '' )
+			.split( /\r\n|\n|\r/ )
+			.forEach( ( line, index ) => {
+				if ( index > 0 ) {
+					children.push( { type: 'break' } );
+				}
+
+				if ( '' !== line ) {
+					children.push( { type: 'text', value: line } );
+				}
+			} );
+
+		blocks = children.length > 0 ? [ { type: 'paragraph', children } ] : [];
+	} else {
+		blocks = blockChildren( parsed.body, options );
+	}
 
 	// Block delimiters after a stray `</body>` or `</html>` land outside the body; describe them too.
 	const outside: InlineNode[] = [];
