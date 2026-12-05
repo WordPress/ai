@@ -612,6 +612,234 @@ test.describe( 'Content Classification Experiment', () => {
 		}
 	} );
 
+	test( 'Assigns the existing category under the suggested parent', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		const categories = [];
+		let postId;
+		const createCategory = async ( data ) => {
+			const category = await requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/categories',
+				data,
+			} );
+			categories.push( category );
+			return category;
+		};
+
+		try {
+			const europe = await createCategory( {
+				name: 'Classification Europe',
+			} );
+			const wrongCategory = await createCategory( {
+				name: 'Regional News',
+				parent: europe.id,
+			} );
+			const asia = await createCategory( {
+				name: 'Classification Asia',
+			} );
+			const expectedCategory = await createCategory( {
+				name: 'Regional News',
+				parent: asia.id,
+			} );
+
+			await admin.createNewPost( {
+				title: 'Regional news category test',
+			} );
+			postId = await page.evaluate( () =>
+				window.wp.data.select( 'core/editor' ).getCurrentPostId()
+			);
+			await editor.insertBlock( {
+				name: 'core/paragraph',
+				attributes: { content: LONG_CONTENT },
+			} );
+			await page.route(
+				/abilities(\/|%2F)ai(\/|%2F)content-classification(\/|%2F)run/,
+				( route ) =>
+					route.fulfill( {
+						json: {
+							suggestions: [
+								{
+									term: 'Regional News',
+									parent: asia.name,
+									confidence: 0.95,
+									is_new: false,
+								},
+							],
+						},
+					} )
+			);
+			await openTaxonomyPanel( editor, page, 'Categories' );
+			await page
+				.getByRole( 'button', {
+					name: 'Suggest Categories',
+					exact: true,
+				} )
+				.click();
+			await page
+				.getByRole( 'button', {
+					name: 'Add "Regional News"',
+					exact: true,
+				} )
+				.click();
+
+			await expect
+				.poll( () =>
+					page.evaluate( () =>
+						window.wp.data
+							.select( 'core/editor' )
+							.getEditedPostAttribute( 'categories' )
+					)
+				)
+				.toEqual( expect.arrayContaining( [ expectedCategory.id ] ) );
+			await editor.saveDraft();
+			const savedPost = await requestUtils.rest( {
+				path: `/wp/v2/posts/${ postId }`,
+			} );
+			expect( savedPost.categories ).toContain( expectedCategory.id );
+			expect( savedPost.categories ).not.toContain( wrongCategory.id );
+		} finally {
+			if ( postId ) {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/posts/${ postId }`,
+					params: { force: true },
+				} );
+			}
+			for ( const category of categories.reverse() ) {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/categories/${ category.id }`,
+					params: { force: true },
+				} );
+			}
+		}
+	} );
+
+	test( 'Creates the category under the suggested parent when its name exists elsewhere', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		const categories = [];
+		let postId;
+		const createCategory = async ( data ) => {
+			const category = await requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/categories',
+				data,
+			} );
+			categories.push( category );
+			return category;
+		};
+
+		try {
+			const europe = await createCategory( {
+				name: 'Classification Europe',
+			} );
+			const wrongCategory = await createCategory( {
+				name: 'Regional News',
+				parent: europe.id,
+			} );
+			const asia = await createCategory( {
+				name: 'Classification Asia',
+			} );
+			let expectedCategory;
+
+			await admin.createNewPost( {
+				title: 'Regional news category test',
+			} );
+			postId = await page.evaluate( () =>
+				window.wp.data.select( 'core/editor' ).getCurrentPostId()
+			);
+			await editor.insertBlock( {
+				name: 'core/paragraph',
+				attributes: { content: LONG_CONTENT },
+			} );
+			await page.route(
+				/abilities(\/|%2F)ai(\/|%2F)content-classification(\/|%2F)run/,
+				( route ) =>
+					route.fulfill( {
+						json: {
+							suggestions: [
+								{
+									term: 'Regional News',
+									parent: asia.name,
+									confidence: 0.95,
+									is_new: true,
+								},
+							],
+						},
+					} )
+			);
+			await openTaxonomyPanel( editor, page, 'Categories' );
+			await page
+				.getByRole( 'button', {
+					name: 'Suggest Categories',
+					exact: true,
+				} )
+				.click();
+			await page
+				.getByRole( 'button', {
+					name: 'Add "Regional News"',
+					exact: true,
+				} )
+				.click();
+
+			await expect
+				.poll( async () => {
+					const matches = await requestUtils.rest( {
+						path: '/wp/v2/categories',
+						params: {
+							search: 'Regional News',
+							parent: asia.id,
+						},
+					} );
+					expectedCategory = matches.find(
+						( term ) => term.name === 'Regional News'
+					);
+					return Boolean( expectedCategory );
+				} )
+				.toBe( true );
+			categories.push( expectedCategory );
+
+			await expect
+				.poll( () =>
+					page.evaluate( () =>
+						window.wp.data
+							.select( 'core/editor' )
+							.getEditedPostAttribute( 'categories' )
+					)
+				)
+				.toEqual( expect.arrayContaining( [ expectedCategory.id ] ) );
+			await editor.saveDraft();
+			const savedPost = await requestUtils.rest( {
+				path: `/wp/v2/posts/${ postId }`,
+			} );
+			expect( savedPost.categories ).toContain( expectedCategory.id );
+			expect( savedPost.categories ).not.toContain( wrongCategory.id );
+		} finally {
+			if ( postId ) {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/posts/${ postId }`,
+					params: { force: true },
+				} );
+			}
+			for ( const category of categories.reverse() ) {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/categories/${ category.id }`,
+					params: { force: true },
+				} );
+			}
+		}
+	} );
+
 	test( 'Keeps every tag when suggestions are accepted in quick succession', async ( {
 		admin,
 		editor,
