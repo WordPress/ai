@@ -26,7 +26,7 @@ const getConnectorItem = ( page: Page, connectorId: string ) => {
 		return null;
 	}
 
-	return page.locator( '[role="listitem"]', {
+	return page.getByRole( 'listitem' ).filter( {
 		has: page.getByRole( 'heading', { name: label, exact: true } ),
 	} );
 };
@@ -211,6 +211,25 @@ export const disableAllFeatures = async ( requestUtils: RequestUtils ) => {
 };
 
 /**
+ * Turns an experiment on or off over REST, skipping the settings screen.
+ *
+ * @param requestUtils The requestUtils fixture from the test context.
+ * @param featureId    The feature ID, e.g. 'ai-workspace'.
+ * @param enabled      Whether the experiment should be on.
+ */
+export const setExperimentEnabled = async (
+	requestUtils: RequestUtils,
+	featureId: string,
+	enabled: boolean
+) => {
+	await requestUtils.rest( {
+		method: 'POST',
+		path: '/wp/v2/settings',
+		data: { [ `wpai_feature_${ featureId }_enabled` ]: enabled },
+	} );
+};
+
+/**
  * Enables a specific experiment.
  *
  * @param admin           The admin fixture from the test context.
@@ -237,9 +256,9 @@ export const enableExperiment = async (
 
 	// Ensure the save was successful.
 	await expect(
-		page.locator( '.components-snackbar__content', {
-			hasText: `${ experimentLabel } enabled.`,
-		} )
+		page
+			.getByRole( 'button', { name: 'Dismiss this notice', exact: true } )
+			.getByText( `${ experimentLabel } enabled.`, { exact: true } )
 	).toBeVisible();
 };
 
@@ -270,11 +289,16 @@ export const disableExperiment = async (
 
 	// Ensure the save was successful.
 	await expect(
-		page.locator( '.components-snackbar__content', {
-			hasText: `${ experimentLabel } disabled.`,
-		} )
+		page
+			.getByRole( 'button', { name: 'Dismiss this notice', exact: true } )
+			.getByText( `${ experimentLabel } disabled.`, { exact: true } )
 	).toBeVisible();
 };
+
+const getExperimentGroup = ( page: Page, groupName: string ) =>
+	page.locator( '.dataforms-layouts-card__field' ).filter( {
+		has: page.getByRole( 'button', { name: groupName, exact: true } ),
+	} );
 
 /**
  * Gets the "Enable all" button for a specific experiment group.
@@ -284,12 +308,7 @@ export const disableExperiment = async (
  * @return The "Enable all" button locator.
  */
 export const getEnableAllButton = ( page: Page, groupName: string ) => {
-	// Find the section by its heading.
-	const section = page
-		.locator(
-			'.ai-settings-page .dataforms-layouts__wrapper .dataforms-layouts-card__field'
-		)
-		.filter( { has: page.getByText( groupName, { exact: true } ) } );
+	const section = getExperimentGroup( page, groupName );
 
 	return section.getByRole( 'button', { name: 'Enable all' } );
 };
@@ -302,12 +321,7 @@ export const getEnableAllButton = ( page: Page, groupName: string ) => {
  * @return The "Disable all" button locator.
  */
 export const getDisableAllButton = ( page: Page, groupName: string ) => {
-	// Find the section by its heading.
-	const section = page
-		.locator(
-			'.ai-settings-page .dataforms-layouts__wrapper .dataforms-layouts-card__field'
-		)
-		.filter( { has: page.getByText( groupName, { exact: true } ) } );
+	const section = getExperimentGroup( page, groupName );
 
 	return section.getByRole( 'button', { name: 'Disable all' } );
 };
@@ -340,9 +354,9 @@ export const enableAllExperimentsInGroup = async (
 	await expect( enableAllButton ).toBeDisabled();
 	await expect( disableAllButton ).toBeEnabled();
 	await expect(
-		page.getByTestId( 'snackbar' ).filter( {
-			hasText: /enabled/i,
-		} )
+		page
+			.getByRole( 'button', { name: 'Dismiss this notice', exact: true } )
+			.filter( { hasText: /enabled/i } )
 	).toBeVisible();
 };
 
@@ -374,9 +388,9 @@ export const disableAllExperimentsInGroup = async (
 	await expect( disableAllButton ).toBeDisabled();
 	await expect( enableAllButton ).toBeEnabled();
 	await expect(
-		page.getByTestId( 'snackbar' ).filter( {
-			hasText: /disabled/i,
-		} )
+		page
+			.getByRole( 'button', { name: 'Dismiss this notice', exact: true } )
+			.filter( { hasText: /disabled/i } )
 	).toBeVisible();
 };
 
@@ -391,15 +405,10 @@ export const getExperimentTogglesInGroup = async (
 	page: Page,
 	groupName: string
 ) => {
-	// Find the section by its heading.
-	const section = page
-		.locator(
-			'.ai-settings-page .dataforms-layouts__wrapper .dataforms-layouts-card__field'
-		)
-		.filter( { has: page.getByText( groupName, { exact: true } ) } );
+	const section = getExperimentGroup( page, groupName );
 
 	// Get all checkboxes in that section (experiment toggles are checkboxes, buttons are for bulk actions).
-	const allToggles = section.locator( '.components-form-toggle__input' );
+	const allToggles = section.getByRole( 'checkbox' );
 	const count = await allToggles.count();
 	const experimentToggles: Locator[] = [];
 
@@ -422,21 +431,26 @@ export const getExperimentTogglesInGroup = async (
  */
 export const selectFirstParagraph = async ( editor: Editor ) => {
 	const paragraph = editor.canvas
-		.locator( '[data-type="core/paragraph"]' )
+		.getByRole( 'document', { name: 'Block: Paragraph', exact: true } )
 		.first();
 	await editor.selectBlocks( paragraph );
 	return paragraph;
 };
 
 /**
- * Seeds a dummy OpenAI API key.
+ * Seeds dummy provider API keys (OpenAI by default).
  *
  * @param requestUtils The requestUtils fixture from the test context.
+ * @param providers    Optional. Provider IDs to seed; all others are cleared.
  */
-export const seedCredentials = async ( requestUtils: RequestUtils ) => {
+export const seedCredentials = async (
+	requestUtils: RequestUtils,
+	providers?: string[]
+) => {
 	await requestUtils.rest( {
 		path: '/ai-e2e/v1/credentials/seed',
 		method: 'POST',
+		...( providers ? { data: { providers } } : {} ),
 	} );
 };
 
@@ -460,7 +474,7 @@ export const setMinContentLength = async (
 };
 
 /**
- * Clears the dummy OpenAI API key.
+ * Clears every dummy provider API key.
  *
  * @param requestUtils The requestUtils fixture from the test context.
  */
@@ -468,6 +482,31 @@ export const clearCredentials = async ( requestUtils: RequestUtils ) => {
 	await requestUtils.rest( {
 		path: '/ai-e2e/v1/credentials/clear',
 		method: 'POST',
+	} );
+};
+
+/**
+ * The call counts a mock scenario has served, keyed by `Provider/scenario`.
+ */
+export type ScenarioReport = {
+	scenario: string;
+	calls: Record< string, number >;
+};
+
+/**
+ * Activates a sequenced mock scenario and resets its call counters.
+ *
+ * @param requestUtils The requestUtils fixture from the test context.
+ * @param scenario     Fixture filename under `responses/{Provider}/scenarios/`.
+ */
+export const activateMockScenario = async (
+	requestUtils: RequestUtils,
+	scenario: string
+) => {
+	await requestUtils.rest( {
+		path: '/ai-e2e/v1/mock/scenario',
+		method: 'POST',
+		data: { scenario },
 	} );
 };
 
@@ -490,6 +529,51 @@ export const resetFeatureAccessSettings = async (
 			[ `wpai_feature_${ featureId }_users` ]: [],
 		},
 	} );
+};
+
+/**
+ * Deactivates whatever mock scenario is active.
+ *
+ * @param requestUtils The requestUtils fixture from the test context.
+ */
+export const deactivateMockScenario = async ( requestUtils: RequestUtils ) => {
+	await requestUtils.rest( {
+		path: '/ai-e2e/v1/mock/scenario',
+		method: 'DELETE',
+	} );
+};
+
+/**
+ * Reports the active scenario and how many entries of it have been served.
+ *
+ * @param requestUtils The requestUtils fixture from the test context.
+ * @return The scenario report.
+ */
+export const getMockScenarioReport = async (
+	requestUtils: RequestUtils
+): Promise< ScenarioReport > =>
+	( await requestUtils.rest( {
+		path: '/ai-e2e/v1/mock/scenario',
+		method: 'GET',
+	} ) ) as ScenarioReport;
+
+/**
+ * Opens the AI Workspace Spaces panel, which starts closed, and returns it.
+ *
+ * @param page The page.
+ * @return The Spaces panel.
+ */
+export const openSpacesPanel = async ( page: Page ): Promise< Locator > => {
+	const toggle = page.getByRole( 'button', { name: 'Spaces', exact: true } );
+	const panel = page.getByRole( 'complementary', { name: 'Spaces' } );
+
+	if ( 'true' !== ( await toggle.getAttribute( 'aria-expanded' ) ) ) {
+		await toggle.click();
+	}
+
+	await expect( panel ).toBeVisible();
+
+	return panel;
 };
 
 /**
@@ -712,7 +796,7 @@ export const openListView = async ( page: Page ) => {
 		await documentOverviewBtn.click();
 	}
 	await expect(
-		page.locator( '.editor-list-view-sidebar__list-view-container' )
+		page.getByRole( 'tabpanel', { name: 'List View', exact: true } )
 	).toBeVisible();
 };
 

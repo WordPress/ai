@@ -8,6 +8,8 @@
 /**
  * WordPress dependencies
  */
+import { select, subscribe } from '@wordpress/data';
+import { store as editorStore } from '@wordpress/editor';
 import { createRoot, useEffect } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
@@ -358,6 +360,9 @@ function TitleToolbarWrapper(): React.JSX.Element {
 			}
 
 			isAttached = true;
+
+			// The observer may still be on an earlier document of the iframe.
+			setupObserver();
 		};
 
 		// Start looking for the title field after a short delay to ensure iframe is ready
@@ -366,19 +371,20 @@ function TitleToolbarWrapper(): React.JSX.Element {
 		}, 100 );
 
 		// Also listen for DOM changes in the editor iframe.
-		// The observer stays connected for the editor's lifetime so the toolbar
-		// can be re-attached if the editor recreates the title input (e.g. when
-		// toggling "Show template" on and then off).
+		// The observer stays connected so the toolbar can be re-attached if the
+		// editor recreates the title input (e.g. when toggling "Show template"
+		// on and then off).
 		let observerRetryTimeout: NodeJS.Timeout | null = null;
 		let observerRetryCount = 0;
+		let observedDoc: Document | null = null;
 		const MAX_OBSERVER_RETRIES = 20;
 
 		const setupObserver = () => {
-			if ( observer ) {
+			const editorDoc = getEditorDocument();
+
+			if ( observer && editorDoc === observedDoc ) {
 				return;
 			}
-
-			const editorDoc = getEditorDocument();
 
 			// The iframe (and its document) can exist before the document's
 			// body has been created, so keep retrying instead of assuming
@@ -389,6 +395,10 @@ function TitleToolbarWrapper(): React.JSX.Element {
 					observerRetryTimeout = setTimeout( setupObserver, 200 );
 				}
 				return;
+			}
+
+			if ( observer ) {
+				observer.disconnect();
 			}
 
 			const newObserver = new MutationObserver( () => {
@@ -416,14 +426,34 @@ function TitleToolbarWrapper(): React.JSX.Element {
 			// Only assign once observe() has succeeded so a retry remains
 			// possible if this ever throws.
 			observer = newObserver;
+			observedDoc = editorDoc;
 		};
 
 		// Start trying to set up the observer; setupObserver retries on its
 		// own until the iframe's document body is ready.
 		const observerTimeout = setTimeout( setupObserver, 100 );
 
+		// The Code editor removes the editor iframe; the Visual editor creates a new one.
+		let lastEditorMode = select( editorStore ).getEditorMode();
+		const unsubscribe = subscribe( () => {
+			const editorMode = select( editorStore ).getEditorMode();
+
+			if ( editorMode === lastEditorMode ) {
+				return;
+			}
+
+			lastEditorMode = editorMode;
+			if ( editorMode !== 'visual' ) {
+				return;
+			}
+
+			resetAttachmentState();
+			findAndAttachToolbar();
+		}, 'core/preferences' );
+
 		// Cleanup function
 		return () => {
+			unsubscribe();
 			if ( observer ) {
 				observer.disconnect();
 			}

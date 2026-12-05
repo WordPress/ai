@@ -14,6 +14,19 @@ const {
 const LONG_CONTENT =
 	'Artificial intelligence is rapidly changing how content is created, edited, and published across the web today. Writers increasingly rely on automated tools to draft outlines, summarize research, and suggest improvements to their work. These systems analyze large amounts of text and surface patterns that would take a human many hours to find on their own. As the technology matures, editors are learning to combine their own judgment with machine generated suggestions to produce stronger results. This paragraph exists only to provide enough characters for the title generation experiment to run, because the feature now requires a reasonable amount of content before it will offer to generate a brand new title for the post.';
 
+/**
+ * Toggles the "Show template" option in the editor View menu.
+ *
+ * @param {Object} page The page object.
+ */
+async function toggleShowTemplate( page ) {
+	await page.getByRole( 'button', { name: 'View', exact: true } ).click();
+	await page
+		.getByRole( 'menuitemcheckbox', { name: 'Show template' } )
+		.click();
+	await page.keyboard.press( 'Escape' );
+}
+
 test.describe( 'Title Generation Experiment', () => {
 	test( 'Can enable the title generation experiment', async ( {
 		admin,
@@ -285,5 +298,73 @@ test.describe( 'Title Generation Experiment', () => {
 			'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
 			{ timeout: 10000 }
 		);
+	} );
+} );
+
+test.describe( 'Title Generation Experiment in Template Mode', () => {
+	test.beforeAll( async ( { requestUtils } ) => {
+		await requestUtils.activateTheme( 'twentytwentyfive' );
+	} );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		// "Show template" persists the rendering mode in user preferences.
+		// Reset before each test so it starts in post-only mode regardless
+		// of state leaked from previous tests or test files in the shard.
+		await requestUtils.resetPreferences();
+	} );
+
+	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.activateTheme( 'twentytwentyone' );
+		await requestUtils.resetPreferences();
+	} );
+
+	test( 'Title toolbar is shown again after switching to the Code editor and toggling Show template', async ( {
+		admin,
+		editor,
+		page,
+		pageUtils,
+	} ) => {
+		await enableExperiment( admin, page, 'Title Generation' );
+
+		await admin.createNewPost( {
+			postType: 'post',
+			title: '',
+			content: LONG_CONTENT,
+		} );
+
+		await editor.saveDraft();
+
+		const titleInput = editor.canvas.getByRole( 'textbox', {
+			name: 'Add Title',
+		} );
+		const generateTitleToolbar = editor.canvas.getByRole( 'toolbar', {
+			name: 'Generate title toolbar',
+		} );
+
+		// The toolbar is attached shortly after the editor iframe loads or
+		// the title is re-rendered, so retry if the title was clicked before.
+		const expectToolbarOnTitleClick = () =>
+			expect( async () => {
+				await titleInput.click();
+				await expect( generateTitleToolbar ).toBeVisible( {
+					timeout: 1000,
+				} );
+			} ).toPass();
+
+		await expectToolbarOnTitleClick();
+
+		await pageUtils.pressKeys( 'secondary+M' );
+		await expect(
+			page.getByRole( 'button', { name: 'Exit code editor' } )
+		).toBeVisible();
+		await pageUtils.pressKeys( 'secondary+M' );
+
+		await expectToolbarOnTitleClick();
+
+		await toggleShowTemplate( page );
+		await expect( titleInput ).toBeHidden();
+		await toggleShowTemplate( page );
+
+		await expectToolbarOnTitleClick();
 	} );
 } );

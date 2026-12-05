@@ -288,8 +288,7 @@ function getDocumentOutline(
 export function buildDocumentContext( targetClientId: string ): string {
 	const postTitle =
 		( select( editorStore ).getEditedPostAttribute( 'title' ) as
-			| string
-			| undefined ) ?? '';
+			string | undefined ) ?? '';
 	const blocks = select( blockEditorStore ).getBlocks() as Block[];
 
 	return getDocumentOutline( blocks, postTitle, targetClientId );

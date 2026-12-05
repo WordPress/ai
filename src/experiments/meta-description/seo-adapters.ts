@@ -78,8 +78,7 @@ export const defaultAdapter: SeoEditorAdapter = {
 	},
 	read: ( select, { metaKey } ) => {
 		const meta = select( editorStore ).getEditedPostAttribute( 'meta' ) as
-			| Record< string, string >
-			| undefined;
+			Record< string, string > | undefined;
 		return meta?.[ metaKey ] ?? '';
 	},
 };
@@ -109,8 +108,7 @@ export const yoastAdapter: SeoEditorAdapter = {
 	read: ( select, { metaKey } ) => {
 		try {
 			const yoast = select( YOAST_STORE ) as unknown as
-				| { getSnippetEditorDescription?: () => string }
-				| undefined;
+				{ getSnippetEditorDescription?: () => string } | undefined;
 			if ( typeof yoast?.getSnippetEditorDescription === 'function' ) {
 				return yoast.getSnippetEditorDescription() ?? '';
 			}
@@ -152,8 +150,7 @@ export const rankMathAdapter: SeoEditorAdapter = {
 	read: ( select, { metaKey } ) => {
 		try {
 			const rankMath = select( RANK_MATH_STORE ) as unknown as
-				| { getDescription?: () => string }
-				| undefined;
+				{ getDescription?: () => string } | undefined;
 			if ( typeof rankMath?.getDescription === 'function' ) {
 				return rankMath.getDescription() ?? '';
 			}

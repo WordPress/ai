@@ -319,6 +319,7 @@ class Alt_Text_Command {
 			'failed'     => 0,
 		);
 
+		/** @var \cli\progress\Bar $progress */
 		$progress  = Utils\make_progress_bar( 'Generating alt text', $total );
 		$cursor    = 0;
 		$processed = 0;

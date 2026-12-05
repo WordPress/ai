@@ -54,8 +54,7 @@ export function useSpeechGeneration(): {
 			isDirty: select( editorStore ).isEditedPostDirty(),
 			isSaving: select( editorStore ).isSavingPost(),
 			meta: select( editorStore ).getEditedPostAttribute( 'meta' ) as
-				| { wpai_tts_display_audio?: boolean }
-				| undefined,
+				{ wpai_tts_display_audio?: boolean } | undefined,
 		};
 	}, [] );
 	const { editPost } = useDispatch( editorStore );

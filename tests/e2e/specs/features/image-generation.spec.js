@@ -60,6 +60,11 @@ test.describe( 'Image Generation Feature', () => {
 					name: 'Edit or replace the featured image',
 				} )
 				.getByRole( 'img' )
+				.or(
+					page
+						.locator( '[data-field-id="featured_media"]' )
+						.getByRole( 'img' )
+				)
 		).toBeVisible();
 
 		// Save the post.
