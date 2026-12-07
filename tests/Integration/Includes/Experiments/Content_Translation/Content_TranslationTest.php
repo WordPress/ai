@@ -60,6 +60,8 @@ class Content_TranslationTest extends WP_UnitTestCase {
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
 		delete_option( 'wpai_feature_content-translation_enabled' );
+		delete_option( Content_Translation::get_field_option_name( 'custom_languages' ) );
+		remove_all_filters( 'wpai_content_translation_languages' );
 		delete_option( 'wp_ai_client_provider_credentials' );
 		remove_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
 		parent::tearDown();
@@ -232,5 +234,123 @@ class Content_TranslationTest extends WP_UnitTestCase {
 			(string) wp_scripts()->get_data( 'ai_content_translation', 'data' ),
 			'Data should contain the filtered minimum content length'
 		);
+	}
+	/**
+	 * Test that the custom languages settings field lists the locked default codes.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_custom_languages_settings_field(): void {
+		add_filter(
+			'wpai_content_translation_languages',
+			static function ( array $languages ): array {
+				$languages['eo'] = 'Esperanto';
+
+				return $languages;
+			}
+		);
+
+		update_option(
+			Content_Translation::get_field_option_name( 'custom_languages' ),
+			array(
+				array(
+					'code' => 'mr',
+					'name' => 'Marathi',
+				),
+			)
+		);
+
+		$fields = ( new Content_Translation() )->get_settings_fields_metadata();
+
+		$this->assertCount( 1, $fields );
+		$this->assertSame( Content_Translation::get_field_option_name( 'custom_languages' ), $fields[0]['id'] );
+		$this->assertSame( 'custom-languages', $fields[0]['edit'] );
+		$this->assertSame( 50, $fields[0]['props']['maxLanguages'] );
+		$this->assertContains( 'fr-fr', $fields[0]['props']['defaultLanguages'] );
+		$this->assertContains( 'eo', $fields[0]['props']['defaultLanguages'], 'Filter-added languages should be locked' );
+		$this->assertNotContains( 'mr', $fields[0]['props']['defaultLanguages'], 'Custom languages should not be locked' );
+	}
+
+	/**
+	 * Test that the custom languages setting is registered and exposed to REST.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_custom_languages_setting_is_registered(): void {
+		$experiment = new Content_Translation();
+		$experiment->register_settings();
+
+		$settings = get_registered_settings();
+		$option   = Content_Translation::get_field_option_name( 'custom_languages' );
+
+		$this->assertArrayHasKey( $option, $settings );
+		$this->assertSame( 'array', $settings[ $option ]['type'] );
+		$this->assertSame( array(), $settings[ $option ]['default'] );
+		$this->assertNotEmpty( $settings[ $option ]['show_in_rest'] );
+		$this->assertContains( $option, $experiment->get_preloaded_options() );
+	}
+
+	/**
+	 * Test that sanitize_custom_languages() normalizes and de-duplicates entries.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_sanitize_custom_languages(): void {
+		$experiment = new Content_Translation();
+
+		$this->assertSame(
+			array(
+				array(
+					'code' => 'mr',
+					'name' => 'Marathi',
+				),
+				array(
+					'code' => 'sw-ke',
+					'name' => 'Swahili (Kenya)',
+				),
+			),
+			$experiment->sanitize_custom_languages(
+				array(
+					array(
+						'code' => 'MR',
+						'name' => ' Marathi ',
+					),
+					array(
+						'code' => 'sw-KE',
+						'name' => 'Swahili <b>(Kenya)</b>',
+					),
+					'not-an-array',
+					array( 'code' => 'xx' ),
+					array(
+						'code' => '!!',
+						'name' => 'Empty code',
+					),
+					array(
+						'code' => 'yy',
+						'name' => '   ',
+					),
+				)
+			)
+		);
+		$this->assertSame( array(), $experiment->sanitize_custom_languages( 'not-an-array' ) );
+	}
+
+	/**
+	 * Test that sanitize_custom_languages() caps the number of entries.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_sanitize_custom_languages_caps_entries(): void {
+		$experiment = new Content_Translation();
+		$languages  = array();
+
+		for ( $i = 0; $i < 60; $i++ ) {
+			$languages[] = array(
+				'code' => "lang-{$i}",
+				'name' => "Language {$i}",
+			);
+		}
+
+		$this->assertCount( 50, $experiment->sanitize_custom_languages( $languages ) );
 	}
 }

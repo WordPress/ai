@@ -7,9 +7,11 @@ const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
  * Internal dependencies
  */
 const {
+	enableAdvancedSettings,
 	enableExperiment,
 	disableExperiment,
 	setMinContentLength,
+	visitSettingsPage,
 } = require( '../../utils/helpers' );
 
 const MOCKED_RESPONSE =
@@ -87,6 +89,125 @@ test.describe( 'Content Translation Experiment', () => {
 
 		// Save the post.
 		await editor.saveDraft();
+	} );
+
+	test( 'Can add, translate into, and remove a custom language', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		await enableExperiment( admin, page, 'Content Translation' );
+
+		try {
+			await visitSettingsPage( admin );
+			await enableAdvancedSettings( page );
+
+			const field = page.getByRole( 'group', {
+				name: 'Custom languages',
+			} );
+			const saveSettings = async () => {
+				await page
+					.getByRole( 'button', {
+						name: /Save Content Translation/,
+					} )
+					.click();
+				await expect(
+					page.getByTestId( 'snackbar' ).filter( {
+						hasText: /Content Translation settings saved\./,
+					} )
+				).toBeVisible();
+			};
+
+			// Default languages cannot be re-added.
+			await field.getByLabel( 'Language name' ).fill( 'Another French' );
+			await field.getByLabel( 'Language code' ).fill( 'fr-fr' );
+			await field.getByRole( 'button', { name: 'Add language' } ).click();
+			await expect(
+				field.getByText(
+					'The language code "fr-fr" is already in use.'
+				)
+			).toBeVisible();
+
+			await field.getByLabel( 'Language name' ).fill( 'Marathi' );
+			await field.getByLabel( 'Language code' ).fill( 'mr' );
+			await field.getByRole( 'button', { name: 'Add language' } ).click();
+			await expect( field.getByText( 'Marathi (mr)' ) ).toBeVisible();
+			await saveSettings();
+
+			await admin.createNewPost( {
+				postType: 'post',
+				title: 'Test Content Translation Custom Language',
+			} );
+
+			await editor.insertBlock( {
+				name: 'core/paragraph',
+				attributes: {
+					content:
+						'This is some test content for translating into a custom language.',
+				},
+			} );
+
+			await editor.saveDraft();
+			await editor.openDocumentSettingsSidebar();
+			await page.getByRole( 'tab', { name: 'Post' } ).click();
+
+			await page
+				.getByRole( 'button', { name: 'Generate Translation' } )
+				.click();
+			await page.getByLabel( 'Translate to' ).selectOption( {
+				label: 'Marathi',
+			} );
+			await page.getByRole( 'button', { name: 'Translate' } ).click();
+
+			await expect(
+				editor.canvas
+					.getByRole( 'document', { name: 'Block: Paragraph' } )
+					.first()
+			).toHaveText( MOCKED_RESPONSE );
+
+			await editor.saveDraft();
+
+			// Removing the language takes it out of the language picker.
+			await visitSettingsPage( admin );
+			await field
+				.getByRole( 'button', { name: 'Remove Marathi' } )
+				.click();
+			await expect( field.getByText( 'Marathi (mr)' ) ).toHaveCount( 0 );
+			await saveSettings();
+
+			await admin.createNewPost( {
+				postType: 'post',
+				title: 'Test Content Translation Removed Language',
+			} );
+			await editor.insertBlock( {
+				name: 'core/paragraph',
+				attributes: {
+					content:
+						'This is some test content for checking a removed language.',
+				},
+			} );
+			await editor.openDocumentSettingsSidebar();
+			await page.getByRole( 'tab', { name: 'Post' } ).click();
+			await page
+				.getByRole( 'button', { name: 'Generate Translation' } )
+				.click();
+
+			await expect(
+				page
+					.getByLabel( 'Translate to' )
+					.getByRole( 'option', { name: 'Marathi' } )
+			).toHaveCount( 0 );
+		} finally {
+			await requestUtils.rest( {
+				path: '/wp/v2/settings',
+				method: 'POST',
+				data: {
+					'wpai_feature_content-translation_field_custom_languages':
+						[],
+				},
+			} );
+		}
 	} );
 
 	test( 'Ensure the Content Translation Experiment UI is not visible when the experiment is disabled', async ( {

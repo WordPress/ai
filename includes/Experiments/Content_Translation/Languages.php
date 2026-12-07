@@ -40,10 +40,25 @@ final class Languages {
 	 * Returns the supported languages for AI content translation.
 	 *
 	 * @since 1.3.0
+	 * @since x.x.x Appends custom languages; defaults win on a code clash.
 	 *
 	 * @return array<string, string> Supported languages.
 	 */
 	public static function get_supported_languages(): array {
+		$defaults = self::get_default_languages();
+
+		// array_replace() rather than array_merge(), which would renumber numeric-string codes.
+		return array_replace( $defaults, array_diff_key( self::get_custom_languages(), $defaults ) );
+	}
+
+	/**
+	 * Returns the built-in and filtered languages, which users cannot edit.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, string> Default languages.
+	 */
+	public static function get_default_languages(): array {
 		$languages = array(
 			'ar'    => __( 'Arabic', 'ai' ),
 			'bn'    => __( 'Bengali', 'ai' ),
@@ -111,6 +126,32 @@ final class Languages {
 		}
 
 		return $normalized;
+	}
+
+	/**
+	 * Returns the user-added languages stored in the experiment's settings.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, string> Custom languages.
+	 */
+	public static function get_custom_languages(): array {
+		$stored    = get_option( Content_Translation::get_field_option_name( 'custom_languages' ), array() );
+		$languages = array();
+
+		if ( ! is_array( $stored ) ) {
+			return $languages;
+		}
+
+		foreach ( $stored as $language ) {
+			if ( ! is_string( $language['code'] ?? null ) || ! is_string( $language['name'] ?? null ) ) {
+				continue;
+			}
+
+			$languages[ $language['code'] ] = $language['name'];
+		}
+
+		return $languages;
 	}
 
 	/**
