@@ -141,11 +141,13 @@ class SEO_Integration {
 	 * supports multisite and network activated/deactivated plugins.
 	 *
 	 * @since 1.4.0
+	 * @since x.x.x Accepts null for `$network_wide`, as core passes `activate_plugin()`'s
+	 *              argument through unchanged and older WP-CLI releases pass null.
 	 *
-	 * @param string $plugin       Path to the plugin file, relative to the plugins directory.
-	 * @param bool   $network_wide Whether the change applied network-wide.
+	 * @param string    $plugin       Path to the plugin file, relative to the plugins directory.
+	 * @param bool|null $network_wide Whether the change applied network-wide. Null is treated as false.
 	 */
-	public static function clear_cache_on_plugin_change( string $plugin, bool $network_wide = false ): void {
+	public static function clear_cache_on_plugin_change( string $plugin, ?bool $network_wide = false ): void {
 		if ( $network_wide && is_multisite() ) {
 			self::clear_cache_for_network();
 			return;
