@@ -24,14 +24,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Template_Writer extends Proposal_Writer {
 
 	/**
 	 * The kind name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -40,7 +40,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Operation name recorded on every log row this class writes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -49,7 +49,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * The capability a person needs to propose or create a template.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -58,7 +58,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * The post type a template is stored as.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -67,7 +67,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function name(): string {
 		return self::KIND;
@@ -76,7 +76,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function max_items(): int {
 		return 1;
@@ -85,7 +85,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function log_operation(): string {
 		return self::LOG_OPERATION;
@@ -94,7 +94,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function ability(): string {
 		return Propose_Template::ABILITY;
@@ -103,7 +103,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function capability(): string {
 		return self::CAPABILITY;
@@ -112,7 +112,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function instruction(): string {
 		return __( 'To create a block template for the active theme, call the template proposal tool with its slug, title and complete block markup; the person approves it the same way, and proposing it also ends your turn.', 'ai' );
@@ -121,7 +121,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Returns core's default template slugs, less the per-format archives.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The slugs.
 	 */
@@ -145,7 +145,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Normalizes and validates the proposed template.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $item The raw item.
 	 * @return array<string, string>|\WP_Error The normalized item, or an error.
@@ -231,7 +231,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function present_item( array $item ): array {
 		$slug = $this->field( $item, 'slug' );
@@ -250,7 +250,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Writes the template.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item            The proposal item.
 	 * @param string               $proposal_id     The proposal ID.
@@ -341,7 +341,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function item_post_type( array $item ): string {
 		unset( $item );
@@ -352,7 +352,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function item_status( array $item ): string {
 		unset( $item );
@@ -363,7 +363,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Returns why a template cannot be proposed for this site and user, if it cannot.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WP_Error|null The refusal, or null when a template may be proposed.
 	 */
@@ -391,7 +391,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Reports whether a slug may be proposed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The slug.
 	 * @return bool Whether it is allowed.
@@ -407,7 +407,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Reports whether markup is only blocks; the parser returns HTML outside block comments as a nameless block.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<int|string, array<string, mixed>> $blocks The parsed top-level blocks.
 	 * @return bool Whether it holds at least one block and nothing outside them.
@@ -432,7 +432,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Returns the first block name the site does not register, at any depth (models invent names like `core/hero`).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<int|string, array<string, mixed>> $blocks The parsed blocks.
 	 * @return string The unregistered block name, or an empty string when every block is registered.
@@ -460,7 +460,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Returns the template someone has already edited for this theme, if there is one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The template slug.
 	 * @return \WP_Block_Template|null The edited template, or null.
@@ -474,7 +474,7 @@ final class Template_Writer extends Proposal_Writer {
 	/**
 	 * Returns the template file the theme ships for a slug, if it ships one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The template slug.
 	 * @return \WP_Block_Template|null The file template, or null.

@@ -141,7 +141,7 @@ class SEO_Integration {
 	 * supports multisite and network activated/deactivated plugins.
 	 *
 	 * @since 1.4.0
-	 * @since x.x.x Accepts null for `$network_wide`, as core passes `activate_plugin()`'s
+	 * @since 1.6.0 Accepts null for `$network_wide`, as core passes `activate_plugin()`'s
 	 *              argument through unchanged and older WP-CLI releases pass null.
 	 *
 	 * @param string    $plugin       Path to the plugin file, relative to the plugins directory.

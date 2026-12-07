@@ -492,7 +492,7 @@ class SummarizationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that maybe_enqueue_bulk_assets() passes the REST route of the list table's post type.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_custom_post_type_rest_routes
 	 *
@@ -740,7 +740,7 @@ class SummarizationTest extends WP_UnitTestCase {
 	 *
 	 * Keeps the summary of a password-protected post away from anonymous visitors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_summary_is_only_exposed_in_rest_edit_context(): void {
 		global $wp_rest_server;

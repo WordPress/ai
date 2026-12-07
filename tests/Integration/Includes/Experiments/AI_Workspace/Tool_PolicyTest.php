@@ -14,7 +14,7 @@ use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 /**
  * Tool_Policy test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Tool_Policy
  */
@@ -25,7 +25,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	 *
 	 * Duplicated rather than read from the class, where the key is private.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -34,7 +34,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Names of the fixture abilities registered by a test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -43,7 +43,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Sets up the test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -60,7 +60,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Tears down the test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_filter( 'wpai_workspace_tool_admission_enabled', '__return_true' );
@@ -100,7 +100,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * The probe reports unsupported when filtered discovery is unavailable.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_probe_reports_unsupported_when_discovery_takes_no_arguments(): void {
 		$policy = $this->policy_probing( __NAMESPACE__ . '\\wpai_test_zero_parameter_abilities' );
@@ -114,7 +114,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * The probe reports supported when the discovery function accepts arguments.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_probe_reports_supported_when_discovery_accepts_arguments(): void {
 		$policy = $this->policy_probing( __NAMESPACE__ . '\\wpai_test_filtered_abilities' );
@@ -128,7 +128,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * The channel's explicit opt-out beats a general `public` flag of true.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_channel_opt_out_beats_a_true_general_public_flag(): void {
 		$this->require_filtered_discovery();
@@ -162,7 +162,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * The channel's explicit opt-in beats a general `public` flag of false.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_channel_opt_in_beats_a_false_general_public_flag(): void {
 		$this->require_filtered_discovery();
@@ -191,7 +191,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * A generally public ability is admitted without ever naming the channel.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_general_public_flag_admits_an_ability_that_never_names_the_channel(): void {
 		$this->require_filtered_discovery();
@@ -224,7 +224,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * A public ability with an unsafe effect class is still not admitted.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_public_ability_with_an_unsafe_effect_class_is_not_admitted(): void {
 		$this->require_filtered_discovery();
@@ -258,7 +258,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Loosely truthy channel declarations do not match.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_loose_declarations
 	 *
@@ -278,7 +278,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for loosely truthy declaration values.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{mixed, string}> Provider data.
 	 */
@@ -292,7 +292,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * The effect-class predicate admits only read-only, additive, closed-world abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_effect_class_annotations
 	 *
@@ -314,7 +314,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for the effect-class predicate.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{array<string, mixed>, bool, string, string}> Provider data.
 	 */
@@ -347,7 +347,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Removing an ability as owner drops it from the next turn's surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_owner_exclusion_removes_the_ability_from_the_next_turn(): void {
 		$this->require_filtered_discovery();
@@ -387,7 +387,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Returning a removed ability puts it back on the surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_restoring_an_ability_returns_it_to_the_surface(): void {
 		$this->require_filtered_discovery();
@@ -418,7 +418,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * A stored exclusion for an ability that is gone is not reported.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_owner_exclusions_are_validated_against_the_registry_on_read(): void {
 		update_option(
@@ -441,7 +441,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * An ability site code removed says so, rather than blaming the reader.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_filter_removal_is_reported_as_a_removal_by_site_code(): void {
 		$this->require_filtered_discovery();
@@ -474,7 +474,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Removes the filtered-reason fixture from the workspace candidate map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, string> $candidates The candidate map.
 	 * @return array<string, string> The filtered candidate map.
@@ -488,7 +488,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * A filter-added ability dropped for its effect class is told so.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_filter_added_ability_dropped_on_the_effect_class_reports_the_effect_class(): void {
 		$this->login_as_administrator();
@@ -514,7 +514,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Adds the mutating fixture to the workspace candidate map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, string> $candidates The candidate map.
 	 * @return array<string, string> The filtered candidate map.
@@ -528,7 +528,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * An admissible ability held only by the release gate is not a rejection.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_gated_admission_reports_an_ability_as_awaiting_the_gate(): void {
 		$this->require_filtered_discovery();
@@ -559,7 +559,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Skips a test on a WordPress that cannot filter ability discovery.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function require_filtered_discovery(): void {
 		if ( ( new Tool_Policy() )->supports_filtered_discovery() ) {
@@ -572,7 +572,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Returns annotations that satisfy the effect-class check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, bool> The annotations.
 	 */
@@ -587,7 +587,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Logs in as a user holding the given role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role The role to create the user with.
 	 * @return int The user ID.
@@ -602,7 +602,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Logs in as an administrator.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The user ID.
 	 */
@@ -615,7 +615,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	 *
 	 * wp-env cannot install WordPress 7.0, so fixtures stand in for its `wp_get_abilities()` signature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $function_name The discovery function the probe should inspect.
 	 * @return \WordPress\AI\Experiments\AI_Workspace\Tool_Policy The policy under test.
@@ -653,7 +653,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * A withheld ability is refused however impeccably it annotates itself.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_withheld_ability_is_refused_despite_perfect_annotations(): void {
 		$this->require_filtered_discovery();
@@ -698,7 +698,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * The shipped list names the core abilities that read sensitive data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_shipped_withheld_list_covers_the_sensitive_core_abilities(): void {
 		$policy = new Tool_Policy();
@@ -714,7 +714,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Registers a fixture ability carrying the given meta.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $ability_name The ability name.
 	 * @param array<string, mixed> $meta         The ability meta.
@@ -766,7 +766,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	/**
 	 * Ensures an ability category exists for an ability to attach to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The ability category slug.
 	 */
@@ -795,7 +795,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\wpai_test_zero_parameter_abilities' )
 	/**
 	 * Stands in for WordPress 7.0's `wp_get_abilities()`, which accepts nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, \WP_Ability> Every registered ability.
 	 */
@@ -808,7 +808,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\wpai_test_filtered_abilities' ) ) {
 	/**
 	 * Stands in for WordPress 7.1's `wp_get_abilities( $args )`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $args Optional. Discovery arguments. Default empty array.
 	 * @return array<string, \WP_Ability> The matching abilities.

@@ -597,7 +597,7 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() keeps percent signs in the excerpt.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_keeps_percent_signs_in_output(): void {
 		$ability = new class(
@@ -624,7 +624,7 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() returns an error when the excerpt is empty once quotes and markup are removed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_empty_model_outputs
 	 *

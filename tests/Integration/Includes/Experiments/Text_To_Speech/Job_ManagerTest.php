@@ -116,7 +116,7 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	 * Test that the stored temp file path survives the unslashing that the
 	 * metadata API performs, as a Windows path would not without normalizing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_start_job_stores_a_temp_path_that_survives_meta_unslashing(): void {
 		$post_id = $this->create_post();
@@ -135,7 +135,7 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Returns an upload directory whose base path uses Windows separators.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $upload_dir The upload directory data.
 	 * @return array<string, mixed> The filtered upload directory data.
@@ -369,7 +369,7 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	 * Library never lists it to users who cannot read the post, and that it
 	 * follows the post when it is published, including by cron, and unpublished.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_audio_is_private_until_the_post_is_published(): void {
 		( new Text_To_Speech() )->register();
@@ -407,7 +407,7 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	 * the "Protected:" or "Private:" prefix, and with the character references
 	 * from the `the_title` filters decoded.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_narration_titles
 	 *
@@ -450,7 +450,7 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_audio_title_matches_the_narration_title().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: array<string, string>, 1: string}>
 	 */
@@ -557,7 +557,7 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	 * Test that backslashes in the post text reach the provider intact on
 	 * every chunk, despite the job being re-saved to post meta after each one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_chunk_text_keeps_backslashes_across_job_saves(): void {
 		$requested = array();
@@ -780,7 +780,7 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	 * Tests that META_KEYS lists every post meta key constant, so uninstall and
 	 * delete_audio() remove a newly added key too.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_meta_keys_lists_every_meta_key_constant(): void {
 		$meta_constants = array_filter(

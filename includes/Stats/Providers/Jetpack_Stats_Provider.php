@@ -31,7 +31,7 @@ defined( 'ABSPATH' ) || exit;
  * not a literal "zero-result on-site search" report. See WordPress/ai#338
  * discussion: an on-site search log fallback was deliberately scoped out of v1.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 
@@ -54,7 +54,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 		 * Useful for tests and for sites that want to force-disable this
 		 * provider without deactivating Jetpack Stats entirely.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool $available Whether the provider is available.
 		 */
@@ -98,7 +98,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	 *
 	 * @internal Protected so it can be stubbed by tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True if Jetpack Stats can be queried.
 	 */
@@ -114,7 +114,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	 *
 	 * @internal Protected so it can be stubbed by tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $args Request args.
 	 * @return array<string, mixed>|\WP_Error Decoded response, or WP_Error if the request fails or Jetpack Stats isn't loaded.
@@ -130,7 +130,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	/**
 	 * Builds the error returned when Jetpack Stats can't be queried.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WP_Error The error.
 	 */
@@ -149,7 +149,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	 * repeated terms.
 	 * Split out so the parsing can be tested with fixture data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $response Raw response from WPCOM_Stats.
 	 * @return array<int, array{term: string, count: int}> Normalized query terms.
@@ -206,7 +206,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	/**
 	 * Normalizes an API response (array or object) to a nested array.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $response Raw response.
 	 * @return array<mixed> The response as an array, or an empty array if it isn't structured data.

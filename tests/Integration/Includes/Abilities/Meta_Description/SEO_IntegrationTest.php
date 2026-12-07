@@ -288,7 +288,7 @@ class SEO_IntegrationTest extends WP_UnitTestCase {
 	 * Core passes `activate_plugin()`'s `$network_wide` argument to `activated_plugin`
 	 * unchanged, and WP-CLI before 2.9.0 passes null for it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_cache_is_cleared_on_plugin_activation_with_null_network_flag() {
 		SEO_Integration::register_cache_invalidation();
@@ -302,7 +302,7 @@ class SEO_IntegrationTest extends WP_UnitTestCase {
 	/**
 	 * Test that the cache is cleared when a plugin is deactivated with a null network flag.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_cache_is_cleared_on_plugin_deactivation_with_null_network_flag() {
 		SEO_Integration::register_cache_invalidation();

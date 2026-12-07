@@ -28,7 +28,7 @@ class Import_Base64_Image extends Abstract_Ability {
 	 * {@inheritDoc}
 	 *
 	 * @since 0.2.0
-	 * @since x.x.x Adds the `post_id` input.
+	 * @since 1.6.0 Adds the `post_id` input.
 	 */
 	protected function input_schema(): array {
 		return array(
@@ -207,7 +207,7 @@ class Import_Base64_Image extends Abstract_Ability {
 	 * {@inheritDoc}
 	 *
 	 * @since 0.2.0
-	 * @since x.x.x Requires the `edit_post` capability when `post_id` is given.
+	 * @since 1.6.0 Requires the `edit_post` capability when `post_id` is given.
 	 */
 	protected function permission_callback( $args ) {
 		// Ensure the user has permission to upload files.
@@ -246,7 +246,7 @@ class Import_Base64_Image extends Abstract_Ability {
 	 * Imports an image from a base64 encoded string into the media library.
 	 *
 	 * @since 0.2.0
-	 * @since x.x.x Attaches the image to `post_id` when given.
+	 * @since 1.6.0 Attaches the image to `post_id` when given.
 	 *
 	 * @param string $data     The base64 encoded image data to import into the media library.
 	 * @param array<string, mixed> $args The arguments for the image import.

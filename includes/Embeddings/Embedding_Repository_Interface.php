@@ -221,7 +221,7 @@ interface Embedding_Repository_Interface {
 	/**
 	 * Iterates over the coarse codes for one model, object type and subtype list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $provider    Provider ID.
 	 * @param string       $model       Model ID.
@@ -237,7 +237,7 @@ interface Embedding_Repository_Interface {
 	/**
 	 * Returns full records for the given row IDs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<int> $ids Row IDs.
 	 * @return list<\WordPress\AI\Embeddings\Embedding_Record> Records in ascending row ID order. Unknown IDs are omitted.

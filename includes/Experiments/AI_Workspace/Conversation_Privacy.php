@@ -19,14 +19,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * Registered by `Main` so chats are still exported and erased while the experiment is off.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Conversation_Privacy {
 
 	/**
 	 * The exporter, eraser and export group ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -35,7 +35,7 @@ final class Conversation_Privacy {
 	/**
 	 * How many chats each export page holds.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -44,7 +44,7 @@ final class Conversation_Privacy {
 	/**
 	 * Hooks the exporter and eraser.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function register(): void {
 		add_filter( 'wp_privacy_personal_data_exporters', array( self::class, 'register_exporter' ) );
@@ -54,7 +54,7 @@ final class Conversation_Privacy {
 	/**
 	 * Registers the AI chats exporter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, array<string, mixed>> $exporters The registered exporters.
 	 * @return array<string, array<string, mixed>> The exporters.
@@ -73,7 +73,7 @@ final class Conversation_Privacy {
 	/**
 	 * Registers the AI chats eraser.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, array<string, mixed>> $erasers The registered erasers.
 	 * @return array<string, array<string, mixed>> The erasers.
@@ -92,7 +92,7 @@ final class Conversation_Privacy {
 	/**
 	 * Exports one page of a person's chats; tool results are left out as they are site content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $email_address The person's email address.
 	 * @param int    $page          The one-based page.
@@ -139,7 +139,7 @@ final class Conversation_Privacy {
 	/**
 	 * Erases every chat a person owns.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $email_address The person's email address.
 	 * @param int    $page          The one-based page. Every chat is erased on the first.
@@ -166,7 +166,7 @@ final class Conversation_Privacy {
 	/**
 	 * Builds the exported fields of one chat.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The chat post.
 	 * @return list<array{name: string, value: string}> The fields.
