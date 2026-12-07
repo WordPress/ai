@@ -730,6 +730,29 @@ class Comment_AnalysisTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that get_prompt_builder() reads the developer-mode provider/model override
+	 * saved for the Comment Moderation feature.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_prompt_builder_reads_feature_developer_model_config() {
+		$option_name = 'wpai_feature_' . Comment_Moderation::get_id() . '_field_developer';
+		$was_read    = false;
+
+		$track_read = static function ( $pre ) use ( &$was_read ) {
+			$was_read = true;
+			return $pre;
+		};
+		add_filter( "pre_option_{$option_name}", $track_read );
+
+		$this->invoke_ability_method( 'get_prompt_builder', array( 'Some comment content.' ) );
+
+		remove_filter( "pre_option_{$option_name}", $track_read );
+
+		$this->assertTrue( $was_read, 'Comment analysis must honor the per-feature provider/model override.' );
+	}
+
+	/**
 	 * Test that analyze_comment_by_id() stores the value_score in comment meta.
 	 *
 	 * @since 1.4.0
