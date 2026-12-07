@@ -13,6 +13,8 @@ use WordPress\AI\Abilities\Content_Translation\Content_Translation as Content_Tr
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Asset_Loader;
 use WordPress\AI\Experiments\Experiment_Category;
+use WordPress\AI\Settings\Settings_Registration;
+
 use function WordPress\AI\get_min_content_length;
 
 // Exit if accessed directly.
@@ -26,6 +28,122 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @since 1.3.0
  */
 class Content_Translation extends Abstract_Feature {
+
+	/**
+	 * Maximum number of custom languages that can be stored.
+	 *
+	 * @since x.x.x
+	 * @var int
+	 */
+	private const MAX_CUSTOM_LANGUAGES = 50;
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function register_settings(): void {
+		parent::register_settings();
+
+		register_setting(
+			Settings_Registration::OPTION_GROUP,
+			static::get_field_option_name( 'custom_languages' ),
+			array(
+				'type'              => 'array',
+				'default'           => array(),
+				'sanitize_callback' => array( $this, 'sanitize_custom_languages' ),
+				'show_in_rest'      => array(
+					'schema' => array(
+						'type'     => 'array',
+						'maxItems' => self::MAX_CUSTOM_LANGUAGES,
+						'items'    => array(
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'properties'           => array(
+								'code' => array(
+									'type'     => 'string',
+									'required' => true,
+								),
+								'name' => array(
+									'type'     => 'string',
+									'required' => true,
+								),
+							),
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function get_preloaded_options(): array {
+		return array( static::get_field_option_name( 'custom_languages' ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function get_settings_fields(): array {
+		return array(
+			array(
+				'id'      => 'custom_languages',
+				'label'   => __( 'Custom languages', 'ai' ),
+				'edit'    => 'custom-languages',
+				'default' => array(),
+				'props'   => array(
+					'defaultLanguages' => array_map( 'strval', array_keys( Languages::get_default_languages() ) ),
+					'maxLanguages'     => self::MAX_CUSTOM_LANGUAGES,
+				),
+			),
+		);
+	}
+
+	/**
+	 * Sanitizes custom languages into a de-duplicated list of `{code, name}` entries.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $value The raw option value.
+	 * @return list<array{code: string, name: string}> Sanitized custom languages.
+	 */
+	public function sanitize_custom_languages( $value ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$languages = array();
+
+		foreach ( $value as $language ) {
+			if ( ! is_string( $language['code'] ?? null ) || ! is_string( $language['name'] ?? null ) ) {
+				continue;
+			}
+
+			$code = sanitize_key( $language['code'] );
+			$name = sanitize_text_field( $language['name'] );
+
+			if ( '' === $code || '' === $name ) {
+				continue;
+			}
+
+			$languages[ $code ] = array(
+				'code' => $code,
+				'name' => $name,
+			);
+
+			if ( count( $languages ) >= self::MAX_CUSTOM_LANGUAGES ) {
+				break;
+			}
+		}
+
+		return array_values( $languages );
+	}
 
 	/**
 	 * {@inheritDoc}
