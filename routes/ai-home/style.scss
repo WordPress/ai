@@ -164,6 +164,35 @@ fieldset.ai-embedding-model-field {
 	}
 }
 
+fieldset.ai-custom-languages-field {
+	min-width: 0;
+	margin: 0;
+	padding: 0;
+	border: 0;
+
+	> legend {
+		margin-bottom: var(--wpds-dimension-gap-sm, 8px);
+		padding: 0;
+	}
+
+	.ai-custom-languages-field__description {
+		margin: 0;
+	}
+
+	.ai-custom-languages-field__list {
+		margin: 0;
+		padding: 0;
+		list-style: none;
+	}
+
+	.ai-custom-languages-field__item {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--wpds-dimension-gap-sm, 8px);
+	}
+}
+
 .ai-embedding-sync-panel {
 	// Programmatic focus fallback when the new state has no action button.
 	.ai-embedding-sync-panel__body:focus {

@@ -8,6 +8,7 @@
 namespace WordPress\AI\Tests\Integration\Experiments\Content_Translation;
 
 use WP_UnitTestCase;
+use WordPress\AI\Experiments\Content_Translation\Content_Translation;
 use WordPress\AI\Experiments\Content_Translation\Languages;
 
 /**
@@ -24,6 +25,7 @@ class LanguagesTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		remove_all_filters( 'wpai_content_translation_languages' );
+		delete_option( Content_Translation::get_field_option_name( 'custom_languages' ) );
 		parent::tearDown();
 	}
 
@@ -325,5 +327,172 @@ class LanguagesTest extends WP_UnitTestCase {
 			'An invalid filter return value should leave the defaults intact'
 		);
 		$this->assertSame( 'French', Languages::get_language_name( 'fr-fr' ) );
+	}
+	/**
+	 * Test that custom languages are appended after the defaults.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_custom_languages_are_appended_after_defaults(): void {
+		$defaults = Languages::get_default_languages();
+
+		$this->set_custom_languages(
+			array(
+				array(
+					'code' => 'mr',
+					'name' => 'Marathi',
+				),
+			)
+		);
+
+		$this->assertSame(
+			array_merge( array_keys( $defaults ), array( 'mr' ) ),
+			Languages::get_codes(),
+			'Custom languages should follow the defaults'
+		);
+		$this->assertSame( 'Marathi', Languages::get_language_name( 'mr' ) );
+		$this->assertContains(
+			array(
+				'code' => 'mr',
+				'name' => 'Marathi',
+			),
+			Languages::get_supported_languages_for_js()
+		);
+	}
+
+	/**
+	 * Test that a custom language cannot override a default language.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_custom_language_cannot_override_default(): void {
+		$this->set_custom_languages(
+			array(
+				array(
+					'code' => 'fr-fr',
+					'name' => 'Renamed French',
+				),
+			)
+		);
+
+		$this->assertSame( 'French', Languages::get_language_name( 'fr-fr' ) );
+		$this->assertContains(
+			array(
+				'code' => 'fr-fr',
+				'name' => 'French',
+			),
+			Languages::get_supported_languages_for_js()
+		);
+	}
+
+	/**
+	 * Test that a filter-added language wins over a stored custom language with the same code.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_filter_added_language_wins_over_custom_language(): void {
+		$this->set_custom_languages(
+			array(
+				array(
+					'code' => 'eo',
+					'name' => 'Custom Esperanto',
+				),
+			)
+		);
+
+		add_filter(
+			'wpai_content_translation_languages',
+			static function ( array $languages ): array {
+				$languages['eo'] = 'Esperanto';
+
+				return $languages;
+			}
+		);
+
+		$this->assertSame( 'Esperanto', Languages::get_language_name( 'eo' ) );
+		$this->assertContains(
+			array(
+				'code' => 'eo',
+				'name' => 'Esperanto',
+			),
+			Languages::get_supported_languages_for_js()
+		);
+	}
+
+	/**
+	 * Test that the filter does not receive custom languages.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_filter_does_not_receive_custom_languages(): void {
+		$this->set_custom_languages(
+			array(
+				array(
+					'code' => 'mr',
+					'name' => 'Marathi',
+				),
+			)
+		);
+
+		$received = array();
+
+		add_filter(
+			'wpai_content_translation_languages',
+			static function ( array $languages ) use ( &$received ): array {
+				$received = $languages;
+
+				return $languages;
+			}
+		);
+
+		Languages::get_supported_languages();
+
+		$this->assertArrayNotHasKey( 'mr', $received );
+	}
+
+	/**
+	 * Test that malformed stored custom languages are ignored.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_custom_languages_ignores_malformed_entries(): void {
+		$this->set_custom_languages(
+			array(
+				'not-an-array',
+				array( 'code' => 'mr' ),
+				array( 'name' => 'Marathi' ),
+				array(
+					'code' => 'sw',
+					'name' => array( 'Swahili' ),
+				),
+				array(
+					'code' => 'mr',
+					'name' => 'Marathi',
+				),
+			)
+		);
+
+		$this->assertSame( array( 'mr' => 'Marathi' ), Languages::get_custom_languages() );
+	}
+
+	/**
+	 * Test that a non-array stored value yields no custom languages.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_custom_languages_with_non_array_option(): void {
+		$this->set_custom_languages( 'not-an-array' );
+
+		$this->assertSame( array(), Languages::get_custom_languages() );
+	}
+
+	/**
+	 * Stores custom languages directly, bypassing the setting's sanitizer.
+	 *
+	 * @param mixed $value The raw option value.
+	 */
+	private function set_custom_languages( $value ): void {
+		remove_all_filters( 'sanitize_option_' . Content_Translation::get_field_option_name( 'custom_languages' ) );
+		update_option( Content_Translation::get_field_option_name( 'custom_languages' ), $value );
 	}
 }
