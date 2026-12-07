@@ -734,4 +734,71 @@ class SummarizationTest extends WP_UnitTestCase {
 			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		}
 	}
+
+	/**
+	 * Tests that the summary is only exposed in the REST API's edit context.
+	 *
+	 * Keeps the summary of a password-protected post away from anonymous visitors.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_summary_is_only_exposed_in_rest_edit_context(): void {
+		global $wp_rest_server;
+
+		register_post_type(
+			'wpai_protected_cpt',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+				'supports'     => array( 'title', 'editor', 'custom-fields' ),
+			)
+		);
+
+		try {
+			// Core caches each post type's REST controller, and its schema, across tests. Drop them
+			// and start a fresh server so the schema is rebuilt with the meta registered above.
+			foreach ( array( 'post', 'page' ) as $post_type ) {
+				get_post_type_object( $post_type )->rest_controller = null;
+			}
+			$wp_rest_server = new \WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- A fresh server, reset below.
+			do_action( 'rest_api_init', $wp_rest_server ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+			$routes = array(
+				'/wp/v2/posts/'              => self::factory()->post->create( array( 'post_password' => 'secret' ) ),
+				'/wp/v2/pages/'              => self::factory()->post->create(
+					array(
+						'post_type'     => 'page',
+						'post_password' => 'secret',
+					)
+				),
+				'/wp/v2/wpai_protected_cpt/' => self::factory()->post->create(
+					array(
+						'post_type'     => 'wpai_protected_cpt',
+						'post_password' => 'secret',
+					)
+				),
+			);
+
+			foreach ( $routes as $base => $post_id ) {
+				update_post_meta( $post_id, 'wpai_generated_summary', 'Summary of the post.' );
+
+				$data = $wp_rest_server->dispatch( new \WP_REST_Request( 'GET', $base . $post_id ) )->get_data();
+				$this->assertArrayNotHasKey( 'wpai_generated_summary', $data['meta'], "Anonymous visitors should not see the summary of a protected {$base} item." );
+			}
+
+			$post_id = $routes['/wp/v2/posts/'];
+			$request = new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $post_id );
+			$request->set_param( 'context', 'edit' );
+
+			$this->assertSame( 401, $wp_rest_server->dispatch( $request )->get_status(), 'Anonymous visitors should not get the edit context.' );
+
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+			$data = $wp_rest_server->dispatch( $request )->get_data();
+			$this->assertSame( 'Summary of the post.', $data['meta']['wpai_generated_summary'], 'Editors should see the summary in the edit context.' );
+		} finally {
+			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Reset to the default server.
+			unregister_post_type( 'wpai_protected_cpt' );
+		}
+	}
 }

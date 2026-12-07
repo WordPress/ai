@@ -148,7 +148,11 @@ class Summarization extends Abstract_Feature {
 			array(
 				'type'         => 'string',
 				'single'       => true,
-				'show_in_rest' => true,
+				'show_in_rest' => array(
+					'schema' => array(
+						'context' => array( 'edit' ),
+					),
+				),
 			)
 		);
 	}
