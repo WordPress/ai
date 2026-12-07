@@ -4,14 +4,189 @@ All notable changes to this project will be documented in this file, per [the Ke
 
 ## [Unreleased] - TBD
 
+## [1.6.0] - 2026-12-07
+### Added
+- New Experiment: Content Gap Suggestions, that adds a dashboard widget that surfaces AI-generated post topic ideas from anonymized site search patterns (via Jetpack Stats), with a draft-only workflow requiring human review before publishing ([#929](https://github.com/WordPress/ai/pull/929)).
+- New Experiment: AI Workspace. A dedicated **Workspace** admin screen where you can hold a multi-step conversation about your own site. The assistant searches and reads your content under your own capabilities, answers questions about the site, links the admin screen for a task, and writes nothing until you approve a proposal showing the exact values that will be written: new drafts and templates, or changes to a post's title, excerpt or content, or to the site title and tagline. Chats are saved until you delete them, and can be renamed and archived. Administrators only by default; its access controls can open it to other roles or users ([#282](https://github.com/WordPress/ai/issues/282), [#1287](https://github.com/WordPress/ai/issues/1287), [#1004](https://github.com/WordPress/ai/pull/1004)).
+- New abilities used by the Workspace and registered through it, so its access controls apply: `ai/search-content` (full-text search returning excerpts), `ai/read-content-bodies` (up to five posts by ID), `ai/get-site-info` (site details without admin email, database or plugin list) and `ai/find-admin-screens` (links to matching admin screens the user can open, filterable through `wpai_admin_screens`). They are also available over REST and MCP ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- With AI Workspace on, the Command Palette suggests admin screens with AI when a search finds nothing, and offers "Ask in AI Workspace: `<search>`" to carry the question into the Workspace, unsent ([#1250](https://github.com/WordPress/ai/pull/1250), [#1004](https://github.com/WordPress/ai/pull/1004)).
+- An "Open in AI Workspace" item in the block editor's Options menu opens the Workspace with the current post as context ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- An assistant question can be dismissed without a model request ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- Workspace tool calls and proposal events are recorded in the AI Request Log under a new `agent` type, with a `denied` status. No row records post content or option values ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- Saved Workspace chats are included in personal data export and erasure ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- The Abilities Explorer shows which abilities the AI Workspace uses, with the description it is given, and lets a site owner remove or restore one ([#1003](https://github.com/WordPress/ai/issues/1003), [#1004](https://github.com/WordPress/ai/pull/1004)).
+- New filter, `wpai_c2pa_public_verify_url`, that lets sites with publicly reachable uploads pre-fill the Content Authenticity Initiative verify tool with an image's URL from the Content Verification experiment. Private media, and media attached to draft, private or password-protected posts, is never pre-filled ([#1162](https://github.com/WordPress/ai/pull/1162)).
+- In Content Verification, record the claim generator, digital source type and action history from an image's active C2PA manifest. These are unverified claims read from the file ([#1178](https://github.com/WordPress/ai/pull/1178)).
+- Name other active Markdown-serving plugins in the Markdown Feeds experiment description ([#1238](https://github.com/WordPress/ai/pull/1238)).
+- Similarity matching (embeddings) mode for Content Classification, which suggests existing tags and categories by comparing the post against pre-generated term embeddings. When enabled, you'll be prompted to generate embeddings for all existing terms so those can be used for matching ([#1252](https://github.com/WordPress/ai/pull/1252)).
+- Surface enabled AI experiments on the Available Tools screen ([#1278](https://github.com/WordPress/ai/pull/1278)).
+- Role and user based access controls for features and experiments ([#1297](https://github.com/WordPress/ai/pull/1297)).
+- A Get started guide on Settings > AI that walks new sites through connecting a provider, choosing use cases and trying a tool ([#1365](https://github.com/WordPress/ai/pull/1365)).
+- New setting that when turned on, allows comments to be checked for sentiment and toxicity prior to being submitted, giving users feedback quicker ([#1392](https://github.com/WordPress/ai/pull/1392)).
+- Support The SEO Framework plugin in the Meta Description Generation feature ([#1425](https://github.com/WordPress/ai/pull/1425)).
+
+### Changed
+- The plugin's copies of the `core/settings-get`, `core/users-query` and `core/content-query` abilities are only registered when WordPress does not provide them ([#1251](https://github.com/WordPress/ai/pull/1251)).
+- The WordPress.org Live Preview runs on PHP 8.3 ([#1259](https://github.com/WordPress/ai/pull/1259)).
+- The core-facing abilities are now provided by the `wordpress/abilities` package and registered through its Registrar when the Custom Abilities experiment is enabled. Core's own copies take precedence on WordPress 7.2+. **Breaking change**: the `wpai_gated_abilities` filter can no longer remove or replace core-facing package abilities (additions still work). Use `wpai_register_wordpress_abilities` to skip the entire package registration ([#1333](https://github.com/WordPress/ai/pull/1333)).
+- Use `gpt-image-2.6-flare` as our default OpenAI image generation model ([#1339](https://github.com/WordPress/ai/pull/1339)).
+- Pull in the latest version of the Secrets API. These changes now require the `WP_SECRETS_KEY` constant be set ([#1362](https://github.com/WordPress/ai/pull/1362)).
+- Keep the stored key when the Secrets API does not store a new one ([#1378](https://github.com/WordPress/ai/pull/1378)).
+- The `link` output of `core/content-query` declares the `uri` format ([#1381](https://github.com/WordPress/ai/pull/1381)).
+- Deleting the plugin now removes the Text to Speech post meta ([#1385](https://github.com/WordPress/ai/pull/1385)).
+- The manual suggestion shortcut for Type-ahead is now Ctrl + Option + G on macOS and Shift + Alt + G on Windows and Linux ([#1395](https://github.com/WordPress/ai/pull/1395)).
+
+### Removed
+- The deprecated `ai/get-post-terms` ability. Use the `core/content-query` with `where.ids` instead ([#1349](https://github.com/WordPress/ai/pull/1349)).
+- The `ai_experiments_*` hooks, deprecated since 0.6.0. Use their `wpai_*` replacements ([#1350](https://github.com/WordPress/ai/pull/1350)).
+- `AI_Service` class and `get_ai_service()` helper, deprecated since 1.3.0. Use `wp_ai_client_prompt()` instead ([#1351](https://github.com/WordPress/ai/pull/1351)).
+- The redirect from the old `admin.php?page=ai` settings URL. Ensure you access the settings page at `options-general.php?page=ai-wp-admin` ([#1352](https://github.com/WordPress/ai/pull/1352)).
+- The deprecated `wpai_summarization_min_content_length` filter (use `wpai_min_content_length`) and the unused `wpai_meta_description_result_temperature` filter ([#1353](https://github.com/WordPress/ai/pull/1353)).
+
+### Fixed
+- Editorial Notes and Updates now support multiple comments/notes per block ([#1222](https://github.com/WordPress/ai/pull/1222)).
+- An array `output_format` query arg no longer triggers a PHP warning in a markdown feed request ([#1232](https://github.com/WordPress/ai/pull/1232)).
+- Retrying the embedding sync now releases content held by a pause on a model the site no longer uses ([#1242](https://github.com/WordPress/ai/pull/1242)).
+- The generate excerpt buttons show again in the WordPress 7.2 post inspector ([#1244](https://github.com/WordPress/ai/pull/1244)).
+- Text to Speech generation failing on Windows because the temporary audio file path was stored with its directory separators stripped ([#1256](https://github.com/WordPress/ai/pull/1256)).
+- Leave the "Protected:" and "Private:" title prefixes out of Text to Speech audio and its attachment title ([#1265](https://github.com/WordPress/ai/pull/1265)).
+- Keep the Text to Speech player label out of excerpts generated from the post content ([#1267](https://github.com/WordPress/ai/pull/1267)).
+- Keep text colors set with the Highlight format when translating content ([#1269](https://github.com/WordPress/ai/pull/1269)).
+- Keep percentages such as %50 in generated text ([#1273](https://github.com/WordPress/ai/pull/1273)).
+- Suggest Reply button now shows a complete focus outline, and Tab stays within the open tone dropdown ([#1277](https://github.com/WordPress/ai/pull/1277)).
+- Keep text colors set with the Highlight format when resizing content ([#1282](https://github.com/WordPress/ai/pull/1282)).
+- Show the Text to Speech audio title in the Media Library without HTML character references ([#1284](https://github.com/WordPress/ai/pull/1284)).
+- Show and apply non-Latin slug suggestions as written instead of percent-encoded ([#1286](https://github.com/WordPress/ai/pull/1286)).
+- Split Text to Speech audio at sentence ends in Hindi, Urdu, Arabic, Chinese and Japanese, and between words in long sentences ([#1292](https://github.com/WordPress/ai/pull/1292)).
+- Removed duplicate Description column and missing SlotFillProvider warning in Abilities Explorer ([#1295](https://github.com/WordPress/ai/pull/1295)).
+- Explicitly set an ability category on each of our abilities to satisfy a new check in WordPress Core ([#1311](https://github.com/WordPress/ai/pull/1311)).
+- Keep the words of adjacent elements, like table cells or a quote and its citation, apart in the text sent to AI features ([#1320](https://github.com/WordPress/ai/pull/1320)).
+- Bulk Generate Summary works for custom post types without a `rest_base` or with a custom REST namespace ([#1323](https://github.com/WordPress/ai/pull/1323)).
+- Excerpt Generation no longer clears the excerpt when the model returns no text ([#1325](https://github.com/WordPress/ai/pull/1325)).
+- Content Classification marks existing terms as existing and drops duplicate suggestions when new terms are allowed ([#1327](https://github.com/WordPress/ai/pull/1327)).
+- Content Gap Suggestions keep percentages such as %50 in the suggested outline ([#1329](https://github.com/WordPress/ai/pull/1329)).
+- Generated meta descriptions are now saved when Rank Math is active ([#1330](https://github.com/WordPress/ai/pull/1330)).
+- The "Apply Editorial Updates" button being hidden, and refinement finding no blocks, when "Show template" mode is enabled in the block editor ([#1340](https://github.com/WordPress/ai/pull/1340)).
+- Keep links and inline formatting when applying Editorial Updates ([#1344](https://github.com/WordPress/ai/pull/1344)).
+- On Multisite, the MCP Access experiment no longer installs the MCP Adapter plugin automatically; a network administrator installs it instead ([#1348](https://github.com/WordPress/ai/pull/1348)).
+- Alt Text Generation reads an image URL from the server's disk only when it belongs to an attachment the user can edit ([#1354](https://github.com/WordPress/ai/pull/1354)).
+- Keep Text to Speech audio for unpublished posts out of the Media Library for users who can't read those posts ([#1355](https://github.com/WordPress/ai/pull/1355)).
+- Skip blocks that are removed, replaced, or edited mid-request in Editorial Notes and Editorial Updates ([#1358](https://github.com/WordPress/ai/pull/1358)).
+- Content Classification no longer drops a term when several suggestions are accepted in quick succession ([#1360](https://github.com/WordPress/ai/pull/1360)).
+- Key Encryption now recovers API keys stored without a `WP_SECRETS_KEY`, which the Secrets API now requires, and warns when the key is missing ([#1362](https://github.com/WordPress/ai/pull/1362)).
+- Maintain keyboard focus while navigating through Text To Speech panel ([#1367](https://github.com/WordPress/ai/pull/1367)).
+- The bulk Alt Text Generation action no longer erases existing alt text when an image is identified as decorative ([#1368](https://github.com/WordPress/ai/pull/1368)).
+- Use proper replacement in a `sprintf` call ([#1372](https://github.com/WordPress/ai/pull/1372)).
+- One click on the alt text Generate button in the media modal could send several requests ([#1375](https://github.com/WordPress/ai/pull/1375)).
+- Make the AI buttons in the Post sidebar fill the row when the sidebar is wide ([#1376](https://github.com/WordPress/ai/pull/1376)).
+- The `slugs` and `usernames` filters of `core/users-query` reject an empty string ([#1380](https://github.com/WordPress/ai/pull/1380)).
+- Only run Type-ahead on supported blocks, so nested paragraphs send one request and other blocks no longer insert hidden suggestions ([#1388](https://github.com/WordPress/ai/pull/1388)).
+- Ensure status labels in the AI Request Logs are translatable ([#1389](https://github.com/WordPress/ai/pull/1389)).
+- A failed Block Container Label Generation request no longer stops the bulk run; the remaining blocks are still labeled and the failures are reported ([#1391](https://github.com/WordPress/ai/pull/1391)).
+- Keep keyboard focus on the "Save changes" button after saving in the MCP Access screen ([#1398](https://github.com/WordPress/ai/pull/1398)).
+- Extend the API key revalidation timeout when the settings REST route is requested with different casing ([#1400](https://github.com/WordPress/ai/pull/1400)).
+- Type-ahead no longer adds a space before suggestions in Japanese, Chinese, Thai and other languages written without spaces ([#1405](https://github.com/WordPress/ai/pull/1405)).
+- Keep keyboard focus on the alt text Generate button while alt text is being generated ([#1407](https://github.com/WordPress/ai/pull/1407)).
+- Announce the Media Library bulk alt text notices and result to screen readers ([#1408](https://github.com/WordPress/ai/pull/1408)).
+- A whitespace-only slug or username in `core/users-query` fails as an invalid filter instead of returning an empty list ([#1421](https://github.com/WordPress/ai/pull/1421)).
+- WordPress admin notices now appear below the AI Request Logs header ([#1427](https://github.com/WordPress/ai/pull/1427)).
+- Show the Alt Text Generation button in Gutenberg's Media Editor modal and route ([#1433](https://github.com/WordPress/ai/pull/1433)).
+- Title Generation toolbar not shown after switching to the Code editor and back ([#1444](https://github.com/WordPress/ai/pull/1444)).
+- Excerpt Generation, Slug Generation, Type-ahead Text and the Editorial Updates "Review in Revisions" action in the block editor on WordPress 7.2 ([#1453](https://github.com/WordPress/ai/pull/1453)).
+- Type-ahead not working while the List View is open ([#1455](https://github.com/WordPress/ai/pull/1455)).
+- Use the `--wpds-color-foreground-*` design token on WordPress 7.1+, and add a fallback for the excerpt placeholder color ([#1461](https://github.com/WordPress/ai/pull/1461)).
+- Show alt text generation errors inline in the experimental Media Editor ([#1480](https://github.com/WordPress/ai/pull/1480)).
+- Prevent `Undefined array key` warning in `AI_Request_Log_Repository` when filtering by `operation` with a leading comma ([#1487](https://github.com/WordPress/ai/pull/1487)).
+- Fatal error when activating a plugin with WP-CLI 2.8 or older while the AI plugin is active ([#1495](https://github.com/WordPress/ai/pull/1495)).
+- Block Container Label Generation now works when "Show template" is enabled ([#1500](https://github.com/WordPress/ai/pull/1500)).
+
+### Security
+- The `core/content-query` ability no longer reveals an author through their posts in a post type that is not publicly viewable ([#1310](https://github.com/WordPress/ai/pull/1310)).
+- Resolved GHSA-6g2v-547r-c67c ([GHSA-6g2v-547r-c67c](https://github.com/WordPress/ai/security/advisories/GHSA-6g2v-547r-c67c)).
+- Resolved GHSA-hhjm-xmvv-463f ([GHSA-hhjm-xmvv-463f](https://github.com/WordPress/ai/security/advisories/GHSA-hhjm-xmvv-463f)).
+
+### Developer
+- Add Repo Automator workflow file ([#765](https://github.com/WordPress/ai/pull/765)).
+- New filters: `wpai_workspace_tool_candidates`, `wpai_workspace_max_rounds`, `wpai_workspace_replay_messages`, `wpai_workspace_max_output_tokens`, `wpai_workspace_request_timeout`, `wpai_workspace_system_instruction`, `wpai_workspace_stream_emitter`, `wpai_has_function_calling_support`, `wpai_workspace_write_proposals_enabled`, `wpai_workspace_proposal_kinds`, `wpai_workspace_withheld_abilities` and `wpai_admin_screens` ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- New `wpai_agent_event` action, fired for every Workspace agent event ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- Declaration-based tool admission is off until [#354](https://github.com/WordPress/ai/issues/354); `wpai_workspace_tool_admission_enabled` or the `WPAI_WORKSPACE_TOOL_ADMISSION` constant turns it on to try it ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- The Workspace's own abilities (`ai/propose-*`, `ai/ask-user`) are not exposed over REST or MCP and refuse to run outside a Workspace turn ([#1004](https://github.com/WordPress/ai/pull/1004)).
+- Add an `AGENTS.example.md` file and update docblock guidance ([#1195](https://github.com/WordPress/ai/pull/1195)).
+- Updated `block-container-label-generation` E2E selectors to use Playwright user-facing attributes ([#1258](https://github.com/WordPress/ai/pull/1258)).
+- Remove the `showdown` dependency ([#1271](https://github.com/WordPress/ai/pull/1271)).
+- Updated `suggest-reply` E2E selectors to use Playwright user-facing attributes ([#1272](https://github.com/WordPress/ai/pull/1272)).
+- Keep the ability registration tests independent of other tests ([#1275](https://github.com/WordPress/ai/pull/1275)).
+- Updated `mcp-access` E2E selectors to use Playwright user-facing attributes ([#1279](https://github.com/WordPress/ai/pull/1279)).
+- Fix typos and documentation issues in C2PA Monitor docs ([#1290](https://github.com/WordPress/ai/pull/1290)).
+- Updated `ai-request-logging` E2E selectors to use Playwright user-facing attributes ([#1293](https://github.com/WordPress/ai/pull/1293)).
+- Updated `no-provider-degradation` E2E selectors to use Playwright user-facing attributes ([#1312](https://github.com/WordPress/ai/pull/1312)).
+- Updated Content Translation, Text to Speech, and WebMCP E2E tests to use user-facing locators ([#1313](https://github.com/WordPress/ai/pull/1313)).
+- Update our test to use `prepare_input` instead of `coerce_input` ([#1343](https://github.com/WordPress/ai/pull/1343)).
+- Add an E2E test that checks the "Apply Editorial Updates" button shows and refines post blocks when "Show template" is enabled ([#1347](https://github.com/WordPress/ai/pull/1347)).
+- Fix JS lint warnings flagged by `eslint-plugin-jsdoc` ([#1357](https://github.com/WordPress/ai/pull/1357)).
+- Updated Content Summarization and Bulk Content Summarization E2E tests to use user-facing locators ([#1361](https://github.com/WordPress/ai/pull/1361)).
+- New `wpai_onboarding_use_cases` filter for the use cases offered by the Get started guide ([#1365](https://github.com/WordPress/ai/pull/1365)).
+- Updated Content Resizing and Slug Generation E2E tests to use user-facing locators ([#1383](https://github.com/WordPress/ai/pull/1383)).
+- Type the Content Resizing ability request with `ContentResizingAbilityInput`, which was previously unused ([#1396](https://github.com/WordPress/ai/pull/1396)).
+- Updated Connector Approval E2E tests to use user-facing locators ([#1403](https://github.com/WordPress/ai/pull/1403)).
+- Add sample content from "Milestones: The Story of WordPress" to the WordPress.org Live Preview and PR Playground previews ([#1406](https://github.com/WordPress/ai/pull/1406)).
+- Updated Comment Moderation E2E tests to use user-facing locators ([#1409](https://github.com/WordPress/ai/pull/1409)).
+- Updated Image Generation E2E to use user-facing attributes ([#1410](https://github.com/WordPress/ai/pull/1410)).
+- Updated Meta Description E2E tests to use user-facing locators ([#1420](https://github.com/WordPress/ai/pull/1420)).
+- Updated Image Editing E2E to use user-facing attributes ([#1426](https://github.com/WordPress/ai/pull/1426)).
+- Updated Editorial Notes and Editorial Updates E2E tests to use user-facing locators ([#1431](https://github.com/WordPress/ai/pull/1431)).
+- Updated Admin Navigation, Connectors, and Dashboard E2E tests to use user-facing locators ([#1435](https://github.com/WordPress/ai/pull/1435)).
+- Updated Abilities Explorer E2E tests to use user-facing locators ([#1436](https://github.com/WordPress/ai/pull/1436)).
+- Updated Content Gap Suggestions and Settings Import/Export E2E tests to use user-facing locators ([#1437](https://github.com/WordPress/ai/pull/1437)).
+- Updated shared E2E helpers to use user-facing locators where appropriate ([#1438](https://github.com/WordPress/ai/pull/1438)).
+- Fix new PHPStan errors flagged after updating `php-stubs/wp-cli-stubs` ([#1440](https://github.com/WordPress/ai/pull/1440)).
+- Updated Settings E2E tests to use user-facing locators where appropriate ([#1445](https://github.com/WordPress/ai/pull/1445)).
+- Update Dependabot config to handle bundled and extracted `@wordpress/*` packages ([#1456](https://github.com/WordPress/ai/pull/1456)).
+- Lock `@wordpress/*` production NPM deps to wp-7.0 versions, and upgrade others to latest SemVer-compatible versions ([#1457](https://github.com/WordPress/ai/pull/1457)).
+- Lock `@wordpress/*` production NPM deps to wp-7.0 versions, and upgrade to Typescript v6.x ([#1458](https://github.com/WordPress/ai/pull/1458)).
+- Bump `wp-prettier` to ^3.9.6 and format existing files ([#1462](https://github.com/WordPress/ai/pull/1462)).
+- Update Composer dev-deps to latest compatible versions ([#1463](https://github.com/WordPress/ai/pull/1463)).
+- Updated Alt Text Generation E2E tests to use user-facing locators ([#1465](https://github.com/WordPress/ai/pull/1465)).
+- Remediate various PHPStan errors ([#1467](https://github.com/WordPress/ai/pull/1467)).
+- Run Plugin Check against the packaged plugin, fixing CI failures caused by the WP-CLI 3.0 memory limit change ([#1471](https://github.com/WordPress/ai/pull/1471)).
+- Updated the Excerpt Generation E2E summary check to use user-facing locators ([#1474](https://github.com/WordPress/ai/pull/1474)).
+- Bump `actions/dependency-review-action` from 5.0.0 to 5.0.1 ([#1441](https://github.com/WordPress/ai/pull/1441)).
+- Bump `concurrently` from 10.0.6 to 10.0.7 ([#1397](https://github.com/WordPress/ai/pull/1397)).
+- Bump `cross-spawn` from 7.0.6 to 7.1.2 ([#1454](https://github.com/WordPress/ai/pull/1454)).
+- Bump `fast-uri` from 3.1.8 to 3.1.9 ([#1262](https://github.com/WordPress/ai/pull/1262)).
+- Bump `fast-xml-parser` from 5.10.1 to 5.12.0 ([#1356](https://github.com/WordPress/ai/pull/1356)).
+- Bump `follow-redirects` from 1.16.0 to 1.16.2 ([#1263](https://github.com/WordPress/ai/pull/1263)).
+- Bump `php-stubs/wp-cli-stubs` from 2.12.0 to 2.12.0.1 ([#1440](https://github.com/WordPress/ai/pull/1440)).
+- Bump `phpcompatibility/phpcompatibility-wp` from 3.0.0-alpha2 to 3.0.0-alpha3 ([#1401](https://github.com/WordPress/ai/pull/1401)).
+- Bump `phpstan/php-8-stubs` from 0.4.43 to 0.4.47 ([#1308](https://github.com/WordPress/ai/pull/1308), [#1439](https://github.com/WordPress/ai/pull/1439), [#1463](https://github.com/WordPress/ai/pull/1463)).
+- Bump `phpstan/phpstan` from 2.3.1 to 2.3.7 ([#1308](https://github.com/WordPress/ai/pull/1308), [#1369](https://github.com/WordPress/ai/pull/1369), [#1411](https://github.com/WordPress/ai/pull/1411)).
+- Bump `phpstan/phpstan-phpunit` from 2.1.1 to 2.1.6 ([#1411](https://github.com/WordPress/ai/pull/1411), [#1463](https://github.com/WordPress/ai/pull/1463)).
+- Bump `@playwright/test` from 1.64.1 to 1.65.1 ([#1377](https://github.com/WordPress/ai/pull/1377), [#1442](https://github.com/WordPress/ai/pull/1442)).
+- Bump `postcss-selector-parser` from 7.1.4 to 7.1.7 and from 6.1.4 to 6.1.5 ([#1261](https://github.com/WordPress/ai/pull/1261)).
+- Bump `seroval` from 1.6.9 to 1.7.7 ([#1260](https://github.com/WordPress/ai/pull/1260)).
+- Bump `softprops/action-gh-release` from 3.0.3 to 3.0.4 ([#1370](https://github.com/WordPress/ai/pull/1370)).
+- Bump `@types/node` from 24.19.4 to 26.6.11 ([#1472](https://github.com/WordPress/ai/pull/1472), [#1481](https://github.com/WordPress/ai/pull/1481)).
+- Bump `vite` from 8.3.5 to 8.4.0 ([#1481](https://github.com/WordPress/ai/pull/1481)).
+- Bump `vitest` from 5.1.0 to 5.1.2 ([#1481](https://github.com/WordPress/ai/pull/1481)).
+- Bump `@wordpress/admin-ui` from 2.12.0 to 3.2.0 ([#1393](https://github.com/WordPress/ai/pull/1393), [#1443](https://github.com/WordPress/ai/pull/1443)).
+- Bump `@wordpress/build` from 0.25.0 to 0.28.0 ([#1248](https://github.com/WordPress/ai/pull/1248), [#1377](https://github.com/WordPress/ai/pull/1377), [#1442](https://github.com/WordPress/ai/pull/1442)).
+- Bump `@wordpress/dataviews` from 19.0.0 to 22.1.0 ([#1393](https://github.com/WordPress/ai/pull/1393), [#1443](https://github.com/WordPress/ai/pull/1443)).
+- Bump `@wordpress/e2e-test-utils-playwright` from 2.1.0 to 3.3.0 ([#1373](https://github.com/WordPress/ai/pull/1373), [#1377](https://github.com/WordPress/ai/pull/1377), [#1442](https://github.com/WordPress/ai/pull/1442)).
+- Bump `@wordpress/env` from 11.15.0 to 12.2.0 ([#1416](https://github.com/WordPress/ai/pull/1416), [#1442](https://github.com/WordPress/ai/pull/1442)).
+- Bump `@wordpress/icons` from 12.2.0 to 20.0.0 ([#1457](https://github.com/WordPress/ai/pull/1457), [#1458](https://github.com/WordPress/ai/pull/1458), [#1473](https://github.com/WordPress/ai/pull/1473), [#1482](https://github.com/WordPress/ai/pull/1482)).
+- Bump `@wordpress/prettier-config` from 4.57.0 to 5.2.0 ([#1412](https://github.com/WordPress/ai/pull/1412), [#1442](https://github.com/WordPress/ai/pull/1442)).
+- Bump `@wordpress/scripts` from 36.1.0 to 37.2.0 ([#1417](https://github.com/WordPress/ai/pull/1417), [#1442](https://github.com/WordPress/ai/pull/1442)).
+- Bump `@wordpress/ui` from 0.24.0 to 0.27.0 ([#1249](https://github.com/WordPress/ai/pull/1249), [#1372](https://github.com/WordPress/ai/pull/1372), [#1443](https://github.com/WordPress/ai/pull/1443)).
+- Bump `wp-phpunit/wp-phpunit` from 7.1.1 to 7.1.3 ([#1247](https://github.com/WordPress/ai/pull/1247)).
+
 ## [1.5.0] - 2026-10-29
 ### Added
 - New Experiment: Content Verification, that adds read-only detection of C2PA Content Credentials in uploaded JPEG/PNG/WebP images ([#459](https://github.com/WordPress/ai/pull/459)).
 - New Experiment: Text to Speech, that allows you to generate audio for a specific post and then render audio controls on the frontend ([#888](https://github.com/WordPress/ai/pull/888)).
-- New Experiment: MCP Access, that installs and activates the MCP Adapter plugin from WordPress.org when enabled, and adds a `Tools → MCP Access` screen to control which abilities are exposed to AI agents over MCP ([#992](https://github.com/WordPress/ai/pull/992)).
+- New Experiment: MCP Access, which installs and activates the MCP Adapter plugin from WordPress.org when enabled and adds a `Tools → MCP Access` screen to control which abilities are exposed to AI agents over MCP ([#992](https://github.com/WordPress/ai/pull/992)).
 - New Experiment: WebMCP, that lets an agent browser work in the block editor through `document.modelContext`, with tools that set the title, insert and edit blocks, save and publish, with every change visible on the page as it happens ([#1081](https://github.com/WordPress/ai/pull/1081)).
 - New Experiment: Revision Change Summary, that summarizes what changed between two revisions of a post on the visual and classic revisions screens ([#1159](https://github.com/WordPress/ai/pull/1159)).
-- New Experiment: Block Container Label Generation, that generates concise block container labels in List View and the block Rename modal ([#1175](https://github.com/WordPress/ai/pull/1175), ([#1218](https://github.com/WordPress/ai/pull/1218)).
+- New Experiment: Block Container Label Generation, that generates concise block container labels in List View and the block Rename modal ([#1175](https://github.com/WordPress/ai/pull/1175), [#1218](https://github.com/WordPress/ai/pull/1218)).
 - A post's Markdown document (`?output_format=markdown`) has approved comments appended ([#1121](https://github.com/WordPress/ai/pull/1121)).
 - New background sync processing to handle generating embeddings for posts and terms ([#1135](https://github.com/WordPress/ai/pull/1135)).
 - "Generate title" button in the post Rename modal ([#1140](https://github.com/WordPress/ai/pull/1140)).
@@ -123,7 +298,7 @@ All notable changes to this project will be documented in this file, per [the Ke
 - Integrate Alt Text Generation with the Image block’s decorative setting ([#1031](https://github.com/WordPress/ai/pull/1031)).
 
 ### Changed
-- Bump minimum supported WordPress version to 7.0.3 ([#1001](https://github.com/WordPress/ai/pull/1011)).
+- Bump minimum supported WordPress version to 7.0.3 ([#1011](https://github.com/WordPress/ai/pull/1011)).
 - Display specific taxonomy labels in Content Classification notice error messages instead of generic terminology ([#916](https://github.com/WordPress/ai/pull/916)).
 - Show a notice and disable title translation when the post title is too short ([#967](https://github.com/WordPress/ai/pull/967)).
 - Update to the latest version of the embedding code from the
@@ -833,6 +1008,7 @@ First public release of the AI Experiments plugin, introducing a framework for e
 - Utilities Ability for common AI tasks and testing
 
 [Unreleased]: https://github.com/WordPress/ai/compare/trunk...develop
+[1.6.0]: https://github.com/WordPress/ai/compare/1.5.0...1.6.0
 [1.5.0]: https://github.com/WordPress/ai/compare/1.4.0...1.5.0
 [1.4.0]: https://github.com/WordPress/ai/compare/1.3.0...1.4.0
 [1.3.0]: https://github.com/WordPress/ai/compare/1.2.0...1.3.0

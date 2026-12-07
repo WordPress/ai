@@ -91,6 +91,7 @@ class SummarizationTest extends WP_UnitTestCase {
 
 		try {
 			$experiment->register();
+			$experiment->register_ui();
 
 			$this->assertSame(
 				5,
@@ -489,6 +490,90 @@ class SummarizationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that maybe_enqueue_bulk_assets() passes the REST route of the list table's post type.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @dataProvider data_custom_post_type_rest_routes
+	 *
+	 * @param array<string, string> $rest_args      REST arguments for the post type.
+	 * @param string                $expected_route The expected REST route.
+	 */
+	public function test_maybe_enqueue_bulk_assets_uses_post_type_rest_route( array $rest_args, string $expected_route ): void {
+		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+
+		register_post_type(
+			'book',
+			array_merge(
+				array(
+					'public'       => true,
+					'show_in_rest' => true,
+					'show_ui'      => true,
+				),
+				$rest_args
+			)
+		);
+
+		// Asset_Loader::enqueue_script() bails when the .asset.php metadata file is absent.
+		$asset_path   = WPAI_PLUGIN_DIR . 'build-scripts/experiments/summarization-bulk.asset.php';
+		$stub_created = ! file_exists( $asset_path );
+		if ( $stub_created ) {
+			wp_mkdir_p( dirname( $asset_path ) );
+			file_put_contents( $asset_path, "<?php return array( 'dependencies' => array(), 'version' => '1.0.0' );" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+		}
+
+		try {
+			$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+			wp_set_current_user( $editor_id );
+
+			$post_id = self::factory()->post->create( array( 'post_type' => 'book' ) );
+
+			$_GET['post_type']         = 'book';
+			$_GET['wpai_bulk_summary'] = '1';
+			$_GET['wpai_post_ids']     = (string) $post_id;
+			$_GET['_wpai_bulk_nonce']  = wp_create_nonce( 'wpai_bulk_summary' );
+
+			$experiment = new Summarization();
+			$experiment->maybe_enqueue_bulk_assets( 'edit.php' );
+
+			$data = wp_scripts()->get_data( 'ai_summarization_bulk', 'data' );
+
+			$this->assertIsString( $data );
+			// The data of earlier enqueues of the same handle stays in front of this one.
+			$this->assertGreaterThan( 0, preg_match_all( '/= (\{.*\});/', $data, $matches ) );
+
+			$localized_json = end( $matches[1] );
+			$localized      = json_decode( $localized_json, true );
+
+			$this->assertSame( $expected_route, $localized['restRoute'] ?? null, 'Localized data: ' . $localized_json );
+		} finally {
+			if ( $stub_created ) {
+				unlink( $asset_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
+			}
+			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			unregister_post_type( 'book' );
+		}
+	}
+
+	/**
+	 * Data provider for test_maybe_enqueue_bulk_assets_uses_post_type_rest_route().
+	 *
+	 * @return array<string, array{0: array<string, string>, 1: string}>
+	 */
+	public function data_custom_post_type_rest_routes(): array {
+		return array(
+			'no rest_base'                   => array( array(), '/wp/v2/book' ),
+			'custom rest_base and namespace' => array(
+				array(
+					'rest_base'      => 'books',
+					'rest_namespace' => 'library/v1',
+				),
+				'/library/v1/books',
+			),
+		);
+	}
+
+	/**
 	 * Tests that the bulk summary trigger params are registered as removable query args.
 	 *
 	 * Core cleans removable args out of the address bar, so a reload of the
@@ -555,6 +640,7 @@ class SummarizationTest extends WP_UnitTestCase {
 
 		try {
 			$experiment->register();
+			$experiment->register_ui();
 
 			$this->assertNotFalse(
 				has_action( 'load-edit.php', array( $experiment, 'register_bulk_action_hooks_for_screen' ) )
@@ -646,6 +732,73 @@ class SummarizationTest extends WP_UnitTestCase {
 			);
 		} finally {
 			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		}
+	}
+
+	/**
+	 * Tests that the summary is only exposed in the REST API's edit context.
+	 *
+	 * Keeps the summary of a password-protected post away from anonymous visitors.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_summary_is_only_exposed_in_rest_edit_context(): void {
+		global $wp_rest_server;
+
+		register_post_type(
+			'wpai_protected_cpt',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+				'supports'     => array( 'title', 'editor', 'custom-fields' ),
+			)
+		);
+
+		try {
+			// Core caches each post type's REST controller, and its schema, across tests. Drop them
+			// and start a fresh server so the schema is rebuilt with the meta registered above.
+			foreach ( array( 'post', 'page' ) as $post_type ) {
+				get_post_type_object( $post_type )->rest_controller = null;
+			}
+			$wp_rest_server = new \WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- A fresh server, reset below.
+			do_action( 'rest_api_init', $wp_rest_server ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+			$routes = array(
+				'/wp/v2/posts/'              => self::factory()->post->create( array( 'post_password' => 'secret' ) ),
+				'/wp/v2/pages/'              => self::factory()->post->create(
+					array(
+						'post_type'     => 'page',
+						'post_password' => 'secret',
+					)
+				),
+				'/wp/v2/wpai_protected_cpt/' => self::factory()->post->create(
+					array(
+						'post_type'     => 'wpai_protected_cpt',
+						'post_password' => 'secret',
+					)
+				),
+			);
+
+			foreach ( $routes as $base => $post_id ) {
+				update_post_meta( $post_id, 'wpai_generated_summary', 'Summary of the post.' );
+
+				$data = $wp_rest_server->dispatch( new \WP_REST_Request( 'GET', $base . $post_id ) )->get_data();
+				$this->assertArrayNotHasKey( 'wpai_generated_summary', $data['meta'], "Anonymous visitors should not see the summary of a protected {$base} item." );
+			}
+
+			$post_id = $routes['/wp/v2/posts/'];
+			$request = new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $post_id );
+			$request->set_param( 'context', 'edit' );
+
+			$this->assertSame( 401, $wp_rest_server->dispatch( $request )->get_status(), 'Anonymous visitors should not get the edit context.' );
+
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+			$data = $wp_rest_server->dispatch( $request )->get_data();
+			$this->assertSame( 'Summary of the post.', $data['meta']['wpai_generated_summary'], 'Editors should see the summary in the edit context.' );
+		} finally {
+			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Reset to the default server.
+			unregister_post_type( 'wpai_protected_cpt' );
 		}
 	}
 }

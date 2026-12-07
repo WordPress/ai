@@ -251,6 +251,17 @@ final class Embedding_Sync {
 	}
 
 	/**
+	 * Returns the embedding client.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return \WordPress\AI\Embeddings\Sync\Embedding_Client_Interface The client.
+	 */
+	public function get_client(): Embedding_Client_Interface {
+		return $this->client;
+	}
+
+	/**
 	 * Registers a consumer of synchronized embeddings.
 	 *
 	 * Call from a feature's `register()` (which runs on `init` priority 15). Live sync starts
@@ -349,26 +360,7 @@ final class Embedding_Sync {
 			return null;
 		}
 
-		$coverage = array();
-
-		foreach ( $consumer['objects'] as $object_type => $subtypes ) {
-			$source = $sync->sources[ $object_type ] ?? null;
-
-			if ( null === $source ) {
-				continue;
-			}
-
-			$indexed   = $sync->repository->count_objects_by_subtype( $object_type, $target->get_provider(), $target->get_model() );
-			$indexable = $source->count_indexable( $subtypes );
-
-			foreach ( $subtypes as $subtype ) {
-				$coverage[ $object_type ][ $subtype ] = array(
-					'indexed'   => $indexed[ $subtype ] ?? 0,
-					'indexable' => $indexable[ $subtype ] ?? 0,
-				);
-			}
-		}
-
+		$coverage = self::get_coverage( $target->get_provider(), $target->get_model(), $consumer['objects'] );
 		$last_run = (int) get_option( Sync_Worker::LAST_RUN_OPTION, 0 );
 		$error    = null;
 		$now      = time();
@@ -397,6 +389,56 @@ final class Embedding_Sync {
 	}
 
 	/**
+	 * Counts indexed and indexable objects for a model, whether or not a consumer uses it.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param string                      $provider Provider ID.
+	 * @param string                      $model    Model ID.
+	 * @param array<string, list<string>> $objects  Subtypes keyed by object type, e.g. `[ 'term' => [ 'category' ] ]`.
+	 * @return array<string, array<string, array{indexed: int, indexable: int}>> Counts keyed by object type, then subtype. Unknown object types are left out.
+	 */
+	public static function get_coverage( string $provider, string $model, array $objects ): array {
+		$sync     = self::instance();
+		$coverage = array();
+
+		foreach ( $objects as $object_type => $subtypes ) {
+			$source = $sync->sources[ $object_type ] ?? null;
+
+			if ( null === $source ) {
+				continue;
+			}
+
+			$indexed   = $sync->repository->count_objects_by_subtype( $object_type, $provider, $model );
+			$indexable = $source->count_indexable( $subtypes );
+
+			foreach ( $subtypes as $subtype ) {
+				$coverage[ $object_type ][ $subtype ] = array(
+					'indexed'   => $indexed[ $subtype ] ?? 0,
+					'indexable' => $indexable[ $subtype ] ?? 0,
+				);
+			}
+		}
+
+		return $coverage;
+	}
+
+	/**
+	 * Checks whether a backfill is running for a model.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param string $provider Provider ID.
+	 * @param string $model    Model ID.
+	 * @return bool True when running.
+	 */
+	public static function is_backfill_running( string $provider, string $model ): bool {
+		$state = self::instance()->backfills->get( Embedding_Target::key_for( $provider, $model ) );
+
+		return null !== $state && Backfill_Manager::STATUS_RUNNING === ( $state['status'] ?? null );
+	}
+
+	/**
 	 * Requeues every failed object.
 	 *
 	 * @since 1.5.0
@@ -414,7 +456,7 @@ final class Embedding_Sync {
 	}
 
 	/**
-	 * Clears every target's pauses and releases the objects they postponed.
+	 * Clears every stored pause and releases the objects they postponed.
 	 *
 	 * @since 1.5.0
 	 *
@@ -422,18 +464,7 @@ final class Embedding_Sync {
 	 */
 	public static function clear_pauses(): int {
 		$sync  = self::instance();
-		$until = null;
-
-		foreach ( $sync->registry->get_targets() as $target ) {
-			$target_until = $sync->backoff->get_until_for( $target );
-
-			if ( null !== $target_until ) {
-				$until = max( (int) $until, $target_until );
-			}
-
-			$sync->backoff->clear( $target->get_provider() );
-			$sync->backoff->clear( $target->get_provider(), $target->get_model() );
-		}
+		$until = $sync->backoff->clear_all();
 
 		if ( null === $until ) {
 			return 0;

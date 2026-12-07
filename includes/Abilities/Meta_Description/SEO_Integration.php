@@ -53,21 +53,25 @@ class SEO_Integration {
 	 */
 	public static function get_supported_plugins(): array {
 		$plugins = array(
-			'yoast-seo'      => array(
+			'yoast-seo'         => array(
 				'file'     => 'wordpress-seo/wp-seo.php',
 				'meta_key' => '_yoast_wpseo_metadesc',
 			),
-			'rank-math'      => array(
+			'rank-math'         => array(
 				'file'     => 'seo-by-rank-math/rank-math.php',
 				'meta_key' => 'rank_math_description',
 			),
-			'all-in-one-seo' => array(
+			'all-in-one-seo'    => array(
 				'file'     => 'all-in-one-seo-pack/all_in_one_seo_pack.php',
 				'meta_key' => '_aioseo_description',
 			),
-			'seopress'       => array(
+			'seopress'          => array(
 				'file'     => 'wp-seopress/seopress.php',
 				'meta_key' => '_seopress_titles_desc',
+			),
+			'the-seo-framework' => array(
+				'file'     => 'autodescription/autodescription.php',
+				'meta_key' => '_genesis_description',
 			),
 		);
 
@@ -137,11 +141,13 @@ class SEO_Integration {
 	 * supports multisite and network activated/deactivated plugins.
 	 *
 	 * @since 1.4.0
+	 * @since 1.6.0 Accepts null for `$network_wide`, as core passes `activate_plugin()`'s
+	 *              argument through unchanged and older WP-CLI releases pass null.
 	 *
-	 * @param string $plugin       Path to the plugin file, relative to the plugins directory.
-	 * @param bool   $network_wide Whether the change applied network-wide.
+	 * @param string    $plugin       Path to the plugin file, relative to the plugins directory.
+	 * @param bool|null $network_wide Whether the change applied network-wide. Null is treated as false.
 	 */
-	public static function clear_cache_on_plugin_change( string $plugin, bool $network_wide = false ): void {
+	public static function clear_cache_on_plugin_change( string $plugin, ?bool $network_wide = false ): void {
 		if ( $network_wide && is_multisite() ) {
 			self::clear_cache_for_network();
 			return;

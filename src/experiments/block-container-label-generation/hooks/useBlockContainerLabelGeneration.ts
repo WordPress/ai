@@ -6,7 +6,7 @@ import { useSelect, useDispatch, select } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { store as noticesStore } from '@wordpress/notices';
-import { __, sprintf } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
@@ -20,6 +20,7 @@ import {
 	getSettings,
 	hasContainerBlocks as checkHasContainerBlocks,
 } from '../utils';
+import { getPostContentBlockContext } from '../../../utils/blocks';
 import { BLOCK_CONTAINER_LABEL_GENERATION_NOTICE_ID } from '../constants';
 import { getErrorMessage } from '../../../utils/errors';
 import type { Block } from '../types';
@@ -53,8 +54,8 @@ export function useBlockContainerLabelGeneration(): UseBlockContainerLabelGenera
 
 	const { postId, content, hasContainerBlocks } = useSelect( ( sel ) => {
 		const editor = sel( editorStore );
-		const blockEditor = sel( blockEditorStore );
-		const blocks = ( blockEditor.getBlocks() ?? [] ) as Block[];
+		const blocks = ( getPostContentBlockContext( sel ).allBlocks ??
+			[] ) as Block[];
 
 		return {
 			postId: editor.getCurrentPostId() as number,
@@ -73,6 +74,9 @@ export function useBlockContainerLabelGeneration(): UseBlockContainerLabelGenera
 	): Promise< void > => {
 		setTotal( candidates.length );
 		setProgress( 0 );
+
+		let failedCount = 0;
+		let lastError: unknown = null;
 
 		for ( const candidate of candidates ) {
 			try {
@@ -114,11 +118,36 @@ export function useBlockContainerLabelGeneration(): UseBlockContainerLabelGenera
 						name: label,
 					},
 				} );
+			} catch ( error ) {
+				// Skip this block so one failed request, such as a 429 rate
+				// limit, doesn't stop the rest of the run.
+				failedCount++;
+				lastError = error;
 			} finally {
 				setProgress( ( currentProgress ) => currentProgress + 1 );
 			}
 		}
 		setActiveClientId( null );
+
+		if ( failedCount > 0 ) {
+			noticeDispatch.createErrorNotice(
+				sprintf(
+					/* translators: 1: number of blocks that failed, 2: total number of blocks, 3: error message. */
+					_n(
+						'Could not generate a label for %1$d of %2$d block. %3$s',
+						'Could not generate labels for %1$d of %2$d blocks. %3$s',
+						candidates.length,
+						'ai'
+					),
+					failedCount,
+					candidates.length,
+					getErrorMessage( lastError )
+				),
+				{
+					id: BLOCK_CONTAINER_LABEL_GENERATION_NOTICE_ID,
+				}
+			);
+		}
 	};
 
 	const generate = async () => {
@@ -165,7 +194,7 @@ export function useBlockContainerLabelGeneration(): UseBlockContainerLabelGenera
 
 		try {
 			// Get all blocks and collect candidates.
-			const allBlocks = select( blockEditorStore ).getBlocks() as Block[];
+			const allBlocks = getPostContentBlockContext().allBlocks as Block[];
 			const { candidates } = collectLabelCandidates(
 				allBlocks,
 				minContentLength

@@ -9,6 +9,7 @@ import { __, sprintf } from '@wordpress/i18n';
  * Internal dependencies
  */
 import { useCopyToClipboardFeedback } from '../../../hooks/use-copy-to-clipboard-feedback';
+import { getStatusLabel } from '../status';
 import type { LogEntry } from '../types';
 
 interface LogDetailModalProps {
@@ -66,7 +67,7 @@ const getSourceData = (
 		label:
 			sourceName && sourceType
 				? `${ sourceName } (${ sourceType })`
-				: sourceName ?? sourceType ?? null,
+				: ( sourceName ?? sourceType ?? null ),
 		file: sourceFile,
 	};
 };
@@ -93,7 +94,7 @@ const LogDetailModal: React.FC< LogDetailModalProps > = ( {
 		? imageUrlValue.filter(
 				( url ): url is string =>
 					typeof url === 'string' && url.length > 0
-		  )
+			)
 		: [];
 
 	const base64Value = context?.image_base64_samples;
@@ -108,10 +109,10 @@ const LogDetailModal: React.FC< LogDetailModalProps > = ( {
 					( sample ): sample is { data: string; mime?: string } =>
 						Boolean(
 							sample &&
-								typeof sample === 'object' &&
-								typeof ( sample as { data?: unknown } ).data ===
-									'string' &&
-								( sample as { data: string } ).data.length > 0
+							typeof sample === 'object' &&
+							typeof ( sample as { data?: unknown } ).data ===
+								'string' &&
+							( sample as { data: string } ).data.length > 0
 						)
 				)
 		: [];
@@ -130,6 +131,8 @@ const LogDetailModal: React.FC< LogDetailModalProps > = ( {
 				return '\u2717'; // X mark
 			case 'timeout':
 				return '\u23F1'; // Stopwatch
+			case 'denied':
+				return '\u2298'; // Circled division slash
 			default:
 				return '';
 		}
@@ -150,7 +153,8 @@ const LogDetailModal: React.FC< LogDetailModalProps > = ( {
 					<span
 						className={ `ai-request-logs__status ai-request-logs__status--${ log.status }` }
 					>
-						{ getStatusIcon( log.status ) } { log.status }
+						{ getStatusIcon( log.status ) }{ ' ' }
+						{ getStatusLabel( log.status ) }
 					</span>
 				</div>
 
@@ -170,7 +174,7 @@ const LogDetailModal: React.FC< LogDetailModalProps > = ( {
 												/* translators: %d: request duration in milliseconds. */
 												__( '%d ms', 'ai' ),
 												log.duration_ms
-										  )
+											)
 										: '-' }
 								</td>
 							</tr>

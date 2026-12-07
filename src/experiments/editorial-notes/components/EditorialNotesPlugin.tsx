@@ -91,16 +91,16 @@ export default function EditorialNotesPlugin() {
 					'ai'
 				),
 				minContentLength
-		  )
+			)
 		: __(
 				'This analyzes the content of this post block-by-block and adds editorial Notes with suggestions on each block.',
 				'ai'
-		  );
+			);
 
 	return (
 		<>
 			<PluginPostStatusInfo>
-				<Flex direction="column" gap={ 2 }>
+				<Flex direction="column" gap={ 2 } style={ { width: '100%' } }>
 					<FlexItem>
 						<Button
 							accessibleWhenDisabled
@@ -145,7 +145,7 @@ export default function EditorialNotesPlugin() {
 													/>
 												),
 											}
-									  ) }
+										) }
 							</span>
 						</FlexItem>
 					) }

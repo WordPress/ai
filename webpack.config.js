@@ -35,6 +35,11 @@ module.exports = {
 			'src/admin/dashboard',
 			'index.scss'
 		),
+		'admin/onboarding-connectors': path.resolve(
+			process.cwd(),
+			'src/admin/onboarding-connectors',
+			'index.ts'
+		),
 		'experiments/connector-approval': path.resolve(
 			process.cwd(),
 			'src/experiments/connector-approval',
@@ -45,9 +50,29 @@ module.exports = {
 			'src/experiments/content-classification',
 			'index.tsx'
 		),
+		'experiments/content-gap-suggestions': path.resolve(
+			process.cwd(),
+			'src/experiments/content-gap-suggestions',
+			'index.tsx'
+		),
 		'experiments/abilities-explorer': path.resolve(
 			process.cwd(),
 			'src/experiments/abilities-explorer',
+			'index.tsx'
+		),
+		'experiments/command-palette-search': path.resolve(
+			process.cwd(),
+			'src/experiments/command-palette-search',
+			'index.tsx'
+		),
+		'experiments/ai-workspace': path.resolve(
+			process.cwd(),
+			'src/experiments/ai-workspace',
+			'index.tsx'
+		),
+		'experiments/ai-workspace-editor': path.resolve(
+			process.cwd(),
+			'src/experiments/ai-workspace-editor',
 			'index.tsx'
 		),
 		'experiments/mcp-adapter': path.resolve(
@@ -129,6 +154,11 @@ module.exports = {
 			process.cwd(),
 			'src/experiments/comment-moderation',
 			'index.tsx'
+		),
+		'experiments/comment-draft-check': path.resolve(
+			process.cwd(),
+			'src/experiments/comment-moderation',
+			'draft-check.ts'
 		),
 		'experiments/suggest-reply': path.resolve(
 			process.cwd(),

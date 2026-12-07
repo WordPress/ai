@@ -66,10 +66,10 @@ const isTool = ( tool: unknown ): tool is WebMCPTool => {
 	const candidate = tool as Partial< WebMCPTool > | null;
 	return Boolean(
 		candidate &&
-			typeof candidate.name === 'string' &&
-			candidate.name &&
-			typeof candidate.description === 'string' &&
-			typeof candidate.execute === 'function'
+		typeof candidate.name === 'string' &&
+		candidate.name &&
+		typeof candidate.description === 'string' &&
+		typeof candidate.execute === 'function'
 	);
 };
 
@@ -111,8 +111,7 @@ const register = () => {
 		for ( const tool of toRegister ) {
 			try {
 				const result = modelContext.registerTool( tool ) as
-					| { catch?: ( handler: () => void ) => unknown }
-					| undefined;
+					{ catch?: ( handler: () => void ) => unknown } | undefined;
 				result?.catch?.( () => {} );
 				registeredNames.add( tool.name );
 			} catch {

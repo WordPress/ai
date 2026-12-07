@@ -472,7 +472,7 @@ class AI_Request_Log_Repository {
 		}
 
 		if ( ! empty( $args['operation'] ) ) {
-			$operations = array_filter( array_map( 'trim', explode( ',', $args['operation'] ) ) );
+			$operations = array_values( array_filter( array_map( 'trim', explode( ',', $args['operation'] ) ) ) );
 			if ( 1 === count( $operations ) ) {
 				$where[]  = 'operation = %s';
 				$values[] = $operations[0];

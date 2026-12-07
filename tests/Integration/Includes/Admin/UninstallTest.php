@@ -11,11 +11,14 @@ use WP_UnitTestCase;
 use WordPress\AI\Admin\Uninstall;
 use WordPress\AI\Embeddings\Sync\Sync_Queue_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Worker;
+use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\C2pa_Monitor\C2pa_Monitor;
 use WordPress\AI\Experiments\C2pa_Monitor\Sidecar_Writer;
 use WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation;
 use WordPress\AI\Experiments\Key_Encryption\Secrets_Bridge;
+use WordPress\AI\Experiments\Text_To_Speech\Job_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
+use WordPress\AI\Onboarding\Onboarding;
 use WordPress\AI\Tests\Integration\Includes\Experiments\Key_Encryption\Legacy_Secrets_Helpers;
 
 /**
@@ -32,6 +35,13 @@ class UninstallTest extends WP_UnitTestCase {
 	 * Cleanup Hook constant.
 	 */
 	private const CLEANUP_HOOK = 'wpai_request_logs_cleanup';
+
+	/**
+	 * Conversation ID used for the AI Workspace transient fixture.
+	 *
+	 * @var string
+	 */
+	private const WORKSPACE_CONVERSATION_ID = 'uninstall-fixture-conversation';
 
 	/**
 	 * Option holding an encrypted connector key owned by this plugin.
@@ -90,6 +100,13 @@ class UninstallTest extends WP_UnitTestCase {
 	 * @var int
 	 */
 	private int $user_id;
+
+	/**
+	 * Post seeded with Text to Speech post meta.
+	 *
+	 * @var int
+	 */
+	private int $post_id;
 
 	/**
 	 * Attachment seeded with C2PA Monitor post meta.
@@ -177,6 +194,17 @@ class UninstallTest extends WP_UnitTestCase {
 
 		set_transient( 'wpai_test_transient', 'value', HOUR_IN_SECONDS );
 
+		// An AI Workspace chat, which can hold retrieved post content.
+		Conversation_Store::register_post_type();
+		( new Conversation_Store() )->save(
+			array(
+				'id'       => self::WORKSPACE_CONVERSATION_ID,
+				'user_id'  => 1,
+				'scope'    => 'site',
+				'messages' => array(),
+			)
+		);
+
 		if ( ! wp_next_scheduled( self::CLEANUP_HOOK ) ) {
 			wp_schedule_event( time(), 'daily', self::CLEANUP_HOOK );
 		}
@@ -184,12 +212,19 @@ class UninstallTest extends WP_UnitTestCase {
 		// User meta owned by the plugin.
 		$this->user_id = self::factory()->user->create();
 		update_user_meta( $this->user_id, 'wpai_connector_approval_notice_dismissed', 'signature' );
+		update_user_meta( $this->user_id, Onboarding::get_hidden_meta_key(), '1' );
 
 		// C2PA Monitor: the scan record, its sort helper key, and a sidecar file
 		// with the hardening files the writer drops alongside it.
 		$this->attachment_id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
 		update_post_meta( $this->attachment_id, C2pa_Monitor::POSTMETA_KEY, (string) wp_json_encode( array( 'c2pa' => array( 'present' => true ) ) ) );
 		update_post_meta( $this->attachment_id, C2pa_Monitor::SORT_META_KEY, '1' );
+
+		// Text to Speech: the job state and audio link stored on a post.
+		$this->post_id = self::factory()->post->create();
+		foreach ( Job_Manager::META_KEYS as $meta_key ) {
+			update_post_meta( $this->post_id, $meta_key, '1' );
+		}
 
 		// Comment Moderation: the analysis results stored on a comment.
 		$this->comment_id = self::factory()->comment->create();
@@ -326,6 +361,7 @@ class UninstallTest extends WP_UnitTestCase {
 
 		if ( isset( $this->user_id ) ) {
 			delete_user_meta( $this->user_id, 'wpai_connector_approval_notice_dismissed' );
+			delete_user_meta( $this->user_id, Onboarding::get_hidden_meta_key() );
 			self::delete_user( $this->user_id );
 		}
 
@@ -382,10 +418,12 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->seed_data();
 
 		$this->assertTrue( $this->table_exists(), 'Table should exist before uninstall.' );
+		$this->assertSame( 1, $this->count_workspace_chats(), 'The AI Workspace chat should be stored as a post before uninstall.' );
 
 		Uninstall::run();
 
 		$this->assertFalse( $this->table_exists(), 'Table should be dropped.' );
+		$this->assertSame( 0, $this->count_workspace_chats(), 'Every AI Workspace chat post should be deleted.' );
 		$this->assertFalse( get_option( 'wpai_features_enabled' ), 'wpai_ options should be deleted.' );
 		$this->assertFalse( get_option( 'wpai_test_foo' ), 'wpai_ options should be deleted.' );
 		$this->assertFalse( get_option( 'ai_experiment_summarization_enabled' ), 'Legacy ai_experiment_ options should be deleted.' );
@@ -423,9 +461,14 @@ class UninstallTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( '', get_user_meta( $this->user_id, 'wpai_connector_approval_notice_dismissed', true ), 'Connector approval user meta should be deleted.' );
+		$this->assertEmpty( get_user_meta( $this->user_id, Onboarding::get_hidden_meta_key(), true ), 'Get started guide hidden user meta should be deleted.' );
 
 		$this->assertSame( '', get_post_meta( $this->attachment_id, C2pa_Monitor::POSTMETA_KEY, true ), 'C2PA scan record post meta should be deleted.' );
 		$this->assertSame( '', get_post_meta( $this->attachment_id, C2pa_Monitor::SORT_META_KEY, true ), 'C2PA sort helper post meta should be deleted.' );
+
+		foreach ( Job_Manager::META_KEYS as $meta_key ) {
+			$this->assertFalse( metadata_exists( 'post', $this->post_id, $meta_key ), "Text to Speech meta {$meta_key} should be deleted." );
+		}
 
 		foreach ( self::COMMENT_MODERATION_META as $meta_key ) {
 			$this->assertFalse( metadata_exists( 'comment', $this->comment_id, $meta_key ), "Comment Moderation meta {$meta_key} should be deleted." );
@@ -499,6 +542,41 @@ class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Uninstall deletes archived chats, though the plugin is not booted then.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_uninstall_deletes_archived_chats_without_the_status_registered(): void {
+		$this->seed_data();
+
+		$store = new Conversation_Store();
+
+		$this->assertTrue( $store->set_archived( self::WORKSPACE_CONVERSATION_ID, 1, true ) );
+
+		unregister_post_type( Conversation_Store::POST_TYPE );
+		unset( $GLOBALS['wp_post_statuses'][ Conversation_Store::STATUS_ARCHIVED ] );
+
+		Uninstall::run();
+
+		$this->assertSame( 0, $this->count_workspace_chats(), 'The archived chat must be deleted too.' );
+	}
+
+	/**
+	 * Counts the AI Workspace chat posts on the current site, in any status.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return int The number of chats.
+	 */
+	private function count_workspace_chats(): int {
+		global $wpdb;
+
+		return (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Counting fixtures in any status.
+			$wpdb->prepare( "SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_type = %s", Conversation_Store::POST_TYPE )
+		);
+	}
+
+	/**
 	 * Tests that data is preserved when a developer opts out via the filter.
 	 *
 	 * @since 1.3.0
@@ -514,9 +592,14 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->assertSame( 'ciphertext', get_option( self::OWN_SECRET_OPTION ), 'Encrypted connector keys that cannot be decrypted should be preserved when filtered out.' );
 		$this->assertSame( 'master', get_option( self::MASTER_KEY_OPTION ), 'Secrets master key should be preserved when filtered out.' );
 		$this->assertSame( 'value', get_transient( 'wpai_test_transient' ), 'Transients should be preserved when filtered out.' );
+		$this->assertSame( 1, $this->count_workspace_chats(), 'AI Workspace chats should be preserved when filtered out.' );
 		$this->assertNotFalse( wp_next_scheduled( self::CLEANUP_HOOK ), 'Scheduled cleanup should be preserved when filtered out.' );
 		$this->assertSame( 'signature', get_user_meta( $this->user_id, 'wpai_connector_approval_notice_dismissed', true ), 'User meta should be preserved when filtered out.' );
+		$this->assertSame( '1', get_user_meta( $this->user_id, Onboarding::get_hidden_meta_key(), true ), 'Get started user meta should be preserved when filtered out.' );
 		$this->assertNotSame( '', get_post_meta( $this->attachment_id, C2pa_Monitor::POSTMETA_KEY, true ), 'C2PA post meta should be preserved when filtered out.' );
+		foreach ( Job_Manager::META_KEYS as $meta_key ) {
+			$this->assertSame( '1', get_post_meta( $this->post_id, $meta_key, true ), "Text to Speech meta {$meta_key} should be preserved when filtered out." );
+		}
 		$this->assertSame( '1', get_comment_meta( $this->comment_id, Comment_Moderation::META_TOXICITY_SCORE, true ), 'Comment Moderation meta should be preserved when filtered out.' );
 		$this->assertFileExists( $this->sidecar_path( $this->attachment_id . '.jpeg.c2pa' ), 'C2PA sidecars should be preserved when filtered out.' );
 	}

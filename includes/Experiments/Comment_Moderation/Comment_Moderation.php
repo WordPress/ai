@@ -145,6 +145,13 @@ class Comment_Moderation extends Abstract_Feature {
 	public const DEFAULT_MODERATE_GUESTS = true;
 
 	/**
+	 * Default minimum toxicity score for blocking a draft in the form.
+	 *
+	 * @since 1.6.0
+	 */
+	public const DEFAULT_DRAFT_TOXICITY_THRESHOLD = 0.7;
+
+	/**
 	 * Value score level: low.
 	 *
 	 * @var string
@@ -301,14 +308,15 @@ class Comment_Moderation extends Abstract_Feature {
 	 */
 	protected function load_metadata(): array {
 		return array(
-			'label'       => __( 'Comment Moderation', 'ai' ),
-			'description' => __( 'Automatically moderate comments based on toxicity detection and sentiment analysis and give each comment a value score. Requires an AI connector that includes support for text generation models.', 'ai' ),
-			'category'    => Experiment_Category::ADMIN,
-			'usage'       => array(
+			'label'          => __( 'Comment Moderation', 'ai' ),
+			'description'    => __( 'Automatically moderate comments based on toxicity detection and sentiment analysis and give each comment a value score. Requires an AI connector that includes support for text generation models.', 'ai' ),
+			'category'       => Experiment_Category::ADMIN,
+			'access_control' => true,
+			'usage'          => array(
 				'trigger'  => 'automatic',
-				'runs'     => __( 'Automatically, on each new comment, including guest comments by default. You can also run it from the "Analyze Sentiment, Toxicity, and Value" row action or bulk action in Comments', 'ai' ),
-				'sends'    => __( 'Comment text, author name, and a post excerpt', 'ai' ),
-				'requests' => __( 'One request per new comment', 'ai' ),
+				'runs'     => __( 'Automatically, on each new comment, including guest comments by default. You can also run it from the "Analyze Sentiment, Toxicity, and Value" row action or bulk action in Comments. If draft checks are enabled, it also runs while readers write or submit a comment.', 'ai' ),
+				'sends'    => __( 'Comment text, author name, and a post excerpt, AI-generated summary, or trimmed post content for saved comments. Only comment text for drafts.', 'ai' ),
+				'requests' => __( 'One request per new comment, plus optional requests for drafts as readers revise them.', 'ai' ),
 			),
 		);
 	}
@@ -325,6 +333,21 @@ class Comment_Moderation extends Abstract_Feature {
 		// Moderate new comments.
 		add_action( 'wp_insert_comment', array( $this, 'moderate_comment' ) );
 
+		if ( ! $this->should_check_drafts() ) {
+			return;
+		}
+
+		$draft_check = new Draft_Check( $this );
+		add_action( 'comment_form', array( $draft_check, 'render' ) );
+		add_action( 'rest_api_init', array( $draft_check, 'register_route' ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since 1.6.0
+	 */
+	public function register_ui(): void {
 		// Add columns to comments list table.
 		add_filter( 'manage_edit-comments_columns', array( $this, 'add_columns' ) );
 		add_action( 'manage_comments_custom_column', array( $this, 'render_column' ), 10, 2 );
@@ -364,11 +387,12 @@ class Comment_Moderation extends Abstract_Feature {
 	 * @since 0.9.0
 	 */
 	public function register_abilities(): void {
-		wp_register_ability(
+		$this->register_feature_ability(
 			'ai/comment-analysis',
 			array(
 				'label'         => __( 'Comment Analysis', 'ai' ),
 				'description'   => __( 'Analyzes a comment for toxicity, sentiment, and value.', 'ai' ),
+				'category'      => WPAI_DEFAULT_ABILITY_CATEGORY,
 				'ability_class' => Comment_Analysis_Ability::class,
 			)
 		);
@@ -380,6 +404,17 @@ class Comment_Moderation extends Abstract_Feature {
 	 * @since 1.1.0
 	 */
 	public function register_settings(): void {
+		register_setting(
+			Settings_Registration::OPTION_GROUP,
+			static::get_field_option_name( 'check_drafts' ),
+			array(
+				'type'              => 'boolean',
+				'default'           => false,
+				'sanitize_callback' => 'rest_sanitize_boolean',
+				'show_in_rest'      => true,
+			)
+		);
+
 		register_setting(
 			Settings_Registration::OPTION_GROUP,
 			static::get_field_option_name( 'moderate_guests' ),
@@ -407,7 +442,45 @@ class Comment_Moderation extends Abstract_Feature {
 				'type'    => 'boolean',
 				'default' => self::DEFAULT_MODERATE_GUESTS,
 			),
+			array(
+				'id'          => 'check_drafts',
+				'label'       => __( 'Check comments before submission', 'ai' ),
+				'type'        => 'boolean',
+				'description' => __( 'Sends draft text to your AI provider after a pause or on submission. Applies to guests if automatic guest moderation is enabled.', 'ai' ),
+				'default'     => false,
+			),
 		);
+	}
+
+	/**
+	 * Checks whether to enable analysis in public comment forms.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return bool Whether the administrator opted in.
+	 */
+	private function should_check_drafts(): bool {
+		return (bool) get_option( static::get_field_option_name( 'check_drafts' ), false );
+	}
+
+	/**
+	 * Returns the draft toxicity threshold on the model's 0 to 1 scale.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return float Draft toxicity threshold.
+	 */
+	public function get_draft_toxicity_threshold(): float {
+		/**
+		 * Filters the minimum toxicity score for blocking negative drafts in the form.
+		 *
+		 * @since 1.6.0
+		 *
+		 * @param float $threshold Toxicity threshold from 0 to 1. Default 0.7.
+		 */
+		$threshold = apply_filters( 'wpai_comment_moderation_draft_toxicity_threshold', self::DEFAULT_DRAFT_TOXICITY_THRESHOLD );
+
+		return is_numeric( $threshold ) ? max( 0.0, min( 1.0, (float) $threshold ) ) : self::DEFAULT_DRAFT_TOXICITY_THRESHOLD;
 	}
 
 	/**
@@ -525,7 +598,7 @@ class Comment_Moderation extends Abstract_Feature {
 	 *
 	 * @return \WordPress\AI\Abilities\Comment_Moderation\Comment_Analysis Comment analysis ability.
 	 */
-	private function get_comment_analysis_ability(): Comment_Analysis_Ability {
+	public function get_comment_analysis_ability(): Comment_Analysis_Ability {
 		if ( ! $this->comment_analysis_ability ) {
 			$this->comment_analysis_ability = new Comment_Analysis_Ability(
 				'ai/comment-analysis',

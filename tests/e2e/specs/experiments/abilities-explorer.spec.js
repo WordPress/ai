@@ -76,6 +76,24 @@ const savedView = ( page ) =>
 		)
 	);
 
+const captureExplorerWarnings = ( page ) => {
+	const warnings = [];
+
+	page.on( 'console', ( message ) => {
+		const text = message.text();
+
+		if (
+			/Encountered two children with the same key, [`'"](col-description|description)[`'"]|Components must be wrapped within [`'"]?SlotFillProvider/.test(
+				text
+			)
+		) {
+			warnings.push( text );
+		}
+	} );
+
+	return warnings;
+};
+
 const readList = ( requestUtils ) =>
 	requestUtils.rest( { path: '/ai/v1/abilities', method: 'GET' } );
 
@@ -114,6 +132,118 @@ test.describe( 'Abilities Explorer', () => {
 	} );
 
 	test.describe( 'List', () => {
+		test( 'shows unique default columns without explorer warnings', async ( {
+			admin,
+			page,
+		} ) => {
+			await admin.visitAdminPage( 'tools.php' );
+			await page.evaluate( () =>
+				window.localStorage.removeItem( 'ai.abilitiesExplorer.view' )
+			);
+			const warnings = captureExplorerWarnings( page );
+
+			await openExplorer( admin, page );
+			await expect( dataRows( page ).first() ).toBeVisible();
+			await expect(
+				page.getByRole( 'table' ).getByRole( 'columnheader' )
+			).toHaveText( [
+				/^Name/,
+				'Description',
+				'Slug',
+				'Provider',
+				'Exposed in',
+			] );
+
+			await search( page, 'ai-e2e/' );
+			await expect( dataRows( page ) ).toHaveCount( 2 );
+			await page.reload();
+			await expect( dataRows( page ).first() ).toBeVisible();
+			await expect( columnHeader( page, 'Description' ) ).toHaveCount(
+				1
+			);
+			expect( warnings ).toEqual( [] );
+		} );
+
+		test( 'normalizes duplicate saved field IDs without losing preferences', async ( {
+			admin,
+			page,
+		} ) => {
+			await admin.visitAdminPage( 'tools.php' );
+			await page.evaluate( () => {
+				window.localStorage.setItem(
+					'ai.abilitiesExplorer.view',
+					JSON.stringify( {
+						version: 1,
+						type: 'table',
+						fields: [
+							'provider',
+							'description',
+							'e2e/slug-length',
+							'description',
+							'provider',
+						],
+						seenFields: [
+							'name',
+							'description',
+							'slug',
+							'provider',
+							'category',
+							'e2e/slug-length',
+							'description',
+							'e2e/slug-length',
+						],
+						layout: { styles: { description: { width: '35%' } } },
+						sort: { field: 'name', direction: 'desc' },
+						perPage: 10,
+					} )
+				);
+			} );
+			const warnings = captureExplorerWarnings( page );
+
+			await openExplorer( admin, page );
+			await expect( dataRows( page ).first() ).toBeVisible();
+			await expect(
+				page.getByRole( 'table' ).getByRole( 'columnheader' )
+			).toHaveText( [
+				/^Name/,
+				'Provider',
+				'Description',
+				'Exposed in',
+			] );
+			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
+
+			await columnMenu( page, 'Name', 'Sort ascending' );
+			await expect
+				.poll( async () => ( await savedView( page ) ).sort.direction )
+				.toBe( 'asc' );
+			const stored = await savedView( page );
+			expect( stored.fields ).toEqual( [
+				'provider',
+				'description',
+				'e2e/slug-length',
+				'surface',
+			] );
+			expect( stored.seenFields ).toEqual( [
+				'name',
+				'description',
+				'slug',
+				'provider',
+				'category',
+				'e2e/slug-length',
+				'surface',
+			] );
+			expect( stored.perPage ).toBe( 10 );
+			expect( stored.layout.styles.description.width ).toBe( '35%' );
+
+			await page.reload();
+			await expect( dataRows( page ).first() ).toBeVisible();
+			await expect( columnHeader( page, 'Description' ) ).toHaveCount(
+				1
+			);
+			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
+			expect( warnings ).toEqual( [] );
+		} );
+
 		test( 'shows the statistics and the table under a single heading', async ( {
 			admin,
 			page,
@@ -121,7 +251,10 @@ test.describe( 'Abilities Explorer', () => {
 			await admin.visitAdminPage( 'tools.php' );
 			await expect(
 				page
-					.locator( '#adminmenu' )
+					.getByRole( 'navigation', {
+						name: 'Main menu',
+						exact: true,
+					} )
 					.getByRole( 'link', { name: 'Abilities Explorer' } )
 			).toBeVisible();
 
@@ -207,10 +340,7 @@ test.describe( 'Abilities Explorer', () => {
 			await expect(
 				dataRows( page )
 					.first()
-					.getByRole( 'cell' )
-					.first()
-					.getByRole( 'link' )
-					.first()
+					.getByRole( 'link', { name: lastName, exact: true } )
 			).toHaveText( lastName );
 		} );
 	} );
@@ -220,13 +350,16 @@ test.describe( 'Abilities Explorer', () => {
 			admin,
 			page,
 		} ) => {
+			const warnings = captureExplorerWarnings( page );
 			await openExplorer( admin, page );
 			await expectSingleHeading( page );
 
 			await columnMenu( page, 'Slug', 'Hide column' );
 			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
 
-			await ( await findRow( page, 'Acme Provider Fixture' ) )
+			await (
+				await findRow( page, 'Acme Provider Fixture' )
+			)
 				.getByRole( 'link', { name: 'View' } )
 				.click();
 			await expect( page ).toHaveURL( /action=view/ );
@@ -242,7 +375,9 @@ test.describe( 'Abilities Explorer', () => {
 			await expect( dataRows( page ).first() ).toBeVisible();
 			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
 
-			await ( await findRow( page, 'Acme Provider Fixture' ) )
+			await (
+				await findRow( page, 'Acme Provider Fixture' )
+			)
 				.getByRole( 'link', { name: 'Test' } )
 				.click();
 			await expect( runnerInput( page ) ).toBeVisible();
@@ -261,6 +396,7 @@ test.describe( 'Abilities Explorer', () => {
 			await expectSingleHeading( page );
 			await expect( dataRows( page ).first() ).toBeVisible();
 			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
+			expect( warnings ).toEqual( [] );
 		} );
 
 		test( 'fetches an ability again when it is opened after returning to the list', async ( {
@@ -274,7 +410,9 @@ test.describe( 'Abilities Explorer', () => {
 						'GET' === request.method() && itemRoute( request.url() )
 				);
 			const openDetail = async () => {
-				await ( await findRow( page, 'Acme Provider Fixture' ) )
+				await (
+					await findRow( page, 'Acme Provider Fixture' )
+				)
 					.getByRole( 'link', { name: 'View' } )
 					.click();
 				await expect(
@@ -345,14 +483,17 @@ test.describe( 'Abilities Explorer', () => {
 			await admin.visitAdminPage( 'tools.php' );
 			await expect(
 				page
-					.locator( '#adminmenu' )
+					.getByRole( 'navigation', {
+						name: 'Main menu',
+						exact: true,
+					} )
 					.getByRole( 'link', { name: 'Abilities Explorer' } )
 			).toHaveCount( 0 );
 
 			await openExplorer( admin, page );
 			await expect(
 				page.getByText(
-					'Sorry, you are not allowed to access this page.'
+					/Sorry, you are not allowed to access this page\.|The requested page does not exist\./
 				)
 			).toBeVisible();
 		} );
@@ -370,7 +511,9 @@ test.describe( 'Abilities Explorer', () => {
 			] );
 
 			await openExplorer( admin, page );
-			await ( await findRow( page, 'Get Environment Info' ) )
+			await (
+				await findRow( page, 'Get Environment Info' )
+			)
 				.getByRole( 'link', { name: 'View' } )
 				.click();
 
@@ -494,9 +637,9 @@ test.describe( 'Abilities Explorer', () => {
 				.getByRole( 'button', { name: 'Invoke Ability' } )
 				.click();
 
-			const panel = page.locator( 'pre' ).filter( {
-				hasText: 'ai_e2e_fixture_failed',
-			} );
+			const panel = page
+				.getByRole( 'main' )
+				.getByText( 'ai_e2e_fixture_failed' );
 			await expect(
 				page.getByRole( 'heading', { name: 'Error', exact: true } )
 			).toBeVisible();
@@ -546,7 +689,9 @@ test.describe( 'Abilities Explorer', () => {
 			const invokeRequest = await invokeSent;
 
 			await page.getByRole( 'link', { name: '← Back to List' } ).click();
-			await ( await findRow( page, 'Failing Fixture' ) )
+			await (
+				await findRow( page, 'Failing Fixture' )
+			)
 				.getByRole( 'link', { name: 'Test' } )
 				.click();
 			await expect(

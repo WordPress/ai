@@ -48,6 +48,15 @@ class Alt_Text_Generation extends Abstract_Feature {
 	private const BULK_NONCE_ACTION = 'wpai_bulk_alt_text';
 
 	/**
+	 * The id of the script module used in WordPress 7.2+.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @var string
+	 */
+	private const ALT_TEXT_FIELD_MODULE = '@ai/alt-text-field';
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public static function get_id(): string {
@@ -68,11 +77,12 @@ class Alt_Text_Generation extends Abstract_Feature {
 	 */
 	protected function load_metadata(): array {
 		return array(
-			'label'       => __( 'Alt Text Generation', 'ai' ),
-			'description' => __( 'Generates accessible alternative (alt) text for images using AI vision models, following common web accessibility guidance. Requires an AI connector that includes support for vision-based image analysis models.', 'ai' ),
-			'category'    => Experiment_Category::EDITOR,
-			'capability'  => 'vision',
-			'usage'       => array(
+			'label'          => __( 'Alt Text Generation', 'ai' ),
+			'description'    => __( 'Generates accessible alternative (alt) text for images using AI vision models, following common web accessibility guidance. Requires an AI connector that includes support for vision-based image analysis models.', 'ai' ),
+			'category'       => Experiment_Category::EDITOR,
+			'access_control' => true,
+			'capability'     => 'vision',
+			'usage'          => array(
 				'trigger'  => 'on_demand',
 				'runs'     => __( 'When you click Generate Alt Text or run the bulk action, and automatically when you import an image made with Image Generation', 'ai' ),
 				'sends'    => __( 'The image, plus post content when used in the editor', 'ai' ),
@@ -86,14 +96,6 @@ class Alt_Text_Generation extends Abstract_Feature {
 	 */
 	public function register(): void {
 		add_action( 'wp_abilities_api_init', array( $this, 'register_abilities' ) );
-		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_editor_assets' ) );
-		add_action( 'wp_enqueue_media', array( $this, 'enqueue_media_frame_assets' ) );
-		add_action( 'admin_enqueue_scripts', array( $this, 'maybe_enqueue_media_library_assets' ) );
-		add_action( 'add_meta_boxes_attachment', array( $this, 'setup_attachment_meta_box' ) );
-		add_filter( 'attachment_fields_to_edit', array( $this, 'add_button_to_media_modal' ), 10, 2 );
-		add_filter( 'bulk_actions-upload', array( $this, 'register_bulk_action' ) );
-		add_filter( 'handle_bulk_actions-upload', array( $this, 'handle_bulk_action' ), 10, 3 );
-		add_filter( 'removable_query_args', array( $this, 'register_removable_query_args' ) );
 
 		if ( ! defined( 'WP_CLI' ) || ! WP_CLI ) {
 			return;
@@ -103,16 +105,35 @@ class Alt_Text_Generation extends Abstract_Feature {
 	}
 
 	/**
+	 * {@inheritDoc}
+	 *
+	 * @since 1.6.0
+	 */
+	public function register_ui(): void {
+		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_editor_assets' ) );
+		add_action( 'media-editor-wp-admin_init', array( $this, 'maybe_enqueue_media_editor_script' ) );
+		add_action( 'wp_entity_fields_api_init', array( $this, 'update_alt_text_field' ) );
+		add_action( 'wp_enqueue_media', array( $this, 'enqueue_media_frame_assets' ) );
+		add_action( 'admin_enqueue_scripts', array( $this, 'maybe_enqueue_media_library_assets' ) );
+		add_action( 'add_meta_boxes_attachment', array( $this, 'setup_attachment_meta_box' ) );
+		add_filter( 'attachment_fields_to_edit', array( $this, 'add_button_to_media_modal' ), 10, 2 );
+		add_filter( 'bulk_actions-upload', array( $this, 'register_bulk_action' ) );
+		add_filter( 'handle_bulk_actions-upload', array( $this, 'handle_bulk_action' ), 10, 3 );
+		add_filter( 'removable_query_args', array( $this, 'register_removable_query_args' ) );
+	}
+
+	/**
 	 * Registers any needed abilities.
 	 *
 	 * @since 0.3.0
 	 */
 	public function register_abilities(): void {
-		wp_register_ability(
+		$this->register_feature_ability(
 			'ai/' . self::get_id(),
 			array(
 				'label'         => $this->get_label(),
 				'description'   => $this->get_description(),
+				'category'      => WPAI_DEFAULT_ABILITY_CATEGORY,
 				'ability_class' => Alt_Text_Generation_Ability::class,
 			),
 		);
@@ -202,7 +223,7 @@ class Alt_Text_Generation extends Abstract_Feature {
 	 *
 	 * @since 1.0.0
 	 */
-	private function maybe_enqueue_media_editor_script(): void {
+	public function maybe_enqueue_media_editor_script(): void {
 		if ( ! is_plugin_active( 'gutenberg/gutenberg.php' ) ) {
 			return;
 		}
@@ -215,9 +236,37 @@ class Alt_Text_Generation extends Abstract_Feature {
 			return;
 		}
 
+		if ( $this->uses_entity_fields_api() ) {
+			// Ensure the module's strings can be translated.
+			wp_enqueue_script_module( self::ALT_TEXT_FIELD_MODULE );
+			wp_set_script_module_translations( self::ALT_TEXT_FIELD_MODULE, 'ai' );
+			return;
+		}
+
 		Asset_Loader::enqueue_script(
 			'alt_text_generation_media_editor',
 			'experiments/alt-text-generation-media-editor'
+		);
+	}
+
+	/**
+	 * Hands the `Edit` part of the attachment `alt_text` field to the script module.
+	 *
+	 * @since 1.6.0
+	 */
+	public function update_alt_text_field(): void {
+		// Only registered fields can be updated.
+		$fields = wp_get_registered_entity_fields( 'postType', 'attachment' );
+		if ( ! in_array( 'alt_text', array_column( $fields, 'id' ), true ) ) {
+			return;
+		}
+
+		wp_update_entity_fields(
+			'ai',
+			'postType',
+			'attachment',
+			array( array( 'id' => 'alt_text' ) ),
+			self::ALT_TEXT_FIELD_MODULE
 		);
 	}
 
@@ -425,5 +474,14 @@ class Alt_Text_Generation extends Abstract_Feature {
 		);
 
 		return $fields;
+	}
+
+	/**
+	 * Whether the editor renders the attachment alt text with the Entity Fields API.
+	 *
+	 * @since 1.6.0
+	 */
+	private function uses_entity_fields_api(): bool {
+		return function_exists( 'wp_update_entity_fields' );
 	}
 }

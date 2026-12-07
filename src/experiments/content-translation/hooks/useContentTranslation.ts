@@ -191,7 +191,7 @@ export function useContentTranslation(): UseContentTranslationReturn {
 					: {
 							kind: 'specific',
 							segmentKeys: blocksResult.failedSegmentKeys,
-					  };
+						};
 
 			if ( warningNotices.length > 0 ) {
 				noticeDispatch.createWarningNotice(
@@ -218,7 +218,7 @@ export function useContentTranslation(): UseContentTranslationReturn {
 											},
 										},
 									],
-							  }
+								}
 							: undefined ),
 					}
 				);
@@ -352,7 +352,7 @@ export function useContentTranslation(): UseContentTranslationReturn {
 			target.kind === 'specific'
 				? segments.filter( ( segment ) =>
 						target.segmentKeys.includes( segment.key )
-				  )
+					)
 				: segments;
 
 		// The ability rejects content below the minimum length, so filter those
@@ -383,7 +383,7 @@ export function useContentTranslation(): UseContentTranslationReturn {
 								'ai'
 							),
 							minContentLength
-					  )
+						)
 					: __( 'No translatable content found in the post.', 'ai' )
 			);
 		}
