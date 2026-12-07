@@ -48,6 +48,7 @@ Experiments marked "runs automatically" do their work without you clicking anyth
 * **Comment Moderation** (runs automatically) – Checks each new comment for toxicity and sentiment, gives it a value score, and can hold comments for moderation. Includes comments from site visitors by default. Optional draft checks send comment text after a pause or before submission so readers can revise it before posting.
 * **Connector Approval** – Require administrator approval before other plugins or themes can use the AI connectors configured on this site.
 * **Content Classification** – Suggests relevant tags and categories to organize content.
+* **Content Gap Suggestions** – Suggests new post ideas on the dashboard from search patterns in a connected analytics plugin (Jetpack Stats only for now), creating drafts for review.
 * **Content Resizing** – Shorten, expand, or rephrase selected block content.
 * **Content Summarization** – Summarizes long-form content into digestible overviews.
 * **Content Translation** – Translates paragraph and heading blocks, and optionally the post title, into a selected language from the post editor.
