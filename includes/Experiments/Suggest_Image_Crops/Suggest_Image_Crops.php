@@ -59,7 +59,7 @@ class Suggest_Image_Crops extends Abstract_Feature {
 	 * @since x.x.x
 	 */
 	public function register_abilities(): void {
-		wp_register_ability(
+		$this->register_feature_ability(
 			'ai/' . self::get_id(),
 			array(
 				'label'         => $this->get_label(),
