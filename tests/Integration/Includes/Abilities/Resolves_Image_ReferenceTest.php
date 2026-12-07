@@ -211,6 +211,8 @@ class Resolves_Image_ReferenceTest extends WP_UnitTestCase {
 			return;
 		}
 
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
 		$src = wp_get_attachment_image_src( $attachment_id, 'full' );
 		$this->assertIsArray( $src );
 
@@ -222,9 +224,6 @@ class Resolves_Image_ReferenceTest extends WP_UnitTestCase {
 
 	/**
 	 * Test that image_file_to_data_uri() returns null for a path with no detectable mime.
-	 *
-	 * Production callers gate this method behind file_exists(), so the missing-file
-	 * branch is best exercised by a path whose extension wp_check_filetype rejects.
 	 *
 	 * @since x.x.x
 	 */
