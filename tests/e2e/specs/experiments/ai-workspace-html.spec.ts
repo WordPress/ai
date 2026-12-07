@@ -223,6 +223,29 @@ test.describe( 'AI Workspace post markup renderer', () => {
 		).toEqual( [] );
 	} );
 
+	test( 'preserves line breaks in plain text without treating it as markdown', async ( {
+		page,
+	} ) => {
+		expect(
+			await render(
+				page,
+				'First **line**\r\nSecond &amp; third\n\nLast line'
+			)
+		).toEqual( [
+			{
+				type: 'paragraph',
+				children: [
+					{ type: 'text', value: 'First **line**' },
+					{ type: 'break' },
+					{ type: 'text', value: 'Second & third' },
+					{ type: 'break' },
+					{ type: 'break' },
+					{ type: 'text', value: 'Last line' },
+				],
+			},
+		] );
+	} );
+
 	test( 'scripts and styles produce nothing and never run', async ( {
 		page,
 	} ) => {
@@ -322,6 +345,14 @@ test.describe( 'AI Workspace post markup renderer', () => {
 				detail: '',
 			},
 		] );
+		expect(
+			withheld(
+				await render(
+					page,
+					'Body</body></html><!-- wp:latest-posts /-->'
+				)
+			)
+		).toEqual( withheld( blocks ) );
 	} );
 
 	test( 'truncates long block attributes', async ( { page } ) => {
