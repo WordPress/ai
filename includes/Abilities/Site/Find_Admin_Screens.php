@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -25,14 +25,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Find_Admin_Screens {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	public const ABILITY = 'ai/find-admin-screens';
@@ -40,7 +40,7 @@ final class Find_Admin_Screens {
 	/**
 	 * The most screens one call returns.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	private const MAX_RESULTS = 5;
@@ -48,7 +48,7 @@ final class Find_Admin_Screens {
 	/**
 	 * The longest query accepted, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	private const MAX_QUERY_LENGTH = 200;
@@ -56,7 +56,7 @@ final class Find_Admin_Screens {
 	/**
 	 * Words that carry no meaning for finding a screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var list<string>
 	 */
 	private const STOPWORDS = array( // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- This is a single array constant.
@@ -130,7 +130,7 @@ final class Find_Admin_Screens {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The registration args.
 	 */
@@ -172,7 +172,7 @@ final class Find_Admin_Screens {
 	 *
 	 * Each screen's own capability is checked before it is returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True if the request may proceed.
@@ -186,7 +186,7 @@ final class Find_Admin_Screens {
 	/**
 	 * Executes the `ai/find-admin-screens` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array{screens: list<array{title: string, url: string, section?: string}>} The matching screens, best first.
@@ -259,7 +259,7 @@ final class Find_Admin_Screens {
 	/**
 	 * Returns the screen map, filtered and validated.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array{title: string, section: string, path: string, keywords: list<string>, capability: string}> The screens.
 	 */
@@ -270,7 +270,7 @@ final class Find_Admin_Screens {
 		 * Entries need `title`, `path` (relative to the admin directory) and `capability`;
 		 * `keywords` and `section` are optional. Earlier entries win ties.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param array<int, array<string, mixed>> $screens The curated core screens.
 		 */
@@ -312,7 +312,7 @@ final class Find_Admin_Screens {
 	/**
 	 * Whether a path is relative to the admin directory.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $path The path.
 	 * @return bool True for a path such as `options-reading.php` or `admin.php?page=x`.
@@ -330,7 +330,7 @@ final class Find_Admin_Screens {
 	/**
 	 * Splits text into lowercase, lightly stemmed words without stopwords.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $text The text.
 	 * @return list<string> The words.
@@ -361,7 +361,7 @@ final class Find_Admin_Screens {
 	 *
 	 * Only plurals are folded; an "-ing" rule would stem "setting" and "settings" differently.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $word A lowercase word.
 	 * @return string The stem.
@@ -383,7 +383,7 @@ final class Find_Admin_Screens {
 	/**
 	 * Builds the output schema for the `ai/find-admin-screens` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output JSON Schema.
 	 */

@@ -21,7 +21,7 @@ defined( 'ABSPATH' ) || exit;
  * by Hamming distance. The second loads only the shortlisted vectors and reranks them by exact
  * cosine similarity, then collapses chunks so each object is scored by its best chunk.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Similarity_Search {
 
@@ -45,7 +45,7 @@ final class Similarity_Search {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Embeddings\Embedding_Repository_Interface|null $repository Optional. Repository to search.
 	 *                                                                                 Default the database-backed repository.
@@ -57,7 +57,7 @@ final class Similarity_Search {
 	/**
 	 * Returns the objects whose stored vectors are most similar to a query.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<float>  $query       The query vector, from the same provider and model as the stored vectors.
 	 * @param string       $provider    Provider ID.
@@ -84,7 +84,7 @@ final class Similarity_Search {
 		 * Filters how many rows the coarse pass of a similarity search keeps
 		 * for the exact rerank.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param int          $shortlist   Rows to rerank. Default 200.
 		 * @param string       $object_type Object type being searched.
@@ -105,7 +105,7 @@ final class Similarity_Search {
 	/**
 	 * Returns the IDs of the rows whose coarse codes are nearest the query's.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $code        The query's coarse code.
 	 * @param string       $provider    Provider ID.
@@ -166,7 +166,7 @@ final class Similarity_Search {
 	/**
 	 * Reranks shortlisted rows by exact cosine similarity and collapses them to objects.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<float> $query   The query vector.
 	 * @param list<int>   $row_ids Shortlisted row IDs.

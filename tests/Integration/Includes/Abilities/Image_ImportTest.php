@@ -630,7 +630,7 @@ class Image_ImportTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() attaches the image to the given post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_attaches_image_to_post() {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -663,7 +663,7 @@ class Image_ImportTest extends WP_UnitTestCase {
 	/**
 	 * Test that permission_callback() requires edit access to the post the image is attached to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_permission_callback_checks_post_id() {
 		$reflection = new \ReflectionClass( $this->ability );

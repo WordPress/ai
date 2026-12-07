@@ -14,7 +14,7 @@ use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 /**
  * Conversation_Privacy test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Conversation_Privacy
  * @covers \WordPress\AI\Experiments\AI_Workspace\Conversation_Store
@@ -24,7 +24,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by label.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -33,7 +33,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -57,7 +57,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -68,7 +68,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Saves a chat for a user and returns its conversation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int                              $user_id The owner.
 	 * @param list<array<string, mixed>>|null  $entries Optional. The turns. Default one turn.
@@ -99,7 +99,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Returns the registered callback of the AI chats exporter or eraser.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $filter `wp_privacy_personal_data_exporters` or `wp_privacy_personal_data_erasers`.
 	 * @return callable The callback.
@@ -115,7 +115,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Unregisters the chat post type and archived status, as when the experiment is off.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function unregister_chat_types(): void {
 		unregister_post_type( Conversation_Store::POST_TYPE );
@@ -125,7 +125,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Counts a user's chats in any status, straight from the posts table.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $user_id The owner.
 	 * @return int The count.
@@ -141,7 +141,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Reads one export item's fields as a name to value map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item The export item.
 	 * @return array<string, string> The fields.
@@ -153,7 +153,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Exporting returns every chat, archived ones included, with each turn's prompt and reply.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_export_returns_every_chat_with_its_prompts_and_replies(): void {
 		$owner    = self::$user_ids['owner'];
@@ -210,7 +210,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * A dismissed question is not a turn, so it is left out and the turns stay numbered in order.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_export_skips_dismissed_questions(): void {
 		$chat = $this->save_chat(
@@ -251,7 +251,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * With the experiment off, archived chats are exported too.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_export_with_the_experiment_off_includes_archived_chats(): void {
 		$owner = self::$user_ids['owner'];
@@ -268,7 +268,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * The export pages through a person's chats twenty at a time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_export_pages_at_twenty_chats(): void {
 		$owner = self::$user_ids['owner'];
@@ -291,7 +291,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * Erasing removes every chat the person owns, archived ones included, and no one else's.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_erase_removes_the_persons_chats_only(): void {
 		$owner = self::$user_ids['owner'];
@@ -318,7 +318,7 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	/**
 	 * An email with no matching user exports nothing and erases nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_unknown_email_exports_and_erases_nothing(): void {
 		$this->save_chat( self::$user_ids['owner'] );

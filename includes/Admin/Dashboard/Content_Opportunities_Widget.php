@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI\Admin\Dashboard
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -24,14 +24,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  * `ai/content-gap-suggestions` ability) when the user clicks "Generate",
  * so simply loading the dashboard never triggers an AI request.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Content_Opportunities_Widget {
 
 	/**
 	 * DOM ID of the React mount point.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -40,7 +40,7 @@ class Content_Opportunities_Widget {
 	/**
 	 * Renders the widget content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function render(): void {
 		?>

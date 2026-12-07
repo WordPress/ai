@@ -250,7 +250,7 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the meta description of a password-protected post is not output in the head.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_output_meta_description_skips_password_protected_post(): void {
 		$experiment = new Meta_Description();
@@ -270,7 +270,7 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the meta description of a password-protected post is hidden from anonymous REST requests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_meta_description_is_hidden_from_rest_for_password_protected_post(): void {
 		global $wp_rest_server;

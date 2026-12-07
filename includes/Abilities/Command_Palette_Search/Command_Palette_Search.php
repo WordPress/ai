@@ -16,14 +16,14 @@ use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 /**
  * Command palette search WordPress Ability.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Command_Palette_Search extends Abstract_Ability {
 
 	/**
 	 * Ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -32,7 +32,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * Most commands returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -41,7 +41,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function input_schema(): array {
 		return array(
@@ -90,7 +90,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function output_schema(): array {
 		return array(
@@ -110,7 +110,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function execute_callback( $input ) {
 		$query    = sanitize_text_field( (string) ( $input['query'] ?? '' ) );
@@ -163,7 +163,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function permission_callback( $input ) {
 		if ( ! current_user_can( 'edit_posts' ) ) {
@@ -179,7 +179,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function meta(): array {
 		return array(
@@ -196,7 +196,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * Asks the model which commands answer the search.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $prompt The prompt.
 	 * @param int    $count  Number of commands in the prompt.
@@ -224,7 +224,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * Decodes the command IDs returned by the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $response The raw response, which may wrap the JSON in other text.
 	 * @return list<string>|\WP_Error The command IDs, or WP_Error if the response could not be parsed.
@@ -245,7 +245,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * Gets a prompt builder for choosing commands.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $prompt The prompt.
 	 * @param int    $count  Number of commands in the prompt.
@@ -262,7 +262,7 @@ class Command_Palette_Search extends Abstract_Ability {
 	/**
 	 * Returns the JSON schema the model must respond with.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $count Number of commands in the prompt.
 	 * @return array<string, mixed> The response schema.

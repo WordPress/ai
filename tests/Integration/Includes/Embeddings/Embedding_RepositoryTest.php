@@ -896,7 +896,7 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 	/**
 	 * Tests that iterate_coarse() is scoped to one model, object type and subtype list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_iterate_coarse_filters_by_model_type_and_subtype(): void {
 		$tag_a      = array( 0.5, -0.5, 0.25, -0.25 );
@@ -922,7 +922,7 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 	/**
 	 * Tests that iterate_coarse() pages across batches without repeating or dropping rows.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_iterate_coarse_pages_across_batches(): void {
 		for ( $i = 1; $i <= 7; $i++ ) {

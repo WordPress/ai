@@ -19,7 +19,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
 /**
  * Propose_Drafts test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Abilities\AI_Workspace\Propose_Drafts
  * @covers \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
@@ -30,7 +30,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -39,7 +39,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -54,7 +54,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Manager the logging integration held before the test replaced it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager|null
 	 */
@@ -63,7 +63,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -81,7 +81,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		Turn_Context::leave();
@@ -115,7 +115,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the manager the logging integration shares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager|null $manager Manager, or null for a disabled experiment.
 	 */
@@ -128,7 +128,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Ensures an ability category exists for an ability to attach to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The ability category slug.
 	 */
@@ -155,7 +155,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Registers the proposal ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_ability(): void {
 		global $wp_current_filter;
@@ -170,7 +170,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Logs in as a user with the given role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role The role to log in as.
 	 * @return int The user ID.
@@ -185,7 +185,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Builds a list of proposal items.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int    $count  How many items to build.
 	 * @param string $status The status each item asks for.
@@ -209,7 +209,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * The proposal ability is withheld from the REST and MCP surfaces.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposal_ability_is_hidden_from_rest_and_mcp(): void {
 		$ability = wp_get_ability( Propose_Drafts::ABILITY );
@@ -225,7 +225,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Proposing outside a workspace turn is refused and stores nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposing_outside_a_turn_context_is_refused(): void {
 		$this->login_as( 'administrator' );
@@ -243,7 +243,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * Proposing writes no posts.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposing_creates_no_posts(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -265,7 +265,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * A proposal larger than the cap is rejected at proposal time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposal_over_the_cap_is_rejected(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -290,7 +290,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * A status the user cannot write is refused rather than downgraded.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_status_the_user_cannot_publish_is_rejected(): void {
 		$user_id = $this->login_as( 'contributor' );
@@ -305,7 +305,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * A model-supplied summary never reaches the stored proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_model_supplied_summary_is_not_stored(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -339,7 +339,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * A user who cannot create posts is refused by the permission callback.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_subscriber_cannot_propose(): void {
 		$user_id = $this->login_as( 'subscriber' );
@@ -357,7 +357,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * A context belonging to another user does not count as active.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turn_context_is_inactive_for_a_different_user(): void {
 		Turn_Context::enter( 'conversation-1', self::$user_ids['administrator'] );
@@ -371,7 +371,7 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	/**
 	 * A logged-out visitor is refused by the permission callback.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_logged_out_visitor_cannot_propose(): void {
 		wp_set_current_user( 0 );

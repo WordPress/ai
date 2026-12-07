@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * Buffered unless a {@see Stream_Driver_Interface} is injected; none is by default.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Prompt_Model_Client implements Model_Client_Interface {
 
@@ -32,7 +32,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 *
 	 * Core's 30-second default cuts off large proposals.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var float
 	 */
@@ -43,7 +43,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 *
 	 * Some connectors default to 4,096, which truncates a large proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -52,7 +52,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * The streaming driver, when one was supplied.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Stream_Driver_Interface|null
 	 */
@@ -61,7 +61,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Stream_Driver_Interface|null $driver Optional. The streaming driver.
 	 */
@@ -72,7 +72,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when text generation can run.
 	 */
@@ -83,7 +83,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the model can be offered tools.
 	 */
@@ -94,7 +94,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation so far.
 	 * @param list<string>                                   $ability_names      Abilities to declare as tools.
@@ -121,7 +121,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 *
 	 * Anthropic rejects replayed unsigned thinking blocks with a 400 but accepts omitted ones.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The conversation.
 	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The conversation without unsigned thought parts.
@@ -164,7 +164,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Returns the timeout a workspace round's request uses; it only ever raises the default.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $default_timeout The timeout core would use, in seconds.
 	 * @return mixed The timeout to use, in seconds, or the value given when it is not a number.
@@ -177,7 +177,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 		/**
 		 * Filters the shortest time, in seconds, a workspace round waits for the model.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param float $timeout The timeout in seconds. Default 120.
 		 */
@@ -189,7 +189,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Returns the most tokens a workspace round asks the model to write.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The output token limit.
 	 */
@@ -197,7 +197,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 		/**
 		 * Filters the most tokens a workspace round asks the model to write.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param int $max_tokens The output token limit. Default 16384.
 		 */
@@ -209,7 +209,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Applies a round's settings to the prompt builder.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_AI_Client_Prompt_Builder $builder            The prompt builder.
 	 * @param list<string>                 $ability_names      Abilities to declare as tools.
@@ -230,7 +230,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Runs a buffered model round through the core prompt builder.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation so far.
 	 * @param list<string>                                   $ability_names      Abilities to declare as tools.

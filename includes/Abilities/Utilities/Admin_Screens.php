@@ -19,14 +19,14 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Admin_Screens {
 
 	/**
 	 * Splits a translated, comma-separated keyword string into a list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $keywords The comma-separated keywords.
 	 * @return list<string> The keywords.
@@ -47,7 +47,7 @@ final class Admin_Screens {
 	 *
 	 * Order breaks ties between equally good matches.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array{title: string, section?: string, path: string, keywords: list<string>, capability: string}> The screens.
 	 */

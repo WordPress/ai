@@ -69,7 +69,7 @@ class ActivationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that activation_callback() flags the site for the Get started welcome notice.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_activation_callback_flags_onboarding_welcome() {
 		Activation::activation_callback();
@@ -80,7 +80,7 @@ class ActivationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a network-wide activation does not flag the welcome notice.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_network_wide_activation_does_not_flag_onboarding_welcome() {
 		Activation::activation_callback( true );

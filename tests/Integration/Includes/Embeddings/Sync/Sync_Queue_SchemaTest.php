@@ -82,7 +82,7 @@ class Sync_Queue_SchemaTest extends WP_UnitTestCase {
 	 * Covers the case where the version option is lost but the table remains
 	 * (e.g. a test-suite reinstall), which must not make dbDelta re-add the primary key.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_upgrade_on_existing_table_without_version_is_clean(): void {
 		global $wpdb, $EZSQL_ERROR; // phpcs:ignore WordPress.NamingConventions.ValidVariableName.VariableNotSnakeCase

@@ -30,7 +30,7 @@ class Excerpt_Generation extends Abstract_Feature {
 	/**
 	 * The id of the script module used in WordPress 7.2+.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const EXCERPT_FIELD_MODULE = '@ai/excerpt-field';
 
@@ -69,7 +69,7 @@ class Excerpt_Generation extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
@@ -108,7 +108,7 @@ class Excerpt_Generation extends Abstract_Feature {
 	/**
 	 * Whether the editor renders the excerpt with the Entity Fields API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function uses_entity_fields_api(): bool {
 		return function_exists( 'wp_update_entity_fields' );
@@ -117,7 +117,7 @@ class Excerpt_Generation extends Abstract_Feature {
 	/**
 	 * Whether the experiment generates excerpts for a post type.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $post_type The post type.
 	 */
@@ -128,7 +128,7 @@ class Excerpt_Generation extends Abstract_Feature {
 	/**
 	 * Hands the JavaScript parts of the excerpt field to the script module.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function update_excerpt_field(): void {
 		foreach ( get_post_types( array(), 'names' ) as $post_type ) {
@@ -159,7 +159,7 @@ class Excerpt_Generation extends Abstract_Feature {
 	/**
 	 * Filters the view configuration of a post type.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $post_type The post type.
 	 */
@@ -175,7 +175,7 @@ class Excerpt_Generation extends Abstract_Feature {
 	/**
 	 * Keeps the excerpt field's own summary in charge of empty excerpts.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_View_Config_Data              $data   The view configuration of the post type.
 	 * @param array{kind: string, name: string} $entity The entity the configuration is built for.
