@@ -282,7 +282,7 @@ class Content_Classification extends Abstract_Ability {
 	/**
 	 * Suggests existing terms by embedding similarity.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed>|null $embedding_model The `embedding_model` input, or null to use the saved model.
 	 * @param \WP_Post|null             $post            The post, if one was given.
@@ -355,7 +355,7 @@ class Content_Classification extends Abstract_Ability {
 	/**
 	 * Returns the message explaining why embedding suggestions can't run yet.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $reason Readiness reason: `not_configured`, `running` or `not_embedded`.
 	 * @return string The message.

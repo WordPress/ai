@@ -89,7 +89,7 @@ class Ability_Handler {
 	/**
 	 * Returns the AI Workspace's tool policy, or null when the Workspace is off.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WordPress\AI\Experiments\AI_Workspace\Tool_Policy|null The policy, or null.
 	 */
@@ -101,7 +101,7 @@ class Ability_Handler {
 	 * Format a single ability.
 	 *
 	 * @since 0.2.0
-	 * @since x.x.x Added the `$policy` and `$reasons` parameters and the conversational-surface fields.
+	 * @since 1.6.0 Added the `$policy` and `$reasons` parameters and the conversational-surface fields.
 	 *
 	 * @param \WP_Ability                                              $ability Ability object.
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Tool_Policy|null $policy  Optional. The AI Workspace's tool policy, or null when the Workspace is off. Default null.

@@ -22,14 +22,14 @@ use WordPress\AI\Features\Registry;
 /**
  * AI_Workspace experiment test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class AI_WorkspaceTest extends WP_UnitTestCase {
 
 	/**
 	 * The read abilities the feature registers.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -43,7 +43,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * The workspace-only tool abilities the feature registers alongside them.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -58,7 +58,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -71,7 +71,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		$this->unregister_workspace_abilities();
@@ -104,7 +104,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Boots the feature loader and returns the registry it populated.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WordPress\AI\Features\Registry The populated registry.
 	 */
@@ -119,7 +119,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Test that a logged-out request emits neither the app shell nor localized data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_logged_out_request_emits_no_app_shell_or_localized_data() {
 		wp_set_current_user( 0 );
@@ -147,7 +147,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * The admin bar's New menu entry follows the screen's own capability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_new_menu_entry_is_offered_only_with_manage_options() {
 		require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
@@ -191,7 +191,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * The block editor handoff bundle is enqueued in the post editor only, not the site editor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_editor_handoff_script_is_enqueued_on_post_editing_screens() {
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
@@ -225,7 +225,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * A user who cannot open the workspace is not offered the action that leads to it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_editor_handoff_script_is_not_enqueued_without_the_workspace_capability() {
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
@@ -245,7 +245,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * The workspace is seeded with the post's identity and never with its body.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_seed_carries_the_post_identity_and_not_its_content() {
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
@@ -268,7 +268,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * A post title is author-controlled text, so it is carried as a single clamped line.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_seed_title_is_flattened_and_clamped() {
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
@@ -290,7 +290,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * A seeded post the user may not read yields a permission status, not its identity.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_seed_reports_denial_when_the_user_cannot_read_the_post() {
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
@@ -314,7 +314,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * A seed pointing at nothing reports that rather than an empty post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_seed_reports_a_missing_post() {
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
@@ -327,7 +327,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Runs the workspace enqueue with the handoff parameter set and returns its localized data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string|null $post_arg Value for the handoff query argument, or null to omit it.
 	 * @return string The localized data script contents.
@@ -354,7 +354,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Extracts the seed from a localized data script.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $data The localized data script contents.
 	 * @return array<string, mixed> The decoded seed.
@@ -378,7 +378,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Returns one request for each workspace route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: string, 1: string, 2: array<string, mixed>}> Method, route and body.
 	 */
@@ -395,7 +395,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * An administrator left out of the feature's access list is refused on every route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_workspace_routes
 	 *
@@ -417,7 +417,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * With access control off, the workspace is for administrators only.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_workspace_routes
 	 *
@@ -437,7 +437,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Access control can widen the workspace to a role beyond administrators.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_workspace_routes
 	 *
@@ -458,7 +458,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Access control can grant one user who has no matching role, and then the roles and users alone decide.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_access_control_can_grant_a_single_user(): void {
 		$author = self::factory()->user->create( array( 'role' => 'author' ) );
@@ -477,7 +477,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a request to a workspace route on a fresh REST server.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $method The HTTP method.
 	 * @param string               $route  The route.
@@ -507,7 +507,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * An administrator left out of the feature's access list cannot search over the abilities REST route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_content_over_rest_refuses_an_administrator_without_feature_access(): void {
 		$this->register_read_abilities();
@@ -534,7 +534,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	 * On WordPress before 7.1, which lacks the core permission filter, a read ability's own
 	 * permission check still refuses an administrator left out of the feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_read_ability_permission_applies_feature_access_before_wordpress_7_1(): void {
 		global $wp_version;
@@ -566,7 +566,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Registers the feature's abilities the way `wp_abilities_api_init` would.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_read_abilities(): void {
 		global $wp_current_filter;
@@ -606,7 +606,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Unregisters any workspace abilities left by an earlier registration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function unregister_workspace_abilities(): void {
 		foreach ( array_merge( self::READ_ABILITIES, self::TOOL_ABILITIES ) as $name ) {
@@ -621,7 +621,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	/**
 	 * Resets the script and style registries, which otherwise outlive a test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function reset_enqueue_registries(): void {
 		$GLOBALS['wp_scripts'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Resetting the enqueue registries between tests.

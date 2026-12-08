@@ -20,14 +20,14 @@ defined( 'ABSPATH' ) || exit;
  * Reports sync status for any registered embedding consumer and starts or
  * cancels its backfill.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Embeddings_Controller {
 
 	/**
 	 * The REST API namespace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -36,7 +36,7 @@ final class Embeddings_Controller {
 	/**
 	 * The consumer status route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -45,7 +45,7 @@ final class Embeddings_Controller {
 	/**
 	 * Initializes the REST routes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
@@ -54,7 +54,7 @@ final class Embeddings_Controller {
 	/**
 	 * Registers the REST routes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_routes(): void {
 		register_rest_route(
@@ -88,7 +88,7 @@ final class Embeddings_Controller {
 	/**
 	 * Checks whether the current user can access these endpoints.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True if the user has permission.
 	 */
@@ -99,7 +99,7 @@ final class Embeddings_Controller {
 	/**
 	 * Returns the sync status for a consumer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -111,7 +111,7 @@ final class Embeddings_Controller {
 	/**
 	 * Starts (or resumes) a consumer's backfill and returns the fresh status.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -127,7 +127,7 @@ final class Embeddings_Controller {
 	/**
 	 * Cancels a consumer's running backfill and returns the fresh status.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -144,7 +144,7 @@ final class Embeddings_Controller {
 	/**
 	 * Builds the status response, adding totals and the WP-Cron flag.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $consumer_id Consumer ID.
 	 * @return \WP_REST_Response|\WP_Error The response, or a 404 error for an unknown consumer.

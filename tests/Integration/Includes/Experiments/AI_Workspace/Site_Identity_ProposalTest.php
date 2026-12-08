@@ -24,7 +24,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
 /**
  * Site identity proposal test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Site_Identity_Writer
  * @covers \WordPress\AI\Abilities\AI_Workspace\Propose_Site_Identity
@@ -36,7 +36,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * The conversation every proposal in these tests belongs to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -45,7 +45,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by label.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -54,7 +54,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Manager the logging integration held before the test replaced it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager|null
 	 */
@@ -63,7 +63,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -77,7 +77,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -107,7 +107,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		Turn_Context::leave();
@@ -126,7 +126,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the manager the logging integration shares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager|null $manager Manager, or null for a disabled experiment.
 	 */
@@ -139,7 +139,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Calls the propose ability inside a workspace turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<array<string, mixed>> $items The proposed items.
 	 * @return mixed The ability result.
@@ -157,7 +157,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Proposes changes and returns the stored proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<array<string, mixed>> $items The proposed items.
 	 * @return array<string, mixed> The stored proposal.
@@ -177,7 +177,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Proposes a new tagline and returns the stored proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $value The proposed tagline.
 	 * @return array<string, mixed> The stored proposal.
@@ -196,7 +196,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a GET for a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @return array<string, mixed> The response data.
@@ -210,7 +210,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Stores the test conversation, which an approval needs (R7).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function ensure_conversation(): void {
 		$conversations = new Conversation_Store();
@@ -227,7 +227,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches an execute request for every item of a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return \WP_REST_Response The response.
@@ -250,7 +250,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Returns the write result last reported to the model in the test conversation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The `wp_write_result` envelope.
 	 */
@@ -271,7 +271,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Changing the tagline as an administrator writes it, reports `updated`, and tells the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_tagline_change_by_an_administrator_is_written(): void {
 		$proposal = $this->store_tagline( '  Notes on gardening and slow cooking  ' );
@@ -299,7 +299,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * The card shows the live value next to the new one and says the change is live.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_the_card_shows_current_next_to_new_and_is_live(): void {
 		$proposal  = $this->store_changes(
@@ -340,7 +340,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Any option other than the site title or tagline is refused, at propose time and by the writer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_any_other_option_is_refused(): void {
 		foreach ( array( 'siteurl', 'admin_email', 'users_can_register', 'default_role' ) as $option ) {
@@ -373,7 +373,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * An editor, who lacks `manage_options`, cannot propose a site title or tagline.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_editor_cannot_propose(): void {
 		wp_set_current_user( self::$user_ids['editor'] );
@@ -404,7 +404,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * An administrator demoted before approving is refused by the route and denied by the writer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_administrator_demoted_before_approving_is_denied(): void {
 		$proposal = $this->store_tagline( 'Demoted tagline' );
@@ -434,7 +434,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A tagline already equal to the new value is reported unchanged, not as an error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_tagline_already_at_the_new_value_is_unchanged(): void {
 		$proposal = $this->store_tagline( 'Just another site' );
@@ -457,7 +457,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A title with an ampersand, which core stores escaped, round-trips as plain text and compares equal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_title_with_an_ampersand_is_compared_as_stored(): void {
 		update_option( 'blogname', 'Tom & Jerry' );
@@ -492,7 +492,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A tagline changed in Settings after the proposal is reported stale, and the Settings value survives.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_tagline_changed_in_settings_since_the_proposal_is_stale(): void {
 		$proposal = $this->store_tagline( 'Agent tagline' );
@@ -509,7 +509,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A value holding HTML is stored as plain text, its tags stripped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_value_with_html_is_stored_as_plain_text(): void {
 		$proposal = $this->store_tagline( 'Notes on <b>slow</b> cooking<script>alert(1)</script>' );
@@ -523,7 +523,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A value over its option's cap is refused rather than truncated; one at the cap is accepted.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_value_over_the_cap_is_refused(): void {
 		$caps = array(
@@ -563,7 +563,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * The site title cannot be emptied; the tagline can be.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_empty_title_is_refused_but_an_empty_tagline_is_not(): void {
 		$result = $this->propose(
@@ -587,7 +587,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A proposal names each option at most once.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_each_option_is_proposed_at_most_once(): void {
 		$result = $this->propose(
@@ -612,7 +612,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Proposing needs a workspace turn, and the tool is withheld from MCP and REST.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposing_needs_a_turn_and_is_withheld_from_mcp_and_rest(): void {
 		$result = wp_get_ability( Propose_Site_Identity::ABILITY )->execute(
@@ -637,7 +637,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A logged-out visitor or a user without manage_options is refused inside a turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposing_needs_manage_options(): void {
 		$items = array(

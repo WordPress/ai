@@ -34,7 +34,7 @@ use WordPress\AiClient\Tools\DTO\FunctionCall;
 /**
  * Turn_Controller and Turn_Runner test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\REST\Turn_Controller
  * @covers \WordPress\AI\Experiments\AI_Workspace\Turn_Runner
@@ -45,7 +45,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Ability that is declared to everyone but refuses every invocation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -54,7 +54,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The search ability under test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -63,7 +63,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The body read ability under test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -72,7 +72,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Fixture ability that succeeds but reports no retrieval of any kind.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -81,7 +81,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -90,7 +90,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Post ID whose read capability the current test denies, or 0 for none.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -99,7 +99,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Manager the logging integration held before the test replaced it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager|null
 	 */
@@ -108,7 +108,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -125,7 +125,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -145,7 +145,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_filter( 'wpai_workspace_tool_candidates', array( $this, 'add_denied_candidate' ) );
@@ -187,7 +187,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Adds the always-denied fixture ability to the candidate list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, string> $candidates The candidate map.
 	 * @return array<string, string> The filtered map.
@@ -202,7 +202,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Ensures an ability category exists for an ability to attach to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The ability category slug.
 	 */
@@ -229,7 +229,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Registers the search and body read abilities and the always-denied fixture ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_abilities(): void {
 		global $wp_current_filter;
@@ -317,7 +317,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the manager the logging integration shares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager|null $manager Manager, or null for a disabled experiment.
 	 */
@@ -330,7 +330,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Boots the request log table and shares a fresh manager with the integration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function boot_logging(): void {
 		delete_option( 'wpai_request_logs_schema_version' );
@@ -348,7 +348,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Returns the ability log rows written so far.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array<string, mixed>> The rows, oldest first.
 	 */
@@ -364,7 +364,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Logs in as a user with the given role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role The role to log in as.
 	 * @return int The user ID.
@@ -379,7 +379,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Builds an assistant message asking for one ability call.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $ability_name The ability to call.
 	 * @param array<string, mixed> $args         The call arguments.
@@ -398,7 +398,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Builds an assistant message carrying plain text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $text The text.
 	 * @return \WordPress\AiClient\Messages\DTO\Message The assistant message.
@@ -410,7 +410,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the REST server so routes from an earlier test cannot answer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function fresh_rest_server(): void {
 		global $wp_rest_server;
@@ -423,7 +423,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a turn request through the REST server.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Model_Client_Interface $client The scripted model client.
 	 * @param array<string, mixed>                                          $params The request parameters.
@@ -447,7 +447,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A model call that fails is still saved as a turn, with its error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_failed_model_call_is_saved_as_an_error_turn(): void {
 		$user_id = self::$user_ids['administrator'];
@@ -477,7 +477,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A turn's entry keeps the client's turn ID, even when the turn errors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_turn_entry_keeps_the_turn_id(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -513,7 +513,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Turn and chat IDs must be version 4 UUIDs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_ids_that_are_not_uuids_are_refused(): void {
 		$this->login_as( 'administrator' );
@@ -535,7 +535,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A new chat ID is only for a first turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_new_chat_id_with_an_existing_chat_is_refused(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -559,7 +559,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A new chat ID already in use is refused, so a repeated first turn cannot overwrite it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_new_chat_id_already_in_use_is_refused(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -582,7 +582,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A new chat cannot be written over another user's chat ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_new_chat_id_owned_by_someone_else_is_not_written(): void {
 		$store = new Conversation_Store();
@@ -608,7 +608,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Reads a turn's state through the state route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $turn_id The turn ID.
 	 * @return \WP_REST_Response The response.
@@ -623,7 +623,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The state route reports an unreceived turn as unknown and a run one as done, for its own user only.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_the_state_route_reports_a_turn_as_unknown_or_done(): void {
 		$this->login_as( 'administrator' );
@@ -649,7 +649,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A turn is marked running while it runs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_turn_is_running_while_the_model_answers(): void {
 		$this->login_as( 'administrator' );
@@ -726,7 +726,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The state route needs the workspace capability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_the_state_route_refuses_a_subscriber(): void {
 		$this->login_as( 'subscriber' );
@@ -737,7 +737,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A subscriber cannot reach the turn endpoint at all.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turn_endpoint_refuses_insufficient_capability(): void {
 		$this->login_as( 'subscriber' );
@@ -754,7 +754,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A logged-out request is refused too.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turn_endpoint_refuses_logged_out_request(): void {
 		wp_set_current_user( 0 );
@@ -770,7 +770,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * General Knowledge scope declares no tools even when the user could run several.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_general_scope_declares_no_tools_to_the_model(): void {
 		$this->login_as( 'administrator' );
@@ -793,7 +793,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Site Context reports why it has no tools instead of answering from base knowledge.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_site_scope_reports_tool_unavailability(): void {
 		$this->login_as( 'administrator' );
@@ -822,7 +822,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A tool the user cannot run returns the Abilities API refusal to the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_denied_tool_call_returns_permission_error_to_the_model(): void {
 		$this->login_as( 'administrator' );
@@ -855,7 +855,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Allows or denies the same ability, input and user identically either way in.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_allow_or_deny_matches_direct_ability_execution(): void {
 		$draft_id = self::factory()->post->create(
@@ -935,7 +935,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A model that keeps calling tools terminates at the round cap.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turn_terminates_at_the_round_cap(): void {
 		$this->login_as( 'administrator' );
@@ -961,7 +961,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Thinking blocks never reach the person as part of the reply.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_thought_parts_are_not_returned_as_assistant_text(): void {
 		$this->login_as( 'administrator' );
@@ -985,7 +985,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A cancelled turn stops server-side work instead of only closing the reader.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_cancelled_turn_stops_before_running_tools(): void {
 		$user_id      = $this->login_as( 'administrator' );
@@ -1014,7 +1014,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A cancel written by another request is seen by a turn that already checked for one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_cancel_from_another_request_is_seen_mid_turn(): void {
 		global $wpdb;
@@ -1056,7 +1056,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A first turn can be cancelled before its chat is saved.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_cancel_route_accepts_a_chat_that_is_not_saved_yet(): void {
 		$user_id         = $this->login_as( 'administrator' );
@@ -1079,7 +1079,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The cancel route refuses a conversation the caller does not own.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_cancel_route_refuses_another_users_conversation(): void {
 		$owner = self::$user_ids['administrator'];
@@ -1108,7 +1108,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A conversation is unreadable by anyone but the user who created it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_conversation_is_scoped_to_its_owner(): void {
 		$owner = self::$user_ids['administrator'];
@@ -1149,7 +1149,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The first turn saves one chat named after the message, and the next turn updates it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turns_save_one_chat_named_after_the_first_message(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -1190,7 +1190,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A turn's entry carries its tool calls with their results.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_entry_records_the_tool_calls(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -1222,7 +1222,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A chat longer than the replay window still completes a turn and keeps its whole transcript.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_long_chat_replays_a_bounded_window_and_keeps_the_whole_transcript(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -1277,7 +1277,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tool results from before the latest turn are replayed as their summary, not their body.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_older_tool_results_are_replayed_as_their_retrieval_summary(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -1342,7 +1342,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Delivers injected instructions in retrieved content as untrusted data only.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_injected_instructions_in_retrieved_content_stay_data(): void {
 		$this->login_as( 'administrator' );
@@ -1415,7 +1415,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The result handed to the client is exactly the ability's own output.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_tool_result_matches_direct_ability_output(): void {
 		$editor_id = self::$user_ids['editor'];
@@ -1467,7 +1467,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Every tool invocation writes exactly one joinable log row.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_every_tool_call_writes_exactly_one_log_row(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -1514,7 +1514,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A turn records its withheld call, its proposal and its proposing call, in that order (R14, R15).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_turn_records_a_withheld_call_and_a_proposal_in_order(): void {
 		$this->login_as( 'administrator' );
@@ -1561,7 +1561,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A search invocation carries a normalized retrieval summary.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_tool_call_reports_a_normalized_retrieval_summary(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -1605,7 +1605,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The retrieval summary reports the withheld count the ability itself reported.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_retrieval_summary_reports_the_abilitys_own_withheld_count(): void {
 		$user_id   = $this->login_as( 'administrator' );
@@ -1674,7 +1674,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A paginated search reports nothing withheld.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_retrieval_summary_never_counts_paginated_rows_as_withheld(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -1727,7 +1727,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The body read summary reports no withheld count at all.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_read_tool_call_reports_no_withheld_count(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -1768,7 +1768,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * An ability that reports no retrieval degrades to no summary.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_ability_without_a_retrieval_shape_carries_no_summary(): void {
 		$this->login_as( 'administrator' );
@@ -1793,7 +1793,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The echoed query is flattened and clamped before it leaves the server.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_retrieval_query_is_flattened_and_clamped(): void {
 		$this->login_as( 'administrator' );
@@ -1820,7 +1820,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Denies `read_post` for the one post a test marked as unreadable.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<int, string> $caps    The mapped primitive capabilities.
 	 * @param string             $cap     The capability being mapped.
@@ -1845,7 +1845,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Every function call is answered, even one this plugin does not own.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_every_function_call_is_answered_including_an_unrecognized_one(): void {
 		$this->login_as( 'administrator' );
@@ -1919,7 +1919,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Registers the proposal ability, which only these tests declare.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_proposal_ability(): void {
 		global $wp_current_filter;
@@ -1934,7 +1934,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Registers the question ability, which only these tests declare.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_question_ability(): void {
 		global $wp_current_filter;
@@ -1949,7 +1949,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Builds an assistant message proposing one draft.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $call_id The call identifier.
 	 * @return \WordPress\AiClient\Messages\DTO\Message The assistant message.
@@ -1961,7 +1961,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Returns valid arguments for one proposed draft.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The arguments.
 	 */
@@ -1982,7 +1982,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Stores a conversation whose proposal outcome has been reported to the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int  $user_id The owner.
 	 * @param bool $owed    Whether a follow-up is owed.
@@ -2008,7 +2008,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A successful proposal ends the turn: no further model round runs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turn_ends_once_the_model_proposes(): void {
 		$this->login_as( 'administrator' );
@@ -2034,7 +2034,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A proposal in a later message of the reply (as OpenAI returns it) still runs and ends the turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_proposal_after_its_announcement_ends_the_turn(): void {
 		$this->login_as( 'administrator' );
@@ -2064,7 +2064,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A multi-message reply is replayed one call per message, since OpenAI refuses calls that share one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_reply_in_several_messages_is_replayed_in_that_shape(): void {
 		$this->login_as( 'administrator' );
@@ -2111,7 +2111,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A valid question ends the turn and hands back the question and choices as given.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turn_ends_once_the_model_asks(): void {
 		$this->login_as( 'administrator' );
@@ -2142,7 +2142,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Reports a question the schema refuses to the model, and lets the turn go on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_invalid_question_does_not_end_the_turn(): void {
 		$this->login_as( 'administrator' );
@@ -2175,7 +2175,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A read in the same response as a proposal still runs before the turn ends.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_read_alongside_a_proposal_runs_before_the_turn_ends(): void {
 		$this->login_as( 'administrator' );
@@ -2211,7 +2211,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A proposal that fails does not end the turn, so the model can recover.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_failed_proposal_does_not_end_the_turn(): void {
 		$this->login_as( 'administrator' );
@@ -2233,7 +2233,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The follow-up runs once, with no proposal tools and no new user message.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_follow_up_runs_once_without_proposal_tools_or_a_user_message(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -2291,7 +2291,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A proposal call inside the follow-up is answered as an unknown tool.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_follow_up_refuses_a_proposal_call_and_ends_normally(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -2322,7 +2322,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * An outcome recorded while a turn runs survives that turn's save.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_outcome_recorded_during_a_turn_survives_its_save(): void {
 		$user_id = $this->login_as( 'administrator' );
@@ -2361,7 +2361,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A follow-up whose model call fails still uses up the follow-up.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_failed_follow_up_is_not_owed_again(): void {
 		$user_id      = $this->login_as( 'administrator' );
@@ -2391,7 +2391,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A message the person types after an outcome answers it, so no follow-up is owed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_typed_turn_after_an_outcome_clears_the_follow_up(): void {
 		$user_id      = $this->login_as( 'administrator' );
@@ -2423,7 +2423,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A plain turn still requires a message.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_turn_that_is_not_a_follow_up_still_needs_a_message(): void {
 		$this->login_as( 'administrator' );
@@ -2439,7 +2439,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Returns the tool payload handed back to the model on its last call.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Scripted_Model_Client $client The client.
 	 * @return array<string, mixed> The decoded payload.
@@ -2466,7 +2466,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 /**
  * A model client that replays a scripted list of assistant messages.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Scripted_Model_Client implements Model_Client_Interface {
 

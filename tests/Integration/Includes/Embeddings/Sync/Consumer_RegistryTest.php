@@ -199,7 +199,7 @@ class Consumer_RegistryTest extends WP_UnitTestCase {
 	/**
 	 * Tests that IDs outside the REST route's character set are rejected.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_rejects_id_outside_route_charset(): void {
 		$this->setExpectedIncorrectUsage( Consumer_Registry::class . '::register' );

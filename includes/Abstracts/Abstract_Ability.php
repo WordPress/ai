@@ -113,7 +113,7 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * versions that predate it (< 7.1), so authorization layers hooked to it
 	 * apply on every supported version. Remove once the minimum is 7.1.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The input data for permission checking.
 	 * @return bool|\WP_Error Whether the ability has the necessary permission.

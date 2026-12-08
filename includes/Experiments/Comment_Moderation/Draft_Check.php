@@ -24,14 +24,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Adds the optional draft check to eligible comment forms.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Draft_Check {
 
 	/**
 	 * REST route used by the comment form.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const ROUTE = '/comment-draft-check';
 
@@ -39,35 +39,35 @@ final class Draft_Check {
 	 * Maximum draft length in characters. Longer drafts skip the form check and rely on
 	 * moderation after they're saved. Keep in step with MAX_LENGTH in draft-check.ts.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const MAX_LENGTH = 5000;
 
 	/**
 	 * Maximum provider calls per minute per visitor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const VISITOR_LIMIT = 20;
 
 	/**
 	 * Maximum provider calls per minute across the site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const SITE_LIMIT = 90;
 
 	/**
 	 * Attempts to take the budget lock, 25ms apart, before skipping the check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const LOCK_ATTEMPTS = 5;
 
 	/**
 	 * Owning experiment.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation
 	 */
@@ -76,7 +76,7 @@ final class Draft_Check {
 	/**
 	 * Creates a draft checker for the Comment Moderation experiment.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation $experiment Owning experiment.
 	 */
@@ -87,7 +87,7 @@ final class Draft_Check {
 	/**
 	 * Enqueues the script and marks an eligible form for enhancement.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int|string $post_id Post the comment form is for. Empty when a theme fires the action without one.
 	 */
@@ -115,7 +115,7 @@ final class Draft_Check {
 	/**
 	 * Registers the draft check endpoint separately from the moderator ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_route(): void {
 		register_rest_route(
@@ -143,7 +143,7 @@ final class Draft_Check {
 	/**
 	 * Validates the origin and the visitor's ability to comment on the post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request REST request.
 	 * @return bool Whether draft analysis is permitted.
@@ -163,7 +163,7 @@ final class Draft_Check {
 	/**
 	 * Checks whether a reader can use draft analysis for this post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $post_id Post ID.
 	 * @return bool Whether the comment form is eligible.
@@ -185,7 +185,7 @@ final class Draft_Check {
 	/**
 	 * Returns whether the exact draft should be blocked by the browser.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request REST request.
 	 * @return array{blocked: bool}|\WP_Error Draft verdict or error.
@@ -235,7 +235,7 @@ final class Draft_Check {
 	/**
 	 * Limits calls per visitor and across the site. The lock protects counter updates only.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool Whether a request slot is available.
 	 */
@@ -243,7 +243,7 @@ final class Draft_Check {
 		/**
 		 * Filters the maximum draft checks per minute across the site.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param int $limit Site limit. Default 90. Zero pauses draft checks.
 		 */
@@ -251,7 +251,7 @@ final class Draft_Check {
 		/**
 		 * Filters the maximum draft checks per minute per user or guest address.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param int $limit Visitor limit. Default 20. Guests behind a proxy may share it.
 		 */

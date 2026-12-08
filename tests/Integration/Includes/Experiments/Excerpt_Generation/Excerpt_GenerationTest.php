@@ -134,7 +134,7 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	 * the excerpt with the Entity Fields API (WordPress 7.2+), and enqueues
 	 * the stylesheet of the excerpt field's summary only then.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_enqueue_assets_localizes_entity_fields_api(): void {
 		set_current_screen( 'post' );
@@ -155,7 +155,7 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	 * types supporting excerpts to the plugin's script module, and keeps the
 	 * field's summary in charge of empty excerpts (WordPress 7.2+).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_update_excerpt_field_hands_the_excerpt_field_to_the_script_module(): void {
 		if ( ! function_exists( 'wp_update_entity_fields' ) ) {
@@ -196,7 +196,7 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	 * the view configuration is read before the entity fields, as the REST
 	 * API does (WordPress 7.2+).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_view_config_keeps_the_excerpt_summary_before_the_entity_fields_are_read(): void {
 		if ( ! function_exists( 'wp_update_entity_fields' ) ) {

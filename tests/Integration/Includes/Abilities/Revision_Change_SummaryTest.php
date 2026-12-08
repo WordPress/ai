@@ -688,7 +688,7 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 	/**
 	 * Tests that percent signs in the AI output are kept.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_keeps_percent_signs() {
 		$this->log_in();

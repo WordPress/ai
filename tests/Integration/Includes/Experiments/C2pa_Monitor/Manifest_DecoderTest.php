@@ -20,7 +20,7 @@ require_once __DIR__ . '/Fixtures.php';
  * Verifies Manifest_Decoder builds the c2pa.decoded shape from v1 and v2
  * claims and routes every failure into the errors array.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Manifest_DecoderTest extends WP_UnitTestCase {
 	/**

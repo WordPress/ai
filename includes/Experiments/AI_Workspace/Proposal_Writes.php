@@ -17,14 +17,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This trait should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 trait Proposal_Writes {
 
 	/**
 	 * Writes the selected items of a proposal; unselected items are reported as `deselected`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The stored proposal.
 	 * @param array<int, string>   $selected The item keys the person approved.
@@ -80,7 +80,7 @@ trait Proposal_Writes {
 	/**
 	 * Writes one item.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item            The proposal item.
 	 * @param string               $proposal_id     The proposal ID.
@@ -92,7 +92,7 @@ trait Proposal_Writes {
 	/**
 	 * Builds the outcome of an item the person did not select.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item The proposal item.
 	 * @return array<string, mixed> The `deselected` outcome.
@@ -102,7 +102,7 @@ trait Proposal_Writes {
 	/**
 	 * Returns the kind-specific fields of an item's log row; never field values.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item The proposal item.
 	 * @return array<string, mixed> The fields.
@@ -112,7 +112,7 @@ trait Proposal_Writes {
 	/**
 	 * Writes the log row for one write attempt, in the same shape as {@see Turn_Runner}'s tool-call rows.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item            The proposal item.
 	 * @param string               $proposal_id     The proposal ID.
@@ -178,7 +178,7 @@ trait Proposal_Writes {
 	/**
 	 * Reads a string field from a stored item.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item  The stored item.
 	 * @param string               $field The field.
@@ -194,7 +194,7 @@ trait Proposal_Writes {
 	 * Titles are plain text, and core only filters them for users without `unfiltered_html`,
 	 * so markup in a model-proposed title would be stored as is for most approvers.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $title The proposed title.
 	 * @return \WP_Error|null The error, or null when the title is plain text.

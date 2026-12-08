@@ -19,7 +19,7 @@ use WordPress\AI\Logging\Logging_Integration;
 /**
  * Agent_Audit test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Agent_Audit
  */
@@ -28,7 +28,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * Manager the logging integration held before the test replaced it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager|null
 	 */
@@ -37,7 +37,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -48,7 +48,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		$this->set_shared_manager( $this->original_shared_manager );
@@ -62,7 +62,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the manager the logging integration shares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager|null $manager Manager, or null for a disabled experiment.
 	 */
@@ -75,7 +75,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * Boots the request log table and shares a fresh manager with the integration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function boot_logging(): void {
 		delete_option( 'wpai_request_logs_schema_version' );
@@ -93,7 +93,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * Returns the agent log rows written so far.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array<string, mixed>> The rows, oldest first.
 	 */
@@ -109,7 +109,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * Records the hook calls made from here on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \ArrayObject<int, list<mixed>> The arguments of each call, in order.
 	 */
@@ -131,7 +131,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * An event writes one agent row and fires the hook once with its operation, status, context and error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_event_writes_one_row_and_fires_the_hook(): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
@@ -170,7 +170,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	/**
 	 * With the AI Request Logging experiment off, the hook still fires and nothing is written.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_the_hook_fires_with_logging_off(): void {
 		$this->boot_logging();

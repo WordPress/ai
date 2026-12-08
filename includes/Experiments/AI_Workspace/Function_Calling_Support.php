@@ -25,14 +25,14 @@ defined( 'ABSPATH' ) || exit;
  * Reads each authenticated connector's model list. The SDK caches that list with wp_cache for a day,
  * so without a persistent object cache the first call in a request can hit each connector's models endpoint.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Function_Calling_Support {
 
 	/**
 	 * Reports whether a function-calling capable model is available.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True if at least one authenticated connector supports function declarations.
 	 */
@@ -80,7 +80,7 @@ final class Function_Calling_Support {
 	/**
 	 * Applies the support filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool                 $has_support Whether function calling is supported.
 	 * @param array<string, mixed> $connectors  The registered connectors.
@@ -92,7 +92,7 @@ final class Function_Calling_Support {
 		 *
 		 * Lets plugins declare support for connectors that do not expose model metadata.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool  $has_support Whether function calling is supported.
 		 * @param array $connectors  The registered connectors.

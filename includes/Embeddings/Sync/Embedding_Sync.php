@@ -253,7 +253,7 @@ final class Embedding_Sync {
 	/**
 	 * Returns the embedding client.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WordPress\AI\Embeddings\Sync\Embedding_Client_Interface The client.
 	 */
@@ -391,7 +391,7 @@ final class Embedding_Sync {
 	/**
 	 * Counts indexed and indexable objects for a model, whether or not a consumer uses it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                      $provider Provider ID.
 	 * @param string                      $model    Model ID.
@@ -426,7 +426,7 @@ final class Embedding_Sync {
 	/**
 	 * Checks whether a backfill is running for a model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $provider Provider ID.
 	 * @param string $model    Model ID.

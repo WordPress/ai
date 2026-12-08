@@ -24,7 +24,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
 /**
  * Template proposal test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Template_Writer
  * @covers \WordPress\AI\Abilities\AI_Workspace\Propose_Template
@@ -37,7 +37,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * The conversation every proposal in these tests belongs to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -46,7 +46,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A block theme that ships `404.html`, `search.html`, `archive.html` and `single.html`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -55,7 +55,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Minimal valid template markup.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -64,7 +64,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by label.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -73,7 +73,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Manager the logging integration held before the test replaced it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager|null
 	 */
@@ -82,7 +82,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -96,7 +96,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -142,7 +142,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		Turn_Context::leave();
@@ -163,7 +163,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the manager the logging integration shares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager|null $manager Manager, or null for a disabled experiment.
 	 */
@@ -176,7 +176,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Calls the propose ability inside a workspace turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $input The ability input.
 	 * @return mixed The ability result.
@@ -194,7 +194,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Proposes a template and returns the stored proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug    The template slug.
 	 * @param string $content The block markup.
@@ -221,7 +221,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Returns the item keys of a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return list<string> The keys.
@@ -233,7 +233,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a GET for a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @return array<string, mixed> The response data.
@@ -247,7 +247,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches an execute request for a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return \WP_REST_Response The response.
@@ -279,7 +279,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Returns the user templates stored for the active theme with a slug.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The template slug.
 	 * @return list<\WP_Post> The template posts.
@@ -306,7 +306,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Counts the stored proposals of any user.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The number of proposal transients.
 	 */
@@ -324,7 +324,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Approving a 404 template creates one template for the active theme, opened in the Site Editor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_approving_a_404_template_creates_it_for_the_active_theme(): void {
 		$proposal = $this->store_template();
@@ -353,7 +353,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * On a classic theme the call explains why, and nothing is stored.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_classic_theme_refuses_with_a_reason_and_stores_nothing(): void {
 		switch_theme( 'twentytwentyone' );
@@ -374,7 +374,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Losing the theme capability before approval writes nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_approval_without_edit_theme_options_is_refused(): void {
 		$proposal = $this->store_template();
@@ -393,7 +393,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A template someone already edited is never overwritten.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_edited_template_is_left_unchanged(): void {
 		$proposal = $this->store_template();
@@ -436,7 +436,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Replacing a template file the theme ships is allowed, and the card says so.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_replacing_a_theme_file_template_is_announced(): void {
 		$this->assertNotNull( get_block_file_template( get_stylesheet() . '//404' ), 'The fixture theme ships 404.html.' );
@@ -456,7 +456,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Markup with no blocks, or with HTML outside the blocks, is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_markup_that_is_not_only_blocks_is_refused(): void {
 		$cases = array(
@@ -487,7 +487,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	 *
 	 * Depending on the WordPress version, `wp_kses_post()` keeps the script's text or drops it whole.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_script_outside_the_blocks_is_never_stored(): void {
 		$result = $this->propose(
@@ -513,7 +513,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A block the site does not register is refused, at the top level or nested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_unregistered_block_is_refused(): void {
 		$cases = array(
@@ -541,7 +541,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A switch to a classic theme before approval writes nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_classic_theme_at_approval_writes_nothing(): void {
 		$proposal = $this->store_template();
@@ -559,7 +559,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A slug outside the template hierarchy is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_slug_outside_the_hierarchy_is_refused(): void {
 		foreach ( array( 'header', 'page-', '../404', 'page-About Us' ) as $slug ) {
@@ -579,7 +579,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A template title with markup is refused, even for an administrator.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_title_with_markup_is_refused(): void {
 		$result = $this->propose(
@@ -598,7 +598,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Unsafe markup inside blocks is stripped when stored, and written exactly as shown.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unsafe_markup_is_stripped_and_written_as_shown(): void {
 		$markup = '<!-- wp:html --><img src="x.png" onerror="alert(1)"><!-- /wp:html -->'
@@ -626,7 +626,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Approving the same template twice creates it once.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_approving_twice_creates_one_template(): void {
 		$proposal = $this->store_template();
@@ -653,7 +653,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Proposing needs the theme capability, and a workspace turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposing_needs_the_theme_capability_and_a_turn(): void {
 		$ability = wp_get_ability( Propose_Template::ABILITY );

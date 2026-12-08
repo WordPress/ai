@@ -18,7 +18,7 @@ use WordPress\AiClient\Messages\Enums\MessageRoleEnum;
 /**
  * Prompt_Model_Client test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Prompt_Model_Client
  */
@@ -27,7 +27,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Returns a one-message conversation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The conversation.
 	 */
@@ -38,7 +38,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * An injected driver that streams answers the round without a buffered request.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_injected_driver_answers_when_it_streams(): void {
 		$client   = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
@@ -62,7 +62,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Without a text callback the driver is not consulted.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_injected_driver_is_skipped_without_a_text_callback(): void {
 		$client = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
@@ -77,7 +77,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Returns a two-turn conversation whose model reply carries a thought part.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string|null $signature The thought part's signature, or null for none.
 	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The conversation.
@@ -99,7 +99,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Returns the thought parts in a conversation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The conversation.
 	 * @return list<\WordPress\AiClient\Messages\DTO\MessagePart> The thought parts.
@@ -123,7 +123,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Returns thought signatures that count as no signature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: string|null}> The signatures.
 	 */
@@ -139,7 +139,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_missing_signatures
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string|null $signature The thought part's signature.
 	 */
@@ -157,7 +157,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * A signed thought part is replayed with its signature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_signed_thought_parts_are_replayed_unchanged(): void {
 		$client = new Fallback_Recording_Model_Client();
@@ -173,7 +173,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * A model message that held only an unsigned thought is dropped rather than sent empty.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_model_message_left_empty_is_dropped(): void {
 		$messages = array(
@@ -190,7 +190,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Returns core timeouts and the timeout a round uses for each.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: float, 1: float}> The core timeout and the expected one.
 	 */
@@ -206,7 +206,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_request_timeouts
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param float $core_timeout The timeout core would use.
 	 * @param float $expected     The timeout the round should use.
@@ -218,7 +218,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * A round asks for more output tokens than the 4,096 a connector may default to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_round_asks_for_enough_output_tokens(): void {
 		$builder = new Recording_Prompt_Builder();
@@ -239,7 +239,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * The timeout raise is removed once the round's request is built.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_the_raise_does_not_outlive_the_round(): void {
 		( new Prompt_Model_Client() )->generate( $this->conversation(), array(), 'system' );
@@ -251,7 +251,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 /**
  * A model client whose buffered reply is canned.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Fallback_Recording_Model_Client extends Prompt_Model_Client {
 
@@ -288,7 +288,7 @@ class Fallback_Recording_Model_Client extends Prompt_Model_Client {
 /**
  * A driver that streams a canned reply, standing in for a host that can stream.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Canned_Stream_Driver implements Stream_Driver_Interface {
 
@@ -311,7 +311,7 @@ class Canned_Stream_Driver implements Stream_Driver_Interface {
 /**
  * A prompt builder stand-in that records the settings applied to it.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Recording_Prompt_Builder {
 
@@ -339,7 +339,7 @@ class Recording_Prompt_Builder {
 /**
  * Exposes the client's builder setup to the test.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Builder_Exposing_Model_Client extends Prompt_Model_Client {
 

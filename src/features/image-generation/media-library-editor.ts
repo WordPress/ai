@@ -86,6 +86,11 @@ async function mountPanel( imgeditWrap: Element ): Promise< void > {
 		return;
 	}
 
+	// The post the source image is attached to.
+	const parentPostId = Number(
+		( window as any ).wp.media.attachment( postId ).get( 'uploadedTo' ) ?? 0
+	);
+
 	// Query the image canvas + settings row.
 	const imagePanel = imgeditWrap.querySelector< HTMLElement >(
 		'.imgedit-panel-content:not(.imgedit-panel-tools)'
@@ -112,6 +117,7 @@ async function mountPanel( imgeditWrap: Element ): Promise< void > {
 	const props = {
 		postId,
 		attachmentUrl,
+		parentPostId,
 		...( imagePanel ? { imagePanel } : {} ),
 	};
 

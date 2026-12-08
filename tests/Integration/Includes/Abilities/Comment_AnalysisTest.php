@@ -184,7 +184,7 @@ class Comment_AnalysisTest extends WP_UnitTestCase {
 	/**
 	 * Tests that execute_callback() succeeds with valid comment_text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_with_comment_text() {
 		add_filter(
@@ -214,7 +214,7 @@ class Comment_AnalysisTest extends WP_UnitTestCase {
 	/**
 	 * Tests that analyze_comment_text() returns error when text is empty.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_analyze_comment_text_with_empty_text() {
 		$result = $this->ability->analyze_comment_text( '   ' );
