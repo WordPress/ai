@@ -284,6 +284,67 @@ describe( 'AI Workspace markdown renderer', () => {
 		);
 	} );
 
+	test( 'parses bold, italic and code inside a link label', () => {
+		const [ bold, italic, code ] = inlineNodes(
+			renderMarkdown(
+				'[**The GPL**](/the-gpl/) [*em*](https://evil.test/) [`f()`](/f/)',
+				OPTIONS
+			)
+		).filter( ( node ) => 'link' === node.type );
+
+		expect( bold ).toEqual( {
+			type: 'link',
+			label: 'The GPL',
+			destination: '/the-gpl/',
+			inert: false,
+			children: [
+				{
+					type: 'strong',
+					children: [ { type: 'text', value: 'The GPL' } ],
+				},
+			],
+		} );
+		expect( italic ).toMatchObject( {
+			label: 'em',
+			inert: true,
+			children: [
+				{
+					type: 'emphasis',
+					children: [ { type: 'text', value: 'em' } ],
+				},
+			],
+		} );
+		expect( code ).toMatchObject( {
+			label: 'f()',
+			children: [ { type: 'code', value: 'f()' } ],
+		} );
+	} );
+
+	test( 'keeps a plain link label as text, without children', () => {
+		const node = inlineNodes(
+			renderMarkdown( '[a \\*b\\*](/a/)', OPTIONS )
+		)[ 0 ];
+
+		expect( node ).toEqual( {
+			type: 'link',
+			label: 'a *b*',
+			destination: '/a/',
+			inert: false,
+		} );
+	} );
+
+	test( 'does not nest a link inside a link label', () => {
+		const node = inlineNodes(
+			renderMarkdown( '[**[x](/x/)**](/y/)', OPTIONS )
+		)[ 0 ];
+
+		expect( node ).toMatchObject( {
+			type: 'link',
+			destination: '/y/',
+		} );
+		expect( JSON.stringify( node ) ).not.toContain( '"/x/"' );
+	} );
+
 	test( 'treats every link as inert when no host is allowed', () => {
 		const node = inlineNodes(
 			renderMarkdown( '[go](https://example.test/a)', {

@@ -176,7 +176,9 @@ function Link( { node }: { node: Extract< InlineNode, { type: 'link' } > } ) {
 	return (
 		<>
 			<a href={ node.destination } rel="noreferrer noopener">
-				{ '' === node.label ? node.destination : node.label }
+				{ node.children && <InlineList nodes={ node.children } /> }
+				{ ! node.children &&
+					( '' === node.label ? node.destination : node.label ) }
 			</a>{ ' ' }
 			<span className="ai-workspace__destination">
 				{ sprintf(
