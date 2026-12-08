@@ -109,6 +109,14 @@ function ChatRow( {
 	const [ renaming, setRenaming ] = useState( false );
 	const [ name, setName ] = useState( chat.name );
 	const field = useRef< HTMLInputElement | null >( null );
+	const shouldFocusOpenButton = useRef( false );
+
+	const focusOpenButton = ( node: HTMLButtonElement | null ): void => {
+		if ( shouldFocusOpenButton.current && node ) {
+			shouldFocusOpenButton.current = false;
+			node.focus();
+		}
+	};
 
 	useEffect( () => {
 		if ( renaming ) {
@@ -146,12 +154,14 @@ function ChatRow( {
 					onKeyDown={ ( event: React.KeyboardEvent ) => {
 						if ( 'Enter' === event.key ) {
 							event.preventDefault();
+							shouldFocusOpenButton.current = true;
 							finish( true );
 						}
 
 						if ( 'Escape' === event.key ) {
 							event.preventDefault();
 							event.stopPropagation();
+							shouldFocusOpenButton.current = true;
 							finish( false );
 						}
 					} }
@@ -164,6 +174,7 @@ function ChatRow( {
 		<li className="ai-workspace__history-row" data-chat-id={ chat.id }>
 			<Button
 				__next40pxDefaultSize
+				ref={ focusOpenButton }
 				className="ai-workspace__history-open"
 				variant="tertiary"
 				isPressed={ isCurrent }
