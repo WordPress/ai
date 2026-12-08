@@ -146,7 +146,13 @@ test.describe( 'Abilities Explorer', () => {
 			await expect( dataRows( page ).first() ).toBeVisible();
 			await expect(
 				page.getByRole( 'table' ).getByRole( 'columnheader' )
-			).toHaveText( [ /^Name/, 'Description', 'Slug', 'Provider' ] );
+			).toHaveText( [
+				/^Name/,
+				'Description',
+				'Slug',
+				'Provider',
+				'Exposed in',
+			] );
 
 			await search( page, 'ai-e2e/' );
 			await expect( dataRows( page ) ).toHaveCount( 2 );
@@ -198,7 +204,12 @@ test.describe( 'Abilities Explorer', () => {
 			await expect( dataRows( page ).first() ).toBeVisible();
 			await expect(
 				page.getByRole( 'table' ).getByRole( 'columnheader' )
-			).toHaveText( [ /^Name/, 'Provider', 'Description' ] );
+			).toHaveText( [
+				/^Name/,
+				'Provider',
+				'Description',
+				'Exposed in',
+			] );
 			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
 
 			await columnMenu( page, 'Name', 'Sort ascending' );
@@ -210,6 +221,7 @@ test.describe( 'Abilities Explorer', () => {
 				'provider',
 				'description',
 				'e2e/slug-length',
+				'surface',
 			] );
 			expect( stored.seenFields ).toEqual( [
 				'name',
@@ -218,6 +230,7 @@ test.describe( 'Abilities Explorer', () => {
 				'provider',
 				'category',
 				'e2e/slug-length',
+				'surface',
 			] );
 			expect( stored.perPage ).toBe( 10 );
 			expect( stored.layout.styles.description.width ).toBe( '35%' );
@@ -238,7 +251,10 @@ test.describe( 'Abilities Explorer', () => {
 			await admin.visitAdminPage( 'tools.php' );
 			await expect(
 				page
-					.locator( '#adminmenu' )
+					.getByRole( 'navigation', {
+						name: 'Main menu',
+						exact: true,
+					} )
 					.getByRole( 'link', { name: 'Abilities Explorer' } )
 			).toBeVisible();
 
@@ -324,10 +340,7 @@ test.describe( 'Abilities Explorer', () => {
 			await expect(
 				dataRows( page )
 					.first()
-					.getByRole( 'cell' )
-					.first()
-					.getByRole( 'link' )
-					.first()
+					.getByRole( 'link', { name: lastName, exact: true } )
 			).toHaveText( lastName );
 		} );
 	} );
@@ -344,7 +357,9 @@ test.describe( 'Abilities Explorer', () => {
 			await columnMenu( page, 'Slug', 'Hide column' );
 			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
 
-			await ( await findRow( page, 'Acme Provider Fixture' ) )
+			await (
+				await findRow( page, 'Acme Provider Fixture' )
+			)
 				.getByRole( 'link', { name: 'View' } )
 				.click();
 			await expect( page ).toHaveURL( /action=view/ );
@@ -360,7 +375,9 @@ test.describe( 'Abilities Explorer', () => {
 			await expect( dataRows( page ).first() ).toBeVisible();
 			await expect( columnHeader( page, 'Slug' ) ).toHaveCount( 0 );
 
-			await ( await findRow( page, 'Acme Provider Fixture' ) )
+			await (
+				await findRow( page, 'Acme Provider Fixture' )
+			)
 				.getByRole( 'link', { name: 'Test' } )
 				.click();
 			await expect( runnerInput( page ) ).toBeVisible();
@@ -393,7 +410,9 @@ test.describe( 'Abilities Explorer', () => {
 						'GET' === request.method() && itemRoute( request.url() )
 				);
 			const openDetail = async () => {
-				await ( await findRow( page, 'Acme Provider Fixture' ) )
+				await (
+					await findRow( page, 'Acme Provider Fixture' )
+				)
 					.getByRole( 'link', { name: 'View' } )
 					.click();
 				await expect(
@@ -464,14 +483,17 @@ test.describe( 'Abilities Explorer', () => {
 			await admin.visitAdminPage( 'tools.php' );
 			await expect(
 				page
-					.locator( '#adminmenu' )
+					.getByRole( 'navigation', {
+						name: 'Main menu',
+						exact: true,
+					} )
 					.getByRole( 'link', { name: 'Abilities Explorer' } )
 			).toHaveCount( 0 );
 
 			await openExplorer( admin, page );
 			await expect(
 				page.getByText(
-					'Sorry, you are not allowed to access this page.'
+					/Sorry, you are not allowed to access this page\.|The requested page does not exist\./
 				)
 			).toBeVisible();
 		} );
@@ -489,7 +511,9 @@ test.describe( 'Abilities Explorer', () => {
 			] );
 
 			await openExplorer( admin, page );
-			await ( await findRow( page, 'Get Environment Info' ) )
+			await (
+				await findRow( page, 'Get Environment Info' )
+			)
 				.getByRole( 'link', { name: 'View' } )
 				.click();
 
@@ -613,9 +637,9 @@ test.describe( 'Abilities Explorer', () => {
 				.getByRole( 'button', { name: 'Invoke Ability' } )
 				.click();
 
-			const panel = page.locator( 'pre' ).filter( {
-				hasText: 'ai_e2e_fixture_failed',
-			} );
+			const panel = page
+				.getByRole( 'main' )
+				.getByText( 'ai_e2e_fixture_failed' );
 			await expect(
 				page.getByRole( 'heading', { name: 'Error', exact: true } )
 			).toBeVisible();
@@ -665,7 +689,9 @@ test.describe( 'Abilities Explorer', () => {
 			const invokeRequest = await invokeSent;
 
 			await page.getByRole( 'link', { name: '← Back to List' } ).click();
-			await ( await findRow( page, 'Failing Fixture' ) )
+			await (
+				await findRow( page, 'Failing Fixture' )
+			)
 				.getByRole( 'link', { name: 'Test' } )
 				.click();
 			await expect(

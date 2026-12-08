@@ -41,8 +41,7 @@ export function useDeveloperFeatureSettings(
 		const store: any = select( coreStore );
 		return {
 			editedRecord: store.getEditedEntityRecord( 'root', 'site' ) as
-				| Record< string, unknown >
-				| undefined,
+				Record< string, unknown > | undefined,
 			isSaving: store.isSavingEntityRecord( 'root', 'site' ) as boolean,
 		};
 	}, [] );
@@ -68,7 +67,7 @@ export function useDeveloperFeatureSettings(
 								: '',
 						model: typeof raw.model === 'string' ? raw.model : '',
 					};
-			  } )()
+				} )()
 			: EMPTY_SETTINGS;
 
 	const save = useCallback(

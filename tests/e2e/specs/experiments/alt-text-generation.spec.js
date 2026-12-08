@@ -57,7 +57,9 @@ const prepareImageBlockInEditor = async (
 	} );
 
 	// Click the Media Library button in the image block.
-	const imageBlock = editor.canvas.locator( '.wp-block-image' ).first();
+	const imageBlock = editor.canvas
+		.getByRole( 'document', { name: 'Block: Image', exact: true } )
+		.first();
 	const mediaLibraryButton = imageBlock
 		.getByRole( 'button', { name: 'Media Library' } )
 		.first();
@@ -111,8 +113,8 @@ test.describe( 'Alt Text Generation Experiment', () => {
 
 		// Ensure the alt text textarea is visible.
 		const altTextarea = page
-			.locator( '#attachment-details-two-column-alt-text' )
-			.first();
+			.getByRole( 'dialog' )
+			.getByLabel( 'Alternative Text', { exact: true } );
 		await expect( altTextarea ).toBeVisible();
 
 		// Ensure it has the generated alt text (value from mocked AI response).
@@ -156,14 +158,14 @@ test.describe( 'Alt Text Generation Experiment', () => {
 			frame.content.mode( 'browse' );
 		} );
 
-		const modal = page.locator( '.media-modal' );
+		const modal = page.getByRole( 'dialog' );
 		await modal.locator( `li[data-id="${ media.id }"]` ).click();
 		await modal
 			.getByRole( 'button', { name: 'Generate', exact: true } )
 			.click();
 
 		await expect(
-			modal.locator( '#attachment-details-alt-text' )
+			modal.getByLabel( 'Alt Text', { exact: true } )
 		).toHaveValue( 'Generated alt text' );
 		expect( requests ).toBe( 1 );
 	} );
@@ -197,7 +199,9 @@ test.describe( 'Alt Text Generation Experiment', () => {
 		} );
 
 		// Click the Media Library button in the image block.
-		const imageBlock = editor.canvas.locator( '.wp-block-image' ).first();
+		const imageBlock = editor.canvas
+			.getByRole( 'document', { name: 'Block: Image', exact: true } )
+			.first();
 		const mediaLibraryButton = imageBlock
 			.getByRole( 'button', { name: 'Media Library' } )
 			.first();
@@ -221,8 +225,8 @@ test.describe( 'Alt Text Generation Experiment', () => {
 
 		// Ensure the alt text textarea is visible.
 		const altTextarea = page
-			.locator( '#attachment-details-alt-text' )
-			.first();
+			.getByRole( 'dialog' )
+			.getByLabel( 'Alt Text', { exact: true } );
 		await expect( altTextarea ).toBeVisible();
 
 		// Ensure it has the generated alt text (value from mocked AI response).
@@ -279,12 +283,12 @@ test.describe( 'Alt Text Generation Experiment', () => {
 
 		// Click the Dismiss button.
 		await page
-			.locator( '.ai-alt-text-controls button', { hasText: 'Dismiss' } )
+			.getByRole( 'button', { name: 'Dismiss', exact: true } )
 			.click();
 
 		// Ensure the generated alt text is not visible.
 		await expect(
-			page.locator( '.ai-alt-text-controls textarea' )
+			page.getByLabel( 'Generated Alt Text', { exact: true } )
 		).not.toBeVisible();
 
 		// Save the post.
@@ -447,7 +451,9 @@ test.describe( 'Alt Text Generation Experiment', () => {
 		} );
 
 		// Click the Media Library button in the image block.
-		const imageBlock = editor.canvas.locator( '.wp-block-image' ).first();
+		const imageBlock = editor.canvas
+			.getByRole( 'document', { name: 'Block: Image', exact: true } )
+			.first();
 		const mediaLibraryButton = imageBlock
 			.getByRole( 'button', { name: 'Media Library' } )
 			.first();
@@ -492,7 +498,10 @@ test.describe( 'Alt Text Generation Experiment', () => {
 		const bulkSelect = page.getByLabel( 'Select bulk action' ).first();
 		await expect( bulkSelect ).toBeVisible();
 		await expect(
-			bulkSelect.locator( 'option[value="wpai_generate_alt_text"]' )
+			bulkSelect.getByRole( 'option', {
+				name: 'Generate Alt Text',
+				exact: true,
+			} )
 		).toHaveCount( 1 );
 	} );
 
@@ -528,16 +537,14 @@ test.describe( 'Alt Text Generation Experiment', () => {
 
 		// After redirect, the progress notice should appear.
 		await expect(
-			page.locator( '.notice p', {
-				hasText: /Generating alt text|Alt text generated/,
-			} )
+			page
+				.getByRole( 'main' )
+				.getByText( /Generating alt text|Alt text generated/ )
 		).toBeVisible( { timeout: 30000 } );
 
 		// Wait for the completion message.
 		await expect(
-			page.locator( '.notice p', {
-				hasText: /Alt text generated/,
-			} )
+			page.getByRole( 'main' ).getByText( /Alt text generated/ )
 		).toBeVisible( { timeout: 60000 } );
 
 		// Verify query args have been stripped from the URL.
@@ -579,9 +586,9 @@ test.describe( 'Alt Text Generation Experiment', () => {
 				.selectOption( 'wpai_generate_alt_text' );
 			await page.getByRole( 'button', { name: 'Apply' } ).first().click();
 
-			const notice = page.locator( '.notice p', {
-				hasText: /Alt text generated/,
-			} );
+			const notice = page
+				.getByRole( 'main' )
+				.getByText( /Alt text generated/ );
 			await expect( notice ).toBeVisible( { timeout: 60000 } );
 
 			const updated = await requestUtils.rest( {
@@ -670,9 +677,7 @@ test.describe( 'Alt Text Generation Experiment', () => {
 
 		// Wait for completion.
 		await expect(
-			page.locator( '.notice p', {
-				hasText: /Alt text generated/,
-			} )
+			page.getByRole( 'main' ).getByText( /Alt text generated/ )
 		).toBeVisible( { timeout: 60000 } );
 
 		// Confirm query args are removed — refreshing should not re-trigger generation.
@@ -707,14 +712,15 @@ test.describe( 'Alt Text Generation Experiment', () => {
 
 		// Wait for completion.
 		await expect(
-			page.locator( '.notice p', {
-				hasText: /Alt text generated/,
-			} )
+			page.getByRole( 'main' ).getByText( /Alt text generated/ )
 		).toBeVisible( { timeout: 60000 } );
 
 		// The links the list table rendered must not carry the bulk trigger
 		// params, otherwise every sort and pagination click re-runs generation.
-		const sortLink = page.locator( 'th#title a' ).first();
+		const sortLink = page
+			.getByRole( 'columnheader' )
+			.getByRole( 'link', { name: /^File\b/ } )
+			.first();
 		await expect( sortLink ).not.toHaveAttribute(
 			'href',
 			/wpai_bulk_alt_text/
@@ -752,7 +758,10 @@ test.describe( 'Alt Text Generation Experiment', () => {
 		const bulkSelect = page.getByLabel( 'Select bulk action' ).first();
 		await expect( bulkSelect ).toBeVisible();
 		await expect(
-			bulkSelect.locator( 'option[value="wpai_generate_alt_text"]' )
+			bulkSelect.getByRole( 'option', {
+				name: 'Generate Alt Text',
+				exact: true,
+			} )
 		).toHaveCount( 0 );
 	} );
 } );

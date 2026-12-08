@@ -275,7 +275,7 @@ export const getPostContentBlockContext = (
 				( clientId ) =>
 					getBlockParentsByBlockName( clientId, 'core/query' )
 						.length === 0
-		  )
+			)
 		: undefined;
 
 	return {

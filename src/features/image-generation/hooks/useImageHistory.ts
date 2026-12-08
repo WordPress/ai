@@ -80,7 +80,7 @@ export function useImageHistory(): UseImageHistoryReturn {
 	);
 
 	const activeEntry =
-		historyIndex >= 0 ? history[ historyIndex ] ?? null : null;
+		historyIndex >= 0 ? ( history[ historyIndex ] ?? null ) : null;
 	const canGoBack = historyIndex > 0;
 	const canGoForward = historyIndex < history.length - 1;
 

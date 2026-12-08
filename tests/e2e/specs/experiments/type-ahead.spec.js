@@ -9,6 +9,7 @@ const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
 const {
 	disableExperiment,
 	enableExperiment,
+	openListView,
 } = require( '../../utils/helpers' );
 
 test.describe( 'Type-ahead Text Experiment', () => {
@@ -109,6 +110,33 @@ test.describe( 'Type-ahead Text Experiment', () => {
 		).toBeVisible();
 	} );
 
+	test( 'Can request a suggestion while List View is open', async ( {
+		admin,
+		editor,
+		page,
+		pageUtils,
+	} ) => {
+		await enableExperiment( admin, page, 'Type-ahead Text' );
+		await admin.createNewPost();
+		await editor.insertBlock( {
+			name: 'core/paragraph',
+			attributes: { content: 'This paragraph needs more text.' },
+		} );
+
+		// List View rows have the same `data-block` attribute as the blocks.
+		await openListView( page );
+
+		await editor.canvas
+			.getByRole( 'document', { name: 'Block: Paragraph' } )
+			.click( { position: { x: 5, y: 5 } } );
+
+		await pageUtils.pressKeys( 'access+g' );
+
+		await expect( editor.canvas.getByRole( 'status' ) ).toHaveText(
+			/This is a test suggestion\./
+		);
+	} );
+
 	test( 'Sends one request for a paragraph nested in other blocks', async ( {
 		admin,
 		editor,
@@ -166,6 +194,40 @@ test.describe( 'Type-ahead Text Experiment', () => {
 			/This is a test suggestion\./
 		);
 		expect( requests ).toBe( 1 );
+	} );
+
+	test( 'Adds no space before a suggestion in a language written without spaces', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await enableExperiment( admin, page, 'Type-ahead Text' );
+
+		await page.route(
+			/\/wp-abilities\/v1\/abilities\/ai\/type-ahead\/run/,
+			( route ) =>
+				route.fulfill( {
+					json: { suggestion: 'いいですね。', confidence: 1 },
+				} )
+		);
+
+		await admin.createNewPost();
+		await editor.insertBlock( {
+			name: 'core/paragraph',
+			attributes: { content: '今日は天気が' },
+		} );
+
+		const paragraph = editor.canvas.getByRole( 'document', {
+			name: 'Block: Paragraph',
+		} );
+		await paragraph.click();
+
+		await expect( editor.canvas.getByRole( 'status' ) ).toHaveText(
+			'いいですね。'
+		);
+		await page.keyboard.press( 'Tab' );
+
+		await expect( paragraph ).toHaveText( '今日は天気がいいですね。' );
 	} );
 
 	test( 'Ensure the Type-ahead Text Experiment UI is not visible when the experiment is disabled', async ( {

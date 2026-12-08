@@ -123,7 +123,7 @@ export default function TextToSpeechPanel(): React.JSX.Element {
 						__( 'Generating audio… (%1$d of %2$d)', 'ai' ),
 						status.done,
 						status.total
-				  )
+					)
 				: __( 'Generating audio…', 'ai' );
 	}
 

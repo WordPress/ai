@@ -150,7 +150,8 @@ export default function TitleToolbar( {
 			const message =
 				typeof error === 'string'
 					? error
-					: error?.message ?? __( 'Failed to generate title.', 'ai' );
+					: ( error?.message ??
+						__( 'Failed to generate title.', 'ai' ) );
 			dispatch( noticesStore ).createErrorNotice( message, {
 				id: NOTICE_ID,
 				isDismissible: true,
@@ -180,7 +181,8 @@ export default function TitleToolbar( {
 			const message =
 				typeof error === 'string'
 					? error
-					: error?.message ?? __( 'Failed to generate title.', 'ai' );
+					: ( error?.message ??
+						__( 'Failed to generate title.', 'ai' ) );
 			dispatch( noticesStore ).createErrorNotice( message, {
 				id: NOTICE_ID,
 				isDismissible: true,

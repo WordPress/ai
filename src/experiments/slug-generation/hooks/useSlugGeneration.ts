@@ -188,8 +188,8 @@ export function useSlugGeneration( {
 				const message =
 					typeof error === 'string'
 						? error
-						: error?.message ??
-						  __( 'Failed to generate slug.', 'ai' );
+						: ( error?.message ??
+							__( 'Failed to generate slug.', 'ai' ) );
 
 				dispatch( noticesStore ).createErrorNotice( message, {
 					id: noticeId,

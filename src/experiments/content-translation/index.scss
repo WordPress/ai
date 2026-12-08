@@ -32,6 +32,7 @@
 	}
 
 	&__description {
-		color: var(--wpds-color-fg-content-neutral-weak, #757575);
+		// @todo Drop fallback when WP7.0 is no longer supported.
+		color: var(--wpds-color-foreground-content-neutral-weak, var(--wpds-color-fg-content-neutral-weak, #757575));
 	}
 }

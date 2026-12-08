@@ -312,6 +312,17 @@ abstract class Abstract_Feature implements Feature {
 	}
 
 	/**
+	 * Gets the condition under which the developer-mode model picker is disabled.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array{field: string, equals: string, note: string}|null The lock, or null when the picker is never disabled.
+	 */
+	public function get_developer_settings_lock(): ?array {
+		return null;
+	}
+
+	/**
 	 * Gets a summary of when the feature runs, what it sends, and how many requests it makes.
 	 *
 	 * @since 1.5.0
@@ -360,15 +371,20 @@ abstract class Abstract_Feature implements Feature {
 	 * namespaced option name.
 	 *
 	 * @since 0.7.0
+	 * @since x.x.x Added the `edit`, `visibleWhen`, `disabledWhen` and `props` keys; `type` is optional with `edit`.
 	 *
 	 * @return array<int, array{
 	 *   id: string,
 	 *   label: string,
-	 *   type: string,
+	 *   type?: string,
 	 *   description?: string,
 	 *   default?: mixed,
 	 *   elements?: list<array{value: string, label: string}>,
 	 *   isValid?: array{min?: int, max?: int},
+	 *   edit?: string,
+	 *   visibleWhen?: array{field: string, equals: string},
+	 *   disabledWhen?: array{field: string, equals: string, note?: string},
+	 *   props?: array<string, mixed>,
 	 * }> Array of field definitions matching the DataForm Field shape.
 	 */
 	public function get_settings_fields(): array {
@@ -379,24 +395,40 @@ abstract class Abstract_Feature implements Feature {
 	 * Gets field definitions with fully resolved option names.
 	 *
 	 * Transforms the short field IDs from get_settings_fields() into
-	 * full WordPress option names suitable for the REST API and frontend.
+	 * full WordPress option names suitable for the REST API and frontend,
+	 * including the fields named by `visibleWhen` and `disabledWhen`.
 	 *
 	 * @since 0.7.0
+	 * @since x.x.x Resolves the `visibleWhen` and `disabledWhen` field IDs.
 	 *
 	 * @return array<int, array{
 	 *   id: string,
 	 *   label: string,
-	 *   type: string,
+	 *   type?: string,
 	 *   description?: string,
 	 *   default?: mixed,
 	 *   elements?: list<array{value: string, label: string}>,
 	 *   isValid?: array{min?: int, max?: int},
+	 *   edit?: string,
+	 *   visibleWhen?: array{field: string, equals: string},
+	 *   disabledWhen?: array{field: string, equals: string, note?: string},
+	 *   props?: array<string, mixed>,
 	 * }> Array of field definitions with full option names.
 	 */
 	public function get_settings_fields_metadata(): array {
 		$fields = $this->get_settings_fields();
 		foreach ( $fields as &$field ) {
 			$field['id'] = static::get_field_option_name( $field['id'] );
+
+			if ( isset( $field['visibleWhen']['field'] ) ) {
+				$field['visibleWhen']['field'] = static::get_field_option_name( $field['visibleWhen']['field'] );
+			}
+
+			if ( ! isset( $field['disabledWhen']['field'] ) ) {
+				continue;
+			}
+
+			$field['disabledWhen']['field'] = static::get_field_option_name( $field['disabledWhen']['field'] );
 		}
 		unset( $field );
 		return $fields;
@@ -454,9 +486,51 @@ abstract class Abstract_Feature implements Feature {
 
 			$meta[ Feature_Access::ABILITY_META_KEY ] = static::get_id();
 			$args['meta']                             = $meta;
+			$args                                     = self::with_permission_result_filter( $name, $args );
 		}
 
 		return wp_register_ability( $name, $args );
+	}
+
+	/**
+	 * Back-fills the core `wp_ability_permission_result` filter for an ability registered from args.
+	 *
+	 * Abstract_Ability does this for its own subclasses; an ability registered from a plain
+	 * permission callback would otherwise skip feature access on WordPress before 7.1.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string               $name The ability name.
+	 * @param array<string, mixed> $args The ability registration args.
+	 * @return array<string, mixed> The args, with the callback wrapped when needed.
+	 */
+	private static function with_permission_result_filter( string $name, array $args ): array {
+		if ( version_compare( get_bloginfo( 'version' ), '7.1-alpha', '>=' ) ) {
+			return $args;
+		}
+
+		$class = $args['ability_class'] ?? null;
+
+		if ( is_string( $class ) && is_a( $class, Abstract_Ability::class, true ) ) {
+			return $args;
+		}
+
+		$callback = $args['permission_callback'] ?? null;
+
+		if ( ! is_callable( $callback ) ) {
+			return $args;
+		}
+
+		$args['permission_callback'] = static function ( ...$params ) use ( $name, $callback ) {
+			$result = call_user_func_array( $callback, array_values( $params ) );
+
+			/** This filter is documented in wp-includes/abilities-api/class-wp-ability.php */
+			$filtered = apply_filters( 'wp_ability_permission_result', $result, $name, $params[0] ?? null, wp_get_ability( $name ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Back-fills the core hook on WordPress < 7.1.
+
+			return is_bool( $filtered ) || is_wp_error( $filtered ) ? $filtered : false;
+		};
+
+		return $args;
 	}
 
 	/**

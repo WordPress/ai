@@ -83,7 +83,7 @@ export async function reviewSingleBlock(
 					content,
 					block.clientId,
 					BLOCK_PLACEHOLDER
-			  )
+				)
 			: content;
 
 	// Prepare a bounded context around the placeholder.
@@ -112,7 +112,7 @@ export async function reviewSingleBlock(
 			postId,
 			result.suggestions,
 			isSingleThread
-				? noteIds[ 0 ] ?? null
+				? ( noteIds[ 0 ] ?? null )
 				: findAiThreadId( noteIds, pendingNotes )
 		);
 		return isCreated ? result.suggestions.length : null;

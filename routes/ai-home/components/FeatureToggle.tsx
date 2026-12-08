@@ -19,7 +19,8 @@ import {
 	AccessControlSettings,
 	AccessRestrictedNotice,
 } from './AccessControlSettings';
-import { DeveloperSettings } from './DeveloperSettings';
+import { DeveloperSettings, useIsDeveloperLocked } from './DeveloperSettings';
+import type { DeveloperLock } from './DeveloperSettings';
 import { ConnectorApprovalNotice } from './ConnectorApprovalNotice';
 import { FeatureToggleControl } from './FeatureToggleText';
 import type { FeatureUsage } from './FeatureToggleText';
@@ -29,6 +30,7 @@ type AISettings = Record< string, boolean >;
 type FeatureToggleProps = DataFormControlProps< AISettings > & {
 	featureId?: string;
 	capability?: string;
+	developerLock?: DeveloperLock | null;
 	usage?: FeatureUsage | null;
 	docsUrl?: string;
 	supportsAccessControl?: boolean;
@@ -55,6 +57,7 @@ const AI_PLUGIN = 'ai/ai.php';
  * @param {FeatureUsage}                   props.usage                 When the feature runs, what it sends, and how many requests it makes.
  * @param {string}                         props.docsUrl               URL of the feature's documentation.
  * @param {boolean}                        props.supportsAccessControl Whether access control applies.
+ * @param {DeveloperLock}                  props.developerLock         When set, the condition that disables the developer model selects.
  * @return {React.JSX.Element} The component.
  */
 export function FeatureToggle( {
@@ -63,12 +66,14 @@ export function FeatureToggle( {
 	onChange,
 	featureId,
 	capability = 'text_generation',
+	developerLock = null,
 	usage,
 	docsUrl,
 	supportsAccessControl = false,
 }: FeatureToggleProps ): React.JSX.Element {
 	const checked = !! field.getValue( { item: data } );
 	const isDeveloperMode = useDeveloperModeContext();
+	const isDeveloperLocked = useIsDeveloperLocked( developerLock );
 	const isAccessControlMode = useAccessControlModeContext();
 	const { createErrorNotice } = useDispatch( noticesStore );
 
@@ -154,6 +159,8 @@ export function FeatureToggle( {
 				<DeveloperSettings
 					featureId={ resolvedFeatureId }
 					capability={ capability }
+					disabled={ isDeveloperLocked }
+					disabledNote={ developerLock?.note }
 				/>
 			) }
 			{ checked && resolvedFeatureId === 'internal-links' && (

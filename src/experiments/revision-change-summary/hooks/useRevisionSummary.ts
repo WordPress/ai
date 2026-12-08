@@ -92,7 +92,7 @@ export function useRevisionSummary(
 					isLoading: false,
 					error: null,
 					result: null,
-			  };
+				};
 
 	const generate = useCallback( async () => {
 		if ( ! key || ! revisionId || isRunning.current ) {
