@@ -366,6 +366,10 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * to the prompt builder. Falls back to the supplied model preference list when no override
 	 * is saved.
 	 *
+	 * If the saved model can't be loaded (e.g. its provider plugin was deactivated), the saved
+	 * provider is still enforced, so the request never moves to a different provider: it uses
+	 * another model of that provider, or fails with a WP_Error when the provider is gone.
+	 *
 	 * @since 0.9.0
 	 *
 	 * @param \WP_AI_Client_Prompt_Builder $prompt_builder The prompt builder.
@@ -379,20 +383,25 @@ abstract class Abstract_Ability extends WP_Ability {
 		$model    = $config['model'];
 
 		if ( $provider && $model ) {
-			$prompt_builder->using_model(
-				AiClient::defaultRegistry()->getProviderModel( $provider, $model )
-			);
-		} else {
-			if ( $provider ) {
-				$prompt_builder->using_provider( $provider );
+			try {
+				return $prompt_builder->using_model(
+					AiClient::defaultRegistry()->getProviderModel( $provider, $model )
+				);
+			} catch ( \Throwable $e ) {
+				// Saved model unavailable: fall through and keep the saved provider.
+				unset( $e );
 			}
-
-			if ( empty( $fallback_models ) ) {
-				$fallback_models = get_preferred_models_for_text_generation();
-			}
-
-			$prompt_builder->using_model_preference( ...$fallback_models );
 		}
+
+		if ( $provider ) {
+			$prompt_builder->using_provider( $provider );
+		}
+
+		if ( empty( $fallback_models ) ) {
+			$fallback_models = get_preferred_models_for_text_generation();
+		}
+
+		$prompt_builder->using_model_preference( ...$fallback_models );
 
 		return $prompt_builder;
 	}

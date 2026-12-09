@@ -753,6 +753,29 @@ class Comment_AnalysisTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that get_prompt_builder() returns a WP_Error instead of a fatal error
+	 * when the saved provider is no longer registered.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_prompt_builder_returns_wp_error_when_saved_provider_is_unavailable() {
+		$option_name = 'wpai_feature_' . Comment_Moderation::get_id() . '_field_developer';
+		update_option(
+			$option_name,
+			array(
+				'provider' => 'deactivated-provider',
+				'model'    => 'some-model',
+			)
+		);
+
+		$result = $this->invoke_ability_method( 'get_prompt_builder', array( 'Some comment content.' ) );
+
+		delete_option( $option_name );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+	}
+
+	/**
 	 * Test that analyze_comment_by_id() stores the value_score in comment meta.
 	 *
 	 * @since 1.4.0
