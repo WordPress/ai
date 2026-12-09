@@ -6,9 +6,9 @@ import React from 'react';
 /**
  * WordPress dependencies
  */
+import { Stack } from '@wordpress/ui';
 import { addFilter } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
-import { Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
