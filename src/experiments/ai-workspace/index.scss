@@ -370,7 +370,8 @@ body.ai-workspace-frame {
 .ai-workspace__message {
 	margin: 0;
 
-	p {
+	// Nested Markdown paragraphs manage their own spacing.
+	> p {
 		margin: 0;
 	}
 }
@@ -480,6 +481,10 @@ body.ai-workspace-frame {
 
 	> * + * {
 		margin-block-start: var(--wpds-dimension-gap-md);
+	}
+
+	> p + p {
+		margin-block-start: var(--wpds-dimension-gap-sm);
 	}
 }
 
