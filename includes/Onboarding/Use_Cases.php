@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI\Onboarding
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -21,14 +21,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Defines the use cases a site owner can choose in the Get started guide.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Use_Cases {
 
 	/**
 	 * The feature registry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Features\Registry
 	 */
@@ -37,7 +37,7 @@ final class Use_Cases {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Features\Registry $registry The feature registry.
 	 */
@@ -48,7 +48,7 @@ final class Use_Cases {
 	/**
 	 * Returns the use cases, limited to the features that are registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array{
 	 *   id: string,
@@ -178,7 +178,7 @@ final class Use_Cases {
 		 * "comment checks". A use case's optional `suggestion` is the sentence
 		 * Wapuu uses when suggesting it as the place to start.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param list<array<string, mixed>> $use_cases The use case definitions.
 		 */
@@ -231,7 +231,7 @@ final class Use_Cases {
 	/**
 	 * Returns every ID that can be stored as a chosen use case or add-on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> Use case and add-on IDs.
 	 */
@@ -254,7 +254,7 @@ final class Use_Cases {
 	/**
 	 * Normalizes an add-on definition.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed               $addon    The raw add-on definition.
 	 * @param array<string, bool> $used_ids IDs that are already taken.
@@ -287,7 +287,7 @@ final class Use_Cases {
 	/**
 	 * Normalizes a "try it" pointer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $pointer The raw pointer definition.
 	 * @return array{label: string, description: string, url: string, linkText: string}|null
@@ -315,7 +315,7 @@ final class Use_Cases {
 	/**
 	 * Keeps the feature IDs that are registered and can run on this site, in the order given.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $feature_ids The raw feature IDs.
 	 * @return list<string> Registered feature IDs.
@@ -349,7 +349,7 @@ final class Use_Cases {
 	/**
 	 * Checks whether the site has what a tool needs before it can do anything.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $feature_id The feature ID.
 	 * @return bool Whether the tool can run on this site.
@@ -365,7 +365,7 @@ final class Use_Cases {
 	/**
 	 * Returns the value when it is a string, or an empty string otherwise.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The value to check.
 	 * @return string The string value.

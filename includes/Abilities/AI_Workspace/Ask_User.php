@@ -23,14 +23,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Ask_User {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -39,7 +39,7 @@ final class Ask_User {
 	/**
 	 * Longest question, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -48,7 +48,7 @@ final class Ask_User {
 	/**
 	 * Fewest choices a question may offer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -57,7 +57,7 @@ final class Ask_User {
 	/**
 	 * Most choices a question may offer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -66,7 +66,7 @@ final class Ask_User {
 	/**
 	 * Longest choice, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -75,7 +75,7 @@ final class Ask_User {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The registration args.
 	 */
@@ -110,7 +110,7 @@ final class Ask_User {
 	/**
 	 * Permission callback for the ability; matches who may use the workspace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True when the request may proceed.
@@ -126,7 +126,7 @@ final class Ask_User {
 	 *
 	 * Choices are trimmed to match the exact text the composer sends on click.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array<string, mixed>|\WP_Error The question and choices, or an error.
@@ -153,7 +153,7 @@ final class Ask_User {
 	/**
 	 * Returns the ability's input schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The input schema.
 	 */
@@ -189,7 +189,7 @@ final class Ask_User {
 	/**
 	 * Returns the ability's output schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output schema.
 	 */

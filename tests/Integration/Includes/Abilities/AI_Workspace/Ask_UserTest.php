@@ -16,7 +16,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
 /**
  * Ask_User test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Abilities\AI_Workspace\Ask_User
  */
@@ -25,7 +25,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -34,7 +34,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -48,7 +48,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -65,7 +65,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		Turn_Context::leave();
@@ -82,7 +82,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * Returns the registered ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WP_Ability The ability.
 	 */
@@ -97,7 +97,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * Runs the ability as an administrator inside a workspace turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $input The ability input.
 	 * @return mixed The ability result.
@@ -112,7 +112,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * Returns inputs the schema refuses: blank text, or no choices at all.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: array<string, mixed>}> The invalid inputs.
 	 */
@@ -144,7 +144,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_invalid_inputs
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $input The invalid input.
 	 */
@@ -158,7 +158,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * Outside a workspace turn there is nobody to answer, so the ability refuses.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_refuses_outside_a_workspace_turn(): void {
 		wp_set_current_user( self::$user_ids['administrator'] );
@@ -177,7 +177,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	/**
 	 * It asks for the capability the workspace already requires, and no other.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_requires_the_workspace_capability(): void {
 		$ability = $this->ability();
@@ -194,7 +194,7 @@ class Ask_UserTest extends WP_UnitTestCase {
 	 *
 	 * MCP exposure reads `mcp.public`, not `show_in_rest`, so both are checked.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_is_hidden_from_rest_and_mcp_and_read_only(): void {
 		$meta = $this->ability()->get_meta();

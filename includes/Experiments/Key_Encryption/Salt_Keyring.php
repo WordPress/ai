@@ -15,21 +15,21 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Unwraps a Secrets API root key that was wrapped under `LOGGED_IN_KEY . LOGGED_IN_SALT`.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Salt_Keyring extends \WP_Secrets_Keyring {
 
 	/**
 	 * The placeholder `wp-config-sample.php` ships for every key and salt.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const PLACEHOLDER = 'put your unique phrase here';
 
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $key_material Raw key material to protect.
 	 * @return \WP_Error Always, since this keyring is read-only.
@@ -46,7 +46,7 @@ final class Salt_Keyring extends \WP_Secrets_Keyring {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $wrapped The wrapped root key.
 	 * @return string|\WP_Error The raw root key, or an error if it was not wrapped under the salts.
@@ -79,7 +79,7 @@ final class Salt_Keyring extends \WP_Secrets_Keyring {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function get_key_source(): string {
 		return 'LOGGED_IN_KEY . LOGGED_IN_SALT';
@@ -88,7 +88,7 @@ final class Salt_Keyring extends \WP_Secrets_Keyring {
 	/**
 	 * Derives the key the Secrets API used when `WP_SECRETS_KEY` was not defined.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string|null The 32-byte key, or null when the salts are not usable.
 	 */
@@ -108,7 +108,7 @@ final class Salt_Keyring extends \WP_Secrets_Keyring {
 	/**
 	 * Returns the error for a root key this keyring cannot unwrap.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function unavailable(): \WP_Error {
 		return new \WP_Error(

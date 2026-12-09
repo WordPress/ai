@@ -767,7 +767,7 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Access control policies are site-specific and must never travel in exports.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_export_excludes_access_control_settings(): void {
 		update_option( Feature_Access::enabled_option( 'io-test-feature' ), true );
@@ -791,7 +791,7 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 	 * Unset roles mean "no role restriction", so the settings endpoint must
 	 * report them as null and must be able to return them to unset.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_roles_setting_round_trips_null_as_unset(): void {
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound

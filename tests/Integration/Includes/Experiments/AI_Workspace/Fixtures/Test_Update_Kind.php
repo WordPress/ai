@@ -14,14 +14,14 @@ use WordPress\AI\Experiments\AI_Workspace\Proposal_Kind;
 /**
  * Provides a minimal kind for the generic proposal flow and the kinds filter.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Test_Update_Kind implements Proposal_Kind {
 
 	/**
 	 * The kind name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -30,7 +30,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * The propose ability this kind declares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -39,7 +39,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * The instruction sentence this kind contributes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -48,7 +48,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * The snapshot a new item is given.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -57,7 +57,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * Whether this kind changes existing things.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var bool
 	 */
@@ -66,7 +66,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * The one-based position of the selected item to throw on, or 0 for none.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -75,7 +75,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * The values each write was asked to make, keyed by item key.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, string>
 	 */
@@ -84,7 +84,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool $update Optional. Whether the kind is an update kind. Default true.
 	 */
@@ -95,7 +95,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * Adds this kind to every proposal store through the kinds filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return callable The filter callback, for removal.
 	 */
@@ -114,7 +114,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * Registers the kind's propose ability, as a later unit's propose class would.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function register_ability(): void {
 		global $wp_current_filter;
@@ -177,7 +177,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * Unregisters the kind's propose ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function unregister_ability(): void {
 		if ( ! wp_has_ability( self::ABILITY ) ) {
@@ -291,7 +291,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 	/**
 	 * Builds one item outcome.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $key     The item key.
 	 * @param string $outcome The outcome name.

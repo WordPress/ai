@@ -21,14 +21,14 @@ defined( 'ABSPATH' ) || exit;
  * The capability gate is input-free on purpose: content permission callbacks need input, so
  * `check_permissions()` with null would deny everything. Execute-time checks remain the authority.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Tool_Selector {
 
 	/**
 	 * Scope in which the assistant may call tools.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -37,7 +37,7 @@ final class Tool_Selector {
 	/**
 	 * Scope in which no tools are declared at all.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -46,7 +46,7 @@ final class Tool_Selector {
 	/**
 	 * Reason code returned when no ability is registered as a candidate.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -55,7 +55,7 @@ final class Tool_Selector {
 	/**
 	 * Reason code returned when site code or the owner removed every candidate.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -64,7 +64,7 @@ final class Tool_Selector {
 	/**
 	 * Reason code returned when every candidate failed the capability check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -73,7 +73,7 @@ final class Tool_Selector {
 	/**
 	 * Reason code returned when the scope itself declares no tools.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -82,7 +82,7 @@ final class Tool_Selector {
 	/**
 	 * The ability that searches site content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -91,7 +91,7 @@ final class Tool_Selector {
 	/**
 	 * The ability that reads full post bodies by ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -100,7 +100,7 @@ final class Tool_Selector {
 	/**
 	 * Answers the admission questions the candidate list is built from.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Tool_Policy
 	 */
@@ -109,7 +109,7 @@ final class Tool_Selector {
 	/**
 	 * Candidate names the `wpai_workspace_tool_candidates` filter removed on the last build.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -118,7 +118,7 @@ final class Tool_Selector {
 	/**
 	 * Candidate names the effect-class check dropped on the last build.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -127,7 +127,7 @@ final class Tool_Selector {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Tool_Policy|null    $policy    Optional. The admission policy. Default a new instance.
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Store|null $proposals Optional. The proposal store whose kinds are offered. Default a new instance.
@@ -140,7 +140,7 @@ final class Tool_Selector {
 	/**
 	 * Candidate abilities, mapped to the coarse capability each one requires.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, string>
 	 */
@@ -157,7 +157,7 @@ final class Tool_Selector {
 	/**
 	 * The proposal store, whose kinds supply the propose abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
 	 */
@@ -166,7 +166,7 @@ final class Tool_Selector {
 	/**
 	 * Returns the curated floor: the reads, each proposal kind's propose ability, and the question tool.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, string> Map of ability name to required capability.
 	 */
@@ -188,7 +188,7 @@ final class Tool_Selector {
 	 * Order matters: floor, policy additions, filter, owner removals (last word), then the effect-class check
 	 * (the floor is exempt, since propose abilities are not read-only).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, string> Map of ability name to required capability.
 	 */
@@ -208,7 +208,7 @@ final class Tool_Selector {
 		/**
 		 * Filters the abilities the AI Workspace may declare to the model.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param array<string, string> $candidates Map of ability name to coarse capability; empty means any logged-in user.
 		 */
@@ -259,7 +259,7 @@ final class Tool_Selector {
 	/**
 	 * Returns the names the candidates filter removed on the last build.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The removed ability names.
 	 */
@@ -270,7 +270,7 @@ final class Tool_Selector {
 	/**
 	 * Returns the names the effect-class check dropped on the last build.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The dropped ability names.
 	 */
@@ -281,7 +281,7 @@ final class Tool_Selector {
 	/**
 	 * Returns the ability names the policy admits on this WordPress.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The admitted ability names.
 	 */
@@ -327,7 +327,7 @@ final class Tool_Selector {
 	 *
 	 * Fails open for the curated floor and for unregistered names, which `get_tool_names()` drops anyway.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                $ability_name The candidate ability name.
 	 * @param array<string, string> $curated      The curated floor, from {@see self::curated_candidates()}.
@@ -359,7 +359,7 @@ final class Tool_Selector {
 	/**
 	 * Returns the ability names to declare for a scope.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $scope The conversation scope.
 	 * @return list<string> The ability names to declare.
@@ -389,7 +389,7 @@ final class Tool_Selector {
 	/**
 	 * Reports whether the current user clears a candidate's coarse capability; empty means any logged-in user.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $capability The coarse capability, or an empty string.
 	 * @return bool True when the ability may be declared to the model.
@@ -410,7 +410,7 @@ final class Tool_Selector {
 	/**
 	 * Explains why a scope declared no tools.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $scope The conversation scope.
 	 * @return string One of the REASON_* constants.

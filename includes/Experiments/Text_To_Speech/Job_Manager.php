@@ -109,7 +109,7 @@ class Job_Manager {
 	/**
 	 * Every post meta key the experiment writes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var list<string>
 	 */
 	public const META_KEYS = array( // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- This is used as an array const.
@@ -721,7 +721,7 @@ class Job_Manager {
 	/**
 	 * Returns the post title without the "Protected:" and "Private:" prefixes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $post_id The post ID.
 	 * @return string The post title.

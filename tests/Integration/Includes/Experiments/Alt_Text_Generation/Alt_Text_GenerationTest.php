@@ -587,7 +587,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	 * Tests that update_alt_text_field() hands the attachment alt text field
 	 * to the plugin's script module (WordPress 7.2+).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_update_alt_text_field_hands_the_alt_text_field_to_the_script_module(): void {
 		if ( ! function_exists( 'wp_update_entity_fields' ) ) {

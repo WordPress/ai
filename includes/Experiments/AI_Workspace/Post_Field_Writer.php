@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Post_Field_Writer implements Proposal_Kind {
 
@@ -33,7 +33,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * The kind name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -42,7 +42,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * Operation name recorded on every log row this class writes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -51,7 +51,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * The longest title that may be proposed, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -60,7 +60,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * The fields an item may change, mapped to their post column.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, string>
 	 */
@@ -73,7 +73,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * The post type feature each field needs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, string>
 	 */
@@ -86,7 +86,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function name(): string {
 		return self::KIND;
@@ -95,7 +95,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function max_items(): int {
 		return Proposal_Store::MAX_ITEMS;
@@ -104,7 +104,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function ability(): string {
 		return Propose_Post_Changes::ABILITY;
@@ -115,7 +115,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	 *
 	 * Each item is also checked against `edit_post` for its own post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function capability(): string {
 		return 'edit_posts';
@@ -124,7 +124,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function instruction(): string {
 		return __( 'To change the title, excerpt or content of an existing post, call the post changes tool with one item per field, each with the post ID, the field and its complete new value; the person sees the current value next to yours and approves it, and proposing it also ends your turn. A change to a published post goes live as soon as it is approved. Before changing a post\'s content, read the post with the read content bodies tool and "raw": true, then propose the complete block markup from its "content_raw", changed only where the person asked; never rebuild content from the plain-text body, which has lost its blocks.', 'ai' );
@@ -133,7 +133,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function is_update(): bool {
 		return true;
@@ -142,7 +142,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function accepts_edits(): bool {
 		return true;
@@ -151,7 +151,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function log_operation(): string {
 		return self::LOG_OPERATION;
@@ -160,7 +160,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * Normalizes and validates one proposed field change.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $item The raw item.
 	 * @return array<string, string>|\WP_Error The normalized item, or an error.
@@ -274,7 +274,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	 *
 	 * The current value is read live, so the card shows the post as it is now.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function present_item( array $item ): array {
 		$post  = $this->item_post( $item );
@@ -297,7 +297,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * Writes one field change.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item            The proposal item.
 	 * @param string               $proposal_id     The proposal ID.
@@ -388,7 +388,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	 *
 	 * Otherwise kses on save would strip, e.g., an iframe from content when only the title changed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post   The post being written.
 	 * @param string   $column The column being written.
@@ -425,7 +425,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	 *
 	 * Compares parsed tokens, not bytes, since kses re-serializes markup it keeps (`<img/>` to `<img />`).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $content The stored content.
 	 * @return bool True when kses would remove something.
@@ -446,7 +446,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * Reads markup as a list of tokens that ignores how it is serialized.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $html The markup.
 	 * @return list<array<int, mixed>>|null The tokens, or null when the markup could not be read to its end.
@@ -518,7 +518,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * Sanitizes and validates a proposed value for a field.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $field The field.
 	 * @param string $value The raw value.
@@ -573,7 +573,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * Builds one item outcome; content is reported by length only, to keep the model's context small.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item          The proposal item.
 	 * @param string               $outcome       The outcome name.
@@ -611,7 +611,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function deselected_outcome( array $item ): array {
 		return $this->outcome( $item, 'deselected', '', '' );
@@ -620,7 +620,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function log_details( array $item ): array {
 		$post = $this->item_post( $item );
@@ -636,7 +636,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * Returns a post's current raw value for a field.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post  The post.
 	 * @param string   $field The field, one of {@see self::FIELDS}.
@@ -651,7 +651,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	/**
 	 * Returns the post an item names, read fresh.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item The stored item.
 	 * @return \WP_Post|null The post, or null.
