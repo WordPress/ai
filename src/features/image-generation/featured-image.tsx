@@ -6,9 +6,9 @@ import React from 'react';
 /**
  * WordPress dependencies
  */
-import { createElement } from '@wordpress/element';
 import { addFilter } from '@wordpress/hooks';
 import { __ } from '@wordpress/i18n';
+import { Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -32,12 +32,12 @@ function wrapPostFeaturedImage(
 	}
 
 	return function ( props: any ) {
-		return createElement(
-			React.Fragment,
-			{},
-			<GenerateFeaturedImage />,
-			createElement( OriginalComponent, props ),
-			<AILabel label={ __( 'AI Generated Featured Image', 'ai' ) } />
+		return (
+			<Stack direction="column" gap="md">
+				<GenerateFeaturedImage />
+				<OriginalComponent { ...props } />
+				<AILabel label={ __( 'AI Generated Featured Image', 'ai' ) } />
+			</Stack>
 		);
 	};
 }
