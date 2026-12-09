@@ -26,6 +26,7 @@ const GLOBAL_NAME = 'AiWorkspaceRenderHtml';
  * The modules the renderer needs, keyed by the specifier `render-html.ts` imports them with.
  */
 const MODULES: Record< string, string > = {
+	'@wordpress/autop': require.resolve( '@wordpress/autop' ),
 	'./render-markdown': 'render-markdown.ts',
 	'./render-html': 'render-html.ts',
 };
@@ -44,7 +45,7 @@ function bundle(): string {
 	const definitions = Object.entries( MODULES )
 		.map( ( [ specifier, file ] ) => {
 			const { outputText } = ts.transpileModule(
-				readFileSync( path.join( directory, file ), 'utf8' ),
+				readFileSync( path.resolve( directory, file ), 'utf8' ),
 				{
 					compilerOptions: {
 						module: ts.ModuleKind.CommonJS,
@@ -223,7 +224,7 @@ test.describe( 'AI Workspace post markup renderer', () => {
 		).toEqual( [] );
 	} );
 
-	test( 'preserves line breaks in plain text without treating it as markdown', async ( {
+	test( 'preserves paragraphs and line breaks in plain text without treating it as markdown', async ( {
 		page,
 	} ) => {
 		expect(
@@ -237,11 +238,57 @@ test.describe( 'AI Workspace post markup renderer', () => {
 				children: [
 					{ type: 'text', value: 'First **line**' },
 					{ type: 'break' },
-					{ type: 'text', value: 'Second & third' },
-					{ type: 'break' },
-					{ type: 'break' },
-					{ type: 'text', value: 'Last line' },
+					{ type: 'text', value: ' Second & third' },
 				],
+			},
+			{
+				type: 'paragraph',
+				children: [ { type: 'text', value: 'Last line' } ],
+			},
+		] );
+	} );
+
+	test( 'preserves paragraph and line breaks around inline HTML in classic content', async ( {
+		page,
+	} ) => {
+		const blocks = await render(
+			page,
+			'First <strong>bold</strong> line\nsecond line\n\nAnother <em>paragraph</em>.'
+		);
+
+		expect( blocks.map( ( node ) => node.type ) ).toEqual( [
+			'paragraph',
+			'paragraph',
+		] );
+		expect(
+			inlineNodes( blocks ).filter( ( node ) => 'break' === node.type )
+		).toHaveLength( 1 );
+		expect( inlineNodes( blocks ) ).toEqual(
+			expect.arrayContaining( [
+				{
+					type: 'strong',
+					children: [ { type: 'text', value: 'bold' } ],
+				},
+				{
+					type: 'emphasis',
+					children: [ { type: 'text', value: 'paragraph' } ],
+				},
+			] )
+		);
+	} );
+
+	test( 'leaves line breaks inside serialized blocks unchanged', async ( {
+		page,
+	} ) => {
+		expect(
+			await render(
+				page,
+				'<!-- wp:paragraph -->\n<p>First line\nsecond line</p>\n<!-- /wp:paragraph -->'
+			)
+		).toEqual( [
+			{
+				type: 'paragraph',
+				children: [ { type: 'text', value: 'First line second line' } ],
 			},
 		] );
 	} );

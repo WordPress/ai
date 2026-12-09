@@ -6,6 +6,11 @@
  */
 
 /**
+ * WordPress dependencies
+ */
+import { autop } from '@wordpress/autop';
+
+/**
  * Internal dependencies
  */
 import {
@@ -545,38 +550,15 @@ export function renderHtml(
 		return [];
 	}
 
+	const markup = html.includes( '<!-- wp:' ) ? html : autop( html );
+
 	// An inert document: nothing in it runs or loads. The leading `<body>` keeps a leading block comment inside the body.
 	const parsed = new window.DOMParser().parseFromString(
-		`<body>${ html }`,
+		`<body>${ markup }`,
 		'text/html'
 	);
 
-	let blocks: BlockNode[];
-
-	// Plain-text drafts use newlines for layout rather than HTML paragraphs.
-	if (
-		Array.from( parsed.body.childNodes ).every(
-			( node ) => node.nodeType === node.TEXT_NODE
-		)
-	) {
-		const children: InlineNode[] = [];
-
-		( parsed.body.textContent ?? '' )
-			.split( /\r\n|\n|\r/ )
-			.forEach( ( line, index ) => {
-				if ( index > 0 ) {
-					children.push( { type: 'break' } );
-				}
-
-				if ( '' !== line ) {
-					children.push( { type: 'text', value: line } );
-				}
-			} );
-
-		blocks = children.length > 0 ? [ { type: 'paragraph', children } ] : [];
-	} else {
-		blocks = blockChildren( parsed.body, options );
-	}
+	const blocks = blockChildren( parsed.body, options );
 
 	// Block delimiters after a stray `</body>` or `</html>` land outside the body; describe them too.
 	const outside: InlineNode[] = [];
