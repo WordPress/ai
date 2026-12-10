@@ -318,8 +318,8 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Checks that exhausted visitor and site budgets reject requests before generation. The site budget
-	 * uses a filtered cap, which reaches the same site-total check as the default limit.
+	 * Checks that exhausted visitor and site budgets, at the default site limit and at a filtered site cap
+	 * below it, reject requests before generation.
 	 *
 	 * @since 1.6.0
 	 *
@@ -374,6 +374,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	public static function exhausted_budgets(): array {
 		return array(
 			'visitor limit'       => array( 20, 20, null ),
+			'site limit'          => array( 90, 0, null ),
 			'filtered site limit' => array( 0, 0, 0 ),
 		);
 	}
