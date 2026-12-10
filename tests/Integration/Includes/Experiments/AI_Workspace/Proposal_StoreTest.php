@@ -165,11 +165,12 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A filter that returns something other than kinds cannot break the store.
+	 * A filter that returns something other than kinds cannot break the store, and turning write proposals
+	 * off leaves the update kinds out, and only them (R8).
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_a_malformed_kinds_filter_is_ignored_item_by_item(): void {
+	public function test_kinds_survive_a_malformed_filter_and_the_write_gate_drops_update_kinds(): void {
 		add_filter(
 			'wpai_workspace_proposal_kinds',
 			static function ( $kinds ) {
@@ -179,25 +180,20 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 			}
 		);
 
-		$this->assertSame( array( Draft_Writer::KIND, Template_Writer::KIND, Post_Field_Writer::KIND, Site_Identity_Writer::KIND ), array_keys( ( new Proposal_Store() )->kinds() ) );
+		$this->assertSame( array( Draft_Writer::KIND, Template_Writer::KIND, Post_Field_Writer::KIND, Site_Identity_Writer::KIND ), array_keys( ( new Proposal_Store() )->kinds() ), 'A malformed kind is ignored item by item.' );
 
 		add_filter( 'wpai_workspace_proposal_kinds', '__return_false' );
 
-		$this->assertSame( array(), ( new Proposal_Store() )->kinds() );
-	}
+		$this->assertSame( array(), ( new Proposal_Store() )->kinds(), 'A filter that returns no list gives no kinds.' );
 
-	/**
-	 * Turning write proposals off leaves the update kinds out, and only them (R8).
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_write_gate_leaves_update_kinds_out(): void {
+		remove_all_filters( 'wpai_workspace_proposal_kinds' );
+
 		( new Test_Update_Kind() )->add_to_stores();
 		add_filter( 'wpai_workspace_write_proposals_enabled', '__return_false' );
 
 		$store = new Proposal_Store();
 
-		$this->assertSame( array( Draft_Writer::KIND, Template_Writer::KIND ), array_keys( $store->kinds() ) );
+		$this->assertSame( array( Draft_Writer::KIND, Template_Writer::KIND ), array_keys( $store->kinds() ), 'The write gate leaves the update kinds out.' );
 		$this->assertNotContains( Test_Update_Kind::ABILITY, $store->proposal_abilities() );
 
 		$refused = $store->create( $this->user_id, self::CONVERSATION, array( array( 'value' => 'x' ) ), Test_Update_Kind::KIND );
@@ -228,31 +224,31 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An expired proposal is still found within the grace, and `get()` still refuses it.
+	 * An expired proposal is still found within the grace while `get()` refuses it; a proposal executing
+	 * inside the lock window is still executing, and one past it reads as failed, with its partial results.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_expired_proposal_is_found_within_the_grace(): void {
-		$store    = new Proposal_Store();
-		$proposal = $store->create( $this->user_id, self::CONVERSATION, $this->draft_items() );
+	public function test_find_reports_expired_executing_and_interrupted_proposals(): void {
+		$store   = new Proposal_Store();
+		$expired = $store->create( $this->user_id, self::CONVERSATION, $this->draft_items() );
 
-		$proposal['expires'] = time() - 1;
-		$store->save( $proposal );
+		$expired['expires'] = time() - 1;
+		$store->save( $expired );
 
-		$found = $store->find( $proposal['id'], $this->user_id );
+		$found = $store->find( $expired['id'], $this->user_id );
 
-		$this->assertIsArray( $found );
+		$this->assertIsArray( $found, 'An expired proposal is found within the grace.' );
 		$this->assertTrue( $store->is_expired( $found ) );
-		$this->assertNull( $store->get( $proposal['id'], $this->user_id ) );
-		$this->assertNull( $store->find( $proposal['id'], $this->user_id ), 'Reading it through get() deletes it.' );
-	}
+		$this->assertNull( $store->get( $expired['id'], $this->user_id ) );
+		$this->assertNull( $store->find( $expired['id'], $this->user_id ), 'Reading it through get() deletes it.' );
 
-	/**
-	 * A proposal still executing after the lock window reads as failed, with its partial results.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_executing_past_the_window_reads_as_failed(): void {
+		$running = $store->create( $this->user_id, self::CONVERSATION, $this->draft_items() );
+
+		$running['status']          = 'executing';
+		$running['executing_since'] = time() - 10;
+		$store->save( $running );
+
 		( new Test_Update_Kind() )->add_to_stores();
 
 		$store    = new Proposal_Store();
@@ -279,9 +275,11 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 			3
 		);
 
+		$this->assertSame( 'executing', $store->find( $running['id'], $this->user_id )['status'], 'A proposal executing inside the window is still executing.' );
+
 		$found = $store->find( $proposal['id'], $this->user_id );
 
-		$this->assertSame( 'failed', $found['status'] );
+		$this->assertSame( 'failed', $found['status'], 'A proposal executing past the window reads as failed.' );
 		$this->assertCount( 1, $found['results'] );
 		$this->assertSame( 'failed', $store->get( $proposal['id'], $this->user_id )['status'] );
 		$this->assertSame(
@@ -292,27 +290,14 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A proposal executing inside the window is still executing.
+	 * Only one claim on a proposal succeeds until it is released, a lock row another request inserted
+	 * unseen by the options cache still blocks the claim, and a claim older than the window is released.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_executing_inside_the_window_stays_executing(): void {
-		$store    = new Proposal_Store();
-		$proposal = $store->create( $this->user_id, self::CONVERSATION, $this->draft_items() );
+	public function test_claim_is_exclusive_until_released_or_stale(): void {
+		global $wpdb;
 
-		$proposal['status']          = 'executing';
-		$proposal['executing_since'] = time() - 10;
-		$store->save( $proposal );
-
-		$this->assertSame( 'executing', $store->find( $proposal['id'], $this->user_id )['status'] );
-	}
-
-	/**
-	 * Only one claim on a proposal succeeds until it is released.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_claim_is_exclusive_until_released(): void {
 		$store = new Proposal_Store();
 
 		$this->assertTrue( $store->claim( 'proposal-a', $this->user_id ) );
@@ -323,34 +308,18 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 
 		$this->assertFalse( get_option( $this->lock_name( 'proposal-a' ) ) );
 		$this->assertTrue( $store->claim( 'proposal-a', $this->user_id ) );
-	}
-
-	/**
-	 * A lock row another request inserted, unseen by this request's options cache, still blocks the claim.
-	 */
-	public function test_a_lock_row_written_outside_the_cache_blocks_the_claim(): void {
-		global $wpdb;
-
-		$store = new Proposal_Store();
 
 		// Prime the cache with a miss, as a request that checked before the other one inserted would have.
-		$this->assertFalse( get_option( $this->lock_name( 'proposal-a' ) ) );
+		$this->assertFalse( get_option( $this->lock_name( 'proposal-c' ) ) );
 
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Simulates the concurrent request's insert.
-		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", $this->lock_name( 'proposal-a' ), 'running:' . time() ) );
+		$wpdb->query( $wpdb->prepare( "INSERT INTO {$wpdb->options} ( option_name, option_value, autoload ) VALUES ( %s, %s, 'off' )", $this->lock_name( 'proposal-c' ), 'running:' . time() ) );
 
-		$this->assertFalse( $store->claim( 'proposal-a', $this->user_id ), 'An existing lock row must win whatever the cache says.' );
-	}
+		$this->assertFalse( $store->claim( 'proposal-c', $this->user_id ), 'An existing lock row must win whatever the cache says.' );
 
-	/**
-	 * A claim older than the window is released, so a crash cannot hold it forever.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_stale_claim_is_released(): void {
-		add_option( $this->lock_name( 'proposal-a' ), 'running:' . ( time() - Proposal_Store::LOCK_TTL - MINUTE_IN_SECONDS ), '', false );
+		add_option( $this->lock_name( 'proposal-d' ), 'running:' . ( time() - Proposal_Store::LOCK_TTL - MINUTE_IN_SECONDS ), '', false );
 
-		$this->assertTrue( ( new Proposal_Store() )->claim( 'proposal-a', $this->user_id ) );
+		$this->assertTrue( ( new Proposal_Store() )->claim( 'proposal-d', $this->user_id ), 'A stale claim is released, so a crash cannot hold it forever.' );
 	}
 
 	/**
@@ -402,7 +371,8 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An edit goes back through the kind, keeping its key and its snapshot (R4, KTD4).
+	 * An edit goes back through the kind, keeping its key and its snapshot (R4, KTD4), and an edit that
+	 * names anything but the value, or is not a set of fields, is refused (R4).
 	 *
 	 * @since 1.6.0
 	 */
@@ -425,51 +395,24 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 		$this->assertSame( $key, $edited['items'][1]['key'] );
 		$this->assertSame( 'Edited', $edited['items'][1]['value'], 'The edit is sanitized by the kind.' );
 		$this->assertSame( Test_Update_Kind::SNAPSHOT, $edited['items'][1][ Test_Update_Kind::SNAPSHOT_FIELD ], 'The snapshot is the one taken at propose time.' );
-	}
 
-	/**
-	 * Returns edits that are not just a new value.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{0: mixed}> The malformed edits.
-	 */
-	public function data_malformed_edits(): array {
-		return array(
+		$malformed = array(
 			'forged key'          => array(
-				array(
-					'key'   => 'forged-key',
-					'value' => 'Edited',
-				),
+				'key'   => 'forged-key',
+				'value' => 'Edited',
 			),
 			'forged snapshot'     => array(
-				array(
-					Test_Update_Kind::SNAPSHOT_FIELD => 'forged snapshot',
-					'value'                          => 'Edited',
-				),
+				Test_Update_Kind::SNAPSHOT_FIELD => 'forged snapshot',
+				'value'                          => 'Edited',
 			),
-			'not a set of fields' => array( 'just a string' ),
+			'not a set of fields' => 'just a string',
 		);
-	}
 
-	/**
-	 * An edit that names anything but the value, or is not a set of fields, is refused (R4).
-	 *
-	 * @dataProvider data_malformed_edits
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param mixed $fields The edit for one item.
-	 */
-	public function test_a_malformed_edit_is_refused( $fields ): void {
-		( new Test_Update_Kind() )->add_to_stores();
+		foreach ( $malformed as $label => $fields ) {
+			$refused = $store->apply_edits( $proposal, array( $key => $fields ) );
 
-		$store    = new Proposal_Store();
-		$proposal = $this->store_test_proposal( $store );
-
-		$edited = $store->apply_edits( $proposal, array( $proposal['items'][1]['key'] => $fields ) );
-
-		$this->assertWPError( $edited );
-		$this->assertSame( 'workspace_proposal_invalid_edit', $edited->get_error_code() );
+			$this->assertWPError( $refused, sprintf( 'A %s edit must be refused.', $label ) );
+			$this->assertSame( 'workspace_proposal_invalid_edit', $refused->get_error_code(), sprintf( 'A %s edit is an invalid edit.', $label ) );
+		}
 	}
 }

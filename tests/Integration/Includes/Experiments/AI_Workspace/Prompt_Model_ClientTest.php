@@ -36,11 +36,12 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An injected driver that streams answers the round without a buffered request.
+	 * An injected driver that streams answers the round without a buffered request, and without a text
+	 * callback the driver is not consulted.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_injected_driver_answers_when_it_streams(): void {
+	public function test_injected_driver_answers_only_with_a_text_callback(): void {
 		$client   = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
 		$received = array();
 
@@ -54,24 +55,16 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 		);
 
 		$this->assertInstanceOf( Message::class, $result );
-		$this->assertSame( 'streamed reply', $result->getParts()[0]->getText() );
-		$this->assertFalse( $client->buffered_was_used );
+		$this->assertSame( 'streamed reply', $result->getParts()[0]->getText(), 'The streaming driver answers.' );
+		$this->assertFalse( $client->buffered_was_used, 'No buffered request is made when the driver streams.' );
 		$this->assertSame( array( 'streamed reply' ), $received );
-	}
 
-	/**
-	 * Without a text callback the driver is not consulted.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_injected_driver_is_skipped_without_a_text_callback(): void {
 		$client = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
-
 		$result = $client->generate( $this->conversation(), array(), 'system' );
 
 		$this->assertInstanceOf( Message::class, $result );
-		$this->assertSame( 'buffered reply', $result->getParts()[0]->getText() );
-		$this->assertTrue( $client->buffered_was_used );
+		$this->assertSame( 'buffered reply', $result->getParts()[0]->getText(), 'Without a text callback the buffered reply is used.' );
+		$this->assertTrue( $client->buffered_was_used, 'Without a text callback the driver is skipped.' );
 	}
 
 	/**
@@ -121,61 +114,34 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns thought signatures that count as no signature.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{0: string|null}> The signatures.
-	 */
-	public function data_missing_signatures(): array {
-		return array(
-			'no signature'    => array( null ),
-			'empty signature' => array( '' ),
-		);
-	}
-
-	/**
-	 * Drops an unsigned thought part from the replay, since Anthropic rejects unsigned thinking blocks.
-	 *
-	 * @dataProvider data_missing_signatures
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param string|null $signature The thought part's signature.
-	 */
-	public function test_unsigned_thought_parts_are_not_replayed( ?string $signature ): void {
-		$client = new Fallback_Recording_Model_Client();
-
-		$client->generate( $this->conversation_with_thought( $signature ), array(), 'system' );
-
-		$this->assertCount( 3, $client->sent, 'Every message with content should still be sent.' );
-		$this->assertSame( array(), $this->thought_parts( $client->sent ) );
-		$this->assertSame( 'Here is a series.', $client->sent[1]->getParts()[0]->getText() );
-		$this->assertTrue( $client->sent[1]->getRole()->isModel() );
-	}
-
-	/**
-	 * A signed thought part is replayed with its signature.
+	 * Drops an unsigned thought part from the replay, since Anthropic rejects unsigned thinking blocks,
+	 * replays a signed one unchanged, and drops a model message left empty rather than sending it.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_signed_thought_parts_are_replayed_unchanged(): void {
+	public function test_only_signed_thought_parts_are_replayed(): void {
+		foreach ( array( null, '' ) as $signature ) {
+			$client = new Fallback_Recording_Model_Client();
+
+			$client->generate( $this->conversation_with_thought( $signature ), array(), 'system' );
+
+			$label = sprintf( 'Signature %s: ', wp_json_encode( $signature ) );
+
+			$this->assertCount( 3, $client->sent, $label . 'Every message with content should still be sent.' );
+			$this->assertSame( array(), $this->thought_parts( $client->sent ), $label . 'An unsigned thought is not replayed.' );
+			$this->assertSame( 'Here is a series.', $client->sent[1]->getParts()[0]->getText(), $label . 'The model reply text is kept.' );
+			$this->assertTrue( $client->sent[1]->getRole()->isModel(), $label . 'The model reply keeps its role.' );
+		}
+
 		$client = new Fallback_Recording_Model_Client();
 
 		$client->generate( $this->conversation_with_thought( 'signature-123' ), array(), 'system' );
 
 		$thoughts = $this->thought_parts( $client->sent );
-		$this->assertCount( 1, $thoughts );
+		$this->assertCount( 1, $thoughts, 'A signed thought is replayed.' );
 		$this->assertSame( 'signature-123', $thoughts[0]->getThoughtSignature() );
 		$this->assertSame( 'Private reasoning.', $thoughts[0]->getText() );
-	}
 
-	/**
-	 * A model message that held only an unsigned thought is dropped rather than sent empty.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_model_message_left_empty_is_dropped(): void {
 		$messages = array(
 			new Message( MessageRoleEnum::user(), array( new MessagePart( 'Hello' ) ) ),
 			new Message( MessageRoleEnum::model(), array( new MessagePart( 'Only thinking.', MessagePartChannelEnum::thought() ) ) ),
@@ -183,36 +149,23 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 
 		$kept = Prompt_Model_Client::without_unsigned_thoughts( $messages );
 
-		$this->assertCount( 1, $kept );
+		$this->assertCount( 1, $kept, 'A model message that held only an unsigned thought is dropped.' );
 		$this->assertTrue( $kept[0]->getRole()->isUser() );
 	}
 
 	/**
-	 * Returns core timeouts and the timeout a round uses for each.
+	 * Raises the timeout above core's 30 second default but keeps a longer one a site set, and the raise
+	 * is removed once the round's request is built.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @return array<string, array{0: float, 1: float}> The core timeout and the expected one.
 	 */
-	public function data_request_timeouts(): array {
-		return array(
-			'core default is raised'      => array( 30.0, Prompt_Model_Client::REQUEST_TIMEOUT ),
-			'longer site timeout is kept' => array( 300.0, 300.0 ),
-		);
-	}
+	public function test_a_round_only_ever_raises_the_timeout_and_only_for_the_round(): void {
+		$this->assertSame( Prompt_Model_Client::REQUEST_TIMEOUT, Prompt_Model_Client::request_timeout( 30.0 ), 'The core default is raised.' );
+		$this->assertSame( 300.0, Prompt_Model_Client::request_timeout( 300.0 ), 'A longer site timeout is kept.' );
 
-	/**
-	 * Raises the timeout above core's 30 second default but keeps a longer one a site set.
-	 *
-	 * @dataProvider data_request_timeouts
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param float $core_timeout The timeout core would use.
-	 * @param float $expected     The timeout the round should use.
-	 */
-	public function test_a_round_only_ever_raises_the_timeout( float $core_timeout, float $expected ): void {
-		$this->assertSame( $expected, Prompt_Model_Client::request_timeout( $core_timeout ) );
+		( new Prompt_Model_Client() )->generate( $this->conversation(), array(), 'system' );
+
+		$this->assertFalse( has_filter( 'wp_ai_client_default_request_timeout', array( Prompt_Model_Client::class, 'request_timeout' ) ), 'The raise does not outlive the round.' );
 	}
 
 	/**
@@ -234,17 +187,6 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 			),
 			$builder->calls
 		);
-	}
-
-	/**
-	 * The timeout raise is removed once the round's request is built.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_the_raise_does_not_outlive_the_round(): void {
-		( new Prompt_Model_Client() )->generate( $this->conversation(), array(), 'system' );
-
-		$this->assertFalse( has_filter( 'wp_ai_client_default_request_timeout', array( Prompt_Model_Client::class, 'request_timeout' ) ) );
 	}
 }
 

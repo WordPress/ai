@@ -361,12 +361,29 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Backslashes in a draft, such as escaped block attribute JSON, are written exactly as approved.
+	 * A draft title with markup is refused, even for an administrator, while backslashes in a draft, such as
+	 * escaped block attribute JSON, are written exactly as approved.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_a_draft_with_backslashes_survives_the_write(): void {
+	public function test_draft_titles_refuse_markup_and_keep_backslashes(): void {
 		$this->login_as( 'owner' );
+
+		$result = ( new Proposal_Store() )->create(
+			get_current_user_id(),
+			self::CONVERSATION,
+			array(
+				array(
+					'post_type' => 'post',
+					'status'    => 'draft',
+					'title'     => 'Hi<img src="x" onerror="alert(1)">',
+					'content'   => 'Body',
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_proposal_title_markup', $result->get_error_code() );
 
 		$title    = 'C:\\Users\\wapuu';
 		$content  = '<!-- wp:paragraph {"className":"a\\u002d\\u002db"} --><p>Match \\d+</p><!-- /wp:paragraph -->';
@@ -399,31 +416,6 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $posts );
 		$this->assertSame( $title, $posts[0]->post_title );
 		$this->assertSame( $content, $posts[0]->post_content );
-	}
-
-	/**
-	 * A draft title with markup is refused, even for an administrator.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_draft_title_with_markup_is_refused(): void {
-		$this->login_as( 'owner' );
-
-		$result = ( new Proposal_Store() )->create(
-			get_current_user_id(),
-			self::CONVERSATION,
-			array(
-				array(
-					'post_type' => 'post',
-					'status'    => 'draft',
-					'title'     => 'Hi<img src="x" onerror="alert(1)">',
-					'content'   => 'Body',
-				),
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_proposal_title_markup', $result->get_error_code() );
 	}
 
 	/**
@@ -501,35 +493,11 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Re-executing the same proposal creates no duplicates.
+	 * Re-executing a proposal creates no duplicates, even after a created draft was trashed.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_re_executing_the_same_proposal_creates_no_duplicates(): void {
-		$this->login_as( 'owner' );
-
-		$proposal = $this->store_proposal( 3 );
-		$keys     = $this->keys( $proposal );
-
-		$first = $this->execute( $proposal['id'], $keys );
-		$this->assertSame( 3, $first->get_data()['created'] );
-
-		$this->replay_as_pending( $proposal['id'] );
-
-		$second = $this->execute( $proposal['id'], $keys );
-		$data   = $second->get_data();
-
-		$this->assertSame( 0, $data['created'], 'A repeat execution must create nothing.' );
-		$this->assertSame( 3, $data['duplicate'] );
-		$this->assertSame( 3, $this->written_post_count(), 'Exactly three posts may exist after two executions.' );
-	}
-
-	/**
-	 * Trashing a created draft does not let a replay write it again.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_re_executing_after_trashing_the_created_post_creates_no_duplicates(): void {
+	public function test_re_executing_a_proposal_creates_no_duplicates(): void {
 		$this->login_as( 'owner' );
 
 		$proposal = $this->store_proposal( 1 );
@@ -557,6 +525,21 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 			$this->token_post_count(),
 			'The trashed post must remain the only post carrying the token.'
 		);
+
+		$proposal = $this->store_proposal( 3 );
+		$keys     = $this->keys( $proposal );
+
+		$first = $this->execute( $proposal['id'], $keys );
+		$this->assertSame( 3, $first->get_data()['created'] );
+
+		$this->replay_as_pending( $proposal['id'] );
+
+		$second = $this->execute( $proposal['id'], $keys );
+		$data   = $second->get_data();
+
+		$this->assertSame( 0, $data['created'], 'A repeat execution must create nothing.' );
+		$this->assertSame( 3, $data['duplicate'] );
+		$this->assertSame( 3, $this->written_post_count(), 'Exactly three live posts may exist after two executions.' );
 	}
 
 	/**
@@ -636,17 +619,26 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Discarding writes nothing, deletes the proposal, releases its lock, and is reported to the model.
+	 * With the conversation gone, a discard still succeeds and offers no follow-up. Otherwise discarding
+	 * writes nothing, deletes the proposal, releases its lock, and is reported to the model. A proposal still
+	 * being written, one whose approval holds the lock, and one whose approval finished cannot be discarded.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_discarding_is_reported_to_the_model(): void {
-		$user_id       = $this->login_as( 'owner' );
+	public function test_discarding_is_reported_and_refused_once_an_approval_started(): void {
+		$user_id = $this->login_as( 'owner' );
+
+		$orphan   = $this->store_proposal( 1 );
+		$response = $this->decline( $orphan['id'] );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertFalse( $response->get_data()['follow_up'], 'A discard without the conversation offers no follow-up.' );
+
 		$conversations = $this->store_conversation( $user_id );
 
 		$proposal = $this->store_proposal( 2, self::CONVERSATION, array( 'First idea', 'Second idea' ) );
 
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'DELETE', '/ai/v1/workspace/proposals/' . $proposal['id'] ) );
+		$response = $this->decline( $proposal['id'] );
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertTrue( $response->get_data()['follow_up'] );
@@ -668,21 +660,37 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 404, $after->get_status(), 'A declined proposal must no longer be executable.' );
 		$this->assertSame( 0, $this->written_post_count() );
-	}
 
-	/**
-	 * With the conversation gone, a discard still succeeds and offers no follow-up.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_discarding_without_the_conversation_offers_no_follow_up(): void {
-		$this->login_as( 'owner' );
+		$executing                    = $this->store_proposal( 1 );
+		$executing['status']          = 'executing';
+		$executing['executing_since'] = time();
+		( new Proposal_Store() )->save( $executing );
 
-		$proposal = $this->store_proposal( 1 );
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'DELETE', '/ai/v1/workspace/proposals/' . $proposal['id'] ) );
+		$this->assertSame( 409, $this->decline( $executing['id'] )->get_status(), 'A proposal that is still being written cannot be discarded.' );
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertFalse( $response->get_data()['follow_up'] );
+		$store   = new Proposal_Store();
+		$claimed = $this->store_proposal( 1 );
+
+		$this->assertTrue( $store->claim( $claimed['id'], $user_id ) );
+
+		$before = $conversations->get( self::CONVERSATION, $user_id );
+
+		$this->assertSame( 409, $this->decline( $claimed['id'] )->get_status(), 'A discard while an approval holds the lock is refused.' );
+		$this->assertIsArray( $store->find( $claimed['id'], $user_id, true ), 'The proposal is still stored.' );
+		$this->assertSame( $before['messages'], $conversations->get( self::CONVERSATION, $user_id )['messages'], 'No discard is reported.' );
+		$this->assertNotFalse( get_option( $this->lock_name( $claimed['id'] ) ), 'The approval keeps its lock.' );
+
+		$approved = $this->store_proposal( 1 );
+
+		$this->execute( $approved['id'], $this->keys( $approved ) );
+
+		$before = $conversations->get( self::CONVERSATION, $user_id );
+
+		$this->assertSame( 409, $this->decline( $approved['id'] )->get_status(), 'A discard sent after an approval finished is refused.' );
+		$this->assertSame( 1, $this->written_post_count() );
+		$this->assertSame( 'executed', ( new Proposal_Store() )->find( $approved['id'], $user_id, true )['status'] );
+		$this->assertSame( $before['messages'], $conversations->get( self::CONVERSATION, $user_id )['messages'], 'No discard is reported for a proposal that wrote.' );
+		$this->assertFalse( get_option( $this->lock_name( $approved['id'] ) ), 'The lock is released after the approval, and the discard takes none.' );
 	}
 
 	/**
@@ -705,11 +713,16 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A second user with equal capability cannot execute another user's proposal.
+	 * An approval that cannot be honoured writes nothing: a peer with equal capability can neither execute
+	 * nor read another user's proposal; a different conversation, an unknown item key, an empty selection,
+	 * an edit for a draft item or for an item not in the proposal, and an edit the kind refuses are each
+	 * refused; an approval after the expiry, inside the grace, says it expired and drops the proposal; a
+	 * proposal of a gated-off kind cannot be approved (R8); and a user without the workspace capability is
+	 * refused before anything is read.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_a_peer_cannot_execute_another_users_proposal(): void {
+	public function test_approvals_that_cannot_be_honoured_write_nothing(): void {
 		$this->login_as( 'owner' );
 		$proposal = $this->store_proposal( 2 );
 
@@ -725,21 +738,85 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 404, $read->get_status(), 'A peer must not be able to read the proposal either.' );
-	}
 
-	/**
-	 * A proposal executed against a different conversation is refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_conversation_mismatch_is_refused(): void {
-		$this->login_as( 'owner' );
-
-		$proposal = $this->store_proposal( 2 );
+		$user_id = $this->login_as( 'owner' );
 
 		$response = $this->execute( $proposal['id'], $this->keys( $proposal ), 'a-different-conversation' );
 
-		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 403, $response->get_status(), 'A proposal executed against a different conversation is refused.' );
+		$this->assertSame( 0, $this->written_post_count() );
+
+		$response = $this->execute( $proposal['id'], array( 'not-an-item-key' ) );
+
+		$this->assertSame( 400, $response->get_status(), 'A request naming an item the proposal does not hold is refused.' );
+		$this->assertSame( 0, $this->written_post_count() );
+
+		$draft = $this->store_proposal( 1 );
+		$keys  = $this->keys( $draft );
+
+		$response = $this->execute( $draft['id'], $keys, self::CONVERSATION, array( $keys[0] => array( 'title' => 'Changed' ) ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'workspace_proposal_edits_not_accepted', $response->get_data()['code'], 'Drafts take no edits.' );
+		$this->assertSame( 0, $this->written_post_count() );
+
+		$store              = new Proposal_Store();
+		$expired            = $this->store_proposal( 1 );
+		$expired['expires'] = time() - 1;
+		$store->save( $expired );
+
+		$response = $this->execute( $expired['id'], $this->keys( $expired ) );
+
+		$this->assertSame( 410, $response->get_status() );
+		$this->assertSame( 'workspace_proposal_expired', $response->get_data()['code'] );
+		$this->assertSame( 0, $this->written_post_count() );
+		$this->assertFalse( get_transient( Proposal_Store::TRANSIENT_PREFIX . md5( $user_id . '|' . $expired['id'] ) ), 'The expired proposal is deleted.' );
+
+		$kind   = new Test_Update_Kind();
+		$update = $this->store_update_proposal( $kind );
+		$keys   = $this->keys( $update );
+
+		$response = $this->execute( $update['id'], array() );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'workspace_proposal_nothing_selected', $response->get_data()['code'], 'Approving with nothing selected names no kind of write.' );
+		$this->assertSame( 'Select at least one item.', $response->get_data()['message'] );
+
+		$response = $this->execute( $update['id'], $keys, self::CONVERSATION, array( 'not-in-the-proposal' => array( 'value' => 'x' ) ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'workspace_proposal_unknown_item', $response->get_data()['code'], 'An edit for a key the proposal does not carry is refused.' );
+		$this->assertSame( array(), $kind->written );
+
+		$response = $this->execute( $update['id'], $keys, self::CONVERSATION, array( $keys[1] => array( 'value' => '' ) ) );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'test_update_empty', $response->get_data()['code'] );
+		$this->assertSame( $keys[1], $response->get_data()['data']['item_key'], 'The error names the edited item, so the card can show it beside the field.' );
+		$this->assertSame( 400, $response->get_data()['data']['status'] );
+		$this->assertSame( array(), $kind->written, 'An edit the kind refuses writes nothing.' );
+
+		$stored = ( new Proposal_Store() )->get( $update['id'], $user_id );
+
+		$this->assertSame( 'pending', $stored['status'], 'A refused edit leaves the proposal approvable.' );
+		$this->assertSame( 'Second', $stored['items'][1]['value'] );
+		$this->assertFalse( get_option( $this->lock_name( $update['id'] ) ), 'A refused edit takes no lock.' );
+
+		add_filter( 'wpai_workspace_write_proposals_enabled', '__return_false' );
+
+		$response = $this->execute( $update['id'], $keys );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'workspace_proposal_invalid_kind', $response->get_data()['code'], 'With write proposals turned off, a stored update proposal cannot be approved.' );
+		$this->assertSame( array(), $kind->written );
+
+		remove_filter( 'wpai_workspace_write_proposals_enabled', '__return_false' );
+
+		$this->login_as( 'author' );
+
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 403, $response->get_status(), 'A user without the workspace capability is refused before anything is read.' );
 		$this->assertSame( 0, $this->written_post_count() );
 	}
 
@@ -766,22 +843,6 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $data['created'], 'A user who lost the capability must write nothing.' );
 		$this->assertSame( 2, $data['denied'] );
-		$this->assertSame( 0, $this->written_post_count() );
-	}
-
-	/**
-	 * A request naming an item the proposal does not hold is refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_unknown_item_key_is_refused(): void {
-		$this->login_as( 'owner' );
-
-		$proposal = $this->store_proposal( 2 );
-
-		$response = $this->execute( $proposal['id'], array( 'not-an-item-key' ) );
-
-		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 0, $this->written_post_count() );
 	}
 
@@ -828,23 +889,6 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( self::CONVERSATION, $context['conversation_id'] );
 		$this->assertSame( $proposal['id'], $context['proposal']['id'] );
 		$this->assertSame( Agent_Audit::LOG_TYPE, $rows[0]['type'] );
-	}
-
-	/**
-	 * A user without the workspace capability is refused before anything is read.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_user_without_the_workspace_capability_is_refused(): void {
-		$this->login_as( 'owner' );
-		$proposal = $this->store_proposal( 1 );
-
-		$this->login_as( 'author' );
-
-		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
-
-		$this->assertSame( 403, $response->get_status() );
-		$this->assertSame( 0, $this->written_post_count() );
 	}
 
 	/**
@@ -1201,70 +1245,6 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A proposal that is still being written cannot be discarded.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_an_executing_proposal_cannot_be_discarded(): void {
-		$this->login_as( 'owner' );
-		$proposal = $this->store_proposal( 1 );
-
-		$proposal['status']          = 'executing';
-		$proposal['executing_since'] = time();
-		( new Proposal_Store() )->save( $proposal );
-
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'DELETE', '/ai/v1/workspace/proposals/' . $proposal['id'] ) );
-
-		$this->assertSame( 409, $response->get_status() );
-	}
-
-	/**
-	 * A discard while an approval holds the lock deletes nothing and is refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_discarding_while_an_approval_holds_the_lock_is_refused(): void {
-		$user_id       = $this->login_as( 'owner' );
-		$conversations = $this->store_conversation( $user_id );
-		$proposal      = $this->store_proposal( 1 );
-		$store         = new Proposal_Store();
-
-		$this->assertTrue( $store->claim( $proposal['id'], $user_id ) );
-
-		$before = $conversations->get( self::CONVERSATION, $user_id );
-
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'DELETE', '/ai/v1/workspace/proposals/' . $proposal['id'] ) );
-
-		$this->assertSame( 409, $response->get_status() );
-		$this->assertIsArray( $store->find( $proposal['id'], $user_id, true ), 'The proposal is still stored.' );
-		$this->assertSame( $before['messages'], $conversations->get( self::CONVERSATION, $user_id )['messages'], 'No discard is reported.' );
-		$this->assertNotFalse( get_option( $this->lock_name( $proposal['id'] ) ), 'The approval keeps its lock.' );
-	}
-
-	/**
-	 * A discard sent after an approval finished is refused, and leaves the outcome stored.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_discarding_after_an_approval_finished_is_refused(): void {
-		$user_id  = $this->login_as( 'owner' );
-		$proposal = $this->store_proposal( 1 );
-
-		$this->execute( $proposal['id'], $this->keys( $proposal ) );
-
-		$conversations = new Conversation_Store();
-		$before        = $conversations->get( self::CONVERSATION, $user_id );
-
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'DELETE', '/ai/v1/workspace/proposals/' . $proposal['id'] ) );
-
-		$this->assertSame( 409, $response->get_status() );
-		$this->assertSame( 1, $this->written_post_count() );
-		$this->assertSame( 'executed', ( new Proposal_Store() )->find( $proposal['id'], $user_id, true )['status'] );
-		$this->assertSame( $before['messages'], $conversations->get( self::CONVERSATION, $user_id )['messages'], 'No discard is reported for a proposal that wrote.' );
-		$this->assertFalse( get_option( $this->lock_name( $proposal['id'] ) ), 'The lock is released after the approval, and the discard takes none.' );
-	}
-
-	/**
 	 * Reading an approved proposal back, even after its expiry, returns what was written, not a fresh card.
 	 *
 	 * @since 1.6.0
@@ -1295,125 +1275,6 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $data['results']['deselected'] );
 		$this->assertFalse( $data['results']['follow_up'], 'Reading the outcome owes no follow-up.' );
 		$this->assertIsArray( $store->find( $proposal['id'], $user_id, true ), 'The outcome stays stored until its transient lapses.' );
-	}
-
-	/**
-	 * Approving with nothing selected names no kind of write.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_approving_with_nothing_selected_is_refused_for_any_kind(): void {
-		$this->login_as( 'owner' );
-
-		$proposal = $this->store_update_proposal( new Test_Update_Kind() );
-		$response = $this->execute( $proposal['id'], array() );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'workspace_proposal_nothing_selected', $response->get_data()['code'] );
-		$this->assertSame( 'Select at least one item.', $response->get_data()['message'] );
-	}
-
-	/**
-	 * Approving after the expiry, inside the grace, says it expired and drops the proposal.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_approving_after_expiry_within_the_grace_returns_an_expiry_error(): void {
-		$user_id  = $this->login_as( 'owner' );
-		$store    = new Proposal_Store();
-		$proposal = $this->store_proposal( 1 );
-
-		$proposal['expires'] = time() - 1;
-		$store->save( $proposal );
-
-		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
-
-		$this->assertSame( 410, $response->get_status() );
-		$this->assertSame( 'workspace_proposal_expired', $response->get_data()['code'] );
-		$this->assertSame( 0, $this->written_post_count() );
-		$this->assertFalse( get_transient( Proposal_Store::TRANSIENT_PREFIX . md5( $user_id . '|' . $proposal['id'] ) ), 'The expired proposal is deleted.' );
-	}
-
-	/**
-	 * Drafts take no edits, so an edit for a draft item is refused and nothing is written.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_edits_for_a_draft_item_are_rejected(): void {
-		$this->login_as( 'owner' );
-		$proposal = $this->store_proposal( 1 );
-		$keys     = $this->keys( $proposal );
-
-		$response = $this->execute( $proposal['id'], $keys, self::CONVERSATION, array( $keys[0] => array( 'title' => 'Changed' ) ) );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'workspace_proposal_edits_not_accepted', $response->get_data()['code'] );
-		$this->assertSame( 0, $this->written_post_count() );
-	}
-
-	/**
-	 * An edit for a key the proposal does not carry is refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_an_edit_for_an_item_not_in_the_proposal_is_rejected(): void {
-		$this->login_as( 'owner' );
-
-		$kind     = new Test_Update_Kind();
-		$proposal = $this->store_update_proposal( $kind );
-
-		$response = $this->execute( $proposal['id'], $this->keys( $proposal ), self::CONVERSATION, array( 'not-in-the-proposal' => array( 'value' => 'x' ) ) );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'workspace_proposal_unknown_item', $response->get_data()['code'] );
-		$this->assertSame( array(), $kind->written );
-	}
-
-	/**
-	 * An edit the kind refuses writes nothing and leaves the proposal approvable.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_an_invalid_edit_writes_nothing(): void {
-		$user_id = $this->login_as( 'owner' );
-
-		$kind     = new Test_Update_Kind();
-		$proposal = $this->store_update_proposal( $kind );
-		$keys     = $this->keys( $proposal );
-
-		$response = $this->execute( $proposal['id'], $keys, self::CONVERSATION, array( $keys[1] => array( 'value' => '' ) ) );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'test_update_empty', $response->get_data()['code'] );
-		$this->assertSame( $keys[1], $response->get_data()['data']['item_key'], 'The error names the edited item, so the card can show it beside the field.' );
-		$this->assertSame( 400, $response->get_data()['data']['status'] );
-		$this->assertSame( array(), $kind->written );
-
-		$stored = ( new Proposal_Store() )->get( $proposal['id'], $user_id );
-
-		$this->assertSame( 'pending', $stored['status'] );
-		$this->assertSame( 'Second', $stored['items'][1]['value'] );
-		$this->assertFalse( get_option( $this->lock_name( $proposal['id'] ) ), 'A refused edit takes no lock.' );
-	}
-
-	/**
-	 * With write proposals turned off, a stored update proposal cannot be approved (R8).
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_proposal_of_a_gated_off_kind_cannot_be_approved(): void {
-		$this->login_as( 'owner' );
-
-		$kind     = new Test_Update_Kind();
-		$proposal = $this->store_update_proposal( $kind );
-
-		add_filter( 'wpai_workspace_write_proposals_enabled', '__return_false' );
-
-		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'workspace_proposal_invalid_kind', $response->get_data()['code'] );
-		$this->assertSame( array(), $kind->written );
 	}
 
 	/**
