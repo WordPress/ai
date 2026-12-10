@@ -419,6 +419,7 @@ class HelpersTest extends WP_UnitTestCase {
 			'empty string'                  => array( '', 0 ),
 			'only spaces'                   => array( '   ', 0 ),
 			'basic text'                    => array( 'Hello world', 10 ),
+			'tabs and newlines'             => array( "Hello\tworld\nagain", 15 ),
 			'html tags are ignored'         => array( '<p>Hello <strong>world</strong></p>', 10 ),
 			'nbsp entities are spaces'      => array( 'Hello&nbsp;world&#160;', 10 ),
 			'entities count as one'         => array( 'Hello &amp; world', 11 ),
