@@ -511,6 +511,12 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 				$this->set_permalink_structure( '/%postname%/' );
 				$this->set_feed_registered( false );
 				break;
+
+			case 'unregistered_leftover':
+				$this->set_feed_registered( true );
+				$this->set_permalink_structure( '/%postname%/' );
+				$this->set_feed_registered( false );
+				break;
 		}
 
 		$rebuilds = 0;
@@ -533,6 +539,7 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 			'rules have no root feed rule'              => array( 'no_root_rule' ),
 			'plain permalinks'                          => array( 'plain_permalinks' ),
 			'feed not registered, rules do not list it' => array( 'unregistered' ),
+			'feed not registered, rules still list it'  => array( 'unregistered_leftover' ),
 		);
 	}
 

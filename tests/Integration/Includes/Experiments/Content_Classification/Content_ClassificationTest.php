@@ -217,8 +217,8 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for get_max_suggestions() cases.
 	 *
-	 * The filtered row proves the filter runs and its result is clamped. The clamp bounds themselves are
-	 * covered by test_sanitize_settings().
+	 * The in-range filtered row proves the filter's value is used as-is, and the out-of-range rows prove
+	 * the filtered result is clamped at both bounds.
 	 *
 	 * @since 0.7.0
 	 *
@@ -228,7 +228,9 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		return array(
 			'default'                => array( null, null, 5 ),
 			'saved option'           => array( 8, null, 8 ),
+			'filtered in range'      => array( null, 3, 3 ),
 			'filtered above maximum' => array( null, 50, 10 ),
+			'filtered below minimum' => array( null, 0, 1 ),
 		);
 	}
 
