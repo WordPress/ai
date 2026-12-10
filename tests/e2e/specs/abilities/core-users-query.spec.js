@@ -19,7 +19,7 @@ const { enableExperiment } = require( '../../utils/helpers' );
  *
  * The client modules are only present in the page's import map once an AI experiment
  * is enabled in the block editor (it declares them as `module_dependencies`), which is
- * set up in `beforeEach`.
+ * set up in `openAbilitiesEditor()` at the start of each step.
  *
  * @param {import('@playwright/test').Page} page  The Playwright page.
  * @param {Object}                          input Optional. The ability input.
@@ -62,7 +62,16 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 	} );
 
-	test.beforeEach( async ( { admin, page } ) => {
+	/**
+	 * Does what the describe's `beforeEach` did before each of the original tests:
+	 * enables the experiments that load the abilities client modules and opens a
+	 * fresh block-editor page. Called at the start of every step so no step reuses
+	 * the page an earlier step ran in.
+	 *
+	 * @param {import('@wordpress/e2e-test-utils-playwright').Admin} admin The admin fixture.
+	 * @param {import('@playwright/test').Page}                      page  The Playwright page.
+	 */
+	async function openAbilitiesEditor( admin, page ) {
 		// Enabling an experiment loads its block-editor script, which declares the
 		// `@wordpress/abilities` + `@wordpress/core-abilities` modules as dependencies
 		// and so adds them to the editor's import map.
@@ -77,12 +86,15 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 			postType: 'post',
 			title: 'core/users-query ability test',
 		} );
-	} );
+	}
 
 	test( 'queries users and rejects the old root-level filters', async ( {
+		admin,
 		page,
 	} ) => {
 		await test.step( 'returns the current user by ID', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreUsers( page, {
 				where: { ids: [ currentUser.id ] },
 				fields: [ 'id', 'name', 'email' ],
@@ -99,6 +111,8 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'returns lean fields by default', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreUsers( page, {
 				where: { ids: [ currentUser.id ] },
 			} );
@@ -114,6 +128,8 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'returns a page of users for an empty request', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreUsers( page, {} );
 
 			expect( outcome.ok ).toBe( true );
@@ -127,6 +143,8 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'returns a page of users when input is omitted', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreUsers( page );
 
 			expect( outcome.ok ).toBe( true );
@@ -140,6 +158,8 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'limits each user to the requested fields', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreUsers( page, {
 				fields: [ 'id', 'name' ],
 			} );
@@ -155,6 +175,8 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'filters users by slug and username', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const bySlug = await runCoreUsers( page, {
 				where: { slugs: [ currentUser.slug ] },
 				fields: [ 'id' ],
@@ -175,6 +197,8 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'filters users by role', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreUsers( page, {
 				where: { roles: [ 'administrator' ] },
 				fields: [ 'id', 'roles' ],
@@ -192,6 +216,8 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'paginates the results', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreUsers( page, {
 				fields: [ 'id' ],
 				pagination: { page: 1, per_page: 1 },
@@ -205,6 +231,8 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'rejects the old root-level filters', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreUsers( page, {
 				id: currentUser.id,
 			} );

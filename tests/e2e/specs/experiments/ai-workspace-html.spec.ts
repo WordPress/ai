@@ -8,7 +8,7 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 import ts from 'typescript';
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page, type Request } from '@playwright/test';
 
 /**
  * Internal dependencies
@@ -204,30 +204,49 @@ function textOf( blocks: BlockNode[] ): string {
 test.describe( 'AI Workspace post markup renderer', () => {
 	let script = '';
 	const requested: string[] = [];
+	let onRequest: ( ( request: Request ) => void ) | undefined;
 
 	test.beforeAll( () => {
 		script = bundle();
 	} );
 
-	test.beforeEach( async ( { page } ) => {
+	/**
+	 * Does what the describe's `beforeEach` did before each of the original tests:
+	 * starts a fresh request log, listens for requests, and loads the renderer into
+	 * a blank page. Called at the start of every step so no step inherits another
+	 * step's page state or requests.
+	 *
+	 * @param page The page.
+	 */
+	async function startStep( page: Page ): Promise< void > {
+		if ( onRequest ) {
+			page.off( 'request', onRequest );
+		}
 		requested.length = 0;
-		page.on( 'request', ( request ) => requested.push( request.url() ) );
+		onRequest = ( request ) => requested.push( request.url() );
+		page.on( 'request', onRequest );
 
 		await page.goto( 'about:blank' );
 		await page.addScriptTag( { content: script } );
-	} );
+	}
 
-	test.afterEach( () => {
+	/**
+	 * The assertion the describe's `afterEach` made after each of the original
+	 * tests, run at the end of every step so a failure names the step that fetched.
+	 */
+	function expectNoRequests(): void {
 		// Nothing the renderer reads may make the browser fetch anything.
 		expect(
 			requested.filter( ( url ) => url.startsWith( 'http' ) )
 		).toEqual( [] );
-	} );
+	}
 
 	test( 'keeps the line and paragraph breaks of plain, classic and block text', async ( {
 		page,
 	} ) => {
 		await test.step( 'preserves paragraphs and line breaks in plain text without treating it as markdown', async () => {
+			await startStep( page );
+
 			expect(
 				await render(
 					page,
@@ -247,9 +266,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					children: [ { type: 'text', value: 'Last line' } ],
 				},
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'preserves paragraph and line breaks around inline HTML in classic content', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'First <strong>bold</strong> line\nsecond line\n\nAnother <em>paragraph</em>.'
@@ -276,9 +299,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					},
 				] )
 			);
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'leaves line breaks inside serialized blocks unchanged', async () => {
+			await startStep( page );
+
 			expect(
 				await render(
 					page,
@@ -292,6 +319,8 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					],
 				},
 			] );
+
+			expectNoRequests();
 		} );
 	} );
 
@@ -299,6 +328,8 @@ test.describe( 'AI Workspace post markup renderer', () => {
 		page,
 	} ) => {
 		await test.step( 'scripts and styles produce nothing and never run', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'<p>Kept</p><script>window.__ranScript = true;</script><style>body { display: none; }</style>'
@@ -313,9 +344,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 							.__ranScript
 				)
 			).toBeUndefined();
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'javascript: and off-host links are inert', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'<p><a href="javascript:alert(1)">run</a> <a href="https://evil.test/x">off</a> <a href="https://example.test/ok">on</a></p>'
@@ -345,9 +380,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					inert: false,
 				},
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes video and audio, with their sources, without playing them', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				[
@@ -376,9 +415,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					detail: 'src=https://evil.test/a.mp3, type=audio/mpeg',
 				},
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes buttons and textareas with what they show', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'<p><button type="submit">Pay now</button><textarea name="note">Prefilled</textarea></p>'
@@ -398,9 +441,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					detail: "'Prefilled', name=note",
 				},
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes embeds by address', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'<iframe src="https://evil.test/frame"></iframe><object data="https://evil.test/o.swf"></object>'
@@ -420,9 +467,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					detail: 'data=https://evil.test/o.swf',
 				},
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes images and never fetches them', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'<p><img src="https://evil.test/pixel.png?leak=1" alt="a pixel"></p>'
@@ -435,9 +486,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					destination: 'https://evil.test/pixel.png?leak=1',
 				},
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes svg and math by the text they draw, and canvas by name', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				[
@@ -462,9 +517,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 				},
 				{ type: 'withheld', kind: 'embed', name: 'canvas', detail: '' },
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes selects and inputs with what they hold', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'<p><select name="size"><option>Small</option><option>Large</option></select><input type="text" name="q" value="hi" placeholder="Search"></p>'
@@ -484,9 +543,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					detail: 'type=text, name=q, value=hi, placeholder=Search',
 				},
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes a form by where it sends, and the controls inside it', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'<form action="https://evil.test/collect" method="post"><input type="password" name="pw"><button>Sign in</button></form>'
@@ -512,9 +575,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					detail: "'Sign in'",
 				},
 			] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes embed elements and media tracks by address', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				[
@@ -543,6 +610,8 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					detail: 'src=https://evil.test/t.vtt, kind=captions, srclang=en',
 				},
 			] );
+
+			expectNoRequests();
 		} );
 	} );
 
@@ -550,6 +619,8 @@ test.describe( 'AI Workspace post markup renderer', () => {
 		page,
 	} ) => {
 		await test.step( 'describes self-closing blocks, not the delimiters of blocks with content', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				[
@@ -577,9 +648,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 				},
 			] );
 			expect( textOf( blocks ) ).toContain( 'Body' );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'describes block delimiters after a stray closing body tag', async () => {
+			await startStep( page );
+
 			const blocks = await render(
 				page,
 				'<p>Body</p></body></html><!-- wp:latest-posts /-->'
@@ -601,9 +676,13 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					)
 				)
 			).toEqual( withheld( blocks ) );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'truncates long block attributes', async () => {
+			await startStep( page );
+
 			const long = 'x'.repeat( 500 );
 			const blocks = await render(
 				page,
@@ -614,11 +693,15 @@ test.describe( 'AI Workspace post markup renderer', () => {
 
 			expect( node?.detail.length ).toBeLessThan( 200 );
 			expect( node?.detail.endsWith( '…' ) ).toBe( true );
+
+			expectNoRequests();
 		} );
 	} );
 
 	test( 'names the blocks whose settings change', async ( { page } ) => {
 		await test.step( 'names a wrapping block whose settings alone change', async () => {
+			await startStep( page );
+
 			const loop = ( postType: string ) =>
 				[
 					`<!-- wp:query {"queryId":1,"query":{"perPage":3,"postType":"${ postType }"}} -->`,
@@ -638,18 +721,26 @@ test.describe( 'AI Workspace post markup renderer', () => {
 			expect( await changedSettings( page, current, proposed ) ).toEqual(
 				[ 'core/query' ]
 			);
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'names blocks whose bindings or self-closing settings change', async () => {
+			await startStep( page );
+
 			const bound = ( key: string, id: number ) =>
 				`<!-- wp:paragraph {"metadata":{"bindings":{"content":{"source":"core/post-meta","args":{"key":"${ key }"}}}}} --><p>x</p><!-- /wp:paragraph --><!-- wp:acme/box {"id":${ id }} /-->`;
 
 			expect(
 				await changedSettings( page, bound( 'a', 1 ), bound( 'b', 2 ) )
 			).toEqual( [ 'core/paragraph', 'acme/box' ] );
+
+			expectNoRequests();
 		} );
 
 		await test.step( 'names no block when settings only move or a plain block is added', async () => {
+			await startStep( page );
+
 			expect(
 				await changedSettings(
 					page,
@@ -657,6 +748,8 @@ test.describe( 'AI Workspace post markup renderer', () => {
 					'<!-- wp:group {"tagName":"main","layout":{"type":"constrained"}} --><!-- /wp:group --><!-- wp:paragraph --><p>New</p><!-- /wp:paragraph -->'
 				)
 			).toEqual( [] );
+
+			expectNoRequests();
 		} );
 	} );
 } );

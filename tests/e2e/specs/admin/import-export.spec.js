@@ -96,11 +96,21 @@ test.describe( 'Settings import/export', () => {
 		await visitSettingsPage( admin );
 		const settingsMenu = await openSettingsMenu( page );
 
+		// Both actions should be visible and enabled within the Settings menu group.
+		const exportItem = settingsMenu.getByRole( 'menuitem', {
+			name: 'Export settings',
+		} );
+		const importItem = settingsMenu.getByRole( 'menuitem', {
+			name: 'Import settings',
+		} );
+
+		await expect( exportItem ).toBeVisible();
+		await expect( exportItem ).toBeEnabled();
+		await expect( importItem ).toBeVisible();
+		await expect( importItem ).toBeEnabled();
+
 		const downloadPromise = page.waitForEvent( 'download' );
-		// Clicking also checks the item is visible and enabled in the Settings group.
-		await settingsMenu
-			.getByRole( 'menuitem', { name: 'Export settings' } )
-			.click();
+		await exportItem.click();
 		const download = await downloadPromise;
 
 		expect( download.suggestedFilename() ).toBe(

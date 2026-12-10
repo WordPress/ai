@@ -19,7 +19,7 @@ const { enableExperiment } = require( '../../utils/helpers' );
  *
  * The client modules are only present in the page's import map once an AI experiment
  * is enabled in the block editor (it declares them as `module_dependencies`), which is
- * set up in `beforeEach`.
+ * set up in `openAbilitiesEditor()` at the start of each step.
  *
  * @param {import('@playwright/test').Page} page  The Playwright page.
  * @param {Object}                          input The ability input.
@@ -47,7 +47,16 @@ async function runCoreSettingsGet( page, input ) {
 }
 
 test.describe( 'core/settings-get ability (client-side Abilities API)', () => {
-	test.beforeEach( async ( { admin, page } ) => {
+	/**
+	 * Does what the describe's `beforeEach` did before each of the original tests:
+	 * enables the experiments that load the abilities client modules and opens a
+	 * fresh block-editor page. Called at the start of every step so no step reuses
+	 * the page an earlier step ran in.
+	 *
+	 * @param {import('@wordpress/e2e-test-utils-playwright').Admin} admin The admin fixture.
+	 * @param {import('@playwright/test').Page}                      page  The Playwright page.
+	 */
+	async function openAbilitiesEditor( admin, page ) {
 		// Enabling an experiment loads its block-editor script, which declares the
 		// `@wordpress/abilities` + `@wordpress/core-abilities` modules as dependencies
 		// and so adds them to the editor's import map.
@@ -62,12 +71,15 @@ test.describe( 'core/settings-get ability (client-side Abilities API)', () => {
 			postType: 'post',
 			title: 'core/settings-get ability test',
 		} );
-	} );
+	}
 
 	test( 'returns settings, filtered by group and fields', async ( {
+		admin,
 		page,
 	} ) => {
 		await test.step( 'returns a flat, correctly typed map of settings', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreSettingsGet( page, {} );
 
 			expect( outcome.ok ).toBe( true );
@@ -78,6 +90,8 @@ test.describe( 'core/settings-get ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'filters by group', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreSettingsGet( page, {
 				group: 'reading',
 			} );
@@ -90,6 +104,8 @@ test.describe( 'core/settings-get ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'filters by fields', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreSettingsGet( page, {
 				fields: [ 'title', 'posts_per_page' ],
 			} );
@@ -102,6 +118,8 @@ test.describe( 'core/settings-get ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'combines group and fields filters (intersection)', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			// `title` is in the `general` group and `posts_per_page` in `reading`; only the
 			// latter satisfies both filters.
 			const outcome = await runCoreSettingsGet( page, {
@@ -116,6 +134,8 @@ test.describe( 'core/settings-get ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'exposes a setting registered by another active plugin', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			// Registered by the `e2e-testing` plugin (mapped in .wp-env.test.json)
 			// with `show_in_abilities` and a default of `sample-default`.
 			const outcome = await runCoreSettingsGet( page, {

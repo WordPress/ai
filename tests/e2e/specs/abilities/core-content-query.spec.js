@@ -19,7 +19,7 @@ const { enableExperiment } = require( '../../utils/helpers' );
  *
  * The client modules are only present in the page's import map once an AI experiment
  * is enabled in the block editor (it declares them as `module_dependencies`), which is
- * set up in `beforeEach`.
+ * set up in `openAbilitiesEditor()` at the start of each step.
  *
  * @param {import('@playwright/test').Page} page  The Playwright page.
  * @param {Object}                          input The ability input.
@@ -77,7 +77,16 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		seededPostIds.length = 0;
 	} );
 
-	test.beforeEach( async ( { admin, page } ) => {
+	/**
+	 * Does what the describe's `beforeEach` did before each of the original tests:
+	 * enables the experiments that load the abilities client modules and opens a
+	 * fresh block-editor page. Called at the start of every step so no step reuses
+	 * the page an earlier step ran in.
+	 *
+	 * @param {import('@wordpress/e2e-test-utils-playwright').Admin} admin The admin fixture.
+	 * @param {import('@playwright/test').Page}                      page  The Playwright page.
+	 */
+	async function openAbilitiesEditor( admin, page ) {
 		// Enabling an experiment loads its block-editor script, which declares the
 		// `@wordpress/abilities` + `@wordpress/core-abilities` modules as dependencies
 		// and so adds them to the editor's import map.
@@ -90,10 +99,15 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		// Run from the block editor, where the abilities client modules are available.
 		// Open a seeded post rather than creating one, so no auto-draft is left behind.
 		await admin.editPost( seededPostIds[ 0 ] );
-	} );
+	}
 
-	test( 'queries posts by type, page, fields and IDs', async ( { page } ) => {
+	test( 'queries posts by type, page, fields and IDs', async ( {
+		admin,
+		page,
+	} ) => {
 		await test.step( 'returns a page of posts of the requested post type', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreContentQuery( page, {
 				where: { type: 'post' },
 			} );
@@ -127,6 +141,8 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'paginates with page and per_page', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const first = await runCoreContentQuery( page, {
 				where: { type: 'post' },
 				pagination: { per_page: 1, page: 1 },
@@ -158,6 +174,8 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'limits each post to the requested fields', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreContentQuery( page, {
 				where: { type: 'post' },
 				fields: [ 'id', 'title.rendered' ],
@@ -175,6 +193,8 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'limits results to the listed post IDs', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const ids = [ seededPostIds[ 2 ], seededPostIds[ 0 ] ];
 			const outcome = await runCoreContentQuery( page, {
 				where: { type: 'post', ids },
@@ -194,6 +214,8 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'returns a single post by ID in the items list', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreContentQuery( page, {
 				where: { type: 'post', ids: [ seededPostIds[ 0 ] ] },
 				fields: [ 'id', 'title.rendered' ],
@@ -213,6 +235,8 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'exposes a post type registered by another active plugin', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			// The `e2e-testing` plugin (mapped in .wp-env.test.json) registers the
 			// `ai_e2e_sample` post type with `show_in_abilities` and seeds a published post.
 			const outcome = await runCoreContentQuery( page, {
@@ -234,8 +258,10 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		} );
 	} );
 
-	test( 'rejects invalid queries', async ( { page } ) => {
+	test( 'rejects invalid queries', async ( { admin, page } ) => {
 		await test.step( 'rejects a page beyond the last one', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreContentQuery( page, {
 				where: { type: 'post' },
 				pagination: { per_page: 1, page: 999 },
@@ -246,6 +272,8 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'rejects a query without a post type', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreContentQuery( page, {
 				where: { slugs: [ 'whatever' ] },
 			} );
@@ -255,6 +283,8 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		} );
 
 		await test.step( 'rejects the old root-level filters', async () => {
+			await openAbilitiesEditor( admin, page );
+
 			const outcome = await runCoreContentQuery( page, {
 				post_type: 'post',
 				slug: 'whatever',
