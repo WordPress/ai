@@ -165,20 +165,18 @@ class Image_ImportTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() imports an image with default metadata and ignores arbitrary meta input.
 	 *
-	 * @dataProvider data_mime_types
+	 * The MIME type is passed through without branching, so one type covers the path.
 	 *
 	 * @since 0.2.0
-	 *
-	 * @param string $mime_type MIME type.
 	 */
-	public function test_execute_callback_imports_with_defaults( string $mime_type ) {
+	public function test_execute_callback_imports_with_defaults() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
 		$result = $this->invoke(
 			'execute_callback',
 			array(
 				'data'      => $this->valid_base64_image,
-				'mime_type' => $mime_type,
+				'mime_type' => 'image/png',
 				'meta'      => array(
 					array(
 						'key'   => '_wp_attached_file',
@@ -207,18 +205,6 @@ class Image_ImportTest extends WP_UnitTestCase {
 			'ai-rest-poc-admin-owned-victim.png',
 			get_post_meta( $result['image']['id'], '_wp_attached_file', true ),
 			'Arbitrary meta should not be saved from Ability input'
-		);
-	}
-
-	/**
-	 * Data provider for test_execute_callback_imports_with_defaults().
-	 *
-	 * @return array<string, array{0: string}>
-	 */
-	public function data_mime_types(): array {
-		return array(
-			'png'  => array( 'image/png' ),
-			'jpeg' => array( 'image/jpeg' ),
 		);
 	}
 
@@ -332,47 +318,35 @@ class Image_ImportTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() rejects invalid base64, a local file path, or missing data.
 	 *
-	 * @dataProvider data_invalid_data
+	 * Each case returns before anything is written, so they share one user.
 	 *
 	 * @since 0.2.0
-	 *
-	 * @param array<string, mixed> $input         Ability input.
-	 * @param string|null          $expected_code Expected error code, or null to only check for WP_Error.
 	 */
-	public function test_execute_callback_with_invalid_data( array $input, ?string $expected_code ) {
+	public function test_execute_callback_with_invalid_data() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
-		if ( isset( $input['data'] ) && 'local-file' === $input['data'] ) {
-			$input['data'] = ABSPATH . 'wp-admin/images/wordpress-logo.png';
-		}
-
-		$result = $this->invoke( 'execute_callback', $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		if ( null === $expected_code ) {
-			return;
-		}
-
-		$this->assertEquals( $expected_code, $result->get_error_code(), 'Unexpected error code' );
-	}
-
-	/**
-	 * Data provider for test_execute_callback_with_invalid_data().
-	 *
-	 * @return array<string, array{0: array<string, mixed>, 1: string|null}>
-	 */
-	public function data_invalid_data(): array {
-		return array(
+		$cases = array(
 			'invalid base64'  => array( array( 'data' => 'invalid-base64-data!!!' ), 'invalid_data' ),
 			'local file path' => array(
 				array(
-					'data'      => 'local-file',
+					'data'      => ABSPATH . 'wp-admin/images/wordpress-logo.png',
 					'mime_type' => 'image/png',
 				),
 				'invalid_data',
 			),
 			'no data'         => array( array(), null ),
 		);
+
+		foreach ( $cases as $label => [ $input, $expected_code ] ) {
+			$result = $this->invoke( 'execute_callback', $input );
+
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			if ( null === $expected_code ) {
+				continue;
+			}
+
+			$this->assertEquals( $expected_code, $result->get_error_code(), "{$label}: unexpected error code" );
+		}
 	}
 
 	/**

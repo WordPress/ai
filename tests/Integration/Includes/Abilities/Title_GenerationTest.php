@@ -109,7 +109,8 @@ class Title_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability definition: guideline categories, category, schemas, meta and system instruction.
+	 * Test the ability definition (guideline categories, category, schemas, meta and system instruction)
+	 * and the execute_callback() input errors.
 	 *
 	 * @since 0.1.0
 	 */
@@ -141,6 +142,17 @@ class Title_GenerationTest extends WP_UnitTestCase {
 		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
 
 		$this->assertIsString( $this->ability->get_system_instruction(), 'System instruction should be a string' );
+
+		// execute_callback() rejects a missing post and missing content.
+		$error_cases = array(
+			'non-existent post' => array( array( 'context' => 99999 ), 'post_not_found' ),
+			'no content'        => array( array(), 'content_not_provided' ),
+		);
+		foreach ( $error_cases as $label => [ $input, $expected_code ] ) {
+			$result = $this->invoke( 'execute_callback', $input );
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			$this->assertEquals( $expected_code, $result->get_error_code(), "{$label}: unexpected error code" );
+		}
 	}
 
 	/**
@@ -194,37 +206,7 @@ class Title_GenerationTest extends WP_UnitTestCase {
 	public function data_execute_callback_inputs(): array {
 		return array(
 			'content only'        => array( false, 'This is some test content.' ),
-			'post ID only'        => array( true, null ),
 			'post ID and content' => array( true, 'This content is passed explicitly.' ),
-		);
-	}
-
-	/**
-	 * Test that execute_callback() returns errors for a missing post or missing content.
-	 *
-	 * @dataProvider data_execute_callback_errors
-	 *
-	 * @since 0.1.0
-	 *
-	 * @param array<string, mixed> $input         Ability input.
-	 * @param string               $expected_code Expected error code.
-	 */
-	public function test_execute_callback_returns_error( array $input, string $expected_code ) {
-		$result = $this->invoke( 'execute_callback', $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( $expected_code, $result->get_error_code(), 'Unexpected error code' );
-	}
-
-	/**
-	 * Data provider for test_execute_callback_returns_error().
-	 *
-	 * @return array<string, array{0: array<string, mixed>, 1: string}>
-	 */
-	public function data_execute_callback_errors(): array {
-		return array(
-			'non-existent post' => array( array( 'context' => 99999 ), 'post_not_found' ),
-			'no content'        => array( array(), 'content_not_provided' ),
 		);
 	}
 

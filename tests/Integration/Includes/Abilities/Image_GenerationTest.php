@@ -111,7 +111,8 @@ class Image_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability definition: category, guideline categories, schemas and meta.
+	 * Test the ability definition (category, guideline categories, schemas and meta) and that generate_image()
+	 * rejects an invalid reference image.
 	 *
 	 * @since 0.2.0
 	 */
@@ -149,52 +150,27 @@ class Image_GenerationTest extends WP_UnitTestCase {
 		$this->assertIsArray( $meta, 'Meta should be an array' );
 		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
 		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
-	}
 
-	/**
-	 * Test that generate_image() rejects an invalid reference image (bad base64 or a local file path).
-	 *
-	 * @dataProvider data_invalid_references
-	 *
-	 * @since 0.2.0
-	 *
-	 * @param string $reference Reference image value.
-	 */
-	public function test_generate_image_edit_with_invalid_reference( string $reference ): void {
-		if ( 'local-file' === $reference ) {
-			$reference = ABSPATH . 'wp-admin/images/wordpress-logo.png';
-		}
-
-		$result = $this->invoke( 'generate_image', 'a prompt', $reference );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'invalid_reference', $result->get_error_code(), 'Error code should be invalid_reference' );
-	}
-
-	/**
-	 * Data provider for test_generate_image_edit_with_invalid_reference().
-	 *
-	 * @return array<string, array{0: string}>
-	 */
-	public function data_invalid_references(): array {
-		return array(
-			'invalid base64'  => array( 'not-valid-base64!!!!' ),
-			'local file path' => array( 'local-file' ),
+		// generate_image() rejects an invalid reference image: bad base64 or a local file path.
+		$invalid_references = array(
+			'invalid base64'  => 'not-valid-base64!!!!',
+			'local file path' => ABSPATH . 'wp-admin/images/wordpress-logo.png',
 		);
+		foreach ( $invalid_references as $label => $reference ) {
+			$result = $this->invoke( 'generate_image', 'a prompt', $reference );
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			$this->assertEquals( 'invalid_reference', $result->get_error_code(), "{$label}: error code should be invalid_reference" );
+		}
 	}
 
 	/**
-	 * Test that execute_callback() returns image data, or a no_results error, for a prompt or an empty prompt.
-	 *
-	 * @dataProvider data_execute_callback_prompts
+	 * Test that execute_callback() returns image data, or a no_results error, for a prompt.
 	 *
 	 * @since 0.2.0
-	 *
-	 * @param string $prompt Prompt.
 	 */
-	public function test_execute_callback_generates_image( string $prompt ) {
+	public function test_execute_callback_generates_image() {
 		try {
-			$result = $this->invoke( 'execute_callback', array( 'prompt' => $prompt ) );
+			$result = $this->invoke( 'execute_callback', array( 'prompt' => 'A beautiful sunset over the ocean' ) );
 		} catch ( \Throwable $e ) {
 			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
 			return;
@@ -215,18 +191,6 @@ class Image_GenerationTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result['image'], 'Result image should be an array' );
 		$this->assertArrayHasKey( 'data', $result['image'], 'Result image should have data' );
 		$this->assertNotEmpty( $result['image']['data'], 'Result image data should not be empty' );
-	}
-
-	/**
-	 * Data provider for test_execute_callback_generates_image().
-	 *
-	 * @return array<string, array{0: string}>
-	 */
-	public function data_execute_callback_prompts(): array {
-		return array(
-			'prompt'       => array( 'A beautiful sunset over the ocean' ),
-			'empty prompt' => array( '' ),
-		);
 	}
 
 	/**

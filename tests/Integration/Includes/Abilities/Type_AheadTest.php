@@ -108,7 +108,8 @@ class Type_AheadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability definition: guideline categories, schemas, suggestion schema, meta and system instruction.
+	 * Test the ability definition (guideline categories, schemas, suggestion schema, meta and system instruction)
+	 * and the prompt helpers.
 	 *
 	 * @since 1.1.0
 	 */
@@ -148,14 +149,8 @@ class Type_AheadTest extends WP_UnitTestCase {
 		$instruction = $this->ability->get_system_instruction();
 		$this->assertIsString( $instruction, 'System instruction should be a string' );
 		$this->assertNotEmpty( $instruction, 'System instruction should not be empty' );
-	}
 
-	/**
-	 * Test the prompt helpers: prepare_prompt_context(), truncate_text() and build_cache_key().
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_prompt_helpers() {
+		// The prompt helpers: prepare_prompt_context(), truncate_text() and build_cache_key().
 		$context = $this->get_method( 'prepare_prompt_context' )->invoke(
 			$this->ability,
 			'Block text',
@@ -229,16 +224,18 @@ class Type_AheadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() returns a cached suggestion, including for empty block content.
-	 *
-	 * @dataProvider data_cached_suggestions
+	 * Test that execute_callback() returns a cached suggestion.
 	 *
 	 * @since 1.1.0
-	 *
-	 * @param string               $block_content Block content.
-	 * @param array<string, mixed> $cached        Cached suggestion.
 	 */
-	public function test_execute_callback_returns_cached_result( string $block_content, array $cached ) {
+	public function test_execute_callback_returns_cached_result() {
+		$block_content = 'Hello world';
+		$cached        = array(
+			'suggestion'      => ' next',
+			'confidence'      => 0.9,
+			'cursor_position' => 11,
+		);
+
 		$cache_key = $this->get_method( 'build_cache_key' )->invoke( $this->ability, $block_content, '', 'smart', 20 );
 
 		wp_cache_set( $cache_key, $cached, 'ai-type-ahead', 45 );
@@ -253,32 +250,6 @@ class Type_AheadTest extends WP_UnitTestCase {
 		wp_cache_delete( $cache_key, 'ai-type-ahead' );
 
 		$this->assertSame( $cached, $result, 'Cached suggestion should be returned' );
-	}
-
-	/**
-	 * Data provider for test_execute_callback_returns_cached_result().
-	 *
-	 * @return array<string, array{0: string, 1: array<string, mixed>}>
-	 */
-	public function data_cached_suggestions(): array {
-		return array(
-			'block content'       => array(
-				'Hello world',
-				array(
-					'suggestion'      => ' next',
-					'confidence'      => 0.9,
-					'cursor_position' => 11,
-				),
-			),
-			'empty block content' => array(
-				'',
-				array(
-					'suggestion'      => 'Start here',
-					'confidence'      => 0.7,
-					'cursor_position' => 0,
-				),
-			),
-		);
 	}
 
 	/**

@@ -108,7 +108,7 @@ class Suggest_ReplyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability definition: category, schemas, meta and system instruction.
+	 * Test the ability definition (category, schemas, meta and system instruction) and the execute_callback() input errors.
 	 *
 	 * @since 1.2.0
 	 */
@@ -142,35 +142,17 @@ class Suggest_ReplyTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'helpful assistant that helps manage comments', $system_instruction, 'System instruction should describe the assistant' );
 		$this->assertStringContainsString( 'tone', $system_instruction, 'System instruction should mention tone' );
 		$this->assertStringContainsString( 'reply', $system_instruction, 'System instruction should mention reply' );
-	}
 
-	/**
-	 * Test that execute_callback() returns the expected error for invalid input.
-	 *
-	 * @dataProvider data_execute_callback_errors
-	 *
-	 * @since 1.2.0
-	 *
-	 * @param array<string, mixed> $input         Ability input.
-	 * @param string               $expected_code Expected error code.
-	 */
-	public function test_execute_callback_returns_error( array $input, string $expected_code ) {
-		$result = $this->invoke( 'execute_callback', $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( $expected_code, $result->get_error_code(), 'Unexpected error code' );
-	}
-
-	/**
-	 * Data provider for test_execute_callback_returns_error().
-	 *
-	 * @return array<string, array{0: array<string, mixed>, 1: string}>
-	 */
-	public function data_execute_callback_errors(): array {
-		return array(
+		// execute_callback() rejects a missing comment ID and a non-existent comment.
+		$error_cases = array(
 			'missing comment ID'   => array( array(), 'missing_comment_id' ),
 			'non-existent comment' => array( array( 'comment_id' => 999999 ), 'comment_not_found' ),
 		);
+		foreach ( $error_cases as $label => [ $input, $expected_code ] ) {
+			$result = $this->invoke( 'execute_callback', $input );
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			$this->assertEquals( $expected_code, $result->get_error_code(), "{$label}: unexpected error code" );
+		}
 	}
 
 	/**

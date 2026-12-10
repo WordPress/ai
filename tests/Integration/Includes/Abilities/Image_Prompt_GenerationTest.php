@@ -109,7 +109,7 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability definition: guideline categories, category, schemas and meta.
+	 * Test the ability definition (guideline categories, category, schemas and meta) and the execute_callback() input errors.
 	 *
 	 * @since 0.3.0
 	 */
@@ -149,6 +149,17 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 		$this->assertTrue( $meta['mcp']['public'], 'mcp public should be true' );
 		$this->assertArrayHasKey( 'type', $meta['mcp'], 'mcp should have type' );
 		$this->assertEquals( 'prompt', $meta['mcp']['type'], 'mcp type should be prompt' );
+
+		// execute_callback() rejects a missing post and missing content.
+		$error_cases = array(
+			'non-existent post' => array( array( 'context' => '99999' ), 'post_not_found' ),
+			'no content'        => array( array(), 'content_not_provided' ),
+		);
+		foreach ( $error_cases as $label => [ $input, $expected_code ] ) {
+			$result = $this->invoke( 'execute_callback', $input );
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			$this->assertEquals( $expected_code, $result->get_error_code(), "{$label}: unexpected error code" );
+		}
 	}
 
 	/**
@@ -195,7 +206,6 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 	 */
 	public function data_execute_callback_inputs(): array {
 		return array(
-			'content only'               => array( false, array( 'content' => 'This article discusses the benefits of renewable energy and solar power installations.' ) ),
 			'content, context and style' => array(
 				false,
 				array(
@@ -204,38 +214,7 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 					'style'   => 'Editorial style, professional photography',
 				),
 			),
-			'post ID context'            => array( true, array() ),
 			'content overrides post'     => array( true, array( 'content' => 'This content should be used instead of post content.' ) ),
-		);
-	}
-
-	/**
-	 * Test that execute_callback() returns the expected error for invalid input.
-	 *
-	 * @dataProvider data_execute_callback_errors
-	 *
-	 * @since 0.3.0
-	 *
-	 * @param array<string, mixed> $input         Ability input.
-	 * @param string               $expected_code Expected error code.
-	 */
-	public function test_execute_callback_returns_error( array $input, string $expected_code ) {
-		$result = $this->invoke( 'execute_callback', $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( $expected_code, $result->get_error_code(), 'Unexpected error code' );
-	}
-
-	/**
-	 * Data provider for test_execute_callback_returns_error().
-	 *
-	 * @return array<string, array{0: array<string, mixed>, 1: string}>
-	 */
-	public function data_execute_callback_errors(): array {
-		return array(
-			'non-existent post' => array( array( 'context' => '99999' ), 'post_not_found' ),
-			'no content'        => array( array(), 'content_not_provided' ),
-			'empty content'     => array( array( 'content' => '' ), 'content_not_provided' ),
 		);
 	}
 

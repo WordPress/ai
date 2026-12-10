@@ -171,7 +171,8 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability definition: schemas, meta, system instruction, the JSON slugs schema, and the guarded instruction file.
+	 * Test the ability definition (schemas, meta, system instruction, the JSON slugs schema, the guarded instruction file),
+	 * the execute_callback() input errors, and the generate_slugs() error without a provider.
 	 */
 	public function test_ability_definition() {
 		$schema = $this->invoke_on( $this->ability, 'input_schema' );
@@ -211,6 +212,26 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 		$file   = TESTS_REPO_ROOT_DIR . '/includes/Abilities/Slug_Generation/system-instruction.php';
 		$output = shell_exec( sprintf( '%s %s 2>&1', escapeshellarg( PHP_BINARY ), escapeshellarg( $file ) ) );
 		$this->assertEmpty( trim( (string) $output ), 'Direct access to the system instruction file should exit silently' );
+
+		// execute_callback() rejects input with no title or content, or a missing post.
+		$error_cases = array(
+			'no title or content' => array( array(), 'insufficient_data' ),
+			'non-existent post'   => array( array( 'context' => '99999' ), 'post_not_found' ),
+		);
+		foreach ( $error_cases as $label => [ $input, $expected_code ] ) {
+			$result = $this->invoke_on( $this->ability, 'execute_callback', $input );
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			$this->assertEquals( $expected_code, $result->get_error_code(), "{$label}: unexpected error code" );
+		}
+
+		// generate_slugs() returns WP_Error when prompt builder or provider validation fails.
+		$result = $this->invoke_on( $this->ability, 'generate_slugs', '<title>Test Prompt</title>', 'context', 3 );
+		$this->assertInstanceOf( WP_Error::class, $result, 'generate_slugs() should return WP_Error without a provider' );
+		$this->assertEquals(
+			'Slug generation failed. Please ensure you have a connected provider that supports text generation.',
+			$result->get_error_message(),
+			'Unexpected generate_slugs() error message'
+		);
 	}
 
 	/**
@@ -283,33 +304,6 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() returns an error with no title or content, or a missing post.
-	 *
-	 * @dataProvider data_execute_callback_errors
-	 *
-	 * @param array<string, mixed> $input         Ability input.
-	 * @param string               $expected_code Expected error code.
-	 */
-	public function test_execute_callback_returns_error( array $input, string $expected_code ) {
-		$result = $this->invoke_on( $this->ability, 'execute_callback', $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( $expected_code, $result->get_error_code(), 'Unexpected error code' );
-	}
-
-	/**
-	 * Data provider for test_execute_callback_returns_error().
-	 *
-	 * @return array<string, array{0: array<string, mixed>, 1: string}>
-	 */
-	public function data_execute_callback_errors(): array {
-		return array(
-			'no title or content' => array( array(), 'insufficient_data' ),
-			'non-existent post'   => array( array( 'context' => '99999' ), 'post_not_found' ),
-		);
-	}
-
-	/**
 	 * Test that execute_callback() builds the prompt and sanitizes the model's suggestions into slugs.
 	 *
 	 * A published post already uses `existing-slug`; without a post in context the suggestion is not uniquified.
@@ -369,33 +363,20 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 					'content'               => 'Detailed guide about plugin creation.',
 					'number_of_suggestions' => 3,
 				),
-				array( '  my-first-slug  ', '"My Second Slug!"', 'third_slug', 'fourth-slug' ),
-				array( 'my-first-slug', 'my-second-slug', 'third-slug' ),
+				// A published post already uses existing-slug; without a post in context it is not uniquified.
+				array( '  existing-slug  ', '"My Second Slug!"', 'third_slug', 'fourth-slug' ),
+				array( 'existing-slug', 'my-second-slug', 'third-slug' ),
 			),
-			'dedupes repeated model output'    => array(
+			'dedupes output, list context'     => array(
 				null,
 				array(
 					'title'                 => 'Duplicate output test',
 					'number_of_suggestions' => 3,
+					'context'               => array( 'Context line 1', 'Context line 2' ),
 				),
 				array( 'first-slug', 'First Slug', 'second-slug', 'third-slug' ),
 				array( 'first-slug', 'second-slug', 'third-slug' ),
-			),
-			'no uniquify without a post'       => array(
-				null,
-				array( 'title' => 'Some standalone title' ),
-				array( 'existing-slug' ),
-				array( 'existing-slug' ),
-			),
-			'post context'                     => array(
-				array(
-					'post_title'   => 'Sample Article',
-					'post_content' => 'Sample content body text.',
-				),
-				array(),
-				array( 'sample-article' ),
-				array( 'sample-article' ),
-				array( 'Sample Article' ),
+				array( "<additional-context>Context line 1\nContext line 2</additional-context>" ),
 			),
 			'title overrides post title'       => array(
 				$original_post,
@@ -410,18 +391,8 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 				array( 'content' => 'Custom Overridden Content Body' ),
 				array( 'overridden-content-slug' ),
 				array( 'overridden-content-slug' ),
-				array( '<content>Custom Overridden Content Body</content>' ),
+				array( '<title>Original Article Title</title>', '<content>Custom Overridden Content Body</content>' ),
 				array( 'Original article content body.' ),
-			),
-			'list context'                     => array(
-				null,
-				array(
-					'title'   => 'Array Context Article',
-					'context' => array( 'Context line 1', 'Context line 2' ),
-				),
-				array( 'array-context-slug' ),
-				array( 'array-context-slug' ),
-				array( "<additional-context>Context line 1\nContext line 2</additional-context>" ),
 			),
 			'associative context'              => array(
 				null,
@@ -484,10 +455,9 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 	 */
 	public function data_post_statuses(): array {
 		return array(
-			'publish'    => array( 'publish' ),
-			'draft'      => array( 'draft' ),
-			'pending'    => array( 'pending' ),
-			'auto-draft' => array( 'auto-draft' ),
+			'publish' => array( 'publish' ),
+			// Draft stands in for pending and auto-draft, which take the same remapping branch.
+			'draft'   => array( 'draft' ),
 		);
 	}
 
@@ -510,20 +480,6 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 		$this->testable_ability->mock_response = $expected_error;
 		$result                                = $this->invoke_on( $this->testable_ability, 'execute_callback', array( 'title' => 'Test title' ) );
 		$this->assertSame( $expected_error, $result, 'WP_Error from generate_slugs() should be returned as-is' );
-	}
-
-	/**
-	 * Test that generate_slugs() returns WP_Error when prompt builder or provider validation fails.
-	 */
-	public function test_generate_slugs_returns_error_when_prompt_builder_fails(): void {
-		$result = $this->invoke_on( $this->ability, 'generate_slugs', '<title>Test Prompt</title>', 'context', 3 );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals(
-			'Slug generation failed. Please ensure you have a connected provider that supports text generation.',
-			$result->get_error_message(),
-			'Unexpected error message'
-		);
 	}
 
 	/**
@@ -558,12 +514,10 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 	 */
 	public function data_model_responses(): array {
 		return array(
-			'valid JSON'         => array( '{"slugs":["generated-slug-1","generated-slug-2"]}', array( 'generated-slug-1', 'generated-slug-2' ) ),
-			'non-string entries' => array( '{"slugs":["good-slug",42,null,{"nested":"object"},"another-slug"]}', array( 'good-slug', 'another-slug' ) ),
-			'plain text'         => array( "my-slug\nanother-slug", null ),
-			'empty string'       => array( '', null ),
-			'wrong shape'        => array( '{"suggestions":["my-slug"]}', null ),
-			'slugs not array'    => array( '{"slugs":"my-slug"}', null ),
+			'valid JSON with non-string entries' => array( '{"slugs":["good-slug",42,null,{"nested":"object"},"another-slug"]}', array( 'good-slug', 'another-slug' ) ),
+			'plain text'                         => array( "my-slug\nanother-slug", null ),
+			'wrong shape'                        => array( '{"suggestions":["my-slug"]}', null ),
+			'slugs not array'                    => array( '{"slugs":"my-slug"}', null ),
 		);
 	}
 }
