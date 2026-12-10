@@ -98,23 +98,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The probe reports unsupported when filtered discovery is unavailable, and supported when the discovery
-	 * function accepts arguments.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_probe_reports_whether_discovery_accepts_arguments(): void {
-		$this->assertFalse(
-			$this->policy_probing( __NAMESPACE__ . '\\wpai_test_zero_parameter_abilities' )->supports_filtered_discovery(),
-			'A discovery function that accepts no arguments must not be reported as supporting filtering.'
-		);
-		$this->assertTrue(
-			$this->policy_probing( __NAMESPACE__ . '\\wpai_test_filtered_abilities' )->supports_filtered_discovery(),
-			'A discovery function that accepts an arguments array must be reported as supporting filtering.'
-		);
-	}
-
-	/**
 	 * The channel's explicit opt-out beats a general `public` flag of true, its opt-in beats a general flag of
 	 * false, a generally public ability is admitted without ever naming the channel, and a public ability
 	 * with an unsafe effect class is still not admitted.
@@ -216,13 +199,24 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Loosely truthy channel declarations do not match; the effect-class predicate admits only read-only,
-	 * additive, closed-world abilities; and the shipped withheld list names the core abilities that read
-	 * sensitive data.
+	 * The discovery probe reports support only when the discovery function accepts arguments; loosely
+	 * truthy channel declarations do not match; the effect-class predicate admits only read-only, additive,
+	 * closed-world abilities; and the shipped withheld list names the core abilities that read sensitive data.
+	 *
+	 * The probe checks run first: they are pure, and this test never skips, so they always run.
 	 *
 	 * @since 1.6.0
 	 */
 	public function test_declarations_and_effect_classes_are_strict_and_sensitive_core_abilities_withheld(): void {
+		$this->assertFalse(
+			$this->policy_probing( __NAMESPACE__ . '\\wpai_test_zero_parameter_abilities' )->supports_filtered_discovery(),
+			'A discovery function that accepts no arguments must not be reported as supporting filtering.'
+		);
+		$this->assertTrue(
+			$this->policy_probing( __NAMESPACE__ . '\\wpai_test_filtered_abilities' )->supports_filtered_discovery(),
+			'A discovery function that accepts an arguments array must be reported as supporting filtering.'
+		);
+
 		$policy = new Tool_Policy();
 
 		foreach ( array(

@@ -43,11 +43,15 @@ class Admin_PageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A query is cut to the cap and reduced to plain text, and one with no usable text gives no seed.
+	 * A query is cut to the cap and reduced to plain text, one with no usable text gives no seed, and the
+	 * prompt wins over a post handoff when both are present.
+	 *
+	 * Each `seed_for()` call resets the script registries and clears the query it set, so the steps start
+	 * from the same state.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_prompt_seed_is_capped_plain_text_or_absent() {
+	public function test_prompt_seed_is_capped_plain_text_absent_or_preferred_over_a_post() {
 		$seed = $this->seed_for( array( Admin_Page::PROMPT_QUERY_ARG => str_repeat( 'é', 2000 ) ) );
 
 		$this->assertSame( 500, mb_strlen( $seed['prompt'] ), 'A 2,000-character query is cut to 500 characters.' );
@@ -60,14 +64,7 @@ class Admin_PageTest extends WP_UnitTestCase {
 		foreach ( array( '', "   \n\t ", '<b></b>', array( 'one', 'two' ) ) as $query ) {
 			$this->assertNull( $this->seed_for( array( Admin_Page::PROMPT_QUERY_ARG => $query ) ), sprintf( 'Query %s must give no seed.', wp_json_encode( $query ) ) );
 		}
-	}
 
-	/**
-	 * The prompt wins over a post handoff when both are present.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_prompt_seed_takes_precedence_over_a_post_seed() {
 		$post_id = $this->factory->post->create( array( 'post_title' => 'A handed-off post' ) );
 
 		$seed = $this->seed_for(
@@ -77,7 +74,7 @@ class Admin_PageTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 'prompt', $seed['status'] );
+		$this->assertSame( 'prompt', $seed['status'], 'The prompt wins over a post handoff.' );
 		$this->assertSame( 'list my drafts', $seed['prompt'] );
 		$this->assertSame( 0, $seed['postId'] );
 		$this->assertSame( '', $seed['title'] );

@@ -36,38 +36,6 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An injected driver that streams answers the round without a buffered request, and without a text
-	 * callback the driver is not consulted.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_injected_driver_answers_only_with_a_text_callback(): void {
-		$client   = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
-		$received = array();
-
-		$result = $client->generate(
-			$this->conversation(),
-			array(),
-			'system',
-			static function ( string $text ) use ( &$received ): void {
-				$received[] = $text;
-			}
-		);
-
-		$this->assertInstanceOf( Message::class, $result );
-		$this->assertSame( 'streamed reply', $result->getParts()[0]->getText(), 'The streaming driver answers.' );
-		$this->assertFalse( $client->buffered_was_used, 'No buffered request is made when the driver streams.' );
-		$this->assertSame( array( 'streamed reply' ), $received );
-
-		$client = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
-		$result = $client->generate( $this->conversation(), array(), 'system' );
-
-		$this->assertInstanceOf( Message::class, $result );
-		$this->assertSame( 'buffered reply', $result->getParts()[0]->getText(), 'Without a text callback the buffered reply is used.' );
-		$this->assertTrue( $client->buffered_was_used, 'Without a text callback the driver is skipped.' );
-	}
-
-	/**
 	 * Returns a two-turn conversation whose model reply carries a thought part.
 	 *
 	 * @since 1.6.0
@@ -114,12 +82,57 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Drops an unsigned thought part from the replay, since Anthropic rejects unsigned thinking blocks,
-	 * replays a signed one unchanged, and drops a model message left empty rather than sending it.
+	 * A round asks for more output tokens than the 4,096 a connector may default to; an injected driver
+	 * that streams answers the round without a buffered request, and without a text callback the driver is
+	 * not consulted; an unsigned thought part is dropped from the replay, since Anthropic rejects unsigned
+	 * thinking blocks, a signed one is replayed unchanged, and a model message left empty is dropped rather
+	 * than sent; and the timeout is raised above core's 30 second default, a longer one a site set is kept,
+	 * and the raise is removed once the round's request is built.
+	 *
+	 * Every step but the last uses stand-in clients and touches no global state. The last runs a real
+	 * buffered round, which adds and removes a filter, so it comes last.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_only_signed_thought_parts_are_replayed(): void {
+	public function test_a_round_is_built_streamed_replayed_and_timed_as_intended(): void {
+		$builder = new Recording_Prompt_Builder();
+
+		( new Builder_Exposing_Model_Client() )->prepare( $builder, array( 'ai/search-content' ), 'system' );
+
+		$this->assertSame(
+			array(
+				array( 'using_system_instruction', array( 'system' ) ),
+				array( 'using_max_tokens', array( Prompt_Model_Client::MAX_OUTPUT_TOKENS ) ),
+				array( 'using_abilities', array( 'ai/search-content' ) ),
+			),
+			$builder->calls,
+			'A round asks for more output tokens than a connector may default to.'
+		);
+
+		$client   = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
+		$received = array();
+
+		$result = $client->generate(
+			$this->conversation(),
+			array(),
+			'system',
+			static function ( string $text ) use ( &$received ): void {
+				$received[] = $text;
+			}
+		);
+
+		$this->assertInstanceOf( Message::class, $result );
+		$this->assertSame( 'streamed reply', $result->getParts()[0]->getText(), 'The streaming driver answers.' );
+		$this->assertFalse( $client->buffered_was_used, 'No buffered request is made when the driver streams.' );
+		$this->assertSame( array( 'streamed reply' ), $received );
+
+		$client = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
+		$result = $client->generate( $this->conversation(), array(), 'system' );
+
+		$this->assertInstanceOf( Message::class, $result );
+		$this->assertSame( 'buffered reply', $result->getParts()[0]->getText(), 'Without a text callback the buffered reply is used.' );
+		$this->assertTrue( $client->buffered_was_used, 'Without a text callback the driver is skipped.' );
+
 		foreach ( array( null, '' ) as $signature ) {
 			$client = new Fallback_Recording_Model_Client();
 
@@ -151,42 +164,13 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $kept, 'A model message that held only an unsigned thought is dropped.' );
 		$this->assertTrue( $kept[0]->getRole()->isUser() );
-	}
 
-	/**
-	 * Raises the timeout above core's 30 second default but keeps a longer one a site set, and the raise
-	 * is removed once the round's request is built.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_round_only_ever_raises_the_timeout_and_only_for_the_round(): void {
 		$this->assertSame( Prompt_Model_Client::REQUEST_TIMEOUT, Prompt_Model_Client::request_timeout( 30.0 ), 'The core default is raised.' );
 		$this->assertSame( 300.0, Prompt_Model_Client::request_timeout( 300.0 ), 'A longer site timeout is kept.' );
 
 		( new Prompt_Model_Client() )->generate( $this->conversation(), array(), 'system' );
 
 		$this->assertFalse( has_filter( 'wp_ai_client_default_request_timeout', array( Prompt_Model_Client::class, 'request_timeout' ) ), 'The raise does not outlive the round.' );
-	}
-
-	/**
-	 * A round asks for more output tokens than the 4,096 a connector may default to.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_round_asks_for_enough_output_tokens(): void {
-		$builder = new Recording_Prompt_Builder();
-		$client  = new Builder_Exposing_Model_Client();
-
-		$client->prepare( $builder, array( 'ai/search-content' ), 'system' );
-
-		$this->assertSame(
-			array(
-				array( 'using_system_instruction', array( 'system' ) ),
-				array( 'using_max_tokens', array( Prompt_Model_Client::MAX_OUTPUT_TOKENS ) ),
-				array( 'using_abilities', array( 'ai/search-content' ) ),
-			),
-			$builder->calls
-		);
 	}
 }
 

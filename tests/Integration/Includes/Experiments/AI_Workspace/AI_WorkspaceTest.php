@@ -322,7 +322,10 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns one request for each workspace route.
+	 * Returns one request for each workspace REST controller.
+	 *
+	 * Every route of a controller registers the same `check_permission()` callback, so one route per
+	 * controller reaches each callback.
 	 *
 	 * @since 1.6.0
 	 *
@@ -330,17 +333,15 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	 */
 	public function data_workspace_routes(): array {
 		return array(
-			'send a message'     => array( 'POST', '/ai/v1/workspace/messages', array( 'message' => 'Hello' ) ),
-			'read a turn state'  => array( 'GET', '/ai/v1/workspace/messages/3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e', array() ),
-			'read a proposal'    => array( 'GET', '/ai/v1/workspace/proposals/abc', array() ),
-			'list spaces'        => array( 'GET', '/ai/v1/workspace/conversations', array() ),
-			'dismiss a question' => array( 'POST', '/ai/v1/workspace/conversations/abc/dismiss', array( 'turn_id' => '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e' ) ),
+			'send a message'  => array( 'POST', '/ai/v1/workspace/messages', array( 'message' => 'Hello' ) ),
+			'read a proposal' => array( 'GET', '/ai/v1/workspace/proposals/abc', array() ),
+			'list spaces'     => array( 'GET', '/ai/v1/workspace/conversations', array() ),
 		);
 	}
 
 	/**
-	 * With access control off, every route refuses an editor; with it on, an administrator left out of the
-	 * feature's access list is refused and an editor granted by role is let through.
+	 * With access control off, each controller's routes refuse an editor; with it on, an administrator left
+	 * out of the feature's access list is refused and an editor granted by role is let through.
 	 *
 	 * @since 1.6.0
 	 *

@@ -165,12 +165,24 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A filter that returns something other than kinds cannot break the store, and turning write proposals
-	 * off leaves the update kinds out, and only them (R8).
+	 * The client's copy of the proposal abilities matches the server's list; a filter that returns something
+	 * other than kinds cannot break the store; and turning write proposals off leaves the update kinds out,
+	 * and only them (R8).
+	 *
+	 * The client comparison runs first, before any filter is added, so it reads the unfiltered list.
 	 *
 	 * @since 1.6.0
 	 */
 	public function test_kinds_survive_a_malformed_filter_and_the_write_gate_drops_update_kinds(): void {
+		$source = file_get_contents( dirname( __DIR__, 5 ) . '/src/experiments/ai-workspace/utils/proposal.ts' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading a local source file.
+
+		$this->assertIsString( $source );
+		$this->assertSame( 1, preg_match( '/export const PROPOSAL_ABILITIES = \[(.*?)\];/s', $source, $match ), 'The client list must still be declared as a literal.' );
+
+		preg_match_all( "/'([^']+)'/", $match[1], $names );
+
+		$this->assertSame( ( new Proposal_Store() )->proposal_abilities(), $names[1], 'The client list must match the server list.' );
+
 		add_filter(
 			'wpai_workspace_proposal_kinds',
 			static function ( $kinds ) {
@@ -205,22 +217,6 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 		( new Test_Update_Kind( false ) )->add_to_stores();
 
 		$this->assertArrayHasKey( Test_Update_Kind::KIND, ( new Proposal_Store() )->kinds(), 'The gate never removes a kind that only creates things.' );
-	}
-
-	/**
-	 * The client's copy of the proposal abilities matches the server's list.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_client_proposal_abilities_match_the_server(): void {
-		$source = file_get_contents( dirname( __DIR__, 5 ) . '/src/experiments/ai-workspace/utils/proposal.ts' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading a local source file.
-
-		$this->assertIsString( $source );
-		$this->assertSame( 1, preg_match( '/export const PROPOSAL_ABILITIES = \[(.*?)\];/s', $source, $match ), 'The client list must still be declared as a literal.' );
-
-		preg_match_all( "/'([^']+)'/", $match[1], $names );
-
-		$this->assertSame( ( new Proposal_Store() )->proposal_abilities(), $names[1] );
 	}
 
 	/**
