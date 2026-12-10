@@ -117,14 +117,14 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the editor gets the stylesheet alongside the panel script,
-	 * and the front end loads it on a post that renders the player but skips
-	 * it wherever no player renders.
+	 * Test that the editor gets the stylesheet alongside the panel script.
+	 *
+	 * Kept apart from the front-end checks: running the editor enqueue first
+	 * leaves state behind that stops the front-end enqueue from being observed.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_stylesheet_enqueueing(): void {
-		// Test that the editor gets the stylesheet alongside the panel script.
+	public function test_editor_assets_include_styles(): void {
 		set_current_screen( 'post' );
 
 		$this->experiment->enqueue_assets();
@@ -132,13 +132,15 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 		set_current_screen( 'front' );
 
 		$this->assertTrue( wp_style_is( 'ai_text_to_speech', 'enqueued' ) );
+	}
 
-		// Test that the front end loads the stylesheet on a post that renders
-		// the player. The editor step above already enqueued the stylesheet, so
-		// dequeue it to keep this assertion meaningful.
-		wp_dequeue_style( 'ai_text_to_speech' );
-		$this->assertFalse( wp_style_is( 'ai_text_to_speech', 'enqueued' ) );
-
+	/**
+	 * Test that the front end loads the stylesheet on a post that renders the
+	 * player and skips it wherever no player renders.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_frontend_stylesheet_enqueueing(): void {
 		[ $post_id ] = $this->create_post_with_audio();
 
 		$this->go_to( get_permalink( $post_id ) );
