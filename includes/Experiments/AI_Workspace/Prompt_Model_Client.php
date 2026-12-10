@@ -117,6 +117,45 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	}
 
 	/**
+	 * Drops every thought part from the messages that precede the current turn.
+	 *
+	 * Signed thinking is bound to the system instruction and tools it was produced with, and a follow-up
+	 * turn uses different ones, so Anthropic rejects a replay of it.
+	 *
+	 * @since 1.7.0
+	 *
+	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The conversation.
+	 * @param int                                            $current  Index of the first message of the current turn.
+	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The conversation without earlier thought parts.
+	 */
+	public static function without_earlier_thoughts( array $messages, int $current ): array {
+		$kept = array();
+
+		foreach ( array_values( $messages ) as $index => $message ) {
+			if ( $index >= $current ) {
+				$kept[] = $message;
+				continue;
+			}
+
+			$parts = array();
+
+			foreach ( $message->getParts() as $part ) {
+				if ( ! $part->getChannel()->isThought() ) {
+					$parts[] = $part;
+				}
+			}
+
+			if ( array() === $parts ) {
+				continue;
+			}
+
+			$kept[] = count( $parts ) === count( $message->getParts() ) ? $message : new Message( $message->getRole(), $parts );
+		}
+
+		return $kept;
+	}
+
+	/**
 	 * Drops thought parts that carry no signature from the conversation.
 	 *
 	 * Anthropic rejects replayed unsigned thinking blocks with a 400 but accepts omitted ones.
