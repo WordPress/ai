@@ -142,92 +142,75 @@ class Abstract_UpgradeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that run() executes the upgrade routine when the database version is older.
+	 * Tests that run() executes the upgrade routine only when the database
+	 * version is older than the target (or empty, for the initial upgrade), and
+	 * returns true either way.
 	 *
 	 * @since 1.4.0
+	 *
+	 * @dataProvider data_run_db_versions
+	 *
+	 * @param string $db_version        Database version.
+	 * @param bool   $expected_upgraded Whether the routine should run.
 	 */
-	public function test_run_executes_upgrade_when_db_version_is_older(): void {
-		$upgrade = new Testable_Abstract_Upgrade( '0.9.0' );
+	public function test_run_executes_upgrade_only_when_db_version_is_older( string $db_version, bool $expected_upgraded ): void {
+		$upgrade = new Testable_Abstract_Upgrade( $db_version );
 
 		$result = $upgrade->run();
 
 		$this->assertTrue( $result );
-		$this->assertTrue( $upgrade->upgraded );
+		$this->assertSame( $expected_upgraded, $upgrade->upgraded );
 	}
 
 	/**
-	 * Tests that run() executes the upgrade routine when the database version is empty (initial upgrade).
+	 * Data provider for test_run_executes_upgrade_only_when_db_version_is_older.
 	 *
 	 * @since 1.4.0
+	 *
+	 * @return array<string, array{0: string, 1: bool}> Database version and whether the routine runs.
 	 */
-	public function test_run_executes_upgrade_when_db_version_is_empty(): void {
-		$upgrade = new Testable_Abstract_Upgrade( '' );
-
-		$result = $upgrade->run();
-
-		$this->assertTrue( $result );
-		$this->assertTrue( $upgrade->upgraded );
+	public function data_run_db_versions(): array {
+		return array(
+			'older version'   => array( '0.9.0', true ),
+			'empty version'   => array( '', true ),
+			'matching target' => array( '1.0.0', false ),
+			'newer version'   => array( '1.1.0', false ),
+		);
 	}
 
 	/**
-	 * Tests that run() skips the upgrade routine when the database version matches the target version.
+	 * Tests that run() catches an Exception or Error thrown during the upgrade
+	 * and returns a WP_Error.
 	 *
 	 * @since 1.4.0
-	 */
-	public function test_run_skips_upgrade_when_db_version_matches_target(): void {
-		$upgrade = new Testable_Abstract_Upgrade( '1.0.0' );
-
-		$result = $upgrade->run();
-
-		$this->assertTrue( $result );
-		$this->assertFalse( $upgrade->upgraded );
-	}
-
-	/**
-	 * Tests that run() skips the upgrade routine when the database version is newer than the target version.
 	 *
-	 * @since 1.4.0
-	 */
-	public function test_run_skips_upgrade_when_db_version_is_newer(): void {
-		$upgrade = new Testable_Abstract_Upgrade( '1.1.0' );
-
-		$result = $upgrade->run();
-
-		$this->assertTrue( $result );
-		$this->assertFalse( $upgrade->upgraded );
-	}
-
-	/**
-	 * Tests that run() catches an Exception during upgrade and returns a WP_Error.
+	 * @dataProvider data_throwables
 	 *
-	 * @since 1.4.0
+	 * @param \Throwable $throwable Throwable raised by the upgrade routine.
 	 */
-	public function test_run_catches_exception_and_returns_wp_error(): void {
+	public function test_run_catches_throwable_and_returns_wp_error( Throwable $throwable ): void {
 		$upgrade                     = new Testable_Abstract_Upgrade( '0.5.0' );
-		$upgrade->throwable_to_throw = new Exception( 'Table migration failed.' );
+		$upgrade->throwable_to_throw = $throwable;
 
 		$result = $upgrade->run();
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'wpai_upgrade_failed', $result->get_error_code() );
-		$this->assertSame( 'Table migration failed.', $result->get_error_message() );
+		$this->assertSame( $throwable->getMessage(), $result->get_error_message() );
 		$this->assertFalse( $upgrade->upgraded );
 	}
 
 	/**
-	 * Tests that run() catches a Throwable (Error) during upgrade and returns a WP_Error.
+	 * Data provider for test_run_catches_throwable_and_returns_wp_error.
 	 *
 	 * @since 1.4.0
+	 *
+	 * @return array<string, array{0: \Throwable}> Throwables.
 	 */
-	public function test_run_catches_error_and_returns_wp_error(): void {
-		$upgrade                     = new Testable_Abstract_Upgrade( '0.5.0' );
-		$upgrade->throwable_to_throw = new Error( 'Fatal error in migration step.' );
-
-		$result = $upgrade->run();
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'wpai_upgrade_failed', $result->get_error_code() );
-		$this->assertSame( 'Fatal error in migration step.', $result->get_error_message() );
-		$this->assertFalse( $upgrade->upgraded );
+	public function data_throwables(): array {
+		return array(
+			'exception' => array( new Exception( 'Table migration failed.' ) ),
+			'error'     => array( new Error( 'Fatal error in migration step.' ) ),
+		);
 	}
 }

@@ -242,27 +242,22 @@ class Http_GuardTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that a non-false preempt value is returned unchanged.
+	 * Test that an already short-circuited request is returned unchanged and that
+	 * requests without a matched connector credential pass through.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_returns_preempt_when_already_short_circuited() {
+	public function test_passes_through_preempted_and_unmatched_requests() {
 		$existing = array( 'response' => array( 'code' => 200 ) );
 
 		$this->assertSame(
 			$existing,
-			$this->guard()->maybe_block_request( $existing, array(), 'https://example.com' )
+			$this->guard()->maybe_block_request( $existing, array(), 'https://example.com' ),
+			'A non-false preempt value should be returned unchanged.'
 		);
-	}
-
-	/**
-	 * Test that requests without a matched credential are passed through.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_passes_through_when_no_connector_credential_matches() {
 		$this->assertFalse(
-			$this->guard()->maybe_block_request( false, array(), 'https://example.com/nothing-here' )
+			$this->guard()->maybe_block_request( false, array(), 'https://example.com/nothing-here' ),
+			'Requests without a matched credential should pass through.'
 		);
 	}
 
@@ -355,37 +350,43 @@ class Http_GuardTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that REST errors are left alone when nothing was blocked.
+	 * Test which REST responses a block rewrites: errors are left alone when
+	 * nothing was blocked, successful responses are left alone after a block,
+	 * and a block only explains the first REST error that follows it.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_explain_blocked_rest_error_ignores_errors_without_a_block() {
-		$error = new WP_Error( 'unsupported_model', 'Original message.' );
-
-		$this->assertSame( $error, $this->guard()->explain_blocked_rest_error( $error ) );
-	}
-
-	/**
-	 * Test that successful REST responses are left alone after a block.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_explain_blocked_rest_error_ignores_successful_responses() {
+	public function test_explain_blocked_rest_error_scope() {
 		$guard = $this->guard();
+
+		$error = new WP_Error( 'unsupported_model', 'Original message.' );
+		$this->assertSame( $error, $guard->explain_blocked_rest_error( $error ), 'Errors without a block are left alone.' );
+
 		$this->block_test_request( $guard );
 
 		$response = new \WP_REST_Response( array( 'ok' => true ) );
+		$this->assertSame( $response, $guard->explain_blocked_rest_error( $response ), 'Successful responses are left alone after a block.' );
 
-		$this->assertSame( $response, $guard->explain_blocked_rest_error( $response ) );
+		$first = $guard->explain_blocked_rest_error( new WP_Error( 'unsupported_model', 'First.' ) );
+		$this->assertSame( 'wpai_connector_not_approved', $first->get_error_code(), 'The first error after a block is explained.' );
+
+		$later = new WP_Error( 'some_other_error', 'Second.' );
+		$this->assertSame( $later, $guard->explain_blocked_rest_error( $later ), 'A block only applies once.' );
 	}
 
 	/**
-	 * Test that an administrator is told to approve the blocked connector.
+	 * Test that administrators are told to approve the blocked connector, and
+	 * users who can't approve connectors are told to ask an administrator.
+	 *
+	 * @dataProvider data_explain_roles
 	 *
 	 * @since 1.5.0
+	 *
+	 * @param string $role             Role of the current user.
+	 * @param string $expected_message Expected error message.
 	 */
-	public function test_explain_blocked_rest_error_tells_admins_to_approve() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	public function test_explain_blocked_rest_error_message_by_role( string $role, string $expected_message ) {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 
 		$guard = $this->guard();
 		$this->block_test_request( $guard );
@@ -394,10 +395,7 @@ class Http_GuardTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'wpai_connector_not_approved', $result->get_error_code() );
-		$this->assertSame(
-			'The Test Provider connector is pending approval. Please approve it under Tools > Connector Approvals.',
-			$result->get_error_message()
-		);
+		$this->assertSame( $expected_message, $result->get_error_message() );
 		$this->assertSame(
 			array(
 				'status'       => 403,
@@ -408,37 +406,15 @@ class Http_GuardTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that a user who can't approve connectors is told to ask an administrator.
+	 * Data provider for test_explain_blocked_rest_error_message_by_role.
 	 *
-	 * @since 1.5.0
+	 * @return array<string, array{0: string, 1: string}>
 	 */
-	public function test_explain_blocked_rest_error_tells_others_to_ask_an_admin() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-
-		$guard = $this->guard();
-		$this->block_test_request( $guard );
-
-		$result = $guard->explain_blocked_rest_error( new WP_Error( 'unsupported_model', 'Original message.' ) );
-
-		$this->assertSame(
-			'The Test Provider connector is pending approval. Please ask a site administrator to approve it.',
-			$result->get_error_message()
+	public function data_explain_roles(): array {
+		return array(
+			'administrator' => array( 'administrator', 'The Test Provider connector is pending approval. Please approve it under Tools > Connector Approvals.' ),
+			'editor'        => array( 'editor', 'The Test Provider connector is pending approval. Please ask a site administrator to approve it.' ),
 		);
-	}
-
-	/**
-	 * Test that a block only explains the first REST error that follows it.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_explain_blocked_rest_error_only_applies_once() {
-		$guard = $this->guard();
-		$this->block_test_request( $guard );
-
-		$guard->explain_blocked_rest_error( new WP_Error( 'unsupported_model', 'First.' ) );
-
-		$later = new WP_Error( 'some_other_error', 'Second.' );
-		$this->assertSame( $later, $guard->explain_blocked_rest_error( $later ) );
 	}
 
 	/**
@@ -480,71 +456,64 @@ class Http_GuardTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the provider class's plugin is exempted when no plugin is declared.
+	 * Test that nothing is exempted for a connector without a registered
+	 * provider, and the provider class's plugin is exempted once one is
+	 * registered and no plugin is declared.
 	 *
 	 * @since 1.4.0
 	 */
 	public function test_exempts_provider_class_plugin_when_none_declared() {
+		$this->assertSame(
+			array(),
+			$this->invoke_guard( 'provider_extension_keys', self::TEST_CONNECTOR_ID ),
+			'Nothing is exempted without a registered provider.'
+		);
+
 		$this->set_test_provider_class( self::class );
 
 		$this->assertSame(
 			array( 'plugin:ai' ),
-			$this->invoke_guard( 'provider_extension_keys', self::TEST_CONNECTOR_ID )
+			$this->invoke_guard( 'provider_extension_keys', self::TEST_CONNECTOR_ID ),
+			'The provider class plugin is exempted.'
 		);
 	}
 
 	/**
-	 * Test that nothing is exempted for a connector without a registered provider.
+	 * Test which extension a provider class file exempts: nothing for a plugin's
+	 * vendor directory (so the bundling plugin can't bypass approval), the
+	 * mu-plugin for an mu-plugin, and the theme for a theme.
+	 *
+	 * @dataProvider data_provider_files
 	 *
 	 * @since 1.4.0
+	 *
+	 * @param string       $base     Base directory: 'plugin', 'mu-plugin', or 'theme'.
+	 * @param string       $relative Path relative to the base directory.
+	 * @param list<string> $expected Expected extension keys.
 	 */
-	public function test_exempts_nothing_without_a_registered_provider() {
+	public function test_provider_keys_for_file( string $base, string $relative, array $expected ) {
+		$roots = array(
+			'plugin'    => WP_PLUGIN_DIR,
+			'mu-plugin' => WPMU_PLUGIN_DIR,
+			'theme'     => get_theme_root(),
+		);
+
 		$this->assertSame(
-			array(),
-			$this->invoke_guard( 'provider_extension_keys', self::TEST_CONNECTOR_ID )
+			$expected,
+			$this->invoke_guard( 'provider_keys_for_file', $roots[ $base ] . $relative )
 		);
 	}
 
 	/**
-	 * Test that a provider class bundled in a plugin's vendor directory
-	 * exempts nothing, so the bundling plugin can't bypass approval.
+	 * Data provider for test_provider_keys_for_file.
 	 *
-	 * @since 1.4.0
+	 * @return array<string, array{0: string, 1: string, 2: list<string>}>
 	 */
-	public function test_exempts_nothing_for_provider_class_in_vendor_directory() {
-		$this->assertSame(
-			array(),
-			$this->invoke_guard(
-				'provider_keys_for_file',
-				WP_PLUGIN_DIR . '/seo-plugin/vendor/acme/ai-provider/src/Provider.php'
-			)
-		);
-	}
-
-	/**
-	 * Test that a provider class in an mu-plugin exempts that mu-plugin.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_exempts_mu_plugin_provider() {
-		$this->assertSame(
-			array( 'mu-plugin:acme-provider.php' ),
-			$this->invoke_guard( 'provider_keys_for_file', WPMU_PLUGIN_DIR . '/acme-provider.php' )
-		);
-	}
-
-	/**
-	 * Test that a provider class in a theme exempts that theme.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_exempts_theme_provider() {
-		$this->assertSame(
-			array( 'theme:acme-theme' ),
-			$this->invoke_guard(
-				'provider_keys_for_file',
-				get_theme_root() . '/acme-theme/inc/class-acme-provider.php'
-			)
+	public function data_provider_files(): array {
+		return array(
+			'vendor directory' => array( 'plugin', '/seo-plugin/vendor/acme/ai-provider/src/Provider.php', array() ),
+			'mu-plugin'        => array( 'mu-plugin', '/acme-provider.php', array( 'mu-plugin:acme-provider.php' ) ),
+			'theme'            => array( 'theme', '/acme-theme/inc/class-acme-provider.php', array( 'theme:acme-theme' ) ),
 		);
 	}
 }

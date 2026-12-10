@@ -153,11 +153,13 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the welcome notice shows on the Plugins screen after activation.
+	 * Tests that the welcome notice shows on the Plugins screen after activation,
+	 * and only there: it needs the activation flag, the Plugins screen, a user
+	 * who can manage options, and a site that is not set up yet.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_welcome_renders_on_plugins_screen_after_activation(): void {
+	public function test_welcome_notice_visibility(): void {
 		set_current_screen( 'plugins' );
 
 		$output = $this->render_welcome();
@@ -166,80 +168,33 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'options-general.php?page=ai-wp-admin', $output );
 		$this->assertStringContainsString( 'wapuu-experimenting.svg', $output );
 		$this->assertStringContainsString( 'alt=""', $output );
-	}
 
-	/**
-	 * Tests that the welcome notice needs the activation flag.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_welcome_skips_without_activation_flag(): void {
 		delete_option( Onboarding::OPTION_WELCOME );
-		set_current_screen( 'plugins' );
+		$this->assertSame( '', $this->render_welcome(), 'Skipped without the activation flag.' );
+		update_option( Onboarding::OPTION_WELCOME, '1' );
 
-		$this->assertSame( '', $this->render_welcome() );
-	}
-
-	/**
-	 * Tests that the welcome notice only shows on the Plugins screen.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_welcome_skips_other_screens(): void {
 		set_current_screen( 'dashboard' );
-
-		$this->assertSame( '', $this->render_welcome() );
-	}
-
-	/**
-	 * Tests that the welcome notice is not shown to users who cannot manage options.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_welcome_skips_users_without_manage_options(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( '', $this->render_welcome(), 'Skipped on other screens.' );
 		set_current_screen( 'plugins' );
 
-		$this->assertSame( '', $this->render_welcome() );
-	}
-
-	/**
-	 * Tests that the welcome notice stops once use cases are chosen.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_welcome_skips_once_setup_is_complete(): void {
 		update_option( Onboarding::OPTION_COMPLETED, true );
-		set_current_screen( 'plugins' );
+		$this->assertSame( '', $this->render_welcome(), 'Skipped once setup is complete.' );
+		delete_option( Onboarding::OPTION_COMPLETED );
 
-		$this->assertSame( '', $this->render_welcome() );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertSame( '', $this->render_welcome(), 'Skipped for users without manage_options.' );
 	}
 
 	/**
-	 * Tests that the Connectors toolbar item points to step two once a provider is connected.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_toolbar_item_is_added_once_a_provider_is_connected(): void {
-		$this->connect_provider();
-		set_current_screen( 'options-connectors' );
-
-		$node = $this->get_toolbar_item();
-
-		$this->assertNotNull( $node );
-		$this->assertStringContainsString( 'options-general.php?page=ai-wp-admin', $node->href );
-		$this->assertStringContainsString( 'Next: tell me what to help with', $node->title );
-		$this->assertStringContainsString( 'wapuu-working.svg', $node->title );
-	}
-
-	/**
-	 * Tests that Wapuu stays with the owner on Connectors before a provider is connected.
+	 * Tests the Connectors toolbar item and script data before a provider is
+	 * connected: Wapuu stays with the owner on step one, and the script data
+	 * carries both the pending and the connected messages.
 	 *
 	 * Step one sends the owner to this screen, so the guide follows them there.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_toolbar_item_waits_with_the_owner_before_a_provider_is_connected(): void {
+	public function test_connectors_toolbar_item_and_script_data_before_a_provider_is_connected(): void {
 		set_current_screen( 'options-connectors' );
 
 		$node = $this->get_toolbar_item();
@@ -248,15 +203,6 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'options-general.php?page=ai-wp-admin', $node->href );
 		$this->assertStringContainsString( 'Step 1 of 3: connect a provider below.', $node->title );
 		$this->assertStringContainsString( 'wapuu-navigating.svg', $node->title );
-	}
-
-	/**
-	 * Tests the data that lets the toolbar item change as soon as a provider connects.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_connectors_script_data_carries_both_messages(): void {
-		set_current_screen( 'options-connectors' );
 
 		$data = $this->notices->get_connectors_script_data();
 
@@ -270,7 +216,8 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the toolbar item also watches providers whose plugin is not active yet.
+	 * Tests that the toolbar item watches providers whose plugin is not active
+	 * yet, and that a key left behind while the plugin is inactive does not count.
 	 *
 	 * A new site has no provider plugin, so the owner installs one from the
 	 * Connectors screen and then saves a key, all without a reload. The key's
@@ -278,7 +225,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_connectors_script_data_includes_providers_that_are_not_installed_yet(): void {
+	public function test_connectors_script_data_includes_inactive_provider_plugins(): void {
 		$registry = WP_Connector_Registry::get_instance();
 		if ( null === $registry ) {
 			$this->markTestSkipped( 'WP_Connector_Registry is not available.' );
@@ -314,52 +261,30 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 			),
 			$providers['connectors_ai_wpai_test_guide_provider_api_key']
 		);
-	}
 
-	/**
-	 * Tests that a key left behind by a provider whose plugin is no longer active does not count.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_connectors_script_data_ignores_a_stored_key_while_the_plugin_is_inactive(): void {
-		$registry = WP_Connector_Registry::get_instance();
-		if ( null === $registry ) {
-			$this->markTestSkipped( 'WP_Connector_Registry is not available.' );
-		}
-
-		$registry->register(
-			'wpai_test_guide_provider',
-			array(
-				'name'           => 'Guide Test Provider',
-				'type'           => 'ai_provider',
-				'authentication' => array(
-					'method'       => 'api_key',
-					'setting_name' => 'connectors_ai_wpai_test_guide_provider_api_key',
-				),
-				'plugin'         => array(
-					'file' => 'guide-test-provider/guide-test-provider.php',
-				),
-			)
-		);
-		$this->test_connector_ids[] = 'wpai_test_guide_provider';
 		update_option( 'connectors_ai_wpai_test_guide_provider_api_key', 'sk-left-behind' );
-
-		set_current_screen( 'options-connectors' );
 
 		$providers = array_column( $this->notices->get_connectors_script_data()['providers'], null, 'settingName' );
 		delete_option( 'connectors_ai_wpai_test_guide_provider_api_key' );
 
 		$this->assertArrayHasKey( 'connectors_ai_wpai_test_guide_provider_api_key', $providers );
-		$this->assertFalse( $providers['connectors_ai_wpai_test_guide_provider_api_key']['isConnected'] );
+		$this->assertFalse( $providers['connectors_ai_wpai_test_guide_provider_api_key']['isConnected'], 'A stored key does not count while the plugin is inactive.' );
 	}
 
 	/**
-	 * Tests that Wapuu takes the place of the decoration in core's AI plugin banner.
+	 * Tests that Wapuu takes the place of the decoration in core's AI plugin
+	 * banner while setup is pending, and that the banner is left alone once
+	 * setup is complete.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_connectors_banner_shows_wapuu_while_setup_is_pending(): void {
+	public function test_connectors_banner_shows_wapuu_only_while_setup_is_pending(): void {
+		update_option( Onboarding::OPTION_COMPLETED, true );
 		set_current_screen( 'options-connectors' );
+
+		$this->assertSame( '', $this->get_enqueued_styles(), 'Banner is left alone once setup is complete.' );
+
+		delete_option( Onboarding::OPTION_COMPLETED );
 
 		$styles = $this->get_enqueued_styles();
 
@@ -368,117 +293,78 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that core's banner is left alone once setup is no longer pending.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_connectors_banner_is_left_alone_once_setup_is_complete(): void {
-		update_option( Onboarding::OPTION_COMPLETED, true );
-		set_current_screen( 'options-connectors' );
-
-		$this->assertSame( '', $this->get_enqueued_styles() );
-	}
-
-	/**
-	 * Tests that the welcome notice's styles do not touch core's banner.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_welcome_styles_leave_the_connectors_banner_alone(): void {
-		set_current_screen( 'plugins' );
-
-		$styles = $this->get_enqueued_styles();
-
-		$this->assertStringContainsString( '.wpai-guide', $styles );
-		$this->assertStringNotContainsString( '.ai-plugin-callout', $styles );
-	}
-
-	/**
-	 * Tests that the welcome notice's text stops at the same width as the guide's.
+	 * Tests that the welcome notice's styles do not touch core's banner, and
+	 * that its text stops at the same width as the guide's.
 	 *
 	 * An admin notice spans the whole screen, so on a wide window the
 	 * sentence would otherwise run far too long to read comfortably.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_welcome_text_stops_at_the_guide_width(): void {
+	public function test_welcome_styles(): void {
 		set_current_screen( 'plugins' );
 
 		$styles = $this->get_enqueued_styles();
 
+		$this->assertStringContainsString( '.wpai-guide', $styles );
+		$this->assertStringNotContainsString( '.ai-plugin-callout', $styles, 'Welcome styles must not touch the Connectors banner.' );
 		$this->assertMatchesRegularExpression(
 			'/\.wpai-guide__body\s*\{[^}]*max-inline-size:\s*640px;/',
-			$styles
+			$styles,
+			'Welcome text should stop at the guide width.'
 		);
 	}
 
 	/**
-	 * Tests that the toolbar item only shows on the Connectors screen.
+	 * Tests that the Connectors toolbar item points to step two once a provider
+	 * is connected, and is skipped on other screens, when the guide is hidden,
+	 * and once setup is complete.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_toolbar_item_skips_other_screens(): void {
+	public function test_toolbar_item_once_a_provider_is_connected(): void {
 		$this->connect_provider();
+		set_current_screen( 'options-connectors' );
+
+		$node = $this->get_toolbar_item();
+
+		$this->assertNotNull( $node );
+		$this->assertStringContainsString( 'options-general.php?page=ai-wp-admin', $node->href );
+		$this->assertStringContainsString( 'Next: tell me what to help with', $node->title );
+		$this->assertStringContainsString( 'wapuu-working.svg', $node->title );
+
 		set_current_screen( 'plugins' );
+		$this->assertNull( $this->get_toolbar_item(), 'Skipped on other screens.' );
+		set_current_screen( 'options-connectors' );
 
-		$this->assertNull( $this->get_toolbar_item() );
-	}
-
-	/**
-	 * Tests that the toolbar item is not shown once the guide is hidden.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_toolbar_item_skips_when_guide_is_hidden(): void {
-		$this->connect_provider();
 		update_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true );
-		set_current_screen( 'options-connectors' );
+		$this->assertNull( $this->get_toolbar_item(), 'Skipped when the guide is hidden.' );
+		delete_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key() );
 
-		$this->assertNull( $this->get_toolbar_item() );
-	}
-
-	/**
-	 * Tests that the toolbar item stops once use cases are chosen.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_toolbar_item_skips_once_setup_is_complete(): void {
-		$this->connect_provider();
 		update_option( Onboarding::OPTION_COMPLETED, true );
-		set_current_screen( 'options-connectors' );
-
-		$this->assertNull( $this->get_toolbar_item() );
+		$this->assertNull( $this->get_toolbar_item(), 'Skipped once setup is complete.' );
 	}
 
 	/**
-	 * Tests that an invalid nonce does not dismiss anything.
+	 * Tests that dismissing does nothing with an invalid nonce or for users who
+	 * cannot manage options.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_dismiss_ignores_invalid_nonce(): void {
+	public function test_dismiss_ignores_invalid_nonce_and_users_without_manage_options(): void {
 		$_GET['wpai_guide_dismiss'] = '1';
 		$_GET['_wpnonce']           = 'invalid-nonce';
 
 		$this->notices->maybe_handle_dismiss();
 
-		$this->assertSame( '1', get_option( Onboarding::OPTION_WELCOME ) );
-	}
+		$this->assertSame( '1', get_option( Onboarding::OPTION_WELCOME ), 'Invalid nonce should not dismiss.' );
 
-	/**
-	 * Tests that users who cannot manage options cannot dismiss.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_dismiss_ignores_users_without_manage_options(): void {
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $editor_id );
-
-		$_GET['wpai_guide_dismiss'] = '1';
-		$_GET['_wpnonce']           = wp_create_nonce( 'wpai_guide_dismiss' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$_GET['_wpnonce'] = wp_create_nonce( 'wpai_guide_dismiss' );
 
 		$this->notices->maybe_handle_dismiss();
 
-		$this->assertSame( '1', get_option( Onboarding::OPTION_WELCOME ) );
+		$this->assertSame( '1', get_option( Onboarding::OPTION_WELCOME ), 'Users without manage_options should not dismiss.' );
 	}
 
 	/**

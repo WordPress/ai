@@ -96,61 +96,24 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_id() returns the expected identifier.
+	 * Tests the provider ID and availability: the real provider is unavailable
+	 * without Jetpack, the provider is available when Jetpack is connected with
+	 * Stats on, and unavailable when Stats isn't ready or the filter disables it.
+	 * Also tests that get_search_queries() errors when unavailable.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_get_id(): void {
+	public function test_id_and_availability(): void {
 		$this->assertSame( 'jetpack-stats', $this->provider->get_id() );
-	}
+		$this->assertFalse( ( new Jetpack_Stats_Provider() )->is_available(), 'Real provider is unavailable without Jetpack.' );
+		$this->assertTrue( $this->provider->is_available(), 'Available when ready.' );
 
-	/**
-	 * Tests that the real provider is unavailable when Jetpack isn't installed.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_is_available_false_without_jetpack(): void {
-		$this->assertFalse( ( new Jetpack_Stats_Provider() )->is_available() );
-	}
-
-	/**
-	 * Tests that the provider is available when Jetpack is connected with Stats on.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_is_available_when_ready(): void {
-		$this->assertTrue( $this->provider->is_available() );
-	}
-
-	/**
-	 * Tests that the provider is unavailable when Jetpack Stats isn't ready.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_is_available_false_when_not_ready(): void {
-		$this->provider->ready = false;
-
-		$this->assertFalse( $this->provider->is_available() );
-	}
-
-	/**
-	 * Tests that the availability filter can disable the provider.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_is_available_respects_filter(): void {
 		add_filter( 'wpai_jetpack_stats_provider_available', '__return_false' );
+		$this->assertFalse( $this->provider->is_available(), 'Availability filter can disable the provider.' );
+		remove_all_filters( 'wpai_jetpack_stats_provider_available' );
 
-		$this->assertFalse( $this->provider->is_available() );
-	}
-
-	/**
-	 * Tests that get_search_queries() errors when unavailable.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_get_search_queries_errors_when_unavailable(): void {
 		$this->provider->ready = false;
+		$this->assertFalse( $this->provider->is_available(), 'Unavailable when Stats is not ready.' );
 
 		$result = $this->provider->get_search_queries();
 
@@ -159,184 +122,31 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_search_queries() requests the summary and parses it.
+	 * Tests that get_search_queries() sends the summary request args and
+	 * passes through upstream errors and returns an empty list for malformed
+	 * responses.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_get_search_queries_returns_parsed_terms(): void {
-		$this->provider->response = array(
-			'summary' => array(
-				'search_terms'           => array(
-					array(
-						'term'  => 'garden',
-						'views' => 4,
-					),
-				),
-				'encrypted_search_terms' => 12,
-			),
-		);
+	public function test_get_search_queries_request_args_errors_and_malformed_responses(): void {
+		$this->provider->response = array();
 
-		$result = $this->provider->get_search_queries(
+		$this->provider->get_search_queries(
 			array(
 				'limit' => 5,
 				'days'  => 7,
 			)
 		);
 
-		$this->assertSame(
-			array(
-				array(
-					'term'  => 'garden',
-					'count' => 4,
-				),
-			),
-			$result
-		);
 		$this->assertSame( 7, $this->provider->request['num'] );
 		$this->assertSame( 5, $this->provider->request['max'] );
 		$this->assertSame( 1, $this->provider->request['summarize'] );
-	}
-
-	/**
-	 * Tests that the summary is used alone when the response also has per-day terms.
-	 *
-	 * Using both would double-count the same searches.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_get_search_queries_prefers_summary_over_days(): void {
-		$this->provider->response = array(
-			'summary' => array(
-				'search_terms' => array(
-					array(
-						'term'  => 'garden',
-						'views' => 5,
-					),
-				),
-			),
-			'days'    => array(
-				'2026-08-01' => array(
-					'search_terms' => array(
-						array(
-							'term'  => 'garden',
-							'views' => 5,
-						),
-					),
-				),
-			),
-		);
-
-		$this->assertSame(
-			array(
-				array(
-					'term'  => 'garden',
-					'count' => 5,
-				),
-			),
-			$this->provider->get_search_queries()
-		);
-	}
-
-	/**
-	 * Tests that per-day search terms are merged across days when there is no summary.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_get_search_queries_merges_per_day_terms(): void {
-		$this->provider->response = array(
-			'days' => array(
-				'2026-08-01' => array(
-					'search_terms' => array(
-						array(
-							'term'  => 'garden',
-							'views' => 2,
-						),
-					),
-				),
-				'2026-08-02' => array(
-					'search_terms' => array(
-						array(
-							'term'  => 'garden',
-							'views' => 3,
-						),
-					),
-				),
-			),
-		);
-
-		$this->assertSame(
-			array(
-				array(
-					'term'  => 'garden',
-					'count' => 5,
-				),
-			),
-			$this->provider->get_search_queries()
-		);
-	}
-
-	/**
-	 * Tests that object responses are handled.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_get_search_queries_handles_object_response(): void {
-		$this->provider->response = json_decode(
-			(string) wp_json_encode(
-				array(
-					'summary' => array(
-						'search_terms' => array(
-							array(
-								'term'  => 'garden',
-								'views' => 1,
-							),
-						),
-					),
-				)
-			)
-		);
-
-		$this->assertSame( 'garden', $this->provider->get_search_queries()[0]['term'] );
-	}
-
-	/**
-	 * Tests that entries without a term are skipped and malformed responses are empty.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_get_search_queries_handles_malformed_responses(): void {
-		$this->provider->response = array(
-			'summary' => array(
-				'search_terms' => array(
-					array( 'views' => 5 ),
-					'not-an-array',
-					array( 'term' => 'no views field' ),
-				),
-			),
-		);
-
-		$this->assertSame(
-			array(
-				array(
-					'term'  => 'no views field',
-					'count' => 1,
-				),
-			),
-			$this->provider->get_search_queries()
-		);
 
 		foreach ( array( 'not-an-array', array(), array( 'summary' => array( 'search_terms' => 'nope' ) ) ) as $response ) {
 			$this->provider->response = $response;
-			$this->assertSame( array(), $this->provider->get_search_queries() );
+			$this->assertSame( array(), $this->provider->get_search_queries(), 'Malformed responses yield no terms.' );
 		}
-	}
 
-	/**
-	 * Tests that get_search_queries() passes through upstream errors.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_get_search_queries_passes_through_wp_error(): void {
 		$this->provider->response = new WP_Error( 'upstream', 'Nope' );
 
 		$result = $this->provider->get_search_queries();
@@ -345,4 +155,94 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 		$this->assertSame( 'upstream', $result->get_error_code() );
 	}
 
+	/**
+	 * Tests that get_search_queries() parses each response shape into terms.
+	 *
+	 * @dataProvider data_search_term_responses
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param mixed                                    $response Fake upstream response.
+	 * @param list<array{term: string, count: int}> $expected Expected parsed terms.
+	 */
+	public function test_get_search_queries_parses_response( $response, array $expected ): void {
+		$this->provider->response = $response;
+
+		$this->assertSame( $expected, $this->provider->get_search_queries() );
+	}
+
+	/**
+	 * Data provider for test_get_search_queries_parses_response.
+	 *
+	 * @return array<string, array{0: mixed, 1: list<array{term: string, count: int}>}>
+	 */
+	public function data_search_term_responses(): array {
+		$garden = static function ( int $views ): array {
+			return array(
+				'term'  => 'garden',
+				'views' => $views,
+			);
+		};
+
+		return array(
+			// Using both the summary and per-day terms would double-count the same searches.
+			'summary preferred over days'    => array(
+				array(
+					'summary'                => array(
+						'search_terms' => array( $garden( 5 ) ),
+					),
+					'encrypted_search_terms' => 12,
+					'days'                   => array(
+						'2026-08-01' => array( 'search_terms' => array( $garden( 5 ) ) ),
+					),
+				),
+				array(
+					array(
+						'term'  => 'garden',
+						'count' => 5,
+					),
+				),
+			),
+			'per-day terms merged'           => array(
+				array(
+					'days' => array(
+						'2026-08-01' => array( 'search_terms' => array( $garden( 2 ) ) ),
+						'2026-08-02' => array( 'search_terms' => array( $garden( 3 ) ) ),
+					),
+				),
+				array(
+					array(
+						'term'  => 'garden',
+						'count' => 5,
+					),
+				),
+			),
+			'object response'                => array(
+				json_decode( (string) wp_json_encode( array( 'summary' => array( 'search_terms' => array( $garden( 1 ) ) ) ) ) ),
+				array(
+					array(
+						'term'  => 'garden',
+						'count' => 1,
+					),
+				),
+			),
+			'entries without a term skipped' => array(
+				array(
+					'summary' => array(
+						'search_terms' => array(
+							array( 'views' => 5 ),
+							'not-an-array',
+							array( 'term' => 'no views field' ),
+						),
+					),
+				),
+				array(
+					array(
+						'term'  => 'no views field',
+						'count' => 1,
+					),
+				),
+			),
+		);
+	}
 }

@@ -45,7 +45,8 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the default list features Mistral and Vercel AI Gateway.
+	 * Tests that the default list features Mistral and Vercel AI Gateway, and
+	 * that their bundled logos exist.
 	 *
 	 * @since 1.5.0
 	 */
@@ -57,20 +58,15 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 		$this->assertSame( 'ai-provider-for-mistral/ai-provider-for-mistral.php', $connectors['mistral']['plugin_file'] );
 		$this->assertStringEndsWith( 'assets/images/connectors/vercel-ai-gateway.svg', $connectors['ai_gateway']['logo_url'] );
 		$this->assertStringEndsWith( 'assets/images/connectors/mistral.svg', $connectors['mistral']['logo_url'] );
-	}
 
-	/**
-	 * Tests that the bundled logos exist.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bundled_logos_exist() {
 		$this->assertFileExists( WPAI_PLUGIN_DIR . 'assets/images/connectors/vercel-ai-gateway.svg' );
 		$this->assertFileExists( WPAI_PLUGIN_DIR . 'assets/images/connectors/mistral.svg' );
 	}
 
 	/**
-	 * Tests that featured connectors are registered as installable AI provider connectors.
+	 * Tests that featured connectors are registered as installable AI provider
+	 * connectors, and report the plugin as inactive while the provider is not
+	 * registered.
 	 *
 	 * @since 1.5.0
 	 */
@@ -93,21 +89,8 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 		$this->assertSame( 'AI_GATEWAY_API_KEY', $connector['authentication']['env_var_name'] );
 		$this->assertNotEmpty( $connector['authentication']['credentials_url'] );
 		$this->assertNotEmpty( $connector['logo_url'] );
-	}
 
-	/**
-	 * Tests that the placeholder reports the plugin as inactive while its provider is not registered.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_placeholder_is_inactive_without_provider() {
-		$registry = new WP_Connector_Registry();
-
-		( new Featured_Connectors() )->register_connectors( $registry );
-
-		$connector = $registry->get_registered( 'mistral' );
-
-		$this->assertFalse( call_user_func( $connector['plugin']['is_active'] ) );
+		$this->assertFalse( call_user_func( $registry->get_registered( 'mistral' )['plugin']['is_active'] ), 'Placeholder should be inactive without its provider.' );
 	}
 
 	/**
@@ -133,28 +116,24 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the filter can remove all featured connectors.
+	 * Tests the wpai_featured_connectors filter: it can remove all featured
+	 * connectors, add a connector while invalid entries are skipped, and a
+	 * non-array result features nothing.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_filter_can_remove_all_connectors() {
+	public function test_featured_connectors_filter() {
+		$this->setExpectedIncorrectUsage( Featured_Connectors::class . '::get_featured_connectors' );
+
 		add_filter( 'wpai_featured_connectors', '__return_empty_array' );
 
 		$registry = new WP_Connector_Registry();
 		( new Featured_Connectors() )->register_connectors( $registry );
 
-		$this->assertFalse( $registry->is_registered( 'ai_gateway' ) );
-		$this->assertFalse( $registry->is_registered( 'mistral' ) );
-	}
+		$this->assertFalse( $registry->is_registered( 'ai_gateway' ), 'Filter can remove all connectors.' );
+		$this->assertFalse( $registry->is_registered( 'mistral' ), 'Filter can remove all connectors.' );
 
-	/**
-	 * Tests that the filter can add a connector and that invalid entries are skipped.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_filter_can_add_connectors_and_skips_invalid_entries() {
-		$this->setExpectedIncorrectUsage( Featured_Connectors::class . '::get_featured_connectors' );
-
+		remove_all_filters( 'wpai_featured_connectors' );
 		add_filter(
 			'wpai_featured_connectors',
 			static function ( array $connectors ): array {
@@ -199,19 +178,11 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 		$this->assertSame( 'connectors_ai_host_provider_api_key', $connector['authentication']['setting_name'] );
 		$this->assertSame( 'HOST_PROVIDER_API_KEY', $connector['authentication']['constant_name'] );
 		$this->assertArrayNotHasKey( 'logo_url', $connector );
-	}
 
-	/**
-	 * Tests that a non-array filter result features nothing.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_non_array_filter_result_features_nothing() {
-		$this->setExpectedIncorrectUsage( Featured_Connectors::class . '::get_featured_connectors' );
-
+		remove_all_filters( 'wpai_featured_connectors' );
 		add_filter( 'wpai_featured_connectors', '__return_false' );
 
-		$this->assertSame( array(), ( new Featured_Connectors() )->get_featured_connectors() );
+		$this->assertSame( array(), ( new Featured_Connectors() )->get_featured_connectors(), 'A non-array filter result features nothing.' );
 	}
 
 	/**
@@ -236,7 +207,8 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the Connectors screen data is sorted by connector name.
+	 * Tests that the Connectors screen data is sorted by connector name, both
+	 * for given data and for the live connectors.
 	 *
 	 * @since 1.5.0
 	 */
@@ -258,44 +230,31 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'anthropic', 'google', 'mistral', 'no_name', 'openai', 'ai_gateway' ), array_keys( $sorted['connectors'] ) );
 		$this->assertTrue( $sorted['other'] );
 		$this->assertSame( array( 'other' => true ), ( new Featured_Connectors() )->sort_connectors_by_name( array( 'other' => true ) ) );
-	}
 
-	/**
-	 * Tests that the Connectors screen sorts the live connectors by name.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_connectors_screen_data_is_sorted_by_name() {
 		$data  = apply_filters( 'script_module_data_options-connectors-wp-admin', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound, WordPress.NamingConventions.ValidHookName.UseUnderscores -- Core hook.
 		$names = array_column( $data['connectors'], 'name' );
 
 		$sorted = $names;
 		usort( $sorted, 'strnatcasecmp' );
 
-		$this->assertSame( $sorted, $names );
+		$this->assertSame( $sorted, $names, 'Live Connectors screen data should be sorted by name.' );
 		$this->assertSame( 'Vercel AI Gateway', end( $names ) );
 	}
 
 	/**
-	 * Tests that the featured connectors are registered on the live registry.
+	 * Tests that the featured connectors are registered on the live registry,
+	 * but are not counted as usable AI connectors.
 	 *
 	 * @since 1.5.0
 	 */
 	public function test_featured_connectors_registered_on_init() {
 		$this->assertTrue( wp_is_connector_registered( 'ai_gateway' ) );
 		$this->assertTrue( wp_is_connector_registered( 'mistral' ) );
-	}
 
-	/**
-	 * Tests that placeholders are not counted as usable AI connectors.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_placeholders_are_not_active_ai_connectors() {
 		$active = get_ai_connectors();
 
-		$this->assertArrayNotHasKey( 'ai_gateway', $active );
-		$this->assertArrayNotHasKey( 'mistral', $active );
+		$this->assertArrayNotHasKey( 'ai_gateway', $active, 'Placeholders are not active AI connectors.' );
+		$this->assertArrayNotHasKey( 'mistral', $active, 'Placeholders are not active AI connectors.' );
 		$this->assertArrayHasKey( 'ai_gateway', get_ai_connectors( false ) );
 	}
 }

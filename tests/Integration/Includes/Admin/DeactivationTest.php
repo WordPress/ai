@@ -19,8 +19,8 @@ use WordPress\AI\Experiments\Key_Encryption\Key_Encryption;
  */
 class DeactivationTest extends WP_UnitTestCase {
 
-	private const CONNECTOR_ID = 'testprovider';
-	private const SETTING_NAME = 'connectors_ai_testprovider_api_key';
+	private const CONNECTOR_ID  = 'testprovider';
+	private const SETTING_NAME  = 'connectors_ai_testprovider_api_key';
 	private const SECRET_KEY    = 'ai/testprovider_api_key';
 	private const SECRET_OPTION = '_wp_secret_ai/testprovider_api_key';
 	private const TOGGLE        = 'wpai_feature_key-encryption_enabled';
@@ -69,38 +69,39 @@ class DeactivationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that deactivation_callback() restores plaintext keys when Key Encryption is enabled.
+	 * Tests that deactivation_callback() restores plaintext keys when Key
+	 * Encryption is enabled, also when WordPress passes null for
+	 * `$network_wide`.
+	 *
+	 * @dataProvider data_deactivation_args
 	 *
 	 * @since 1.4.0
+	 *
+	 * @param array<int, bool|null> $args Arguments passed to deactivation_callback().
 	 */
-	public function test_deactivation_callback_restores_plaintext_when_enabled(): void {
+	public function test_deactivation_callback_restores_plaintext_when_enabled( array $args ): void {
 		$experiment = new Key_Encryption();
 		$experiment->register_settings();
 
 		update_option( self::TOGGLE, true );
 		update_option( self::SETTING_NAME, 'sk-deactivate-secret' );
 
-		Deactivation::deactivation_callback();
+		call_user_func_array( array( Deactivation::class, 'deactivation_callback' ), $args );
 
 		$this->assertSame( 'sk-deactivate-secret', $this->raw_option( self::SETTING_NAME ) );
 		$this->assertNull( Key_Encryption::get_bridge()->get_secret( self::SECRET_KEY ) );
 	}
 
 	/**
-	 * Tests that deactivation_callback() accepts the null WordPress can pass for `$network_wide`.
+	 * Data provider for test_deactivation_callback_restores_plaintext_when_enabled.
 	 *
-	 * @since 1.5.0
+	 * @return array<string, array{0: array<int, bool|null>}>
 	 */
-	public function test_deactivation_callback_accepts_null_network_wide(): void {
-		$experiment = new Key_Encryption();
-		$experiment->register_settings();
-
-		update_option( self::TOGGLE, true );
-		update_option( self::SETTING_NAME, 'sk-deactivate-secret' );
-
-		Deactivation::deactivation_callback( null );
-
-		$this->assertSame( 'sk-deactivate-secret', $this->raw_option( self::SETTING_NAME ) );
+	public function data_deactivation_args(): array {
+		return array(
+			'default'           => array( array() ),
+			'null network_wide' => array( array( null ) ),
+		);
 	}
 
 	/**
@@ -134,7 +135,9 @@ class DeactivationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a network-wide deactivation restores plaintext keys on every site.
+	 * Tests that a network-wide deactivation restores plaintext keys on every
+	 * site with the experiment, and leaves the keys of a site without the
+	 * experiment alone.
 	 *
 	 * @group ms-required
 	 *
@@ -145,10 +148,16 @@ class DeactivationTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'This test requires a multisite installation.' );
 		}
 
+		$second_blog_id = self::factory()->blog->create();
+		$third_blog_id  = self::factory()->blog->create();
+
+		// The third site never enables the experiment.
+		switch_to_blog( $third_blog_id );
+		update_option( self::SETTING_NAME, 'sk-plaintext-key' );
+		restore_current_blog();
+
 		$experiment = new Key_Encryption();
 		$experiment->register_settings();
-
-		$second_blog_id = self::factory()->blog->create();
 
 		update_option( self::TOGGLE, true );
 		update_option( self::SETTING_NAME, 'sk-main-site' );
@@ -176,36 +185,14 @@ class DeactivationTest extends WP_UnitTestCase {
 		$this->assertSame( 'sk-second-site', $second_raw_after, 'Second site key should be restored.' );
 		$this->assertNull( $second_secret_after, 'Second site secret should be removed.' );
 
-		wp_delete_site( get_site( $second_blog_id ) );
-	}
-
-	/**
-	 * Tests that a network-wide deactivation leaves the keys of a site without the experiment alone.
-	 *
-	 * @group ms-required
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_network_wide_deactivation_skips_sites_without_the_experiment(): void {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'This test requires a multisite installation.' );
-		}
-
-		$second_blog_id = self::factory()->blog->create();
-
-		switch_to_blog( $second_blog_id );
-		update_option( self::SETTING_NAME, 'sk-plaintext-key' );
+		switch_to_blog( $third_blog_id );
+		$third_raw_after = $this->raw_option( self::SETTING_NAME );
 		restore_current_blog();
 
-		Deactivation::deactivation_callback( true );
-
-		switch_to_blog( $second_blog_id );
-		$second_raw_after = $this->raw_option( self::SETTING_NAME );
-		restore_current_blog();
-
-		$this->assertSame( 'sk-plaintext-key', $second_raw_after );
+		$this->assertSame( 'sk-plaintext-key', $third_raw_after, 'A site without the experiment should be left alone.' );
 
 		wp_delete_site( get_site( $second_blog_id ) );
+		wp_delete_site( get_site( $third_blog_id ) );
 	}
 
 	/**
@@ -287,19 +274,21 @@ class DeactivationTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'WordPress Connectors API is unavailable.' );
 		}
 
-		if ( ! $registry->is_registered( self::CONNECTOR_ID ) ) {
-			$registry->register(
-				self::CONNECTOR_ID,
-				array(
-					'name'           => 'Test Provider',
-					'description'    => 'Fake provider for Deactivation tests.',
-					'type'           => 'ai_provider',
-					'authentication' => array(
-						'method'       => 'api_key',
-						'setting_name' => self::SETTING_NAME,
-					),
-				)
-			);
+		if ( $registry->is_registered( self::CONNECTOR_ID ) ) {
+			return;
 		}
+
+		$registry->register(
+			self::CONNECTOR_ID,
+			array(
+				'name'           => 'Test Provider',
+				'description'    => 'Fake provider for Deactivation tests.',
+				'type'           => 'ai_provider',
+				'authentication' => array(
+					'method'       => 'api_key',
+					'setting_name' => self::SETTING_NAME,
+				),
+			)
+		);
 	}
 }

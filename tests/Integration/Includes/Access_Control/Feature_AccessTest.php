@@ -101,7 +101,7 @@ class Feature_AccessTest extends WP_UnitTestCase {
 	/**
 	 * Creates users once for the class.
 	 *
-	 * @param WP_UnitTest_Factory $factory The factory.
+	 * @param \WP_UnitTest_Factory $factory The factory.
 	 */
 	public static function wpSetUpBeforeClass( WP_UnitTest_Factory $factory ): void {
 		self::$admin_id        = $factory->user->create( array( 'role' => 'administrator' ) );
@@ -135,9 +135,11 @@ class Feature_AccessTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		foreach ( array( 'ai/access-gated', 'ai/access-ungated', 'ai/access-gated-denied' ) as $name ) {
-			if ( wp_has_ability( $name ) ) {
-				wp_unregister_ability( $name );
+			if ( ! wp_has_ability( $name ) ) {
+				continue;
 			}
+
+			wp_unregister_ability( $name );
 		}
 
 		delete_option( Feature_Access::enabled_option( self::FEATURE ) );
@@ -154,12 +156,20 @@ class Feature_AccessTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Backwards compatibility: enabling access control without saving a role list changes nothing.
+	 * Backwards compatibility: with access control off, a saved restrictive list
+	 * is ignored, and enabling access control without saving a role list
+	 * changes nothing.
 	 */
-	public function test_enabled_without_saved_roles_keeps_todays_access(): void {
+	public function test_backwards_compatibility_keeps_todays_access(): void {
+		update_option( Feature_Access::roles_option( self::FEATURE ), array() );
+
+		$this->assertTrue( user_can( self::$author_id, Feature_Access::CAPABILITY, self::FEATURE ), 'Saved list is ignored while access control is disabled.' );
+		$this->assertTrue( user_can( 0, Feature_Access::CAPABILITY, self::FEATURE ), 'Saved list is ignored while access control is disabled.' );
+
+		delete_option( Feature_Access::roles_option( self::FEATURE ) );
 		update_option( Feature_Access::enabled_option( self::FEATURE ), true );
 
-		$this->assertTrue( user_can( self::$author_id, Feature_Access::CAPABILITY, self::FEATURE ) );
+		$this->assertTrue( user_can( self::$author_id, Feature_Access::CAPABILITY, self::FEATURE ), 'Enabled without saved roles keeps access.' );
 		$this->assertTrue( user_can( 0, Feature_Access::CAPABILITY, self::FEATURE ), 'Logged-out visitors keep UI hooks as today.' );
 
 		wp_set_current_user( self::$author_id );
@@ -167,30 +177,27 @@ class Feature_AccessTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Backwards compatibility: with access control off, a saved restrictive list is ignored.
+	 * Tests that a listed user has access without a listed role, and that empty
+	 * role and user lists deny everyone.
 	 */
-	public function test_saved_lists_ignored_while_access_control_disabled(): void {
-		update_option( Feature_Access::roles_option( self::FEATURE ), array() );
-
-		$this->assertTrue( user_can( self::$author_id, Feature_Access::CAPABILITY, self::FEATURE ) );
-		$this->assertTrue( user_can( 0, Feature_Access::CAPABILITY, self::FEATURE ) );
-	}
-
-	public function test_listed_user_has_access_without_a_listed_role(): void {
+	public function test_role_and_user_lists(): void {
 		$this->restrict( array( 'administrator' ), array( self::$author_id ) );
 
-		$this->assertTrue( user_can( self::$author_id, Feature_Access::CAPABILITY, self::FEATURE ) );
-		$this->assertFalse( user_can( self::$other_author_id, Feature_Access::CAPABILITY, self::FEATURE ) );
-	}
+		$this->assertTrue( user_can( self::$author_id, Feature_Access::CAPABILITY, self::FEATURE ), 'Listed user has access.' );
+		$this->assertFalse( user_can( self::$other_author_id, Feature_Access::CAPABILITY, self::FEATURE ), 'Unlisted user without a listed role is denied.' );
 
-	public function test_empty_roles_and_users_deny_everyone(): void {
 		$this->restrict( array(), array() );
 
-		$this->assertFalse( user_can( self::$admin_id, Feature_Access::CAPABILITY, self::FEATURE ) );
-		$this->assertFalse( user_can( 0, Feature_Access::CAPABILITY, self::FEATURE ) );
+		$this->assertFalse( user_can( self::$admin_id, Feature_Access::CAPABILITY, self::FEATURE ), 'Empty lists deny everyone.' );
+		$this->assertFalse( user_can( 0, Feature_Access::CAPABILITY, self::FEATURE ), 'Empty lists deny everyone.' );
 	}
 
-	public function test_restricted_user_cannot_run_tagged_ability_directly(): void {
+	/**
+	 * Tests that a restricted user cannot run a tagged ability directly or via
+	 * the REST run endpoint, that untagged abilities are not gated, and that
+	 * access never grants what the ability's permission callback denies.
+	 */
+	public function test_restricted_user_cannot_run_tagged_ability(): void {
 		$this->restrict( array( 'administrator' ), array() );
 
 		wp_set_current_user( self::$author_id );
@@ -198,39 +205,23 @@ class Feature_AccessTest extends WP_UnitTestCase {
 		$this->assertWPError( $denied );
 		$this->assertSame( 'wpai_feature_access_denied', $denied->get_error_code() );
 
+		$request = new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/ai/access-gated/run' );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( wp_json_encode( array( 'input' => array( 'value' => 'x' ) ) ) );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 403, $response->get_status(), 'REST run endpoint denies the restricted user.' );
+		$this->assertSame( 'wpai_feature_access_denied', $response->get_data()['code'] );
+
+		$this->assertTrue( wp_get_ability( 'ai/access-ungated' )->check_permissions( array( 'value' => 'x' ) ), 'Untagged ability is not gated.' );
+
 		// Core reports a WP_Error permission result from execute() as incorrect usage.
 		$this->setExpectedIncorrectUsage( 'WP_Ability::execute' );
 		$this->assertWPError( wp_get_ability( 'ai/access-gated' )->execute( array( 'value' => 'x' ) ) );
 
 		wp_set_current_user( self::$admin_id );
 		$this->assertTrue( wp_get_ability( 'ai/access-gated' )->check_permissions( array( 'value' => 'x' ) ) );
-	}
-
-	public function test_rest_run_endpoint_denies_restricted_user(): void {
-		$this->restrict( array( 'administrator' ), array() );
-		wp_set_current_user( self::$author_id );
-
-		$request = new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/ai/access-gated/run' );
-		$request->set_header( 'Content-Type', 'application/json' );
-		$request->set_body( wp_json_encode( array( 'input' => array( 'value' => 'x' ) ) ) );
-		$response = rest_do_request( $request );
-
-		$this->assertSame( 403, $response->get_status() );
-		$this->assertSame( 'wpai_feature_access_denied', $response->get_data()['code'] );
-	}
-
-	public function test_untagged_ability_is_not_gated(): void {
-		$this->restrict( array( 'administrator' ), array() );
-		wp_set_current_user( self::$author_id );
-
-		$this->assertTrue( wp_get_ability( 'ai/access-ungated' )->check_permissions( array( 'value' => 'x' ) ) );
-	}
-
-	public function test_access_never_grants_what_permission_callback_denies(): void {
-		$this->restrict( array( 'administrator' ), array() );
-		wp_set_current_user( self::$admin_id );
-
-		$this->assertFalse( wp_get_ability( 'ai/access-gated-denied' )->check_permissions( array( 'value' => 'x' ) ) );
+		$this->assertFalse( wp_get_ability( 'ai/access-gated-denied' )->check_permissions( array( 'value' => 'x' ) ), 'Access never grants what the permission callback denies.' );
 	}
 
 	/**

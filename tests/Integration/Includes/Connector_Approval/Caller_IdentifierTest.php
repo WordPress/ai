@@ -37,194 +37,127 @@ class Caller_IdentifierTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that request logging frames are treated as infrastructure.
+	 * Tests how the resolver attributes a synthetic stack: infrastructure frames
+	 * (request logging, core, Gutenberg's connectors polyfill, and declared
+	 * infrastructure plugins and mu-plugins) are skipped, and the deepest
+	 * extension frame is the origin.
+	 *
+	 * @dataProvider data_stacks
 	 *
 	 * @since 1.0.1
-	 */
-	public function test_skips_request_logging_frames_when_identifying_origin(): void {
-		$result = $this->resolve_frames(
-			array(
-				array(
-					'file' => WP_PLUGIN_DIR . '/ai/includes/Logging/Logging_Http_Transporter.php',
-					'line' => 85,
-				),
-				array(
-					'file' => ABSPATH . 'wp-includes/http.php',
-					'line' => 612,
-				),
-				array(
-					'file' => ABSPATH . 'wp-admin/options-connectors.php',
-					'line' => 42,
-				),
-			)
-		);
-
-		$this->assertNull( $result );
-	}
-
-	/**
-	 * Test that the deepest extension frame is treated as the origin.
 	 *
-	 * @since 1.0.1
+	 * @param list<array{0: string, 1: string, 2: int}> $frames         Frames as base directory key, relative path and line.
+	 * @param list<string>                              $infrastructure Extension keys to treat as infrastructure.
+	 * @param array<string, string>|null                $expected       Expected result fields, or null for no origin.
 	 */
-	public function test_identifies_deepest_extension_frame_as_origin(): void {
-		$result = $this->resolve_frames(
-			array(
-				array(
-					'file' => WP_PLUGIN_DIR . '/ai/includes/Logging/Logging_Http_Transporter.php',
-					'line' => 85,
-				),
-				array(
-					'file' => WP_PLUGIN_DIR . '/ai/includes/Experiments/Title_Generation/Title_Generation.php',
-					'line' => 262,
-				),
-				array(
-					'file' => ABSPATH . 'wp-includes/class-wp-hook.php',
-					'line' => 324,
-				),
-				array(
-					'file' => WP_PLUGIN_DIR . '/consumer-plugin/includes/request-ai.php',
-					'line' => 38,
-				),
-			)
+	public function test_resolve( array $frames, array $infrastructure, ?array $expected ): void {
+		$bases = array(
+			'plugins'    => WP_PLUGIN_DIR,
+			'mu-plugins' => WPMU_PLUGIN_DIR,
+			'abspath'    => untrailingslashit( ABSPATH ),
 		);
+
+		$stack = array();
+		foreach ( $frames as $frame ) {
+			$stack[] = array(
+				'file' => $bases[ $frame[0] ] . '/' . $frame[1],
+				'line' => $frame[2],
+			);
+		}
+
+		$result = $this->resolve_frames( $stack, $infrastructure );
+
+		if ( null === $expected ) {
+			$this->assertNull( $result );
+			return;
+		}
 
 		$this->assertIsArray( $result );
-		$this->assertSame( Caller_Identifier::TYPE_PLUGIN, $result['type'] );
-		$this->assertSame( 'consumer-plugin', $result['basename'] );
+		foreach ( $expected as $key => $value ) {
+			$this->assertSame( $value, $result[ $key ], "Unexpected {$key}." );
+		}
 	}
 
 	/**
-	 * Test that another plugin's matching internal directory is not skipped.
+	 * Data provider for test_resolve.
 	 *
-	 * @since 1.0.1
+	 * @return array<string, array{0: list<array{0: string, 1: string, 2: int}>, 1: list<string>, 2: array<string, string>|null}>
 	 */
-	public function test_does_not_skip_matching_directory_names_in_other_plugins(): void {
-		$result = $this->resolve_frames(
-			array(
+	public function data_stacks(): array {
+		return array(
+			'request logging frames are infrastructure' => array(
 				array(
-					'file' => WP_PLUGIN_DIR . '/another-plugin/includes/Settings/Options.php',
-					'line' => 21,
+					array( 'plugins', 'ai/includes/Logging/Logging_Http_Transporter.php', 85 ),
+					array( 'abspath', 'wp-includes/http.php', 612 ),
+					array( 'abspath', 'wp-admin/options-connectors.php', 42 ),
 				),
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( Caller_Identifier::TYPE_PLUGIN, $result['type'] );
-		$this->assertSame( 'another-plugin', $result['basename'] );
-	}
-
-	/**
-	 * Test that core validating a connector key is not attributed to the
-	 * connector's own provider plugin.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_skips_infrastructure_plugin_frames_when_core_validates_a_key(): void {
-		$result = $this->resolve_frames(
-			array(
+				array(),
+				null,
+			),
+			'deepest extension frame is the origin'     => array(
 				array(
-					'file' => WP_PLUGIN_DIR . '/ai-provider-for-test/src/Metadata/ModelMetadataDirectory.php',
-					'line' => 69,
+					array( 'plugins', 'ai/includes/Logging/Logging_Http_Transporter.php', 85 ),
+					array( 'plugins', 'ai/includes/Experiments/Title_Generation/Title_Generation.php', 262 ),
+					array( 'abspath', 'wp-includes/class-wp-hook.php', 324 ),
+					array( 'plugins', 'consumer-plugin/includes/request-ai.php', 38 ),
 				),
+				array(),
 				array(
-					'file' => ABSPATH . 'wp-includes/php-ai-client/src/Providers/ProviderRegistry.php',
-					'line' => 191,
-				),
-				array(
-					'file' => ABSPATH . 'wp-includes/connectors.php',
-					'line' => 613,
+					'type'     => Caller_Identifier::TYPE_PLUGIN,
+					'basename' => 'consumer-plugin',
 				),
 			),
-			array( 'plugin:ai-provider-for-test' )
-		);
-
-		$this->assertNull( $result );
-	}
-
-	/**
-	 * Test that a plugin calling through the provider is still identified.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_identifies_consumer_calling_through_an_infrastructure_plugin(): void {
-		$result = $this->resolve_frames(
-			array(
+			'matching directory names in other plugins' => array(
 				array(
-					'file' => WP_PLUGIN_DIR . '/ai-provider-for-test/src/Models/TextGenerationModel.php',
-					'line' => 42,
+					array( 'plugins', 'another-plugin/includes/Settings/Options.php', 21 ),
 				),
+				array(),
 				array(
-					'file' => WP_PLUGIN_DIR . '/consumer-plugin/includes/request-ai.php',
-					'line' => 38,
+					'type'     => Caller_Identifier::TYPE_PLUGIN,
+					'basename' => 'another-plugin',
 				),
 			),
-			array( 'plugin:ai-provider-for-test' )
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( 'consumer-plugin', $result['basename'] );
-	}
-
-	/**
-	 * Test that Gutenberg's polyfill of core's connectors.php is treated as core.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_skips_gutenberg_connectors_polyfill(): void {
-		$result = $this->resolve_frames(
-			array(
+			// Core validating a connector key is not attributed to the connector's own provider plugin.
+			'infrastructure plugin when core validates a key' => array(
 				array(
-					'file' => WP_PLUGIN_DIR . '/gutenberg/lib/compat/wordpress-7.0/default-connectors.php',
-					'line' => 411,
+					array( 'plugins', 'ai-provider-for-test/src/Metadata/ModelMetadataDirectory.php', 69 ),
+					array( 'abspath', 'wp-includes/php-ai-client/src/Providers/ProviderRegistry.php', 191 ),
+					array( 'abspath', 'wp-includes/connectors.php', 613 ),
 				),
-			)
-		);
-
-		$this->assertNull( $result );
-	}
-
-	/**
-	 * Test that an infrastructure mu-plugin is skipped when core validates a key.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_skips_infrastructure_mu_plugin_frames() {
-		$result = $this->resolve_frames(
-			array(
-				array(
-					'file' => WPMU_PLUGIN_DIR . '/acme-provider.php',
-					'line' => 27,
-				),
-				array(
-					'file' => ABSPATH . 'wp-includes/connectors.php',
-					'line' => 613,
-				),
+				array( 'plugin:ai-provider-for-test' ),
+				null,
 			),
-			array( 'mu-plugin:acme-provider.php' )
-		);
-
-		$this->assertNull( $result );
-	}
-
-	/**
-	 * Test that a plugin key doesn't exempt a same-named mu-plugin.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_plugin_key_does_not_exempt_mu_plugin() {
-		$result = $this->resolve_frames(
-			array(
+			'consumer calling through an infrastructure plugin' => array(
 				array(
-					'file' => WPMU_PLUGIN_DIR . '/acme-provider/acme-provider.php',
-					'line' => 27,
+					array( 'plugins', 'ai-provider-for-test/src/Models/TextGenerationModel.php', 42 ),
+					array( 'plugins', 'consumer-plugin/includes/request-ai.php', 38 ),
 				),
+				array( 'plugin:ai-provider-for-test' ),
+				array( 'basename' => 'consumer-plugin' ),
 			),
-			array( 'plugin:acme-provider' )
+			'gutenberg connectors polyfill is core'     => array(
+				array(
+					array( 'plugins', 'gutenberg/lib/compat/wordpress-7.0/default-connectors.php', 411 ),
+				),
+				array(),
+				null,
+			),
+			'infrastructure mu-plugin'                  => array(
+				array(
+					array( 'mu-plugins', 'acme-provider.php', 27 ),
+					array( 'abspath', 'wp-includes/connectors.php', 613 ),
+				),
+				array( 'mu-plugin:acme-provider.php' ),
+				null,
+			),
+			'plugin key does not exempt a same-named mu-plugin' => array(
+				array(
+					array( 'mu-plugins', 'acme-provider/acme-provider.php', 27 ),
+				),
+				array( 'plugin:acme-provider' ),
+				array( 'type' => Caller_Identifier::TYPE_MU_PLUGIN ),
+			),
 		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( Caller_Identifier::TYPE_MU_PLUGIN, $result['type'] );
 	}
 
 	/**
