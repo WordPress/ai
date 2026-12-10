@@ -726,6 +726,13 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 		$this->login_as( 'owner' );
 		$proposal = $this->store_proposal( 2 );
 
+		/*
+		 * Store the owner's chat before the peer's request: execute() creates the chat for whoever is
+		 * logged in, and an ID taken by the peer's chat could never be the owner's, so every later owner
+		 * approval in this test would be refused as a deleted chat.
+		 */
+		$this->ensure_conversation();
+
 		$this->login_as( 'peer' );
 
 		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
