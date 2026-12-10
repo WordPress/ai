@@ -181,8 +181,9 @@ class SEO_IntegrationTest extends WP_UnitTestCase {
 	 */
 	public function data_plugin_changes(): array {
 		return array(
-			// Each hook is registered once and both share one callback, so one row per hook covers both network flag types.
 			'activation, false network flag'  => array( 'activated_plugin', false ),
+			// WP-CLI before 2.9.0 fires activated_plugin with a null network flag (fixed in 1.6.0).
+			'activation, null network flag'   => array( 'activated_plugin', null ),
 			'deactivation, null network flag' => array( 'deactivated_plugin', null ),
 		);
 	}

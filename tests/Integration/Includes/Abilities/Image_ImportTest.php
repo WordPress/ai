@@ -165,18 +165,22 @@ class Image_ImportTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() imports an image with default metadata and ignores arbitrary meta input.
 	 *
-	 * The MIME type is passed through without branching, so one type covers the path.
+	 * The MIME type sets the data URI and the file extension, so each supported type gets a row.
+	 *
+	 * @dataProvider data_mime_types
 	 *
 	 * @since 0.2.0
+	 *
+	 * @param string $mime_type MIME type to pass.
 	 */
-	public function test_execute_callback_imports_with_defaults() {
+	public function test_execute_callback_imports_with_defaults( string $mime_type ) {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
 		$result = $this->invoke(
 			'execute_callback',
 			array(
 				'data'      => $this->valid_base64_image,
-				'mime_type' => 'image/png',
+				'mime_type' => $mime_type,
 				'meta'      => array(
 					array(
 						'key'   => '_wp_attached_file',
@@ -205,6 +209,18 @@ class Image_ImportTest extends WP_UnitTestCase {
 			'ai-rest-poc-admin-owned-victim.png',
 			get_post_meta( $result['image']['id'], '_wp_attached_file', true ),
 			'Arbitrary meta should not be saved from Ability input'
+		);
+	}
+
+	/**
+	 * Data provider for test_execute_callback_imports_with_defaults().
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_mime_types(): array {
+		return array(
+			'png'  => array( 'image/png' ),
+			'jpeg' => array( 'image/jpeg' ),
 		);
 	}
 

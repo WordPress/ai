@@ -214,6 +214,7 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 					'style'   => 'Editorial style, professional photography',
 				),
 			),
+			'post ID only'               => array( true, array() ),
 			'content overrides post'     => array( true, array( 'content' => 'This content should be used instead of post content.' ) ),
 		);
 	}

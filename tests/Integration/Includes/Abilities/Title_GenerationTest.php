@@ -206,6 +206,7 @@ class Title_GenerationTest extends WP_UnitTestCase {
 	public function data_execute_callback_inputs(): array {
 		return array(
 			'content only'        => array( false, 'This is some test content.' ),
+			'post ID only'        => array( true, null ),
 			'post ID and content' => array( true, 'This content is passed explicitly.' ),
 		);
 	}
@@ -258,15 +259,18 @@ class Title_GenerationTest extends WP_UnitTestCase {
 				'show_in_rest' => false,
 			)
 		);
-		$no_rest_post_id = $this->factory->post->create(
-			array(
-				'post_content' => 'Test content',
-				'post_type'    => 'test_no_rest',
-				'post_status'  => 'publish',
-			)
-		);
-		$this->assertFalse( $this->invoke( 'permission_callback', array( 'context' => $no_rest_post_id ) ), 'Permission should be denied for post type without show_in_rest' );
-		unregister_post_type( 'test_no_rest' );
+		try {
+			$no_rest_post_id = $this->factory->post->create(
+				array(
+					'post_content' => 'Test content',
+					'post_type'    => 'test_no_rest',
+					'post_status'  => 'publish',
+				)
+			);
+			$this->assertFalse( $this->invoke( 'permission_callback', array( 'context' => $no_rest_post_id ) ), 'Permission should be denied for post type without show_in_rest' );
+		} finally {
+			unregister_post_type( 'test_no_rest' );
+		}
 
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
 		$result = $this->invoke( 'permission_callback', array( 'context' => $post_id ) );

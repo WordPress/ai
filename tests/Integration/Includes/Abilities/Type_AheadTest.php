@@ -224,18 +224,16 @@ class Type_AheadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() returns a cached suggestion.
+	 * Test that execute_callback() returns a cached suggestion, including for empty block content.
+	 *
+	 * @dataProvider data_execute_callback_cached_inputs
 	 *
 	 * @since 1.1.0
+	 *
+	 * @param string               $block_content Block content to pass.
+	 * @param array<string, mixed> $cached        Cached suggestion.
 	 */
-	public function test_execute_callback_returns_cached_result() {
-		$block_content = 'Hello world';
-		$cached        = array(
-			'suggestion'      => ' next',
-			'confidence'      => 0.9,
-			'cursor_position' => 11,
-		);
-
+	public function test_execute_callback_returns_cached_result( string $block_content, array $cached ) {
 		$cache_key = $this->get_method( 'build_cache_key' )->invoke( $this->ability, $block_content, '', 'smart', 20 );
 
 		wp_cache_set( $cache_key, $cached, 'ai-type-ahead', 45 );
@@ -249,7 +247,34 @@ class Type_AheadTest extends WP_UnitTestCase {
 
 		wp_cache_delete( $cache_key, 'ai-type-ahead' );
 
+		$this->assertIsArray( $result, 'Result should be an array' );
 		$this->assertSame( $cached, $result, 'Cached suggestion should be returned' );
+	}
+
+	/**
+	 * Data provider for test_execute_callback_returns_cached_result().
+	 *
+	 * @return array<string, array{0: string, 1: array<string, mixed>}>
+	 */
+	public function data_execute_callback_cached_inputs(): array {
+		return array(
+			'block content'       => array(
+				'Hello world',
+				array(
+					'suggestion'      => ' next',
+					'confidence'      => 0.9,
+					'cursor_position' => 11,
+				),
+			),
+			'empty block content' => array(
+				'',
+				array(
+					'suggestion'      => 'Start here',
+					'confidence'      => 0.7,
+					'cursor_position' => 0,
+				),
+			),
+		);
 	}
 
 	/**

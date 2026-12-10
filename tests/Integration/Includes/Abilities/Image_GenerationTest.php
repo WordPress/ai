@@ -164,13 +164,17 @@ class Image_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() returns image data, or a no_results error, for a prompt.
+	 * Test that execute_callback() returns image data, or a no_results error, for a prompt, including an empty one.
+	 *
+	 * @dataProvider data_prompts
 	 *
 	 * @since 0.2.0
+	 *
+	 * @param string $prompt Prompt to pass.
 	 */
-	public function test_execute_callback_generates_image() {
+	public function test_execute_callback_generates_image( string $prompt ) {
 		try {
-			$result = $this->invoke( 'execute_callback', array( 'prompt' => 'A beautiful sunset over the ocean' ) );
+			$result = $this->invoke( 'execute_callback', array( 'prompt' => $prompt ) );
 		} catch ( \Throwable $e ) {
 			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
 			return;
@@ -191,6 +195,18 @@ class Image_GenerationTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result['image'], 'Result image should be an array' );
 		$this->assertArrayHasKey( 'data', $result['image'], 'Result image should have data' );
 		$this->assertNotEmpty( $result['image']['data'], 'Result image data should not be empty' );
+	}
+
+	/**
+	 * Data provider for test_execute_callback_generates_image().
+	 *
+	 * @return array<string, array{0: string}>
+	 */
+	public function data_prompts(): array {
+		return array(
+			'prompt'       => array( 'A beautiful sunset over the ocean' ),
+			'empty prompt' => array( '' ),
+		);
 	}
 
 	/**

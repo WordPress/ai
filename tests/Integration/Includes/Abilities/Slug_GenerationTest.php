@@ -253,7 +253,7 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test permission_callback() with a post context: edit_post, missing post, empty post type, non-REST type, and no edit capability.
+	 * Test permission_callback() with a post context: edit_post, missing post, non-REST type, and no edit capability.
 	 */
 	public function test_permission_callback_with_post() {
 		$post_id = $this->factory->post->create(
@@ -288,19 +288,29 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 		unregister_post_type( 'test_no_rest_slug' );
 		$this->assertFalse( $result, 'Non-REST post type should be denied' );
 
-		// get_post_type() returns an empty value.
-		$this->setExpectedIncorrectUsage( 'map_meta_cap' );
-		$empty_type_post_id = $this->factory->post->create();
-		global $wpdb;
-		$wpdb->update( $wpdb->posts, array( 'post_type' => '' ), array( 'ID' => $empty_type_post_id ) );
-		clean_post_cache( $empty_type_post_id );
-		$this->assertFalse( $this->invoke_on( $this->ability, 'permission_callback', array( 'context' => (string) $empty_type_post_id ) ), 'Empty post type should be denied' );
-
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
 		$result = $this->invoke_on( $this->ability, 'permission_callback', array( 'context' => (string) $post_id ) );
 		$this->assertInstanceOf( WP_Error::class, $result, 'Subscriber should get WP_Error for a post' );
 		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
 		$this->assertEquals( 'You do not have permission to generate slugs for this post.', $result->get_error_message(), 'Error message should mention the post' );
+	}
+
+	/**
+	 * Test that permission_callback() denies a post whose get_post_type() returns an empty value.
+	 *
+	 * map_meta_cap() flags the unregistered post type as incorrect usage, so only this case expects the notice.
+	 */
+	public function test_permission_callback_with_empty_post_type() {
+		$post_id = $this->factory->post->create();
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
+
+		$this->setExpectedIncorrectUsage( 'map_meta_cap' );
+
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_type' => '' ), array( 'ID' => $post_id ) );
+		clean_post_cache( $post_id );
+
+		$this->assertFalse( $this->invoke_on( $this->ability, 'permission_callback', array( 'context' => (string) $post_id ) ), 'Empty post type should be denied' );
 	}
 
 	/**
