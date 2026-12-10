@@ -29,7 +29,11 @@ abstract class Abstract_Ability extends WP_Ability {
 	/**
 	 * Constructor.
 	 *
+	 * Meta from the registration args is merged over the class meta, so
+	 * `wp_register_ability_args` filters can adjust it.
+	 *
 	 * @since 0.1.0
+	 * @since 1.5.0 Merges meta from the registration args.
 	 *
 	 * @param string              $name       The name of the ability.
 	 * @param array<string,mixed> $properties The properties of the ability. Must include `label`.
@@ -40,12 +44,15 @@ abstract class Abstract_Ability extends WP_Ability {
 			array(
 				'label'               => $properties['label'] ?? '',
 				'description'         => $properties['description'] ?? '',
-				'category'            => $this->category(),
+				'category'            => $properties['category'] ?? $this->category(),
 				'input_schema'        => $this->input_schema(),
 				'output_schema'       => $this->output_schema(),
 				'execute_callback'    => array( $this, 'execute_callback' ),
 				'permission_callback' => array( $this, 'permission_callback' ),
-				'meta'                => $this->meta(),
+				'meta'                => array_replace_recursive(
+					$this->meta(),
+					isset( $properties['meta'] ) && is_array( $properties['meta'] ) ? $properties['meta'] : array()
+				),
 			)
 		);
 	}
@@ -98,6 +105,31 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * @return bool|\WP_Error True if the user has permission, WP_Error otherwise.
 	 */
 	abstract protected function permission_callback( $input );
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * Back-fills the core `wp_ability_permission_result` filter on WordPress
+	 * versions that predate it (< 7.1), so authorization layers hooked to it
+	 * apply on every supported version. Remove once the minimum is 7.1.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param mixed $input Optional. The input data for permission checking.
+	 * @return bool|\WP_Error Whether the ability has the necessary permission.
+	 */
+	public function check_permissions( $input = null ) {
+		$result = parent::check_permissions( $input );
+
+		if ( version_compare( get_bloginfo( 'version' ), '7.1-alpha', '>=' ) ) {
+			return $result;
+		}
+
+		/** This filter is documented in wp-includes/abilities-api/class-wp-ability.php */
+		$filtered = apply_filters( 'wp_ability_permission_result', $result, $this->get_name(), $input, $this ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Back-fills the core hook on WordPress < 7.1.
+
+		return is_bool( $filtered ) || is_wp_error( $filtered ) ? $filtered : false;
+	}
 
 	/**
 	 * Returns the meta of the ability.
@@ -178,7 +210,7 @@ abstract class Abstract_Ability extends WP_Ability {
 			$guidelines = $this->get_guidelines_for_prompt( $block_name );
 
 			if ( $guidelines ) {
-				$instruction .= "\n\n" . 'The following guidelines represent the site&#039;s editorial standards. Apply them where relevant. Do not fabricate content to satisfy guidelines. If guidelines conflict with the input, prioritize accuracy.';
+				$instruction .= "\n\n" . 'The following guidelines represent the site\'s editorial standards. Apply them where relevant. Do not fabricate content to satisfy guidelines. If guidelines conflict with the input, prioritize accuracy.';
 				$instruction .= "\n\n" . $guidelines;
 			}
 		}
@@ -334,6 +366,10 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * to the prompt builder. Falls back to the supplied model preference list when no override
 	 * is saved.
 	 *
+	 * If the saved model can't be loaded (e.g. its provider plugin was deactivated), the saved
+	 * provider is still enforced, so the request never moves to a different provider: it uses
+	 * another model of that provider, or fails with a WP_Error when the provider is gone.
+	 *
 	 * @since 0.9.0
 	 *
 	 * @param \WP_AI_Client_Prompt_Builder $prompt_builder The prompt builder.
@@ -347,20 +383,25 @@ abstract class Abstract_Ability extends WP_Ability {
 		$model    = $config['model'];
 
 		if ( $provider && $model ) {
-			$prompt_builder->using_model(
-				AiClient::defaultRegistry()->getProviderModel( $provider, $model )
-			);
-		} else {
-			if ( $provider ) {
-				$prompt_builder->using_provider( $provider );
+			try {
+				return $prompt_builder->using_model(
+					AiClient::defaultRegistry()->getProviderModel( $provider, $model )
+				);
+			} catch ( \Throwable $e ) {
+				// Saved model unavailable: fall through and keep the saved provider.
+				unset( $e );
 			}
-
-			if ( empty( $fallback_models ) ) {
-				$fallback_models = get_preferred_models_for_text_generation();
-			}
-
-			$prompt_builder->using_model_preference( ...$fallback_models );
 		}
+
+		if ( $provider ) {
+			$prompt_builder->using_provider( $provider );
+		}
+
+		if ( empty( $fallback_models ) ) {
+			$fallback_models = get_preferred_models_for_text_generation();
+		}
+
+		$prompt_builder->using_model_preference( ...$fallback_models );
 
 		return $prompt_builder;
 	}

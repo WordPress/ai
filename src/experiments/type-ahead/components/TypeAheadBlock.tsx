@@ -12,6 +12,7 @@ import type { ComponentType } from 'react';
  */
 import { VisuallyHidden } from '@wordpress/components';
 import { useCallback, useEffect } from '@wordpress/element';
+import { isKeyboardEvent } from '@wordpress/keycodes';
 
 /**
  * Internal dependencies
@@ -29,26 +30,49 @@ type TypeAheadBlockProps = {
 	BlockEdit: ComponentType< any >;
 	blockProps: any;
 	settings: TypeAheadSettings;
-	allowedBlocks: Set< string >;
+};
+
+/**
+ * Whether an event belongs to the rich text of a block.
+ *
+ * @param event    The event.
+ * @param editable The rich text element of the block.
+ * @return Whether the event is for the rich text.
+ */
+const isEventInEditable = ( event: Event, editable: HTMLElement ): boolean => {
+	// Listened to on a document, so the target is a node. Not checked with
+	// `instanceof Node`: the canvas iframe has its own `Node`.
+	const target = event.target as Node;
+	if ( editable.contains( target ) ) {
+		return true;
+	}
+
+	// The event comes from an editing host around the block (the 7.2 canvas),
+	// not from elsewhere in the document such as the sidebar.
+	const anchorNode = editable.ownerDocument.getSelection()?.anchorNode;
+
+	return (
+		target.contains( editable ) &&
+		!! anchorNode &&
+		editable.contains( anchorNode )
+	);
 };
 
 /**
  * Block wrapper that adds type-ahead behavior to supported blocks.
  *
- * @param {Object}               props               Block wrapper props.
- * @param {ComponentType< any >} props.BlockEdit     Block edit component.
- * @param {any}                  props.blockProps    Block wrapper props.
- * @param {TypeAheadSettings}    props.settings      Type-ahead settings.
- * @param {Set< string >}        props.allowedBlocks Allowed blocks.
+ * @param {Object}                            props            Block wrapper props.
+ * @param {TypeAheadBlockProps['BlockEdit']}  props.BlockEdit  Block edit component.
+ * @param {TypeAheadBlockProps['blockProps']} props.blockProps Block wrapper props.
+ * @param {TypeAheadSettings}                 props.settings   Type-ahead settings.
  * @return {React.JSX.Element} Wrapped block edit UI plus ghost text overlay.
  */
 const TypeAheadBlock = ( {
 	BlockEdit,
 	blockProps,
 	settings,
-	allowedBlocks,
 }: TypeAheadBlockProps ): React.JSX.Element => {
-	const { clientId, attributes, name } = blockProps;
+	const { clientId, attributes } = blockProps;
 	const { block, editable } = useBlockDom( clientId );
 	const { caret, rect } = useCaretData( editable );
 	const { selectedClientId, siblingContext, postId, plainContent } =
@@ -57,10 +81,7 @@ const TypeAheadBlock = ( {
 	const caretAtEnd = caret ? followingText.length === 0 : false;
 
 	const shouldRequest =
-		settings.enabled &&
-		allowedBlocks.has( name ) &&
-		selectedClientId === clientId &&
-		caretAtEnd;
+		settings.enabled && selectedClientId === clientId && caretAtEnd;
 
 	const {
 		suggestion,
@@ -90,9 +111,16 @@ const TypeAheadBlock = ( {
 			setSuggestion( null );
 		};
 
-		editable.addEventListener( 'input', handleInput );
+		const doc = editable.ownerDocument;
+		const onInput = ( event: Event ) => {
+			if ( isEventInEditable( event, editable ) ) {
+				handleInput();
+			}
+		};
+
+		doc.addEventListener( 'input', onInput, true );
 		return () => {
-			editable.removeEventListener( 'input', handleInput );
+			doc.removeEventListener( 'input', onInput, true );
 		};
 	}, [ editable, cancelPendingRequest, setSuggestion ] );
 
@@ -272,6 +300,10 @@ const TypeAheadBlock = ( {
 		}
 
 		const handleKeyDown = ( event: KeyboardEvent ) => {
+			if ( ! isEventInEditable( event, editable ) ) {
+				return;
+			}
+
 			if ( suggestion && event.key === 'Tab' && ! event.shiftKey ) {
 				event.preventDefault();
 				acceptSuggestion( 'all' );
@@ -294,17 +326,17 @@ const TypeAheadBlock = ( {
 				return;
 			}
 
-			if (
-				( event.metaKey || event.ctrlKey ) &&
-				event.code === 'Space'
-			) {
+			// Ctrl + Option + G on macOS, Shift + Alt + G elsewhere. Registered
+			// in index.tsx so it shows in the Keyboard shortcuts modal.
+			if ( isKeyboardEvent.access( event, 'g' ) ) {
 				event.preventDefault();
 				triggerManualFetch();
 			}
 		};
 
-		editable.addEventListener( 'keydown', handleKeyDown );
-		return () => editable.removeEventListener( 'keydown', handleKeyDown );
+		const doc = editable.ownerDocument;
+		doc.addEventListener( 'keydown', handleKeyDown, true );
+		return () => doc.removeEventListener( 'keydown', handleKeyDown, true );
 	}, [
 		editable,
 		suggestion,
@@ -313,10 +345,6 @@ const TypeAheadBlock = ( {
 		triggerManualFetch,
 	] );
 
-	if ( ! allowedBlocks.has( name ) ) {
-		return <BlockEdit { ...blockProps } />;
-	}
-
 	return (
 		<>
 			<BlockEdit { ...blockProps } />
@@ -324,7 +352,7 @@ const TypeAheadBlock = ( {
 				ownerDocument={ caret?.ownerDocument ?? document }
 				rect={ rect }
 				container={ editable ?? null }
-				text={ caretAtEnd ? suggestion?.text ?? null : null }
+				text={ caretAtEnd ? ( suggestion?.text ?? null ) : null }
 			/>
 			<TypeAheadLoadingIndicator
 				ownerDocument={ caret?.ownerDocument ?? document }

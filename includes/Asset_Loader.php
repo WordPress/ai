@@ -195,7 +195,7 @@ final class Asset_Loader {
 	 *
 	 * @return ?array{
 	 *   version:string,
-	 *   dependencies:array<string>,
+	 *   dependencies:array<non-empty-string>,
 	 *   ...
 	 * } The asset file array, or null if the asset file does not exist or is invalid.
 	 */
@@ -269,5 +269,33 @@ final class Asset_Loader {
 				}
 			);
 		}
+	}
+
+	/**
+	 * Enqueues the DataViews component styles.
+	 *
+	 * Uses the WP-registered handle when a WordPress release ships one;
+	 * otherwise falls back to the copy bundled into build/ by the build step.
+	 *
+	 * @since 1.5.0
+	 */
+	public static function enqueue_dataviews_style(): void {
+		if ( wp_styles()->query( 'wp-dataviews' ) ) {
+			wp_enqueue_style( 'wp-dataviews' );
+			return;
+		}
+
+		$dataviews_css = WPAI_PLUGIN_DIR . 'build/admin/dataviews.css';
+
+		if ( ! file_exists( $dataviews_css ) ) {
+			return;
+		}
+
+		wp_enqueue_style(
+			'ai-dataviews',
+			WPAI_PLUGIN_URL . 'build/admin/dataviews.css',
+			array(),
+			(string) filemtime( $dataviews_css )
+		);
 	}
 }

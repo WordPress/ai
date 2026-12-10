@@ -449,6 +449,74 @@ class Image_ImportTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that execute_callback() does not import a local file path.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_execute_callback_with_local_file_path() {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		// Create a user with upload_files capability.
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $user_id );
+
+		$input = array(
+			'data'      => ABSPATH . 'wp-admin/images/wordpress-logo.png',
+			'mime_type' => 'image/png',
+		);
+
+		$result = $method->invoke( $this->ability, $input );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertEquals( 'invalid_data', $result->get_error_code(), 'Error code should be invalid_data' );
+	}
+
+	/**
+	 * Test that execute_callback() does not import a local file path made up solely of base64 characters.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_execute_callback_with_base64_like_local_file_path() {
+		$path = get_temp_dir() . 'wpaiimporttest';
+
+		if ( ! preg_match( '#^[a-z0-9+/]+$#i', $path ) ) {
+			$this->markTestSkipped( 'The temp directory path contains non-base64 characters.' );
+		}
+
+		copy( ABSPATH . 'wp-admin/images/wordpress-logo.png', $path );
+
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		// Create a user with upload_files capability.
+		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $user_id );
+
+		$attachment_args = array(
+			'post_type'   => 'attachment',
+			'post_status' => 'any',
+			'fields'      => 'ids',
+		);
+
+		$attachments_before = count( get_posts( $attachment_args ) );
+
+		$input = array(
+			'data'      => $path,
+			'mime_type' => 'image/png',
+		);
+
+		$result = $method->invoke( $this->ability, $input );
+
+		wp_delete_file( $path );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertSame( $attachments_before, count( get_posts( $attachment_args ) ), 'No attachment should be created' );
+	}
+
+	/**
 	 * Test that execute_callback() returns error when data is missing.
 	 *
 	 * @since 0.2.0
@@ -557,6 +625,79 @@ class Image_ImportTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
 		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
+	}
+
+	/**
+	 * Test that execute_callback() attaches the image to the given post.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_execute_callback_attaches_image_to_post() {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( $user_id );
+
+		$draft_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$result = $method->invoke(
+			$this->ability,
+			array(
+				'data'      => $this->valid_base64_image,
+				'mime_type' => 'image/png',
+				'post_id'   => $draft_id,
+			)
+		);
+
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertSame( $draft_id, get_post( $result['image']['id'] )->post_parent, 'Attachment should be attached to the draft' );
+	}
+
+	/**
+	 * Test that permission_callback() requires edit access to the post the image is attached to.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_permission_callback_checks_post_id() {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'permission_callback' );
+		$method->setAccessible( true );
+
+		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		$other_id  = self::factory()->user->create( array( 'role' => 'author' ) );
+
+		$own_draft   = self::factory()->post->create(
+			array(
+				'post_author' => $author_id,
+				'post_status' => 'draft',
+			)
+		);
+		$other_draft = self::factory()->post->create(
+			array(
+				'post_author' => $other_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		wp_set_current_user( $author_id );
+
+		$this->assertTrue( $method->invoke( $this->ability, array() ), 'Omitting post_id should be allowed' );
+		$this->assertTrue( $method->invoke( $this->ability, array( 'post_id' => $own_draft ) ), 'Attaching to own draft should be allowed' );
+
+		$result = $method->invoke( $this->ability, array( 'post_id' => $other_draft ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Attaching to another user\'s draft should be denied' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
+
+		$result = $method->invoke( $this->ability, array( 'post_id' => PHP_INT_MAX ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Attaching to a non-existent post should be denied' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
 	}
 
 	/**

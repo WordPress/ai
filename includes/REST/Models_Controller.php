@@ -55,7 +55,7 @@ final class Models_Controller {
 	 *
 	 * @var list<string>
 	 */
-	private const VALID_CAPABILITIES = array( 'text_generation', 'image_generation', 'vision' ); // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- This is a single array constant.
+	private const VALID_CAPABILITIES = array( 'text_generation', 'image_generation', 'vision', 'embedding_generation', 'text_to_speech_conversion' ); // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- This is a single array constant.
 
 	/**
 	 * Initializes the REST routes.
@@ -167,6 +167,12 @@ final class Models_Controller {
 					array()
 				);
 
+			case 'text_to_speech_conversion':
+				return new ModelRequirements(
+					array( CapabilityEnum::textToSpeechConversion() ),
+					array()
+				);
+
 			case 'vision':
 				return new ModelRequirements(
 					array( CapabilityEnum::textGeneration() ),
@@ -176,6 +182,12 @@ final class Models_Controller {
 							array( ModalityEnum::text(), ModalityEnum::image() )
 						),
 					)
+				);
+
+			case 'embedding_generation':
+				return new ModelRequirements(
+					array( CapabilityEnum::embeddingGeneration() ),
+					array()
 				);
 
 			default:
@@ -213,9 +225,7 @@ final class Models_Controller {
 				}
 
 				$provider_class = $registry->getProviderClassName( $connector_id );
-
-				/** @var \WordPress\AiClient\Providers\Contracts\ProviderInterface $provider_class */
-				$provider_name = $provider_class::metadata()->getName();
+				$provider_name  = $provider_class::metadata()->getName();
 
 				$model_items = array();
 				foreach ( $models as $model ) {

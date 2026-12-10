@@ -21,16 +21,18 @@ ai/
 │   ├── Contracts/                    # Interfaces (Feature contract)
 │   ├── Experiments/                  # Experiment implementations (Abilities_Explorer, etc.)
 │   ├── Features/                     # Feature registration and loading (Loader.php, Registry.php, Feature_Category.php)
-│   ├── Services/                     # Service classes (Guidelines; AI_Service, deprecated)
+│   ├── Services/                     # Service classes (Guidelines)
 │   ├── Settings/                     # Plugin settings and admin pages
 │   ├── Asset_Loader.php              # Asset loader utility class
 │   ├── Deprecated.php                # Backward-compatibility layer for deprecated hooks/filters
 │   ├── Main.php                      # Main plugin initialization.
 │   ├── Requirements.php              # Plugin requirements checks.
 │   └── helpers.php                   # Helper functions
+├── packages/                         # Script modules built by wp-build
 ├── src/                              # Source asset files (JS/SCSS)
 │   ├── admin/                        # Admin-specific assets
 │   ├── experiments/                  # Experiment-specific assets
+│   ├── types/                        # Type declaration stubs for stylesheets and @wordpress/* packages
 │   └── index.js                      # Main entry point
 ├── tests/                            # Tests
 │   ├── Integration/                  # Integration tests for WordPress + Plugin

@@ -134,6 +134,38 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that previews can be omitted while preserving request errors and metrics.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_log_can_omit_request_and_response_content(): void {
+		add_filter( 'wpai_request_log_include_content', '__return_false' );
+		try {
+			$log_id = $this->manager->log(
+				array(
+					'type'          => 'ai_client',
+					'operation'     => 'completion',
+					'status'        => 'error',
+					'error_message' => 'The provider request timed out.',
+					'context'       => array(
+						'input_preview'  => 'Unpublished draft.',
+						'output_preview' => 'Response quoting the draft.',
+						'request_kind'   => 'text',
+					),
+				)
+			);
+		} finally {
+			remove_filter( 'wpai_request_log_include_content', '__return_false' );
+		}
+
+		$this->assertIsString( $log_id );
+		$log = $this->manager->get_log( $log_id );
+		$this->assertIsArray( $log );
+		$this->assertSame( array( 'request_kind' => 'text' ), $log['context'] );
+		$this->assertSame( 'The provider request timed out.', $log['error_message'] );
+	}
+
+	/**
 	 * Tests that search matches on request_preview content.
 	 *
 	 * @since 1.0.0
@@ -281,7 +313,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Inserts a log entry with a timestamp the given number of days in the past.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param int $days_ago How many days old the entry should be.
 	 */
@@ -304,7 +336,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that delete_logs_older_than only deletes entries older than the threshold.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function test_delete_logs_older_than_deletes_only_older_entries(): void {
 		$this->insert_log_days_ago( 400 );
@@ -329,7 +361,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that delete_logs_older_than returns 0 when no entries are old enough.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function test_delete_logs_older_than_returns_zero_when_nothing_is_old_enough(): void {
 		$this->insert_log_days_ago( 10 );
@@ -341,7 +373,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that delete_logs_older_than ignores the retention filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function test_delete_logs_older_than_ignores_retention_filter(): void {
 		add_filter(
@@ -361,7 +393,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that delete_logs_older_than invalidates caches when entries are deleted.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function test_delete_logs_older_than_invalidates_caches(): void {
 		$this->insert_log_days_ago( 60 );
@@ -378,7 +410,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that delete_logs_older_than leaves caches alone when nothing is deleted.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function test_delete_logs_older_than_keeps_caches_when_nothing_deleted(): void {
 		$this->insert_log_days_ago( 10 );
@@ -397,7 +429,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	 * so it avoids writing anything (such as transients) that would leak into
 	 * later tests. setUp() recreates the table state for later tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @dataProvider data_delete_all_days
 	 *
@@ -414,7 +446,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_delete_logs_older_than_non_positive_deletes_all().
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @return array<string, array{0: int}>
 	 */

@@ -95,6 +95,7 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	public function test_register_hooks_actions(): void {
 		$experiment = new Meta_Description();
 		$experiment->register();
+		$experiment->register_ui();
 
 		$this->assertNotFalse(
 			has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ),
@@ -135,7 +136,7 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 
 		$meta = get_registered_meta_keys( 'post', 'post' );
 		$this->assertArrayHasKey( 'wpai_meta_description', $meta, 'Fallback meta key should be registered for post type' );
-		$this->assertTrue( $meta['wpai_meta_description']['show_in_rest'], 'Meta key should be available in REST API' );
+		$this->assertSame( array( 'edit' ), $meta['wpai_meta_description']['show_in_rest']['schema']['context'], 'Meta key should only be exposed in the REST API edit context' );
 		$this->assertEquals( 'string', $meta['wpai_meta_description']['type'], 'Meta key type should be string' );
 	}
 
@@ -244,6 +245,57 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 
 		$this->assertNotEmpty( $output, 'Meta description should be output when all conditions are met' );
 		$this->assertStringContainsString( '<meta name="description" content="Test Meta Description" />', $output, 'Meta description should be output in the head' );
+	}
+
+	/**
+	 * Tests that the meta description of a password-protected post is not output in the head.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_output_meta_description_skips_password_protected_post(): void {
+		$experiment = new Meta_Description();
+
+		$post_id = self::factory()->post->create( array( 'post_password' => 'secret' ) );
+		update_post_meta( $post_id, 'wpai_meta_description', 'Test Meta Description' );
+
+		$this->go_to( get_permalink( $post_id ) );
+
+		ob_start();
+		$experiment->output_meta_description();
+		$output = ob_get_clean();
+
+		$this->assertEmpty( $output, 'Meta description should not be output for a password-protected post.' );
+	}
+
+	/**
+	 * Tests that the meta description of a password-protected post is hidden from anonymous REST requests.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_meta_description_is_hidden_from_rest_for_password_protected_post(): void {
+		global $wp_rest_server;
+
+		$experiment = new Meta_Description();
+		$experiment->register_post_meta();
+
+		try {
+			// Core caches each post type's REST controller, and its schema, across tests. Drop them
+			// and start a fresh server so the schema is rebuilt with the meta registered above.
+			foreach ( array( 'post' ) as $post_type ) {
+				get_post_type_object( $post_type )->rest_controller = null;
+			}
+			$wp_rest_server = new \WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- A fresh server, reset below.
+			do_action( 'rest_api_init', $wp_rest_server ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+			$post_id = self::factory()->post->create( array( 'post_password' => 'secret' ) );
+			update_post_meta( $post_id, 'wpai_meta_description', 'Protected description' );
+
+			$data = $wp_rest_server->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $post_id ) )->get_data();
+
+			$this->assertArrayNotHasKey( 'wpai_meta_description', $data['meta'], 'Anonymous visitors should not see the meta description of a protected post.' );
+		} finally {
+			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Reset to the default server.
+		}
 	}
 
 	/**

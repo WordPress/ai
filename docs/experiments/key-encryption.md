@@ -8,6 +8,14 @@ Opt-in experiment that encrypts AI connector API keys at rest.
 - Existing keys are encrypted on opt-in, restored on opt-out, and restored on plugin deactivation
   — users cannot get locked out of their own credentials.
 
+## At a Glance
+
+- **Type:** Experiment (may change or be removed in any release; try it on a staging site first)
+- **Runs without a user action:** Doesn't call your AI provider
+- **When it runs:** Encrypts stored AI provider API keys when enabled
+- **Sent to your AI provider:** Nothing
+- **Requests and data:** Restores plaintext keys when disabled
+
 ## Threat model
 
 Encrypting keys at rest raises the cost of **database-level** exposure. It is not a sandbox around the credentials, and it cannot be one.
@@ -22,87 +30,91 @@ Encrypting keys at rest raises the cost of **database-level** exposure. It is no
 **Does not protect against** — anything executing inside the WordPress PHP process, or anything that can read the filesystem:
 
 - **Any active plugin, theme, mu-plugin, or drop-in.** WordPress has no privilege separation between them; code execution in any one of them is code execution as the whole site. While the experiment is enabled, `get_option( 'connectors_ai_openai_api_key' )` returns the decrypted key to any in-process caller. That is what "transparent" means, and every existing caller (`Connector_Key_Index`, REST dispatch, the AI client registry) depends on it.
-- **Filesystem read access.** The encryption key is `WP_SECRETS_KEY`, or `LOGGED_IN_KEY . LOGGED_IN_SALT` when that constant is not defined. Both live in `wp-config.php`, so anyone who can read that file can decrypt the `_secret_*` rows directly. Encryption at rest is worth much less against a full filesystem compromise than against a database-only one.
+- **Filesystem read access.** The encryption key is `WP_SECRETS_KEY`, which lives in `wp-config.php`, so anyone who can read that file can decrypt the `_wp_secret_*` rows directly. Encryption at rest is worth much less against a full filesystem compromise than against a database-only one.
 - **Users who can already see the key.** Anyone able to manage AI settings can read it through the settings screen and the REST API, by design.
 
-### The `plugin` context value is not an authorization boundary
+## Secrets backend & Secrets API integration
 
-Every call into the bundled SDK passes a caller-asserted context (`[ 'plugin' => 'ai' ]`). The namespace check this feeds is a **collision guard**: it keeps well-behaved plugins out of each other's namespaces and gives the `secrets_access` filter a sensible default to refine. It is not, and cannot be, a boundary between plugins:
+The Key Encryption experiment is built on the [WordPress Secrets API](https://github.com/ericmann/secrets-api):
 
-- The value is supplied by the caller, so in-process code can assert any namespace it likes.
-- Deriving the caller from a backtrace instead would not change that — in-process code can steer a backtrace, for example by invoking the SDK from a core hook so the nearest frame belongs to whichever file core dispatched from.
-- It would not matter if it could. The same code can read the decrypted value straight out of `get_option()`, decrypt the `_secret_*` row using the salts, or simply return `true` from the `secrets_access` filter.
+- **Bundled feature plugin:** The experiment bundles the Secrets API runtime in `includes/Vendor/Secrets/`, providing `wp_get_secret()`, `wp_set_secret()`, and `wp_delete_secret()` out of the box with zero external dependencies.
+- **Native core & standalone compatibility:** If a future WordPress core version or the standalone Secrets API plugin already provides the API, the bundled loader gracefully stands down and Key Encryption delegates directly to the environment's implementation.
+- **Automated migration:** Keys stored before 1.5.0 in `_secret_ai/*` rows are moved to the Secrets API on upgrade, or on first read. They are read with the bundled read-only `Secrets_API_Legacy_Reader`; the old Displace Secrets Manager code is no longer included.
 
-## Bundled secrets backend
-
-No separate plugin needs to be installed. The encryption backend is a minimal, namespaced copy of
-[Displace Secrets Manager](https://github.com/ericmann/displace-secrets-manager) vendored into this
-plugin at `includes/Vendor/Secrets/` under the `WordPress\AI\Vendor\Secrets` namespace. Only the
-runtime SDK is bundled (facade, manager, encrypted-options provider) — the upstream plugin
-bootstrap, admin UI, and WP-CLI commands are intentionally omitted. See
-[`includes/Vendor/Secrets/README.md`](../../includes/Vendor/Secrets/README.md) for the exact
-upstream commit and the list of modifications.
-
-Secrets are stored under the `ai/` namespace (e.g. `ai/openai_api_key`). The experiment calls the
-vendored `Secrets::get()` / `Secrets::set()` / `Secrets::delete()` facade directly and never defines
-the global `get_secret()` / `set_secret()` functions, so the PHP *symbols* do not collide if a site
-also installs the real Displace Secrets Manager plugin.
-
-**Storage is shared with that plugin, though.** The vendored provider is byte-identical to upstream,
-so both write to `_secret_{namespace}/{key}` options, share the `_secrets_master_key` option, and
-derive the same key from `WP_SECRETS_KEY` (or the salts). Running both is interoperable rather than
-conflicting — each reads what the other wrote, and rotating `WP_SECRETS_KEY` covers both. The
-consequence worth knowing: on such a site the store holds other plugins' secrets alongside `ai/*`,
-and the namespace check does not isolate them from in-process code (see
-[Threat model](#threat-model)).
+Secrets are stored under the `ai/` namespace (e.g. `ai/openai_api_key`).
 
 ## Requirements
 
-- **libsodium.** The encrypted-options provider needs `sodium_crypto_secretbox()`. This is built
+- **libsodium.** The Secrets API needs libsodium. This is built
   into PHP 7.2+ and WordPress also ships a `sodium_compat` fallback, so it is effectively always
   available. If, in some unusual environment, sodium is unavailable, the experiment fails safe:
   writes pass through unchanged so user keys are never silently dropped (just stored as plaintext,
   as they would be without the experiment).
-- **A dedicated encryption key (recommended).** For meaningful at-rest security, define
-  `WP_SECRETS_KEY` in `wp-config.php`. Without it, the provider derives an encryption key from
-  existing WordPress salts (`LOGGED_IN_KEY . LOGGED_IN_SALT`) — usable, but it ties your encrypted
-  secrets to those salts, so rotating the salts would make stored keys undecryptable.
+- **`WP_SECRETS_KEY` in `wp-config.php` (required).** The Secrets API encrypts everything under
+  this key and has no fallback. Without a usable key, nothing can be encrypted, so the experiment
+  leaves API keys in plaintext, as they would be without it, and shows administrators a notice.
+  Once the key is added, the keys are encrypted on the next page load. Empty values, the
+  `wp-config-sample.php` placeholder and copies of an authentication key or salt are rejected.
+  WordPress does not add this key for you, so add it by hand, below the salts.
 
-  Any sufficiently long, random string works as the key (it is hashed to a 32-byte key with
-  BLAKE2b). Generate one with a password manager or the
-  [WordPress.org salt generator](https://api.wordpress.org/secret-key/1.1/salt/), then add it to
-  `wp-config.php`:
+  Generate the recommended form, a base64-encoded random 32-byte key:
+
+  ```sh
+  php -r 'echo base64_encode( random_bytes( 32 ) ), "\n";'
+  ```
 
   ```php
-  define( 'WP_SECRETS_KEY', 'a-long-random-secret-string' );
+  define( 'WP_SECRETS_KEY', 'the-generated-value' );
   ```
+
+  Once secrets are stored, don't change or remove the key: every stored secret stays unreadable
+  until the old value is restored.
 
 ### Key rotation
 
-To rotate `WP_SECRETS_KEY`, set the old value as `WP_SECRETS_KEY_PREVIOUS` alongside the new
-`WP_SECRETS_KEY`. On the next read the provider transparently re-encrypts the internal master key
-under the new key. The previous key can be removed afterward.
+Changing `WP_SECRETS_KEY` is not automatic. Set the old value as `WP_SECRETS_KEY_PREVIOUS` next
+to the new `WP_SECRETS_KEY`, re-wrap the root key once, then remove `WP_SECRETS_KEY_PREVIOUS`:
 
 ```php
-define( 'WP_SECRETS_KEY', 'the-new-random-secret-string' );
-define( 'WP_SECRETS_KEY_PREVIOUS', 'the-old-random-secret-string' );
+define( 'WP_SECRETS_KEY', 'the-new-value' );
+define( 'WP_SECRETS_KEY_PREVIOUS', 'the-old-value' );
 ```
+
+```sh
+wp eval '( new WP_Secrets_Key_Manager() )->rotate_site_key( new WP_Secrets_Config_Key_Provider( true ), new WP_Secrets_Config_Key_Provider() );'
+```
+
+No stored secret is rewritten. On multisite, one run covers the network.
+
+### Keys stored without `WP_SECRETS_KEY`
+
+Before `WP_SECRETS_KEY` was required, the Secrets API encrypted its root key under
+`LOGGED_IN_KEY . LOGGED_IN_SALT` on sites that did not define it. The current Secrets API
+cannot read those keys any more, so while the experiment is enabled it recovers them
+on the next request:
+
+- **`WP_SECRETS_KEY` is defined:** the root key is re-encrypted under it. Every stored secret is
+  readable again, including those of other plugins.
+- **`WP_SECRETS_KEY` is not defined:** this site's API keys are moved back to their options in
+  plaintext, so they keep working. They are encrypted again once the key is added.
+
+Turning the experiment off, deactivating or uninstalling the plugin recovers them the same way
+before restoring plaintext keys. This needs the salts the keys were stored with: if they have
+been changed since, the keys cannot be recovered and must be entered again.
 
 ## How it works
 
 While enabled, the experiment registers two transparent option filters per connector:
 
-- `pre_update_option_{setting_name}` — encrypts the value via `Secrets::set()` and forces the
-  `wp_options` row to remain empty.
-- `option_{setting_name}` — decrypts and returns the secret on read via `Secrets::get()`; passes
-  through to the stored value if no secret exists (handles partially-migrated state).
+- `pre_update_option_{setting_name}` — stores the value with `wp_set_secret()` and forces the
+  `wp_options` row to remain empty. If the secret cannot be stored, the value is written in
+  plaintext instead, so the key is never lost.
+- `option_{setting_name}` — returns the secret from `wp_get_secret()` on read; passes through to
+  the stored value if no secret exists (handles partially-migrated state).
 
-Each call passes an explicit `[ 'plugin' => 'ai' ]` context. The bundled secrets manager runs a
-namespace check on every operation, granting "self-namespace" access when the caller's plugin slug
-matches the key's namespace. Passing the context explicitly guarantees that match — these filters
-run in unauthenticated request contexts (cron, front-end, REST) where no user holds the
-`manage_secrets` capability and backtrace-based caller detection is unreliable. That check is a
-collision guard, not an isolation boundary; see [Threat model](#threat-model).
+The Secrets API checks no capabilities: these filters run in cron, front-end and REST requests.
+The `ai/` namespace only avoids name collisions with other plugins; it is not an isolation
+boundary. See [Threat model](#threat-model).
 
 All existing callers — `Connector_Key_Index`, REST dispatch, the AI client registry — keep
 working because `get_option()` transparently returns the decrypted value through the read

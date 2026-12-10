@@ -47,6 +47,45 @@ test.describe( 'AI Request Logging Experiment', () => {
 		await expect( page.getByLabel( 'Time period' ) ).toHaveValue( 'day' );
 	} );
 
+	test( 'WordPress admin notices appear below the Request Logs header', async ( {
+		admin,
+		page,
+	} ) => {
+		await enableExperiment( admin, page, EXPERIMENT_LABEL );
+
+		const noticeText = 'Test WordPress admin notice';
+		await page.route(
+			'**/tools.php?page=ai-request-logs',
+			async ( route ) => {
+				const response = await route.fetch();
+				const body = ( await response.text() ).replace(
+					'<div class="wrap ai-request-logs">',
+					`<div class="notice notice-warning"><p>${ noticeText }</p></div>$&`
+				);
+				await route.fulfill( { response, body } );
+			}
+		);
+		await visitRequestLogsPage( admin );
+
+		const layout = page.getByRole( 'region', { name: PAGE_HEADING } );
+		const heading = layout.getByRole( 'heading', { name: PAGE_HEADING } );
+		const notice = layout.getByText( noticeText, { exact: true } );
+		await expect( notice ).toBeVisible();
+		expect(
+			await heading.evaluate(
+				( title ) => title.scrollWidth <= title.clientWidth
+			)
+		).toBe( true );
+
+		const headerBox = await layout
+			.locator( ':scope > :first-child' )
+			.boundingBox();
+		const noticeBox = await notice.boundingBox();
+		expect( noticeBox.y ).toBeGreaterThanOrEqual(
+			headerBox.y + headerBox.height
+		);
+	} );
+
 	test( 'Tools menu does not list AI Request Logs when the experiment is disabled', async ( {
 		admin,
 		page,
@@ -57,7 +96,9 @@ test.describe( 'AI Request Logging Experiment', () => {
 
 		// No menu link
 		await expect(
-			page.locator( '#menu-tools a[href*="page=ai-request-logs"]' )
+			page
+				.getByRole( 'navigation', { name: 'Main menu', exact: true } )
+				.getByRole( 'link', { name: PAGE_HEADING, exact: true } )
 		).toHaveCount( 0 );
 
 		// Direct navigation does nothing
@@ -87,23 +128,27 @@ test.describe( 'AI Request Logging Experiment', () => {
 				'Artificial intelligence is rapidly changing how content is created, edited, and published across the web today. Writers increasingly rely on automated tools to draft outlines, summarize research, and suggest improvements to their work. These systems analyze large amounts of text and surface patterns that would take a human many hours to find on their own. As the technology matures, editors are learning to combine their own judgment with machine generated suggestions to produce stronger results. This paragraph exists only to provide enough words for the title generation experiment to run, because the feature now requires a reasonable amount of content before it will offer to generate a brand new title for the post.',
 		} );
 		await editor.saveDraft();
-		await editor.canvas.locator( '.editor-post-title__input' ).click();
 		await editor.canvas
-			.locator( '.ai-title-toolbar-container button' )
+			.getByRole( 'textbox', { name: 'Add Title' } )
 			.click();
-		await page
-			.locator( '.ai-title-generation-modal' )
-			.getByRole( 'button', { name: 'Insert' } )
+		await editor.canvas
+			.getByRole( 'toolbar', { name: 'Generate title toolbar' } )
+			.getByRole( 'button', { name: 'Generate', exact: true } )
 			.click();
-		await expect(
-			page.locator( '.ai-title-generation-modal' )
-		).not.toBeVisible();
+		const modal = page.getByRole( 'dialog', {
+			name: 'Title suggestion',
+		} );
+		await modal.getByRole( 'button', { name: 'Insert' } ).click();
+		await expect( modal ).not.toBeVisible();
 
 		await visitRequestLogsPage( admin );
 
 		// Confirm the log row is visible
 		await expect(
-			page.locator( 'code', { hasText: 'openai:responses' } ).first()
+			page
+				.getByRole( 'table' )
+				.getByText( 'openai:responses', { exact: true } )
+				.first()
 		).toBeVisible( { timeout: 10000 } );
 	} );
 
@@ -157,7 +202,10 @@ test.describe( 'AI Request Logging Experiment', () => {
 
 		// Make sure there is at least one row in the table (from previous test)
 		await expect(
-			page.locator( 'code', { hasText: 'openai:responses' } ).first()
+			page
+				.getByRole( 'table' )
+				.getByText( 'openai:responses', { exact: true } )
+				.first()
 		).toBeVisible();
 
 		const searchBox = page.getByRole( 'searchbox' );
@@ -167,14 +215,19 @@ test.describe( 'AI Request Logging Experiment', () => {
 
 		await expect( page.getByText( 'No results' ) ).toBeVisible();
 		await expect(
-			page.locator( 'code', { hasText: 'openai:responses' } )
+			page
+				.getByRole( 'table' )
+				.getByText( 'openai:responses', { exact: true } )
 		).toHaveCount( 0 );
 
 		// Clearing the search restores the row
 		await searchBox.clear();
 
 		await expect(
-			page.locator( 'code', { hasText: 'openai:responses' } ).first()
+			page
+				.getByRole( 'table' )
+				.getByText( 'openai:responses', { exact: true } )
+				.first()
 		).toBeVisible();
 	} );
 
@@ -183,7 +236,10 @@ test.describe( 'AI Request Logging Experiment', () => {
 
 		// Make sure there is at least one row in the table (from previous test)
 		await expect(
-			page.locator( 'code', { hasText: 'openai:responses' } ).first()
+			page
+				.getByRole( 'table' )
+				.getByText( 'openai:responses', { exact: true } )
+				.first()
 		).toBeVisible();
 
 		await page.getByLabel( 'Logs to delete' ).selectOption( 'All logs' );
@@ -212,13 +268,23 @@ test.describe( 'AI Request Logging Experiment', () => {
 		);
 		expect( deleteResponse.ok() ).toBe( true );
 		await expect(
+			page
+				.getByRole( 'button', {
+					name: 'Dismiss this notice',
+					exact: true,
+				} )
+				.getByText( 'All logs have been deleted.', { exact: true } )
+		).toBeVisible();
+		await expect(
 			page.getByRole( 'button', { name: 'Delete', exact: true } )
 		).toBeFocused();
 
 		// Make sure the table is empty
 		await expect( page.getByText( 'No results' ) ).toBeVisible();
 		await expect(
-			page.locator( 'code', { hasText: 'openai:responses' } )
+			page
+				.getByRole( 'table' )
+				.getByText( 'openai:responses', { exact: true } )
 		).toHaveCount( 0 );
 	} );
 
@@ -250,14 +316,14 @@ test.describe( 'AI Request Logging Experiment', () => {
 		// Show every log so old entries are visible in the table
 		await page.getByLabel( 'Time period' ).selectOption( 'all' );
 
-		const table = page.locator( '.ai-request-logs__main' );
+		const table = page.getByRole( 'table' );
 		for ( const operation of [
 			'e2e:year-old',
 			'e2e:months-old',
 			'e2e:recent',
 		] ) {
 			await expect(
-				table.locator( 'code', { hasText: operation } )
+				table.getByText( operation, { exact: true } )
 			).toBeVisible();
 		}
 
@@ -273,7 +339,7 @@ test.describe( 'AI Request Logging Experiment', () => {
 		await page.getByRole( 'button', { name: 'Cancel' } ).click();
 		await expect( deleteButton ).toBeFocused();
 		await expect(
-			table.locator( 'code', { hasText: 'e2e:year-old' } )
+			table.getByText( 'e2e:year-old', { exact: true } )
 		).toBeVisible();
 
 		// Confirming deletes only the logs older than 90 days
@@ -288,16 +354,26 @@ test.describe( 'AI Request Logging Experiment', () => {
 			'before_days=90'
 		);
 		expect( ( await deleteResponse.json() ).deleted ).toBe( 2 );
+		await expect(
+			page
+				.getByRole( 'button', {
+					name: 'Dismiss this notice',
+					exact: true,
+				} )
+				.getByText( '2 log entries have been deleted.', {
+					exact: true,
+				} )
+		).toBeVisible();
 		await expect( deleteButton ).toBeFocused();
 
 		await expect(
-			table.locator( 'code', { hasText: 'e2e:year-old' } )
+			table.getByText( 'e2e:year-old', { exact: true } )
 		).toHaveCount( 0 );
 		await expect(
-			table.locator( 'code', { hasText: 'e2e:months-old' } )
+			table.getByText( 'e2e:months-old', { exact: true } )
 		).toHaveCount( 0 );
 		await expect(
-			table.locator( 'code', { hasText: 'e2e:recent' } )
+			table.getByText( 'e2e:recent', { exact: true } )
 		).toBeVisible();
 
 		await purgeRequestLogs( requestUtils );

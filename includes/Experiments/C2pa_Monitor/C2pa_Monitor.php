@@ -17,6 +17,8 @@ use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Asset_Loader;
 use WordPress\AI\Experiments\Experiment_Category;
 
+use function WordPress\AI\is_post_publicly_readable;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -28,17 +30,26 @@ if ( ! defined( 'ABSPATH' ) ) {
  * for every uploaded image. The capture is read-only, fail-open, and never
  * blocks the upload pipeline.
  *
- * @since x.x.x
+ * @since 1.5.0
  */
 class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Postmeta key used to store the structured monitor record.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @var string
 	 */
 	public const POSTMETA_KEY = '_wpai_monitor_record';
+
+	/**
+	 * Content Authenticity Initiative Verify tool URL.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @var string
+	 */
+	private const VERIFY_TOOL_URL = 'https://verify.contentauthenticity.org/';
 
 	/**
 	 * Postmeta key used for sortable column ordering.
@@ -47,7 +58,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Written alongside POSTMETA_KEY so the Media Library can ORDER BY it.
 	 * Not written when no scan record exists (unsupported MIME / pre-existing upload).
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @var string
 	 */
@@ -56,7 +67,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Schema version for the postmeta record. Increment on breaking changes.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @var int
 	 */
@@ -65,7 +76,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Hard cap on a single image scan. Files larger than this are skipped.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @var int
 	 */
@@ -84,7 +95,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 *
 	 * @see https://github.com/perma-id/w3id.org/pull/6376 w3id.org redirect registration.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @var string
 	 */
@@ -107,6 +118,12 @@ class C2pa_Monitor extends Abstract_Feature {
 			'category'    => Experiment_Category::ADMIN,
 			'stability'   => 'experimental',
 			'capability'  => 'none',
+			'usage'       => array(
+				'trigger' => 'automatic',
+				'runs'    => __( 'Automatically, on each new JPEG, PNG, or WebP upload', 'ai' ),
+				'sends'   => __( 'Nothing', 'ai' ),
+				'details' => __( 'Stores Content Credentials data with each image', 'ai' ),
+			),
 		);
 	}
 
@@ -140,7 +157,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * wp_register_style with a false src is the canonical way to attach
 	 * inline-only styles without registering a real file.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @return void
 	 */
@@ -190,7 +207,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Enqueues the Media Library grid indicator script and styles.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function enqueue_media_assets(): void {
 		Asset_Loader::enqueue_script( 'c2pa_monitor_grid', 'experiments/c2pa-monitor-grid' );
@@ -200,7 +217,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Registers the C2PA status column in the Media Library list table.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param array<string, string> $columns Existing columns.
 	 * @return array<string, string>
@@ -213,7 +230,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Returns whether C2PA data was detected for the given attachment.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param int $post_id The attachment post ID.
 	 * @return bool|null True when detected, false when scanned and not found,
@@ -242,7 +259,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * enough room for a visible help text paragraph; the CSS tooltip is best
 	 * reserved for the compact Media Library list table column.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param int  $post_id      The attachment post ID.
 	 * @param bool $with_tooltip Whether to emit the data-wpai-tooltip attribute.
@@ -258,7 +275,7 @@ class C2pa_Monitor extends Abstract_Feature {
 			$tooltip = $with_tooltip
 				? ' data-wpai-tooltip="' . esc_attr__( 'Unverified — credentials were detected but have not been validated. Click to open the Content Authenticity Initiative verify tool.', 'ai' ) . '"'
 				: '';
-			return '<a href="https://verify.contentauthenticity.org/" target="_blank" rel="noopener noreferrer"'
+			return '<a href="' . esc_url( $this->get_verify_tool_url( $post_id ) ) . '" target="_blank" rel="noopener noreferrer"'
 				. ' style="color:#2271b1;text-decoration:none"'
 				. $tooltip . '>'
 				. '&#10003; ' . esc_html__( 'Credentials found', 'ai' )
@@ -274,6 +291,65 @@ class C2pa_Monitor extends Abstract_Feature {
 	}
 
 	/**
+	 * Returns the CAI Verify tool URL for an attachment.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param int $post_id The attachment post ID.
+	 * @return string The CAI Verify tool URL.
+	 */
+	private function get_verify_tool_url( int $post_id ): string {
+		$verify_tool_url = self::VERIFY_TOOL_URL;
+		$attachment      = get_post( $post_id );
+		if ( ! $attachment ) {
+			return $verify_tool_url;
+		}
+
+		// Never pre-fill media that isn't public: a private attachment, or one
+		// attached to a draft, private, password-protected or non-viewable post.
+		$parent = $attachment->post_parent ? get_post( $attachment->post_parent ) : null;
+		if (
+			! is_post_publicly_viewable( $attachment )
+			|| ( $parent && ! is_post_publicly_readable( $parent ) )
+		) {
+			return $verify_tool_url;
+		}
+
+		/**
+		 * Filters the publicly reachable attachment URL sent to the CAI Verify tool.
+		 *
+		 * The URL is fetched by the Content Authenticity Initiative's servers. Only
+		 * return a URL that loads without authentication and serves the original
+		 * uploaded bytes, or the tool will report that no credentials were found.
+		 *
+		 * @since 1.6.0
+		 *
+		 * @param string       $public_url   The publicly reachable attachment URL, or an empty string.
+		 * @param int          $post_id      The attachment post ID.
+		 * @param string|false $original_url URL of the originally uploaded file, from wp_get_original_image_url().
+		 */
+		$public_url = apply_filters( 'wpai_c2pa_public_verify_url', '', $post_id, wp_get_original_image_url( $post_id ) );
+		if ( ! is_string( $public_url ) || '' === trim( $public_url ) ) {
+			return $verify_tool_url;
+		}
+
+		$public_url = trim( $public_url );
+		$url_parts  = wp_parse_url( $public_url );
+		if (
+			! is_array( $url_parts )
+			|| empty( $url_parts['scheme'] )
+			|| ! in_array( strtolower( (string) $url_parts['scheme'] ), array( 'http', 'https' ), true )
+			|| empty( $url_parts['host'] )
+			|| isset( $url_parts['user'] )
+			|| isset( $url_parts['pass'] )
+		) {
+			return $verify_tool_url;
+		}
+
+		return add_query_arg( 'source', rawurlencode( $public_url ), $verify_tool_url );
+	}
+
+	/**
 	 * Returns a plain-text explanation of the C2PA status for the given attachment.
 	 *
 	 * Intended for use as visible help text on screens with enough room to
@@ -284,7 +360,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * self-explanatory in context and a missing explanation is less confusing
 	 * than a generic one.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param int $post_id The attachment post ID.
 	 * @return string Plain text (already escaped via esc_html__()).
@@ -296,6 +372,13 @@ class C2pa_Monitor extends Abstract_Feature {
 		}
 
 		if ( $present ) {
+			if ( self::VERIFY_TOOL_URL !== $this->get_verify_tool_url( $post_id ) ) {
+				return esc_html__(
+					'C2PA Content Credentials were detected in this file. The original image URL is pre-filled in the Content Authenticity Initiative verify tool.',
+					'ai'
+				);
+			}
+
 			return esc_html__(
 				'C2PA Content Credentials were detected in this file. To verify them, download the original image and drag it into the Content Authenticity Initiative verify tool.',
 				'ai'
@@ -314,7 +397,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * - "Unchecked" when no scan record exists (e.g. uploaded before the experiment
 	 *   was enabled, or a non-image MIME type).
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param string $column_name The column being rendered.
 	 * @param int    $post_id     The attachment post ID.
@@ -348,7 +431,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * the tooltip's `position:absolute` positioning gets clipped by the media
 	 * modal's overflow container.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param array<string, mixed> $form_fields Existing form fields.
 	 * @param \WP_Post             $post        The attachment post object.
@@ -375,7 +458,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Fires on the `add_meta_boxes_attachment` action, which runs when loading
 	 * the classic `post.php?post=<id>&action=edit` screen for an attachment.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param \WP_Post $post The attachment post object.
 	 * @return void
@@ -401,7 +484,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Outputs the status badge without the CSS tooltip (which is reserved for
 	 * the compact list table column), followed by a visible help text paragraph.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param \WP_Post $post The attachment post object.
 	 * @return void
@@ -422,7 +505,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Exposes the C2PA detection status to the media modal and grid view.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param array<string, mixed> $response   Attachment data prepared for JS.
 	 * @param \WP_Post             $attachment The attachment post object.
@@ -445,7 +528,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Marks the Content Credentials column as sortable.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param array<string, string|array<int, string|bool>> $columns Sortable columns map.
 	 * @return array<string, string|array<int, string|bool>>
@@ -464,7 +547,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * (no sort meta row) appear last. A named clause with `compare => 'EXISTS'`
 	 * uses a LEFT JOIN so rows without the meta key are still returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param \WP_Query $query The current query.
 	 * @return void
@@ -487,7 +570,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * attachments (NULL) to -1, placing them last on a DESC sort and first on
 	 * ASC. The handler is only active on the Media Library list screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param array<string, string> $clauses   SQL clause fragments.
 	 * @param \WP_Query             $query     The current query.
@@ -537,7 +620,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Postmeta is removed automatically by WordPress core on delete. This handler
 	 * cleans up the corresponding file in the ai-c2pa uploads subdirectory.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param int $attachment_id The attachment post ID that is being deleted.
 	 * @return void
@@ -555,7 +638,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * never throws, never returns an error, and never blocks the upload.
 	 * Unsupported MIME types are left untouched: no postmeta is written.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param int $attachment_id The newly created attachment ID.
 	 * @return void
@@ -659,6 +742,9 @@ class C2pa_Monitor extends Abstract_Feature {
 					'message' => $e->getMessage(),
 				);
 			}
+
+			// Decode failures land in $errors and leave the raw capture intact.
+			$c2pa['decoded'] = ( new Manifest_Decoder() )->decode( $manifest->bytes, $errors );
 		} catch ( \RuntimeException $e ) {
 			$errors[] = array(
 				'stage'   => 'scan',
@@ -696,7 +782,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Returns true for image MIME types this experiment knows how to inspect.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param string $mime MIME type.
 	 * @return bool
@@ -715,7 +801,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Falls back to get_attached_file() when wp_get_original_image_path() does
 	 * not return a usable path (non-image attachments, edited media, etc.).
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param int $attachment_id Attachment ID.
 	 * @return string Absolute filesystem path, or empty string when unresolved.
@@ -734,7 +820,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Returns the path relative to the uploads basedir, or the absolute path
 	 * if it lives outside uploads.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param string $absolute Absolute path.
 	 * @return string Relative path or original absolute path.

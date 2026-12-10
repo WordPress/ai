@@ -15,10 +15,7 @@ import type { GeneratedImageData, ImageGenerationAbilityInput } from '../types';
 const NOTICE_ID = 'ai_image_generation_error';
 
 export type ImageGenerationState =
-	| 'idle'
-	| 'generating'
-	| 'preview'
-	| 'refining';
+	'idle' | 'generating' | 'preview' | 'refining';
 
 /**
  * Shared state and generation logic for image generation components.
@@ -69,8 +66,8 @@ export function useImageGeneration() {
 
 			const prevData = activeEntry?.generatedData;
 			const previousPrompts = referenceImage
-				? prevData?.prompts ??
-				  ( prevData?.prompt ? [ prevData.prompt ] : [] )
+				? ( prevData?.prompts ??
+					( prevData?.prompt ? [ prevData.prompt ] : [] ) )
 				: [];
 			const promptHistory = previousPrompts.filter( Boolean );
 			const lastPrompt = promptHistory[ promptHistory.length - 1 ];

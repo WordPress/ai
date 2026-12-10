@@ -13,6 +13,9 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\Abilities_Explorer;
 
+use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Policy;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -53,7 +56,7 @@ class Ability_Handler {
 			return null;
 		}
 
-		return self::format_single_ability( $ability );
+		return self::format_single_ability( $ability, self::workspace_policy() );
 	}
 
 	/**
@@ -71,35 +74,71 @@ class Ability_Handler {
 
 		$formatted = array();
 
+		$policy = self::workspace_policy();
+
+		// Computed once: deriving reasons per row rebuilds the candidate map per ability.
+		$reasons = null === $policy ? null : $policy->get_exclusion_reasons();
+
 		foreach ( $abilities as $ability ) {
-			$formatted[] = self::format_single_ability( $ability );
+			$formatted[] = self::format_single_ability( $ability, $policy, $reasons );
 		}
 
 		return $formatted;
 	}
 
 	/**
+	 * Returns the AI Workspace's tool policy, or null when the Workspace is off.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return \WordPress\AI\Experiments\AI_Workspace\Tool_Policy|null The policy, or null.
+	 */
+	public static function workspace_policy(): ?Tool_Policy {
+		return ( new AI_Workspace() )->is_enabled() ? new Tool_Policy() : null;
+	}
+
+	/**
 	 * Format a single ability.
 	 *
 	 * @since 0.2.0
+	 * @since 1.6.0 Added the `$policy` and `$reasons` parameters and the conversational-surface fields.
 	 *
-	 * @param \WP_Ability $ability Ability object.
+	 * @param \WP_Ability                                              $ability Ability object.
+	 * @param \WordPress\AI\Experiments\AI_Workspace\Tool_Policy|null $policy  Optional. The AI Workspace's tool policy, or null when the Workspace is off. Default null.
+	 * @param array<string,string|null>|null                           $reasons Optional. `Tool_Policy::get_exclusion_reasons()` output. Default null.
 	 * @return array<string,mixed> Formatted ability data.
 	 */
-	private static function format_single_ability( \WP_Ability $ability ): array {
+	private static function format_single_ability( \WP_Ability $ability, ?Tool_Policy $policy = null, ?array $reasons = null ): array {
 		$name = $ability->get_name();
 		$meta = $ability->get_meta();
 
+		$reason   = null;
+		$used     = false;
+		$excluded = false;
+
+		if ( null !== $policy ) {
+			$reason   = null !== $reasons && array_key_exists( $name, $reasons ) ? $reasons[ $name ] : $policy->get_exclusion_reason( $ability );
+			$used     = null === $reason;
+			$excluded = $policy->is_owner_excluded( $name );
+		}
+
 		return array(
-			'slug'          => $name,
-			'name'          => $ability->get_label(),
-			'description'   => $ability->get_description(),
-			'provider'      => self::detect_provider( $name, $meta ),
-			'origin'        => self::detect_origin( $name ),
-			'category'      => self::get_ability_category( $ability ),
-			'input_schema'  => $ability->get_input_schema(),
-			'output_schema' => $ability->get_output_schema(),
-			'raw_data'      => array(
+			'slug'                   => $name,
+			'name'                   => $ability->get_label(),
+			// Unescaped, so it matches the description the model is sent.
+			'description'            => $ability->get_description(),
+			'conversational_surface' => $used,
+			'surface_reason'         => $reason,
+			'owner_excluded'         => $excluded,
+			// Core resolves `show_in_rest` at registration; `mcp.public` must fall back to `meta.public` here.
+			'show_in_rest'           => true === ( $meta['show_in_rest'] ?? null ),
+			'show_in_mcp'            => true === ( $meta['mcp']['public'] ?? $meta['public'] ?? null ),
+			'provider'               => self::detect_provider( $name, $meta ),
+			'origin'                 => self::detect_origin( $name ),
+			'category'               => self::get_ability_category( $ability ),
+			'input_schema'           => $ability->get_input_schema(),
+			'output_schema'          => $ability->get_output_schema(),
+			'raw_data'               => array(
 				'name'          => $name,
 				'label'         => $ability->get_label(),
 				'description'   => $ability->get_description(),
@@ -108,6 +147,109 @@ class Ability_Handler {
 				'meta'          => $meta,
 			),
 		);
+	}
+
+	/**
+	 * Projects a formatted ability into the shape the Explorer's REST routes send.
+	 *
+	 * The category label is sent unescaped, since the client renders it as text.
+	 *
+	 * @since 1.5.0
+	 *
+	 * @param array<string,mixed> $ability      A formatted ability.
+	 * @param bool                $with_details Optional. Whether to add the schemas, raw
+	 *                                          data and example input. Default false.
+	 * @return array<string,mixed> The REST item.
+	 */
+	public static function to_rest_item( array $ability, bool $with_details = false ): array {
+		$provider = (string) ( $ability['provider'] ?? '' );
+		$raw_data = isset( $ability['raw_data'] ) && is_array( $ability['raw_data'] ) ? $ability['raw_data'] : array();
+
+		$item = array(
+			'slug'                   => (string) ( $ability['slug'] ?? '' ),
+			'name'                   => (string) ( $ability['name'] ?? '' ),
+			'description'            => (string) ( $ability['description'] ?? '' ),
+			'provider'               => $provider,
+			'provider_label'         => self::get_provider_label( $provider ),
+			'origin'                 => (string) ( $ability['origin'] ?? '' ),
+			'category'               => wp_specialchars_decode( (string) ( $ability['category'] ?? '' ), ENT_QUOTES ),
+			'show_in_rest'           => ! empty( $ability['show_in_rest'] ),
+			'show_in_mcp'            => ! empty( $ability['show_in_mcp'] ),
+			'conversational_surface' => ! empty( $ability['conversational_surface'] ),
+			'owner_excluded'         => ! empty( $ability['owner_excluded'] ),
+			'meta'                   => $raw_data['meta'] ?? array(),
+		);
+
+		if ( ! $with_details ) {
+			return $item;
+		}
+
+		$input_schema = isset( $ability['input_schema'] ) && is_array( $ability['input_schema'] ) ? $ability['input_schema'] : array();
+
+		$item['input_schema']  = $input_schema;
+		$item['output_schema'] = isset( $ability['output_schema'] ) && is_array( $ability['output_schema'] ) ? $ability['output_schema'] : array();
+		$item['raw_data']      = $raw_data;
+		$item['example_input'] = self::generate_example_input( $input_schema );
+
+		return $item;
+	}
+
+	/**
+	 * Generates example input from an input schema.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param array<string,mixed> $schema Input schema.
+	 * @return array<string,mixed> Example input.
+	 */
+	public static function generate_example_input( array $schema ): array {
+		if ( empty( $schema ) || ! isset( $schema['properties'] ) || ! is_array( $schema['properties'] ) ) {
+			return array();
+		}
+
+		$input = array();
+
+		foreach ( $schema['properties'] as $prop_name => $prop_schema ) {
+			$input[ $prop_name ] = self::get_example_value( is_array( $prop_schema ) ? $prop_schema : array() );
+		}
+
+		return $input;
+	}
+
+	/**
+	 * Gets an example value for a schema property.
+	 *
+	 * @since 0.2.0
+	 *
+	 * @param array<string,mixed> $prop_schema Property schema.
+	 * @return mixed Example value.
+	 */
+	private static function get_example_value( array $prop_schema ) {
+		if ( isset( $prop_schema['default'] ) ) {
+			return $prop_schema['default'];
+		}
+
+		if ( isset( $prop_schema['example'] ) ) {
+			return $prop_schema['example'];
+		}
+
+		$type = $prop_schema['type'] ?? 'string';
+
+		switch ( $type ) {
+			case 'string':
+				return '';
+			case 'number':
+			case 'integer':
+				return 0;
+			case 'boolean':
+				return false;
+			case 'array':
+				return array();
+			case 'object':
+				return new \stdClass();
+			default:
+				return null;
+		}
 	}
 
 	/**
@@ -345,12 +487,12 @@ class Ability_Handler {
 		$errors = array();
 
 		if ( isset( $prop_schema['type'] ) ) {
-			// A type may also be a list of types, e.g. `array( 'string', 'object' )`, any of which can match.
-			$types = array_filter( (array) $prop_schema['type'], 'is_string' );
-			$valid = false;
+			// A list of types passes when any one matches, as in the client validator.
+			$types = (array) $prop_schema['type'];
+			$valid = array() === $types;
 
 			foreach ( $types as $type ) {
-				if ( self::validate_type( $value, $type ) ) {
+				if ( ! is_string( $type ) || self::validate_type( $value, $type ) ) {
 					$valid = true;
 					break;
 				}
@@ -361,7 +503,7 @@ class Ability_Handler {
 					sprintf(
 						'Field "%s" should be of type "%s"',
 						$prop_name,
-						implode( '" or "', $types )
+						implode( ', ', array_map( 'strval', $types ) )
 					),
 				);
 			}
@@ -417,6 +559,8 @@ class Ability_Handler {
 				return is_array( $value );
 			case 'object':
 				return is_object( $value ) || is_array( $value );
+			case 'null':
+				return null === $value;
 			default:
 				return true;
 		}

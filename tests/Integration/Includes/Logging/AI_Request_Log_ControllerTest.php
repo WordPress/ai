@@ -105,7 +105,7 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Inserts a log entry with a timestamp the given number of days in the past.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @param int $days_ago How many days old the entry should be.
 	 */
@@ -298,7 +298,7 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 	 * This test uses TRUNCATE internally via purge_all(), so it can break
 	 * the transaction; setUp() recreates the table state for later tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function test_purge_logs_with_zero_before_days_deletes_all(): void {
 		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
@@ -319,7 +319,7 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that before_days only deletes logs older than that many days.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function test_purge_logs_with_before_days_deletes_only_older_entries(): void {
 		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
@@ -345,7 +345,7 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a negative before_days value is rejected without deleting anything.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 */
 	public function test_purge_logs_rejects_negative_before_days(): void {
 		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
@@ -451,5 +451,47 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 		$response = rest_get_server()->dispatch( $request );
 
 		$this->assertSame( 400, $response->get_status() );
+	}
+
+	/**
+	 * Tests that agent rows can be filtered by type and by the `denied` status.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_get_logs_filters_agent_rows_by_type_and_denied_status(): void {
+		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		$this->insert_log();
+		$this->insert_log(
+			array(
+				'type'      => 'agent',
+				'operation' => 'ai/search-content',
+				'status'    => 'success',
+			)
+		);
+		$this->insert_log(
+			array(
+				'type'      => 'agent',
+				'operation' => 'core/get-site-info',
+				'status'    => 'denied',
+			)
+		);
+
+		$by_type = new WP_REST_Request( 'GET', '/ai/v1/logs' );
+		$by_type->set_param( 'type', 'agent' );
+		$response = rest_get_server()->dispatch( $by_type );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( '2', $response->get_headers()['X-WP-Total'] );
+
+		$denied = new WP_REST_Request( 'GET', '/ai/v1/logs' );
+		$denied->set_param( 'type', 'agent' );
+		$denied->set_param( 'status', 'denied' );
+		$response = rest_get_server()->dispatch( $denied );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( '1', $response->get_headers()['X-WP-Total'] );
+		$this->assertSame( 'core/get-site-info', $response->get_data()[0]['operation'] );
 	}
 }

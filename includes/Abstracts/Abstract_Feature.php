@@ -10,6 +10,8 @@ declare( strict_types=1 );
 namespace WordPress\AI\Abstracts;
 
 use InvalidArgumentException;
+use WP_Ability;
+use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Contracts\Feature;
 use WordPress\AI\Features\Feature_Category;
 
@@ -84,6 +86,22 @@ abstract class Abstract_Feature implements Feature {
 	protected string $capability;
 
 	/**
+	 * Summary of when the feature runs, what it sends, and how many requests it makes.
+	 *
+	 * @since 1.5.0
+	 * @var array{trigger: 'automatic'|'on_demand'|'none', runs: string, sends: string, requests: string, details: string}|array{}
+	 */
+	private array $usage;
+
+	/**
+	 * Whether per-feature access control applies to this feature.
+	 *
+	 * @since 1.6.0
+	 * @var bool
+	 */
+	private bool $access_control;
+
+	/**
 	 * Constructor.
 	 *
 	 * Loads feature metadata and initializes properties.
@@ -123,15 +141,60 @@ abstract class Abstract_Feature implements Feature {
 		$this->stability   = $metadata['stability'] ?? 'experimental';
 		$this->image       = $metadata['image'] ?? '';
 		$this->capability  = $metadata['capability'] ?? 'text_generation';
+		$this->usage       = self::normalize_usage( $metadata['usage'] ?? array() );
+
+		$this->access_control = (bool) ( $metadata['access_control'] ?? false );
+	}
+
+	/**
+	 * Normalizes usage metadata.
+	 *
+	 * @since 1.5.0
+	 *
+	 * @param mixed $usage Raw usage metadata.
+	 * @return array{trigger: 'automatic'|'on_demand'|'none', runs: string, sends: string, requests: string, details: string}|array{} Normalized usage metadata, or an empty array if none was provided.
+	 */
+	private static function normalize_usage( $usage ): array {
+		if ( ! is_array( $usage ) || empty( $usage ) ) {
+			return array();
+		}
+
+		$trigger = $usage['trigger'] ?? 'on_demand';
+		if ( ! in_array( $trigger, array( 'automatic', 'on_demand', 'none' ), true ) ) {
+			$trigger = 'on_demand';
+		}
+
+		return array(
+			'trigger'  => $trigger,
+			'runs'     => is_string( $usage['runs'] ?? null ) ? $usage['runs'] : '',
+			'sends'    => is_string( $usage['sends'] ?? null ) ? $usage['sends'] : '',
+			'requests' => is_string( $usage['requests'] ?? null ) ? $usage['requests'] : '',
+			'details'  => is_string( $usage['details'] ?? null ) ? $usage['details'] : '',
+		);
 	}
 
 	/**
 	 * Loads feature metadata.
 	 *
 	 * Must return an array with keys: label, description.
-	 * Optionally includes: category, stability.
+	 * Optionally includes: category, stability, image, capability, usage, access_control.
+	 *
+	 * The `usage` key summarizes, in short user-facing phrases, when the
+	 * feature runs, what it sends to the AI provider, and how many requests
+	 * it makes. Set `trigger` to `automatic` when the feature can run
+	 * without a user action once enabled, `on_demand` when it only runs
+	 * when a user asks, or `none` when it never calls an AI provider.
+	 * Features that make no AI requests can set `details` instead of
+	 * `requests` to describe what they store or change.
+	 *
+	 * The `access_control` key opts the feature in to per-feature role/user
+	 * access control. It is opt-in and defaults to false. A feature should
+	 * opt in only once it registers its abilities with
+	 * register_feature_ability() and its UI hooks in register_ui().
 	 *
 	 * @since 0.6.0
+	 * @since 1.5.0 Added the `usage` key.
+	 * @since 1.6.0 Added the `access_control` key.
 	 *
 	 * @return array{
 	 *  label: string,
@@ -139,6 +202,15 @@ abstract class Abstract_Feature implements Feature {
 	 *  category?: string,
 	 *  stability?: 'deprecated'|'experimental'|'stable',
 	 *  image?: string,
+	 *  capability?: string,
+	 *  access_control?: bool,
+	 *  usage?: array{
+	 *    trigger?: 'automatic'|'on_demand'|'none',
+	 *    runs?: string,
+	 *    sends?: string,
+	 *    requests?: string,
+	 *    details?: string,
+	 *  },
 	 * } Feature metadata.
 	 */
 	abstract protected function load_metadata(): array;
@@ -187,15 +259,6 @@ abstract class Abstract_Feature implements Feature {
 	final public function is_individually_enabled(): bool {
 		$feature_enabled = (bool) get_option( "wpai_feature_{$this->id}_enabled", false );
 
-		// @todo remove in v1.0
-		$is_enabled = (bool) apply_filters_deprecated(
-			"ai_experiments_experiment_{$this->id}_enabled",
-			array( $feature_enabled ),
-			'0.6.0',
-			"wpai_feature_{$this->id}_enabled",
-			esc_html__( 'This will be removed in v1.0', 'ai' )
-		);
-
 		/**
 		 * Filters the enabled status for a specific feature.
 		 *
@@ -205,7 +268,7 @@ abstract class Abstract_Feature implements Feature {
 		 *
 		 * @param bool $feature_enabled Whether the feature is enabled.
 		 */
-		return (bool) apply_filters( "wpai_feature_{$this->id}_enabled", $is_enabled );
+		return (bool) apply_filters( "wpai_feature_{$this->id}_enabled", $feature_enabled );
 	}
 
 	/**
@@ -249,6 +312,28 @@ abstract class Abstract_Feature implements Feature {
 	}
 
 	/**
+	 * Gets the condition under which the developer-mode model picker is disabled.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return array{field: string, equals: string, note: string}|null The lock, or null when the picker is never disabled.
+	 */
+	public function get_developer_settings_lock(): ?array {
+		return null;
+	}
+
+	/**
+	 * Gets a summary of when the feature runs, what it sends, and how many requests it makes.
+	 *
+	 * @since 1.5.0
+	 *
+	 * @return array{trigger: 'automatic'|'on_demand'|'none', runs: string, sends: string, requests: string, details: string}|array{} Usage metadata, or an empty array if the feature doesn't provide any.
+	 */
+	public function get_usage(): array {
+		return $this->usage;
+	}
+
+	/**
 	 * Registers feature-specific settings.
 	 *
 	 * Override this method in child classes to register custom settings options
@@ -269,7 +354,7 @@ abstract class Abstract_Feature implements Feature {
 	 * Override this method in child classes so these options are loaded
 	 * together with the feature toggles, in one query.
 	 *
-	 * @since x.x.x
+	 * @since 1.5.0
 	 *
 	 * @return list<string> Option names.
 	 */
@@ -286,14 +371,20 @@ abstract class Abstract_Feature implements Feature {
 	 * namespaced option name.
 	 *
 	 * @since 0.7.0
+	 * @since 1.6.0 Added the `edit`, `visibleWhen`, `disabledWhen` and `props` keys; `type` is optional with `edit`.
 	 *
 	 * @return array<int, array{
 	 *   id: string,
 	 *   label: string,
-	 *   type: string,
+	 *   type?: string,
+	 *   description?: string,
 	 *   default?: mixed,
 	 *   elements?: list<array{value: string, label: string}>,
 	 *   isValid?: array{min?: int, max?: int},
+	 *   edit?: string,
+	 *   visibleWhen?: array{field: string, equals: string},
+	 *   disabledWhen?: array{field: string, equals: string, note?: string},
+	 *   props?: array<string, mixed>,
 	 * }> Array of field definitions matching the DataForm Field shape.
 	 */
 	public function get_settings_fields(): array {
@@ -304,23 +395,40 @@ abstract class Abstract_Feature implements Feature {
 	 * Gets field definitions with fully resolved option names.
 	 *
 	 * Transforms the short field IDs from get_settings_fields() into
-	 * full WordPress option names suitable for the REST API and frontend.
+	 * full WordPress option names suitable for the REST API and frontend,
+	 * including the fields named by `visibleWhen` and `disabledWhen`.
 	 *
 	 * @since 0.7.0
+	 * @since 1.6.0 Resolves the `visibleWhen` and `disabledWhen` field IDs.
 	 *
 	 * @return array<int, array{
 	 *   id: string,
 	 *   label: string,
-	 *   type: string,
+	 *   type?: string,
+	 *   description?: string,
 	 *   default?: mixed,
 	 *   elements?: list<array{value: string, label: string}>,
 	 *   isValid?: array{min?: int, max?: int},
+	 *   edit?: string,
+	 *   visibleWhen?: array{field: string, equals: string},
+	 *   disabledWhen?: array{field: string, equals: string, note?: string},
+	 *   props?: array<string, mixed>,
 	 * }> Array of field definitions with full option names.
 	 */
 	public function get_settings_fields_metadata(): array {
 		$fields = $this->get_settings_fields();
 		foreach ( $fields as &$field ) {
 			$field['id'] = static::get_field_option_name( $field['id'] );
+
+			if ( isset( $field['visibleWhen']['field'] ) ) {
+				$field['visibleWhen']['field'] = static::get_field_option_name( $field['visibleWhen']['field'] );
+			}
+
+			if ( ! isset( $field['disabledWhen']['field'] ) ) {
+				continue;
+			}
+
+			$field['disabledWhen']['field'] = static::get_field_option_name( $field['disabledWhen']['field'] );
 		}
 		unset( $field );
 		return $fields;
@@ -340,6 +448,89 @@ abstract class Abstract_Feature implements Feature {
 	 */
 	final public static function get_field_option_name( string $option_name ): string {
 		return 'wpai_feature_' . static::get_id() . '_field_' . $option_name;
+	}
+
+	/**
+	 * Checks whether per-feature access control applies to this feature.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return bool True if admins can restrict this feature to roles and users.
+	 */
+	public function supports_access_control(): bool {
+		return $this->access_control;
+	}
+
+	/**
+	 * Registers user-facing hooks: asset enqueues, list table columns, row and
+	 * bulk actions, admin menu items.
+	 *
+	 * @since 1.6.0
+	 */
+	public function register_ui(): void {
+		// No-op by default.
+	}
+
+	/**
+	 * Registers an ability owned by this feature.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param lowercase-string&non-falsy-string $name The ability name, with namespace.
+	 * @param array<string, mixed>              $args The ability registration args.
+	 * @return \WP_Ability|null The registered ability, or null on failure.
+	 */
+	protected function register_feature_ability( string $name, array $args ): ?WP_Ability {
+		if ( $this->supports_access_control() ) {
+			$meta = isset( $args['meta'] ) && is_array( $args['meta'] ) ? $args['meta'] : array();
+
+			$meta[ Feature_Access::ABILITY_META_KEY ] = static::get_id();
+			$args['meta']                             = $meta;
+			$args                                     = self::with_permission_result_filter( $name, $args );
+		}
+
+		return wp_register_ability( $name, $args );
+	}
+
+	/**
+	 * Back-fills the core `wp_ability_permission_result` filter for an ability registered from args.
+	 *
+	 * Abstract_Ability does this for its own subclasses; an ability registered from a plain
+	 * permission callback would otherwise skip feature access on WordPress before 7.1.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param string               $name The ability name.
+	 * @param array<string, mixed> $args The ability registration args.
+	 * @return array<string, mixed> The args, with the callback wrapped when needed.
+	 */
+	private static function with_permission_result_filter( string $name, array $args ): array {
+		if ( version_compare( get_bloginfo( 'version' ), '7.1-alpha', '>=' ) ) {
+			return $args;
+		}
+
+		$class = $args['ability_class'] ?? null;
+
+		if ( is_string( $class ) && is_a( $class, Abstract_Ability::class, true ) ) {
+			return $args;
+		}
+
+		$callback = $args['permission_callback'] ?? null;
+
+		if ( ! is_callable( $callback ) ) {
+			return $args;
+		}
+
+		$args['permission_callback'] = static function ( ...$params ) use ( $name, $callback ) {
+			$result = call_user_func_array( $callback, array_values( $params ) );
+
+			/** This filter is documented in wp-includes/abilities-api/class-wp-ability.php */
+			$filtered = apply_filters( 'wp_ability_permission_result', $result, $name, $params[0] ?? null, wp_get_ability( $name ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Back-fills the core hook on WordPress < 7.1.
+
+			return is_bool( $filtered ) || is_wp_error( $filtered ) ? $filtered : false;
+		};
+
+		return $args;
 	}
 
 	/**

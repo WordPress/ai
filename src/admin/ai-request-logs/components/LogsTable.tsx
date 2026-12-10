@@ -20,6 +20,7 @@ import { rotateRight } from '@wordpress/icons';
  */
 import type { ProviderMetadata } from '../../types/providers';
 import { DEFAULT_VIEW_FIELDS } from '../query';
+import { getStatusLabel } from '../status';
 import type { FilterOptions, LogEntry, LogsQuery } from '../types';
 
 interface LogsTableProps {
@@ -95,6 +96,8 @@ const getStatusClass = ( status: string ): string => {
 			return 'ai-request-logs__status--error';
 		case 'timeout':
 			return 'ai-request-logs__status--timeout';
+		case 'denied':
+			return 'ai-request-logs__status--denied';
 		default:
 			return '';
 	}
@@ -108,7 +111,13 @@ const formatSelectLabel = ( value: string ): string =>
 
 const getRequestKind = ( entry: LogEntry ): string => {
 	const raw = entry.context?.request_kind;
-	return typeof raw === 'string' ? raw : 'text';
+
+	if ( typeof raw === 'string' ) {
+		return raw;
+	}
+
+	// Agent rows record tool calls and proposal events, not generations.
+	return 'agent' === entry.type ? 'agent' : 'text';
 };
 
 const getSourceLabel = ( entry: LogEntry ): string | null => {
@@ -629,7 +638,7 @@ const LogsTable: React.FC< LogsTableProps > = ( {
 				label: __( 'Status', 'ai' ),
 				enableSorting: true,
 				elements: filterOptions.statuses.map( ( value ) => ( {
-					label: formatSelectLabel( value ),
+					label: getStatusLabel( value ),
 					value,
 				} ) ),
 				filterBy: {
@@ -641,7 +650,7 @@ const LogsTable: React.FC< LogsTableProps > = ( {
 							item.status
 						) }` }
 					>
-						{ formatSelectLabel( item.status ) }
+						{ getStatusLabel( item.status ) }
 					</span>
 				),
 			},

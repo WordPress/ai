@@ -41,12 +41,7 @@ import { MaskCanvas } from './MaskCanvas';
 import type { MaskCanvasHandle } from './MaskCanvas';
 
 type EditorState =
-	| 'idle'
-	| 'masking'
-	| 'generating'
-	| 'preview'
-	| 'refining'
-	| 'saving';
+	'idle' | 'masking' | 'generating' | 'preview' | 'refining' | 'saving';
 
 type MaskMode = 'remove' | 'replace';
 
@@ -114,6 +109,7 @@ const PRESETS: Preset[] = [
 interface Props {
 	postId: number;
 	attachmentUrl: string;
+	parentPostId?: number;
 	imagePanel?: HTMLElement;
 }
 
@@ -127,6 +123,7 @@ interface Props {
  */
 export function MediaLibraryImageEditor( {
 	attachmentUrl,
+	parentPostId,
 	imagePanel,
 }: Props ) {
 	const [ state, setState ] = useState< EditorState >( 'idle' );
@@ -217,8 +214,8 @@ export function MediaLibraryImageEditor( {
 			const historyReference = displayReference ?? referenceOverride;
 			const prevData = activeEntry?.generatedData;
 			const previousPrompts = historyReference
-				? prevData?.prompts ??
-				  ( prevData?.prompt ? [ prevData.prompt ] : [] )
+				? ( prevData?.prompts ??
+					( prevData?.prompt ? [ prevData.prompt ] : [] ) )
 				: [];
 			const promptHistory = previousPrompts.filter( Boolean );
 			const lastPrompt = promptHistory[ promptHistory.length - 1 ];
@@ -258,7 +255,10 @@ export function MediaLibraryImageEditor( {
 		setState( 'saving' );
 
 		try {
-			const uploaded = await uploadImage( activeEntry.generatedData );
+			// Attach the copy to the source image's parent post, so it keeps the same visibility.
+			const uploaded = await uploadImage( activeEntry.generatedData, {
+				postId: parentPostId,
+			} );
 			setSavedUpload( uploaded );
 			setState( 'preview' );
 		} catch ( err: any ) {
@@ -366,7 +366,7 @@ export function MediaLibraryImageEditor( {
 					/* translators: %d: version number */
 					__( 'Version %d', 'ai' ),
 					activeEntry.referenceHistoryIndex + 1
-			  );
+				);
 	const comparisonRightLabel = sprintf(
 		/* translators: %d: version number */
 		__( 'Version %d', 'ai' ),
@@ -566,8 +566,8 @@ export function MediaLibraryImageEditor( {
 									const reference = preset.prepare
 										? await preset.prepare(
 												previewSrc as string
-										  )
-										: previewSrc ?? undefined;
+											)
+										: ( previewSrc ?? undefined );
 									handleGenerate(
 										preset.prompt,
 										reference,

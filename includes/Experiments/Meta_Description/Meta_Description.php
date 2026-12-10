@@ -43,9 +43,16 @@ class Meta_Description extends Abstract_Feature {
 	 */
 	protected function load_metadata(): array {
 		return array(
-			'label'       => __( 'Meta Description Generation', 'ai' ),
-			'description' => __( 'Generates meta description suggestions and integrates those with various SEO plugins. Requires an AI connector that includes support for text generation models.', 'ai' ),
-			'category'    => Experiment_Category::EDITOR,
+			'label'          => __( 'Meta Description Generation', 'ai' ),
+			'description'    => __( 'Generates meta description suggestions and integrates those with various SEO plugins. Requires an AI connector that includes support for text generation models.', 'ai' ),
+			'category'       => Experiment_Category::EDITOR,
+			'access_control' => true,
+			'usage'          => array(
+				'trigger'  => 'on_demand',
+				'runs'     => __( 'When you click Generate Meta Description', 'ai' ),
+				'sends'    => __( 'Post content, title, slug, author name, excerpt, content type, and assigned categories and tags', 'ai' ),
+				'requests' => __( 'One request per click', 'ai' ),
+			),
 		);
 	}
 
@@ -56,10 +63,18 @@ class Meta_Description extends Abstract_Feature {
 	 */
 	public function register(): void {
 		add_action( 'wp_abilities_api_init', array( $this, 'register_abilities' ) );
-		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 
 		$this->maybe_output_meta_description();
 		$this->register_post_meta();
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since 1.6.0
+	 */
+	public function register_ui(): void {
+		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
 	}
 
 	/**
@@ -68,11 +83,12 @@ class Meta_Description extends Abstract_Feature {
 	 * @since 0.7.0
 	 */
 	public function register_abilities(): void {
-		wp_register_ability(
+		$this->register_feature_ability(
 			'ai/' . $this->get_id(),
 			array(
 				'label'         => $this->get_label(),
 				'description'   => $this->get_description(),
+				'category'      => WPAI_DEFAULT_ABILITY_CATEGORY,
 				'ability_class' => Meta_Description_Ability::class,
 			),
 		);
@@ -106,7 +122,11 @@ class Meta_Description extends Abstract_Feature {
 				$post_type,
 				$meta_key,
 				array(
-					'show_in_rest'  => true,
+					'show_in_rest'  => array(
+						'schema' => array(
+							'context' => array( 'edit' ),
+						),
+					),
 					'single'        => true,
 					'type'          => 'string',
 					'auth_callback' => static function ( $allowed, $meta_key, $post_id ) {
@@ -181,7 +201,7 @@ class Meta_Description extends Abstract_Feature {
 	 * @since 0.7.0
 	 */
 	public function output_meta_description(): void {
-		if ( ! is_singular() ) {
+		if ( ! is_singular() || post_password_required() ) {
 			return;
 		}
 

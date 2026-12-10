@@ -21,15 +21,20 @@ const { aiImageGenerationData } = window as any;
 /**
  * Uploads an image to the media library.
  *
- * @param {GeneratedImageData} imageData              The generated image data (from generateImage).
- * @param {Object}             options                Optional settings.
- * @param {Function}           options.onProgress     Callback invoked with progress messages.
- * @param                      options.altTextEnabled
+ * @param {GeneratedImageData}    imageData              The generated image data (from generateImage).
+ * @param {Object}                options                Optional settings.
+ * @param {ImageProgressCallback} options.onProgress     Callback invoked with progress messages.
+ * @param {boolean}               options.altTextEnabled
+ * @param {number}                [options.postId]       The post the image is for. When set, the image is attached to it.
  * @return {Promise<UploadedImage>} A promise that resolves to the uploaded image data.
  */
 export async function uploadImage(
 	{ image, prompt, prompts }: GeneratedImageData,
-	options?: { onProgress?: ImageProgressCallback; altTextEnabled?: boolean }
+	options?: {
+		onProgress?: ImageProgressCallback;
+		altTextEnabled?: boolean;
+		postId?: number | undefined;
+	}
 ): Promise< UploadedImage > {
 	const onProgress = options?.onProgress;
 	const promptHistory = prompts?.length ? prompts : [ prompt ];
@@ -47,6 +52,11 @@ export async function uploadImage(
 		),
 		ai_generated: true,
 	};
+
+	// Attach the image to the post it was generated for, so it follows that post's visibility.
+	if ( options?.postId && options.postId > 0 ) {
+		params.post_id = options.postId;
+	}
 
 	// Use the prompt as alt text by default.
 	params.alt_text = prompt;

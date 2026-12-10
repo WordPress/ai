@@ -25,7 +25,7 @@ export interface BlockWithContent {
 	innerBlocks?: BlockWithContent[];
 }
 
-interface BlockWithClientId extends BlockWithContent {
+export interface BlockWithClientId extends BlockWithContent {
 	clientId: string;
 	innerBlocks?: BlockWithClientId[];
 }
@@ -193,17 +193,13 @@ export function isHTMLSerializable(
 }
 
 /**
- * Extracts HTML content from a block's attributes.
+ * Converts a rich text attribute value into an HTML string.
  *
- * @param {BlockWithContent} block The block to extract HTML from.
- * @return {string} The HTML content of the block.
+ * @param {unknown} value The attribute value: an HTML string, or a `RichTextData`
+ *                        object in newer editor versions.
+ * @return {string} The HTML string, or an empty string if the value isn't rich text.
  */
-export function getBlockHTML( block: BlockWithContent ): string {
-	// Typed as `unknown` because newer editor versions store RichText values as
-	// `RichTextData` objects rather than the plain strings the interface declares.
-	const value: unknown =
-		block.attributes.content ?? block.attributes.value ?? '';
-
+export function getRichTextHTML( value: unknown ): string {
 	if ( typeof value === 'string' ) {
 		return value;
 	}
@@ -216,20 +212,15 @@ export function getBlockHTML( block: BlockWithContent ): string {
 }
 
 /**
- * Checks whether a block is no longer safe to update: it was removed, or its
- * content changed since it was captured.
+ * Extracts HTML content from a block's attributes.
  *
- * @param {string} clientId        The client ID of the block to check.
- * @param {string} originalContent The block's HTML, as returned by `getBlockHTML()` when captured.
- * @return {boolean} True if the block is missing or its content changed, false otherwise.
+ * @param {BlockWithContent} block The block to extract HTML from.
+ * @return {string} The HTML content of the block.
  */
-export function isBlockStale(
-	clientId: string,
-	originalContent: string
-): boolean {
-	const block = select( blockEditorStore ).getBlock( clientId );
-
-	return ! block || getBlockHTML( block ) !== originalContent;
+export function getBlockHTML( block: BlockWithContent ): string {
+	return getRichTextHTML(
+		block.attributes.content ?? block.attributes.value ?? ''
+	);
 }
 
 /**
@@ -263,7 +254,7 @@ export function getEditableTextAttribute(
  * In template mode, post blocks live inside `core/post-content` block.
  * In standard mode, the root blocks on the canvas are the post blocks directly.
  *
- * @param {SelectFunction} [selectFn] The WordPress data select function (defaults to @wordpress/data select).
+ * @param {SelectFunction} [selectFn] The WordPress data select function (defaults to `@wordpress/data` select).
  * @return An object containing rootClientId, allBlocks, and isMissingPostContent.
  */
 export const getPostContentBlockContext = (
@@ -284,7 +275,7 @@ export const getPostContentBlockContext = (
 				( clientId ) =>
 					getBlockParentsByBlockName( clientId, 'core/query' )
 						.length === 0
-		  )
+			)
 		: undefined;
 
 	return {
@@ -293,3 +284,32 @@ export const getPostContentBlockContext = (
 		isMissingPostContent: isShowingTemplate && ! rootClientId,
 	};
 };
+
+/**
+ * Returns a block's content: the plain-text alt and caption for images, the HTML otherwise.
+ *
+ * @param {BlockWithContent} block The block to extract content from.
+ * @return {string} The content of the block.
+ */
+export function getBlockContent( block: BlockWithContent ): string {
+	return block.name === 'core/image'
+		? getBlockText( block )
+		: getBlockHTML( block );
+}
+
+/**
+ * Checks whether a block is no longer safe to update: it was removed, or its
+ * content changed since it was captured.
+ *
+ * @param {string} clientId        The client ID of the block to check.
+ * @param {string} originalContent The block's content, as returned by `getBlockContent()` when captured.
+ * @return {boolean} True if the block is missing or its content changed, false otherwise.
+ */
+export function isBlockStale(
+	clientId: string,
+	originalContent: string
+): boolean {
+	const block = select( blockEditorStore ).getBlock( clientId );
+
+	return ! block || getBlockContent( block ) !== originalContent;
+}
