@@ -42,48 +42,53 @@ class Caller_IdentifierTest extends WP_UnitTestCase {
 	 * infrastructure plugins and mu-plugins) are skipped, and the deepest
 	 * extension frame is the origin.
 	 *
-	 * @dataProvider data_stacks
+	 * Each case resolves a synthetic stack with a fresh identifier and no
+	 * global state, so the cases run in one test.
 	 *
 	 * @since 1.0.1
-	 *
-	 * @param list<array{0: string, 1: string, 2: int}> $frames         Frames as base directory key, relative path and line.
-	 * @param list<string>                              $infrastructure Extension keys to treat as infrastructure.
-	 * @param array<string, string>|null                $expected       Expected result fields, or null for no origin.
 	 */
-	public function test_resolve( array $frames, array $infrastructure, ?array $expected ): void {
+	public function test_resolve(): void {
 		$bases = array(
 			'plugins'    => WP_PLUGIN_DIR,
 			'mu-plugins' => WPMU_PLUGIN_DIR,
 			'abspath'    => untrailingslashit( ABSPATH ),
 		);
 
-		$stack = array();
-		foreach ( $frames as $frame ) {
-			$stack[] = array(
-				'file' => $bases[ $frame[0] ] . '/' . $frame[1],
-				'line' => $frame[2],
-			);
-		}
+		foreach ( $this->stack_cases() as $label => $case ) {
+			[ $frames, $infrastructure, $expected ] = $case;
 
-		$result = $this->resolve_frames( $stack, $infrastructure );
+			$stack = array();
+			foreach ( $frames as $frame ) {
+				$stack[] = array(
+					'file' => $bases[ $frame[0] ] . '/' . $frame[1],
+					'line' => $frame[2],
+				);
+			}
 
-		if ( null === $expected ) {
-			$this->assertNull( $result );
-			return;
-		}
+			$result = $this->resolve_frames( $stack, $infrastructure );
 
-		$this->assertIsArray( $result );
-		foreach ( $expected as $key => $value ) {
-			$this->assertSame( $value, $result[ $key ], "Unexpected {$key}." );
+			if ( null === $expected ) {
+				$this->assertNull( $result, "Expected no origin for case: {$label}." );
+				continue;
+			}
+
+			$this->assertIsArray( $result, "Expected an origin for case: {$label}." );
+			foreach ( $expected as $key => $value ) {
+				$this->assertSame( $value, $result[ $key ], "Unexpected {$key} for case: {$label}." );
+			}
 		}
 	}
 
 	/**
-	 * Data provider for test_resolve.
+	 * Cases for test_resolve.
+	 *
+	 * Frames are given as base directory key, relative path and line;
+	 * infrastructure as extension keys; and the expected result as the fields
+	 * to compare, or null for no origin.
 	 *
 	 * @return array<string, array{0: list<array{0: string, 1: string, 2: int}>, 1: list<string>, 2: array<string, string>|null}>
 	 */
-	public function data_stacks(): array {
+	private function stack_cases(): array {
 		return array(
 			'request logging frames are infrastructure' => array(
 				array(

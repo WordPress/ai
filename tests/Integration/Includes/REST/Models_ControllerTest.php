@@ -110,48 +110,25 @@ class Models_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that valid capabilities build model requirements.
+	 * Test that valid capabilities build model requirements and unknown
+	 * capabilities throw at the requirements boundary.
 	 *
-	 * @dataProvider data_valid_capabilities
+	 * build_requirements() is a pure mapping, so the cases run in one test.
 	 *
 	 * @since 0.9.0
-	 *
-	 * @param string $capability Capability slug.
 	 */
-	public function test_build_requirements_accepts_valid_capabilities( string $capability ): void {
+	public function test_build_requirements(): void {
 		$controller = new Models_Controller();
 		$method     = new \ReflectionMethod( Models_Controller::class, 'build_requirements' );
 		$method->setAccessible( true );
 
-		$result = $method->invoke( $controller, $capability );
-
-		$this->assertInstanceOf( \WordPress\AiClient\Providers\Models\DTO\ModelRequirements::class, $result );
-	}
-
-	/**
-	 * Data provider for valid capability values.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array<string, array{string}>
-	 */
-	public function data_valid_capabilities(): array {
-		return array(
-			'text generation'  => array( 'text_generation' ),
-			'image generation' => array( 'image_generation' ),
-			'vision'           => array( 'vision' ),
-		);
-	}
-
-	/**
-	 * Test that unknown capabilities throw at the requirements boundary.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_build_requirements_rejects_unknown_capability(): void {
-		$controller = new Models_Controller();
-		$method     = new \ReflectionMethod( Models_Controller::class, 'build_requirements' );
-		$method->setAccessible( true );
+		foreach ( array( 'text_generation', 'image_generation', 'vision' ) as $capability ) {
+			$this->assertInstanceOf(
+				\WordPress\AiClient\Providers\Models\DTO\ModelRequirements::class,
+				$method->invoke( $controller, $capability ),
+				"Expected model requirements for capability: {$capability}."
+			);
+		}
 
 		$this->expectException( \InvalidArgumentException::class );
 

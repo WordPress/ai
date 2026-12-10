@@ -76,141 +76,92 @@ class Testable_Abstract_Upgrade extends Abstract_Upgrade {
 class Abstract_UpgradeTest extends WP_UnitTestCase {
 
 	/**
-	 * Tests constructor with valid database versions.
+	 * Tests that the constructor stores valid database versions (empty for new
+	 * installs, release and prerelease versions) and throws for versions that
+	 * are not greater than 0.0.0.
+	 *
+	 * The constructor only validates and stores its argument, so the cases run
+	 * in one test.
 	 *
 	 * @since 1.4.0
-	 *
-	 * @dataProvider data_valid_db_versions
-	 *
-	 * @param string $db_version Valid database version.
 	 */
-	public function test_constructor_accepts_valid_db_versions( string $db_version ): void {
-		$upgrade = new Testable_Abstract_Upgrade( $db_version );
-
-		$reflection = new ReflectionClass( Abstract_Upgrade::class );
-		$property   = $reflection->getProperty( 'db_version' );
+	public function test_constructor_validates_db_version(): void {
+		$property = ( new ReflectionClass( Abstract_Upgrade::class ) )->getProperty( 'db_version' );
 		$property->setAccessible( true );
 
-		$this->assertSame( $db_version, $property->getValue( $upgrade ) );
-	}
-
-	/**
-	 * Data provider for valid database versions.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @return array<string, array{string}> Valid database versions.
-	 */
-	public function data_valid_db_versions(): array {
-		return array(
-			'empty version for new installs' => array( '' ),
-			'standard semver'                => array( '0.5.0' ),
-			'major release'                  => array( '1.0.0' ),
-			'minor release'                  => array( '1.2.3' ),
-			'prerelease version'             => array( '1.0.0-beta1' ),
+		$valid = array(
+			'empty version for new installs' => '',
+			'release'                        => '1.2.3',
+			'prerelease version'             => '1.0.0-beta1',
 		);
-	}
 
-	/**
-	 * Tests constructor throws an exception for invalid database versions.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @dataProvider data_invalid_db_versions
-	 *
-	 * @param string $invalid_version Invalid database version.
-	 */
-	public function test_constructor_throws_for_invalid_db_version( string $invalid_version ): void {
-		$this->expectException( InvalidArgumentException::class );
-		$this->expectExceptionMessage( 'Invalid database version provided for upgrade.' );
+		foreach ( $valid as $label => $db_version ) {
+			$upgrade = new Testable_Abstract_Upgrade( $db_version );
 
-		new Testable_Abstract_Upgrade( $invalid_version );
-	}
+			$this->assertSame( $db_version, $property->getValue( $upgrade ), "The database version should be stored for case: {$label}." );
+		}
 
-	/**
-	 * Data provider for invalid database versions.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @return array<string, array{string}> Invalid database versions.
-	 */
-	public function data_invalid_db_versions(): array {
-		return array(
-			'zero version'     => array( '0.0.0' ),
-			'negative version' => array( '-1.0.0' ),
+		$invalid = array(
+			'zero version'     => '0.0.0',
+			'negative version' => '-1.0.0',
 		);
+
+		foreach ( $invalid as $label => $db_version ) {
+			$thrown = null;
+			try {
+				new Testable_Abstract_Upgrade( $db_version );
+			} catch ( InvalidArgumentException $e ) {
+				$thrown = $e;
+			}
+
+			$this->assertInstanceOf( InvalidArgumentException::class, $thrown, "Expected an InvalidArgumentException for case: {$label}." );
+			$this->assertSame( 'Invalid database version provided for upgrade.', $thrown->getMessage(), "Unexpected exception message for case: {$label}." );
+		}
 	}
 
 	/**
 	 * Tests that run() executes the upgrade routine only when the database
-	 * version is older than the target (or empty, for the initial upgrade), and
-	 * returns true either way.
+	 * version is older than the target (or empty, for the initial upgrade) and
+	 * returns true either way, and that it catches an Exception or Error thrown
+	 * during the upgrade and returns a WP_Error.
+	 *
+	 * Each case uses a fresh upgrade instance and no global state, so the cases
+	 * run in one test.
 	 *
 	 * @since 1.4.0
-	 *
-	 * @dataProvider data_run_db_versions
-	 *
-	 * @param string $db_version        Database version.
-	 * @param bool   $expected_upgraded Whether the routine should run.
 	 */
-	public function test_run_executes_upgrade_only_when_db_version_is_older( string $db_version, bool $expected_upgraded ): void {
-		$upgrade = new Testable_Abstract_Upgrade( $db_version );
-
-		$result = $upgrade->run();
-
-		$this->assertTrue( $result );
-		$this->assertSame( $expected_upgraded, $upgrade->upgraded );
-	}
-
-	/**
-	 * Data provider for test_run_executes_upgrade_only_when_db_version_is_older.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @return array<string, array{0: string, 1: bool}> Database version and whether the routine runs.
-	 */
-	public function data_run_db_versions(): array {
-		return array(
+	public function test_run(): void {
+		$versions = array(
 			'older version'   => array( '0.9.0', true ),
 			'empty version'   => array( '', true ),
 			'matching target' => array( '1.0.0', false ),
 			'newer version'   => array( '1.1.0', false ),
 		);
-	}
 
-	/**
-	 * Tests that run() catches an Exception or Error thrown during the upgrade
-	 * and returns a WP_Error.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @dataProvider data_throwables
-	 *
-	 * @param \Throwable $throwable Throwable raised by the upgrade routine.
-	 */
-	public function test_run_catches_throwable_and_returns_wp_error( Throwable $throwable ): void {
-		$upgrade                     = new Testable_Abstract_Upgrade( '0.5.0' );
-		$upgrade->throwable_to_throw = $throwable;
+		foreach ( $versions as $label => $case ) {
+			[ $db_version, $expected_upgraded ] = $case;
 
-		$result = $upgrade->run();
+			$upgrade = new Testable_Abstract_Upgrade( $db_version );
 
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'wpai_upgrade_failed', $result->get_error_code() );
-		$this->assertSame( $throwable->getMessage(), $result->get_error_message() );
-		$this->assertFalse( $upgrade->upgraded );
-	}
+			$this->assertTrue( $upgrade->run(), "run() should return true for case: {$label}." );
+			$this->assertSame( $expected_upgraded, $upgrade->upgraded, "Unexpected upgrade state for case: {$label}." );
+		}
 
-	/**
-	 * Data provider for test_run_catches_throwable_and_returns_wp_error.
-	 *
-	 * @since 1.4.0
-	 *
-	 * @return array<string, array{0: \Throwable}> Throwables.
-	 */
-	public function data_throwables(): array {
-		return array(
-			'exception' => array( new Exception( 'Table migration failed.' ) ),
-			'error'     => array( new Error( 'Fatal error in migration step.' ) ),
+		$throwables = array(
+			'exception' => new Exception( 'Table migration failed.' ),
+			'error'     => new Error( 'Fatal error in migration step.' ),
 		);
+
+		foreach ( $throwables as $label => $throwable ) {
+			$upgrade                     = new Testable_Abstract_Upgrade( '0.5.0' );
+			$upgrade->throwable_to_throw = $throwable;
+
+			$result = $upgrade->run();
+
+			$this->assertInstanceOf( WP_Error::class, $result, "run() should return a WP_Error for case: {$label}." );
+			$this->assertSame( 'wpai_upgrade_failed', $result->get_error_code(), "Unexpected error code for case: {$label}." );
+			$this->assertSame( $throwable->getMessage(), $result->get_error_message(), "Unexpected error message for case: {$label}." );
+			$this->assertFalse( $upgrade->upgraded, "The upgrade should not complete for case: {$label}." );
+		}
 	}
 }

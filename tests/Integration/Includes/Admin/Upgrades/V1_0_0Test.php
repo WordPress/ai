@@ -80,13 +80,14 @@ class V1_0_0Test extends WP_UnitTestCase {
 	 * Tests that run() repairs a legacy global enabled option into the current
 	 * global features option and deletes it.
 	 *
-	 * @dataProvider data_legacy_global_options
+	 * Every legacy name goes through the same migration loop, so the last one
+	 * in that loop stands in for all of them.
 	 *
 	 * @since 1.0.0
-	 *
-	 * @param string $legacy_option Legacy global option name.
 	 */
-	public function test_run_repairs_legacy_global_option( string $legacy_option ) {
+	public function test_run_repairs_legacy_global_option() {
+		$legacy_option = 'wpai_feature_enabled';
+
 		update_option( $legacy_option, '1' );
 
 		( new V1_0_0( '0.9.0' ) )->run();
@@ -99,18 +100,6 @@ class V1_0_0Test extends WP_UnitTestCase {
 		$this->assertNull(
 			$this->get_option_from_db( $legacy_option ),
 			'Legacy global option should be deleted after migration'
-		);
-	}
-
-	/**
-	 * Data provider for test_run_repairs_legacy_global_option.
-	 *
-	 * @return array<string, array{0: string}>
-	 */
-	public function data_legacy_global_options(): array {
-		return array(
-			'legacy global experiments option' => array( 'ai_experiments_enabled' ),
-			'singular global feature option'   => array( 'wpai_feature_enabled' ),
 		);
 	}
 

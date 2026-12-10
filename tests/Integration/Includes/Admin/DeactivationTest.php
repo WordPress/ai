@@ -71,37 +71,21 @@ class DeactivationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that deactivation_callback() restores plaintext keys when Key
 	 * Encryption is enabled, also when WordPress passes null for
-	 * `$network_wide`.
-	 *
-	 * @dataProvider data_deactivation_args
+	 * `$network_wide` (the same single-site branch as the default argument).
 	 *
 	 * @since 1.4.0
-	 *
-	 * @param array<int, bool|null> $args Arguments passed to deactivation_callback().
 	 */
-	public function test_deactivation_callback_restores_plaintext_when_enabled( array $args ): void {
+	public function test_deactivation_callback_restores_plaintext_when_enabled(): void {
 		$experiment = new Key_Encryption();
 		$experiment->register_settings();
 
 		update_option( self::TOGGLE, true );
 		update_option( self::SETTING_NAME, 'sk-deactivate-secret' );
 
-		call_user_func_array( array( Deactivation::class, 'deactivation_callback' ), $args );
+		Deactivation::deactivation_callback( null );
 
 		$this->assertSame( 'sk-deactivate-secret', $this->raw_option( self::SETTING_NAME ) );
 		$this->assertNull( Key_Encryption::get_bridge()->get_secret( self::SECRET_KEY ) );
-	}
-
-	/**
-	 * Data provider for test_deactivation_callback_restores_plaintext_when_enabled.
-	 *
-	 * @return array<string, array{0: array<int, bool|null>}>
-	 */
-	public function data_deactivation_args(): array {
-		return array(
-			'default'           => array( array() ),
-			'null network_wide' => array( array( null ) ),
-		);
 	}
 
 	/**

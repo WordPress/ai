@@ -129,27 +129,33 @@ class LockTest extends WP_UnitTestCase {
 	/**
 	 * Tests that invalid names and TTLs are rejected.
 	 *
+	 * The constructor only validates its arguments, so the cases run in one test.
+	 *
 	 * @since 1.5.0
-	 *
-	 * @dataProvider data_invalid_arguments
-	 *
-	 * @param string $name Lock name.
-	 * @param int    $ttl  TTL.
 	 */
-	public function test_rejects_invalid_arguments( string $name, int $ttl ): void {
-		$this->expectException( InvalidArgumentException::class );
+	public function test_rejects_invalid_arguments(): void {
+		foreach ( $this->invalid_argument_cases() as $label => $case ) {
+			[ $name, $ttl ] = $case;
 
-		new Lock( $name, $ttl );
+			$thrown = null;
+			try {
+				new Lock( $name, $ttl );
+			} catch ( InvalidArgumentException $e ) {
+				$thrown = $e;
+			}
+
+			$this->assertInstanceOf( InvalidArgumentException::class, $thrown, "Expected an InvalidArgumentException for case: {$label}." );
+		}
 	}
 
 	/**
-	 * Data provider for invalid constructor arguments.
+	 * Invalid constructor arguments.
 	 *
 	 * @since 1.5.0
 	 *
 	 * @return array<string, array{0: string, 1: int}> Name and TTL.
 	 */
-	public function data_invalid_arguments(): array {
+	private function invalid_argument_cases(): array {
 		return array(
 			'empty name'     => array( '', 300 ),
 			'uppercase name' => array( 'Test', 300 ),

@@ -483,33 +483,35 @@ class Http_GuardTest extends WP_UnitTestCase {
 	 * vendor directory (so the bundling plugin can't bypass approval), the
 	 * mu-plugin for an mu-plugin, and the theme for a theme.
 	 *
-	 * @dataProvider data_provider_files
+	 * The cases only classify file paths, so they run in one test.
 	 *
 	 * @since 1.4.0
-	 *
-	 * @param string       $base     Base directory: 'plugin', 'mu-plugin', or 'theme'.
-	 * @param string       $relative Path relative to the base directory.
-	 * @param list<string> $expected Expected extension keys.
 	 */
-	public function test_provider_keys_for_file( string $base, string $relative, array $expected ) {
+	public function test_provider_keys_for_file() {
 		$roots = array(
 			'plugin'    => WP_PLUGIN_DIR,
 			'mu-plugin' => WPMU_PLUGIN_DIR,
 			'theme'     => get_theme_root(),
 		);
 
-		$this->assertSame(
-			$expected,
-			$this->invoke_guard( 'provider_keys_for_file', $roots[ $base ] . $relative )
-		);
+		foreach ( $this->provider_file_cases() as $label => $case ) {
+			[ $base, $relative, $expected ] = $case;
+
+			$this->assertSame(
+				$expected,
+				$this->invoke_guard( 'provider_keys_for_file', $roots[ $base ] . $relative ),
+				"Unexpected extension keys for case: {$label}."
+			);
+		}
 	}
 
 	/**
-	 * Data provider for test_provider_keys_for_file.
+	 * Cases for test_provider_keys_for_file: base directory ('plugin',
+	 * 'mu-plugin' or 'theme'), path relative to it, and expected extension keys.
 	 *
 	 * @return array<string, array{0: string, 1: string, 2: list<string>}>
 	 */
-	public function data_provider_files(): array {
+	private function provider_file_cases(): array {
 		return array(
 			'vendor directory' => array( 'plugin', '/seo-plugin/vendor/acme/ai-provider/src/Provider.php', array() ),
 			'mu-plugin'        => array( 'mu-plugin', '/acme-provider.php', array( 'mu-plugin:acme-provider.php' ) ),

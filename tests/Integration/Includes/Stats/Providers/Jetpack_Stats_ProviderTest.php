@@ -122,13 +122,16 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_search_queries() sends the summary request args and
-	 * passes through upstream errors and returns an empty list for malformed
-	 * responses.
+	 * Tests that get_search_queries() sends the summary request args, parses
+	 * each response shape into terms, passes through upstream errors and
+	 * returns an empty list for malformed responses.
+	 *
+	 * The fake provider only returns a canned response, so the response shapes
+	 * run in one test.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_get_search_queries_request_args_errors_and_malformed_responses(): void {
+	public function test_get_search_queries(): void {
 		$this->provider->response = array();
 
 		$this->provider->get_search_queries(
@@ -147,6 +150,13 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 			$this->assertSame( array(), $this->provider->get_search_queries(), 'Malformed responses yield no terms.' );
 		}
 
+		foreach ( $this->search_term_response_cases() as $label => $case ) {
+			[ $response, $expected ] = $case;
+
+			$this->provider->response = $response;
+			$this->assertSame( $expected, $this->provider->get_search_queries(), "Unexpected terms for case: {$label}." );
+		}
+
 		$this->provider->response = new WP_Error( 'upstream', 'Nope' );
 
 		$result = $this->provider->get_search_queries();
@@ -156,27 +166,12 @@ class Jetpack_Stats_ProviderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_search_queries() parses each response shape into terms.
-	 *
-	 * @dataProvider data_search_term_responses
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param mixed                                    $response Fake upstream response.
-	 * @param list<array{term: string, count: int}> $expected Expected parsed terms.
-	 */
-	public function test_get_search_queries_parses_response( $response, array $expected ): void {
-		$this->provider->response = $response;
-
-		$this->assertSame( $expected, $this->provider->get_search_queries() );
-	}
-
-	/**
-	 * Data provider for test_get_search_queries_parses_response.
+	 * Response shapes for test_get_search_queries: a fake upstream response
+	 * and the terms expected from it.
 	 *
 	 * @return array<string, array{0: mixed, 1: list<array{term: string, count: int}>}>
 	 */
-	public function data_search_term_responses(): array {
+	private function search_term_response_cases(): array {
 		$garden = static function ( int $views ): array {
 			return array(
 				'term'  => 'garden',

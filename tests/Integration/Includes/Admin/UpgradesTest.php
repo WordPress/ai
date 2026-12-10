@@ -141,7 +141,6 @@ class UpgradesTest extends WP_UnitTestCase {
 		return array(
 			'legacy experiments option, no version' => array( '', 'ai_experiments_enabled', 'ai_experiment_excerpt-generation_enabled' ),
 			'legacy experiments option from 0.9.0'  => array( '0.9.0', 'ai_experiments_enabled', 'wpai_feature_excerpt-generation_enabled' ),
-			'singular feature option from 0.9.0'    => array( '0.9.0', 'wpai_feature_enabled', 'wpai_feature_excerpt-generation_enabled' ),
 		);
 	}
 

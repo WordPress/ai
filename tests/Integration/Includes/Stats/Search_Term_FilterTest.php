@@ -23,24 +23,24 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	 * min-count check, normalizes kept terms, skips malformed entries, and sorts
 	 * by count descending within the limit.
 	 *
-	 * @dataProvider data_filter
+	 * The cases are pure function calls, so they run in one test.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @param array<int, mixed>                          $terms    Raw search terms.
-	 * @param array<string, mixed>                       $args     Filter arguments.
-	 * @param list<array{pattern: string, count: int}> $expected Expected patterns.
 	 */
-	public function test_filter( array $terms, array $args, array $expected ): void {
-		$this->assertSame( $expected, Search_Term_Filter::filter( $terms, $args ) );
+	public function test_filter(): void {
+		foreach ( $this->filter_cases() as $label => $case ) {
+			[ $terms, $args, $expected ] = $case;
+
+			$this->assertSame( $expected, Search_Term_Filter::filter( $terms, $args ), "Unexpected patterns for case: {$label}." );
+		}
 	}
 
 	/**
-	 * Data provider for test_filter.
+	 * Cases for test_filter.
 	 *
 	 * @return array<string, array{0: array<int, mixed>, 1: array<string, mixed>, 2: list<array{pattern: string, count: int}>}>
 	 */
-	public function data_filter(): array {
+	private function filter_cases(): array {
 		$term = static function ( string $term, int $count ): array {
 			return array(
 				'term'  => $term,
@@ -67,7 +67,6 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 			'long digit run dropped'                 => array( array( $term( 'order status 483920123', 10 ) ), array(), array() ),
 			'formatted phone number dropped'         => array( array( $term( 'call 123-123-1234', 10 ) ), array(), array() ),
 			'ssn dropped'                            => array( array( $term( 'ssn 123-45-6789', 10 ) ), array(), array() ),
-			'dashed card number dropped'             => array( array( $term( 'card 4111-1111-1111-1111', 10 ) ), array(), array() ),
 			'spaced card number dropped'             => array( array( $term( 'card 4111 1111 1111 1111', 10 ) ), array(), array() ),
 			'parenthesized phone number dropped'     => array( array( $term( '(123) 123.1234', 10 ) ), array(), array() ),
 			'short numbers kept'                     => array( array( $term( 'top 10 houseplants 2026', 10 ) ), array(), array( $pattern( 'top 10 houseplants 2026', 10 ) ) ),

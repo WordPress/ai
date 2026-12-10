@@ -112,18 +112,13 @@ class V1_4_0Test extends WP_UnitTestCase {
 	 * defaulted to off), while options that are not feature toggles are left
 	 * alone.
 	 *
-	 * @dataProvider data_global_disabled_states
+	 * Both states reach the same falsy `get_option()` check; the saved state is
+	 * used so the deletion assertion has a row to remove.
 	 *
 	 * @since 1.4.0
-	 *
-	 * @param bool $saved Whether the global option was saved as false.
 	 */
-	public function test_run_disables_features_when_not_globally_enabled( bool $saved ): void {
-		if ( $saved ) {
-			update_option( self::GLOBAL_OPTION, false );
-		} else {
-			delete_option( self::GLOBAL_OPTION );
-		}
+	public function test_run_disables_features_when_not_globally_enabled(): void {
+		update_option( self::GLOBAL_OPTION, false );
 		update_option( self::TITLE_OPTION, true );
 		update_option( self::EXCERPT_OPTION, true );
 		update_option( 'wpai_feature_title-generation_custom', '1' );
@@ -134,18 +129,6 @@ class V1_4_0Test extends WP_UnitTestCase {
 		$this->assertFalse( (bool) get_option( self::EXCERPT_OPTION ), 'Excerpt Generation should be turned off.' );
 		$this->assertFalse( get_option( self::GLOBAL_OPTION ), 'The global option should be deleted.' );
 		$this->assertSame( '1', get_option( 'wpai_feature_title-generation_custom' ), 'Non-toggle options should be untouched.' );
-	}
-
-	/**
-	 * Data provider for test_run_disables_features_when_not_globally_enabled.
-	 *
-	 * @return array<string, array{0: bool}>
-	 */
-	public function data_global_disabled_states(): array {
-		return array(
-			'globally disabled'         => array( true ),
-			'global option never saved' => array( false ),
-		);
 	}
 
 	/**

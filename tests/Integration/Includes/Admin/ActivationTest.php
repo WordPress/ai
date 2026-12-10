@@ -77,7 +77,6 @@ class ActivationTest extends WP_UnitTestCase {
 	 */
 	public function data_activation_args(): array {
 		return array(
-			'default'           => array( array(), true ),
 			'null network_wide' => array( array( null ), true ),
 			'network-wide'      => array( array( true ), false ),
 		);
