@@ -102,11 +102,11 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the ability's definition: schemas, meta, system instruction, suggestions schema and guideline categories.
+	 * Test the ability's definition, execute_callback() with empty and generated results, prompt sanitizing and review type extraction.
 	 *
 	 * @since 0.4.0
 	 */
-	public function test_ability_definition() {
+	public function test_ability_definition_execute_callback_and_prompt(): void {
 		// input_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'input_schema' );
@@ -180,14 +180,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 			array( 'site', 'copy', 'additional' ),
 			$method->invoke( $this->ability )
 		);
-	}
 
-	/**
-	 * Tests that execute_callback() returns an error when block_content is empty.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_execute_callback_returns_error_when_block_content_empty() {
+		// execute_callback() returns an error when block_content is empty.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'execute_callback' );
 		$method->setAccessible( true );
@@ -200,51 +194,7 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error for empty content' );
 		$this->assertEquals( 'block_content_required', $result->get_error_code(), 'Error code should be block_content_required' );
-	}
 
-	/**
-	 * Tests that execute_callback() attempts AI call with valid input.
-	 *
-	 * The AI call may fail in test environments without credentials, so the
-	 * test accepts both a valid result and an AI-related WP_Error.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_execute_callback_with_valid_input() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'block_type'    => 'core/paragraph',
-			'block_content' => 'This is a long paragraph with sufficient content for review.',
-			'review_types'  => array( 'readability', 'grammar' ),
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// AI client unavailable in test environment — that's expected.
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertArrayHasKey( 'suggestions', $result, 'Result should have suggestions key' );
-		$this->assertIsArray( $result['suggestions'], 'Suggestions should be an array' );
-	}
-
-	/**
-	 * Tests that execute_callback() returns the suggestions generate_review() produces, including none.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_execute_callback_returns_generated_suggestions() {
 		// execute_callback() returns suggestions with proper structure.
 		// Create a partial mock that overrides generate_review to return empty.
 		$mock = $this->getMockBuilder( Editorial_Notes::class )
@@ -318,14 +268,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		$this->assertCount( 2, $result['suggestions'], 'Should have 2 suggestions' );
 		$this->assertEquals( 'readability', $result['suggestions'][0]['review_type'] );
 		$this->assertEquals( 'grammar', $result['suggestions'][1]['review_type'] );
-	}
 
-	/**
-	 * Tests that create_prompt() sanitizes the block_content input.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_create_prompt_sanitizes_block_content() {
+		// create_prompt() sanitizes the block_content input.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'create_prompt' );
 		$method->setAccessible( true );
@@ -342,6 +286,83 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		$this->assertIsString( $prompt, 'Prompt should be a string' );
 		$this->assertStringContainsString( '<block-content>', $prompt, 'Prompt should contain the block-content section' );
 		$this->assertStringNotContainsString( '<script>', $prompt, 'Script tags should be removed from prompt content' );
+
+		// get_existing_review_types_from_notes() extracts bracketed types from note text.
+		$method = $this->get_existing_types_method();
+
+		$notes  = array(
+			'[GRAMMAR] Subject-verb agreement issue detected.',
+			'[READABILITY] Sentence is too long.',
+		);
+		$result = $method->invoke( $this->ability, $notes );
+
+		$this->assertArrayHasKey( 'grammar', $result, 'grammar type should be extracted' );
+		$this->assertArrayHasKey( 'readability', $result, 'readability type should be extracted' );
+		$this->assertCount( 2, $result );
+
+		// get_existing_review_types_from_notes() normalises types to lowercase.
+		$method = $this->get_existing_types_method();
+
+		$notes  = array( '[Grammar] A suggestion.' );
+		$result = $method->invoke( $this->ability, $notes );
+
+		$this->assertArrayHasKey( 'grammar', $result, 'Type key should be lowercase' );
+		$this->assertArrayNotHasKey( 'Grammar', $result, 'Original-case key should not exist' );
+
+		// get_existing_review_types_from_notes() ignores notes without bracketed types.
+		$method = $this->get_existing_types_method();
+
+		$notes  = array( 'A Note with no bracketed type at all.' );
+		$result = $method->invoke( $this->ability, $notes );
+
+		$this->assertEmpty( $result, 'Notes without [TYPE] should produce empty result' );
+
+		// get_existing_review_types_from_notes() handles multiple types in one note.
+		$method = $this->get_existing_types_method();
+
+		$notes  = array( '[SEO] Title needs a keyword. [ACCESSIBILITY] Image missing alt text.' );
+		$result = $method->invoke( $this->ability, $notes );
+
+		$this->assertArrayHasKey( 'seo', $result );
+		$this->assertArrayHasKey( 'accessibility', $result );
+		$this->assertCount( 2, $result );
+	}
+
+	/**
+	 * Tests that execute_callback() attempts AI call with valid input.
+	 *
+	 * The AI call may fail in test environments without credentials, so the
+	 * test accepts both a valid result and an AI-related WP_Error.
+	 *
+	 * @since 0.4.0
+	 */
+	public function test_execute_callback_with_valid_input() {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$input = array(
+			'block_type'    => 'core/paragraph',
+			'block_content' => 'This is a long paragraph with sufficient content for review.',
+			'review_types'  => array( 'readability', 'grammar' ),
+		);
+
+		try {
+			$result = $method->invoke( $this->ability, $input );
+		} catch ( \Throwable $e ) {
+			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
+			return;
+		}
+
+		// AI client unavailable in test environment — that's expected.
+		if ( is_wp_error( $result ) ) {
+			$this->markTestSkipped( 'AI client not available: ' . $result->get_error_message() );
+			return;
+		}
+
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertArrayHasKey( 'suggestions', $result, 'Result should have suggestions key' );
+		$this->assertIsArray( $result['suggestions'], 'Suggestions should be an array' );
 	}
 
 	/**
@@ -480,53 +501,6 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		return $method;
 	}
 
-	/**
-	 * Tests that get_existing_review_types_from_notes() extracts lowercased bracketed types, several per note, and ignores unbracketed notes.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_get_existing_review_types_from_notes() {
-		// get_existing_review_types_from_notes() extracts bracketed types from note text.
-		$method = $this->get_existing_types_method();
-
-		$notes  = array(
-			'[GRAMMAR] Subject-verb agreement issue detected.',
-			'[READABILITY] Sentence is too long.',
-		);
-		$result = $method->invoke( $this->ability, $notes );
-
-		$this->assertArrayHasKey( 'grammar', $result, 'grammar type should be extracted' );
-		$this->assertArrayHasKey( 'readability', $result, 'readability type should be extracted' );
-		$this->assertCount( 2, $result );
-
-		// get_existing_review_types_from_notes() normalises types to lowercase.
-		$method = $this->get_existing_types_method();
-
-		$notes  = array( '[Grammar] A suggestion.' );
-		$result = $method->invoke( $this->ability, $notes );
-
-		$this->assertArrayHasKey( 'grammar', $result, 'Type key should be lowercase' );
-		$this->assertArrayNotHasKey( 'Grammar', $result, 'Original-case key should not exist' );
-
-		// get_existing_review_types_from_notes() ignores notes without bracketed types.
-		$method = $this->get_existing_types_method();
-
-		$notes  = array( 'A Note with no bracketed type at all.' );
-		$result = $method->invoke( $this->ability, $notes );
-
-		$this->assertEmpty( $result, 'Notes without [TYPE] should produce empty result' );
-
-		// get_existing_review_types_from_notes() handles multiple types in one note.
-		$method = $this->get_existing_types_method();
-
-		$notes  = array( '[SEO] Title needs a keyword. [ACCESSIBILITY] Image missing alt text.' );
-		$result = $method->invoke( $this->ability, $notes );
-
-		$this->assertArrayHasKey( 'seo', $result );
-		$this->assertArrayHasKey( 'accessibility', $result );
-		$this->assertCount( 2, $result );
-	}
-
 	// -------------------------------------------------------------------------
 	// Content Guidelines integration
 	// -------------------------------------------------------------------------
@@ -557,11 +531,12 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * Tests that get_prompt_builder() returns a WP_Error when no text generation model is available.
+	 * Test get_prompt_builder() without a valid model and that generate_review() keeps percent signs.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_get_prompt_builder_returns_error_without_valid_model() {
+	public function test_prompt_builder_and_generate_review(): void {
+		// get_prompt_builder() returns a WP_Error when no text generation model is available.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'get_prompt_builder' );
 		$method->setAccessible( true );
@@ -573,15 +548,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		} else {
 			$this->assertIsObject( $result, 'Should return a prompt builder object when a model is available' );
 		}
-	}
 
-
-	/**
-	 * Tests that generate_review() keeps percent signs in existing notes and in the AI response.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_generate_review_keeps_percent_signs(): void {
+		// generate_review() keeps percent signs in existing notes and in the AI response.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'generate_review' );
 		$method->setAccessible( true );

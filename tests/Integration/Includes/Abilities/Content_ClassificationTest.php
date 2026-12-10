@@ -100,11 +100,12 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability's definition: category, meta and schemas.
+	 * Test the ability's definition, the system instruction, the taxonomy descriptor and get_taxonomy_label().
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_ability_definition() {
+	public function test_ability_definition_instruction_and_taxonomy_labels(): void {
+		// Definition: category, meta and schemas.
 		$this->assertEquals( 'ai-experiments', $this->call_method( 'category' ), 'Category should be ai-experiments' );
 
 		$meta = $this->call_method( 'meta' );
@@ -161,6 +162,79 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		$this->assertContains( 'confidence', $required, 'confidence should be required' );
 		$this->assertNotContains( 'is_new', $required, 'is_new should not be required' );
 		$this->assertNotContains( 'parent', $required, 'parent should not be required so the LLM can omit it' );
+
+		// The system instruction and taxonomy descriptor carry the category and tag branches.
+		$instruction = $this->ability->get_system_instruction();
+
+		$this->assertStringContainsString( 'When `kind="category"`', $instruction, 'Instruction should have a category branch' );
+		$this->assertStringContainsString( 'broad, thematic', $instruction, 'Category branch should ask for broad themes' );
+		$this->assertStringContainsString( 'hierarchy', $instruction, 'Category branch should mention hierarchy' );
+		$this->assertStringContainsString( 'When `kind="tag"`', $instruction, 'Instruction should have a tag branch' );
+		$this->assertStringContainsString( 'specific, descriptive', $instruction, 'Tag branch should ask for specific tags' );
+		// The instruction must call out the generic-tag noise that the
+		// baseline eval flagged as the main FP source.
+		$this->assertStringContainsString( 'Tutorial', $instruction, 'Tag branch should call out generic Tutorial tags' );
+		$this->assertStringContainsString( 'Guide', $instruction, 'Tag branch should call out generic Guide tags' );
+
+		$descriptor = (string) $this->call_method( 'build_taxonomy_descriptor', array( 'category' ) );
+		$this->assertStringContainsString( 'name="category"', $descriptor, 'Category descriptor name' );
+		$this->assertStringContainsString( 'kind="category"', $descriptor, 'Category descriptor kind' );
+		$this->assertStringContainsString( 'hierarchical="true"', $descriptor, 'Category descriptor hierarchical flag' );
+		$this->assertStringContainsString( 'label="Categories"', $descriptor, 'Category descriptor label' );
+
+		$descriptor = (string) $this->call_method( 'build_taxonomy_descriptor', array( 'post_tag' ) );
+		$this->assertStringContainsString( 'name="post_tag"', $descriptor, 'Tag descriptor name' );
+		$this->assertStringContainsString( 'kind="tag"', $descriptor, 'Tag descriptor kind' );
+		$this->assertStringContainsString( 'hierarchical="false"', $descriptor, 'Tag descriptor hierarchical flag' );
+		$this->assertStringContainsString( 'label="Tags"', $descriptor, 'Tag descriptor label' );
+
+		// execute_callback() rejects unknown taxonomies first; this guards the helper itself.
+		$this->assertSame( '', (string) $this->call_method( 'build_taxonomy_descriptor', array( 'made_up_tax_xyz' ) ), 'Unknown taxonomy should yield an empty descriptor' );
+		$this->assertSame( '', (string) $this->call_method( 'build_taxonomy_descriptor', array( '' ) ), 'Empty taxonomy should yield an empty descriptor' );
+
+		register_taxonomy(
+			'wpai_cc_test_tax',
+			'post',
+			array(
+				'hierarchical' => true,
+				'label'        => 'Test Topics',
+				'description'  => 'Editorial themes used to organize site content.',
+			)
+		);
+
+		try {
+			$descriptor = (string) $this->call_method( 'build_taxonomy_descriptor', array( 'wpai_cc_test_tax' ) );
+
+			$this->assertStringContainsString( 'label="Test Topics"', $descriptor, 'Custom descriptor label' );
+			$this->assertStringContainsString( 'kind="category"', $descriptor, 'Custom descriptor kind' );
+			$this->assertStringContainsString( 'hierarchical="true"', $descriptor, 'Custom descriptor hierarchical flag' );
+			$this->assertStringContainsString( 'Editorial themes used to organize site content.', $descriptor, 'Custom descriptor should include the description' );
+		} finally {
+			unregister_taxonomy( 'wpai_cc_test_tax' );
+		}
+
+		// get_taxonomy_label() for built-in, unknown and custom multi-word taxonomies.
+		$this->assertSame( 'Category', $this->call_method( 'get_taxonomy_label', array( 'category' ) ), 'Label for category should be Category' );
+		$this->assertSame( 'Tag', $this->call_method( 'get_taxonomy_label', array( 'post_tag' ) ), 'Label for post_tag should be Tag' );
+		$this->assertSame( 'Taxonomy', $this->call_method( 'get_taxonomy_label', array( 'nonexistent_taxonomy' ) ), 'Label for unknown taxonomy should default to Taxonomy' );
+		$this->assertSame( 'Taxonomy', $this->call_method( 'get_taxonomy_label', array( '' ) ), 'Label for an empty taxonomy should default to Taxonomy' );
+
+		register_taxonomy(
+			'book_genre',
+			'post',
+			array(
+				'labels' => array(
+					'singular_name' => 'Book Genre',
+					'name'          => 'Book Genres',
+				),
+			)
+		);
+
+		try {
+			$this->assertSame( 'Book Genre', $this->call_method( 'get_taxonomy_label', array( 'book_genre' ) ), 'Label for custom multi-word taxonomy should be Book Genre' );
+		} finally {
+			unregister_taxonomy( 'book_genre' );
+		}
 	}
 
 	/**
@@ -233,67 +307,97 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the system instruction and taxonomy descriptor carry the category and tag branches.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_system_instruction_and_taxonomy_descriptor(): void {
-		$instruction = $this->ability->get_system_instruction();
-
-		$this->assertStringContainsString( 'When `kind="category"`', $instruction, 'Instruction should have a category branch' );
-		$this->assertStringContainsString( 'broad, thematic', $instruction, 'Category branch should ask for broad themes' );
-		$this->assertStringContainsString( 'hierarchy', $instruction, 'Category branch should mention hierarchy' );
-		$this->assertStringContainsString( 'When `kind="tag"`', $instruction, 'Instruction should have a tag branch' );
-		$this->assertStringContainsString( 'specific, descriptive', $instruction, 'Tag branch should ask for specific tags' );
-		// The instruction must call out the generic-tag noise that the
-		// baseline eval flagged as the main FP source.
-		$this->assertStringContainsString( 'Tutorial', $instruction, 'Tag branch should call out generic Tutorial tags' );
-		$this->assertStringContainsString( 'Guide', $instruction, 'Tag branch should call out generic Guide tags' );
-
-		$descriptor = (string) $this->call_method( 'build_taxonomy_descriptor', array( 'category' ) );
-		$this->assertStringContainsString( 'name="category"', $descriptor, 'Category descriptor name' );
-		$this->assertStringContainsString( 'kind="category"', $descriptor, 'Category descriptor kind' );
-		$this->assertStringContainsString( 'hierarchical="true"', $descriptor, 'Category descriptor hierarchical flag' );
-		$this->assertStringContainsString( 'label="Categories"', $descriptor, 'Category descriptor label' );
-
-		$descriptor = (string) $this->call_method( 'build_taxonomy_descriptor', array( 'post_tag' ) );
-		$this->assertStringContainsString( 'name="post_tag"', $descriptor, 'Tag descriptor name' );
-		$this->assertStringContainsString( 'kind="tag"', $descriptor, 'Tag descriptor kind' );
-		$this->assertStringContainsString( 'hierarchical="false"', $descriptor, 'Tag descriptor hierarchical flag' );
-		$this->assertStringContainsString( 'label="Tags"', $descriptor, 'Tag descriptor label' );
-
-		// execute_callback() rejects unknown taxonomies first; this guards the helper itself.
-		$this->assertSame( '', (string) $this->call_method( 'build_taxonomy_descriptor', array( 'made_up_tax_xyz' ) ), 'Unknown taxonomy should yield an empty descriptor' );
-		$this->assertSame( '', (string) $this->call_method( 'build_taxonomy_descriptor', array( '' ) ), 'Empty taxonomy should yield an empty descriptor' );
-
-		register_taxonomy(
-			'wpai_cc_test_tax',
-			'post',
-			array(
-				'hierarchical' => true,
-				'label'        => 'Test Topics',
-				'description'  => 'Editorial themes used to organize site content.',
-			)
-		);
-
-		try {
-			$descriptor = (string) $this->call_method( 'build_taxonomy_descriptor', array( 'wpai_cc_test_tax' ) );
-
-			$this->assertStringContainsString( 'label="Test Topics"', $descriptor, 'Custom descriptor label' );
-			$this->assertStringContainsString( 'kind="category"', $descriptor, 'Custom descriptor kind' );
-			$this->assertStringContainsString( 'hierarchical="true"', $descriptor, 'Custom descriptor hierarchical flag' );
-			$this->assertStringContainsString( 'Editorial themes used to organize site content.', $descriptor, 'Custom descriptor should include the description' );
-		} finally {
-			unregister_taxonomy( 'wpai_cc_test_tax' );
-		}
-	}
-
-	/**
-	 * Test that parse_suggestions() parses, sorts, limits and clamps suggestions.
+	 * Test parse_suggestions() term validation, parents, assigned terms, sorting, limits, clamping and the confidence floor.
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_parse_suggestions_parses_sorts_limits_and_clamps() {
+	public function test_parse_suggestions(): void {
+		// Items without a usable string term are skipped.
+		$response = '{"suggestions": [
+			{"term": "valid", "confidence": 0.9, "is_new": true},
+			{"confidence": 0.8, "is_new": true},
+			{"term": "", "confidence": 0.7, "is_new": true},
+			"not an object",
+			{"term": "also valid", "confidence": 0.6, "is_new": true}
+		]}';
+		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
+		$this->assertCount( 2, $result, 'Should only have 2 valid suggestions' );
+		$this->assertEquals( 'valid', $result[0]['term'], 'First valid term should be kept' );
+		$this->assertEquals( 'also valid', $result[1]['term'], 'Second valid term should be kept' );
+
+		$response = '{"suggestions": [
+			{"term": 2024, "confidence": 0.95},
+			{"term": "valid", "confidence": 0.9},
+			{"term": ["nested"], "confidence": 0.85},
+			{"term": true, "confidence": 0.8},
+			{"term": 1.5, "confidence": 0.75},
+			{"term": "also valid", "confidence": 0.7}
+		]}';
+		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertCount( 2, $result, 'Should only have the 2 string terms' );
+		$this->assertSame( 'valid', $result[0]['term'], 'First string term should be kept' );
+		$this->assertSame( 'also valid', $result[1]['term'], 'Second string term should be kept' );
+
+		$response = '{"suggestions": [{"term": "<b></b>", "confidence": 0.9}, {"term": "Sports", "confidence": 0.8}]}';
+		$this->assertSame( array( 'Sports' ), wp_list_pluck( $this->parse( $response, 'allow_new', array(), 'post_tag', 10 ), 'term' ), 'A term empty after sanitizing should be skipped' );
+
+		$response = '{"suggestions": [{"term": "A < B", "confidence": 0.9}]}';
+		$this->assertSame( array( 'A < B' ), wp_list_pluck( $this->parse( $response, 'allow_new', array(), 'post_tag', 10 ), 'term' ), 'A "<" encoded by sanitize_text_field() should be kept' );
+
+		// The parent field.
+		$response = '{"suggestions": [
+			{"term": "Machine Learning", "confidence": 0.9, "parent": "Technology"},
+			{"term": "Finance", "confidence": 0.8}
+		]}';
+		$result   = $this->parse( $response, 'allow_new', array(), 'category', 10 );
+		$this->assertArrayHasKey( 'parent', $result[0], 'First suggestion should have parent key' );
+		$this->assertEquals( 'Technology', $result[0]['parent'], 'Parent should be Technology' );
+		$this->assertArrayNotHasKey( 'parent', $result[1], 'Second suggestion should not have parent key' );
+
+		$response = '{"suggestions": [{"term": "Machine Learning", "confidence": 0.9, "parent": "Technology"}]}';
+		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
+		$this->assertArrayNotHasKey( 'parent', $result[0], 'Parent should be stripped for non-hierarchical taxonomy' );
+
+		$response = '{"suggestions": [{"term": "Machine Learning", "confidence": 0.9, "parent": "category"}]}';
+		$result   = $this->parse( $response, 'allow_new', array(), 'category', 10 );
+		$this->assertArrayNotHasKey( 'parent', $result[0], 'Parent should be stripped when it matches the taxonomy slug' );
+
+		$response = '{"suggestions": [
+			{"term": "numeric parent", "confidence": 0.9, "parent": 2024},
+			{"term": "array parent", "confidence": 0.8, "parent": ["nested"]},
+			{"term": "string parent", "confidence": 0.7, "parent": "Technology"}
+		]}';
+		$result   = $this->parse( $response, 'allow_new', array(), 'category', 10 );
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertCount( 3, $result, 'All 3 suggestions should be kept' );
+		$this->assertArrayNotHasKey( 'parent', $result[0], 'A numeric parent should be ignored' );
+		$this->assertArrayNotHasKey( 'parent', $result[1], 'An array parent should be ignored' );
+		$this->assertSame( 'Technology', $result[2]['parent'], 'A string parent should be kept' );
+
+		// Assigned terms are filtered and case variants of new terms are deduped.
+		$response = '{"suggestions": [
+			{"term": "php", "confidence": 0.9, "is_new": true},
+			{"term": "javascript", "confidence": 0.8, "is_new": true},
+			{"term": "python", "confidence": 0.7, "is_new": true}
+		]}';
+		$result   = $this->parse( $response, 'allow_new', array( 'PHP' ), 'post_tag', 10 );
+		$this->assertCount( 2, $result, 'Should exclude assigned term' );
+		$this->assertEquals( 'javascript', $result[0]['term'], 'javascript should remain' );
+		$this->assertEquals( 'python', $result[1]['term'], 'python should remain' );
+
+		// Assigned names come from wp_get_object_terms(), which returns the stored form.
+		$response = '{"suggestions": [{"term": "News & Events", "confidence": 0.9}, {"term": "Sports", "confidence": 0.8}]}';
+		$result   = $this->parse( $response, 'allow_new', array( 'News &amp; Events' ), 'category', 10 );
+		$this->assertSame( array( 'Sports' ), wp_list_pluck( $result, 'term' ), 'An entity-encoded assigned term should be filtered' );
+
+		$response = '{"suggestions": [{"term": "machine learning", "confidence": 0.7}, {"term": "Machine Learning", "confidence": 0.9}]}';
+		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
+		$this->assertCount( 1, $result, 'Case variants of a new term should collapse' );
+		$this->assertSame( 'Machine Learning', $result[0]['term'], 'The highest-confidence variant should win' );
+		$this->assertTrue( $result[0]['is_new'], 'The deduped term should be new' );
+
+		// Parsing, sorting, limiting and clamping.
 		$response = '{"suggestions": [{"term": "development", "confidence": 0.9}, {"term": "plugins", "confidence": 0.8}]}';
 		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 5 );
 		$this->assertIsArray( $result, 'Result should be an array' );
@@ -338,17 +442,9 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
 		$this->assertEquals( 1.0, $result[0]['confidence'], 'Confidence above 1 should be clamped to 1.0' );
 		$this->assertEquals( 0.0, $result[1]['confidence'], 'Confidence below 0 should be clamped to 0.0' );
-	}
+		remove_all_filters( 'wpai_content_classification_min_confidence' );
 
-	/**
-	 * Test the parse_suggestions() confidence floor: default, missing confidence, filter and clamp.
-	 *
-	 * The floor is `Content_Classification::MIN_CONFIDENCE` (0.6 by default).
-	 * Suggestions at-or-above pass; below are dropped before sort and slice.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_parse_suggestions_confidence_floor() {
+		// The confidence floor (Content_Classification::MIN_CONFIDENCE, 0.6 by default): default, missing confidence, filter and clamp.
 		$response = '{"suggestions": [
 			{"term": "above", "confidence": 0.9},
 			{"term": "at-floor", "confidence": 0.6},
@@ -408,81 +504,6 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		$terms    = wp_list_pluck( $this->parse( $response, 'allow_new', array(), 'post_tag', 10 ), 'term' );
 		$this->assertContains( 'perfect', $terms, 'A 1.0 suggestion should pass a clamped floor' );
 		$this->assertNotContains( 'almost', $terms, 'A 0.99 suggestion should be dropped at a clamped floor' );
-	}
-
-	/**
-	 * Test that parse_suggestions() skips items without a usable string term.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_parse_suggestions_validates_terms() {
-		$response = '{"suggestions": [
-			{"term": "valid", "confidence": 0.9, "is_new": true},
-			{"confidence": 0.8, "is_new": true},
-			{"term": "", "confidence": 0.7, "is_new": true},
-			"not an object",
-			{"term": "also valid", "confidence": 0.6, "is_new": true}
-		]}';
-		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
-		$this->assertCount( 2, $result, 'Should only have 2 valid suggestions' );
-		$this->assertEquals( 'valid', $result[0]['term'], 'First valid term should be kept' );
-		$this->assertEquals( 'also valid', $result[1]['term'], 'Second valid term should be kept' );
-
-		$response = '{"suggestions": [
-			{"term": 2024, "confidence": 0.95},
-			{"term": "valid", "confidence": 0.9},
-			{"term": ["nested"], "confidence": 0.85},
-			{"term": true, "confidence": 0.8},
-			{"term": 1.5, "confidence": 0.75},
-			{"term": "also valid", "confidence": 0.7}
-		]}';
-		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertCount( 2, $result, 'Should only have the 2 string terms' );
-		$this->assertSame( 'valid', $result[0]['term'], 'First string term should be kept' );
-		$this->assertSame( 'also valid', $result[1]['term'], 'Second string term should be kept' );
-
-		$response = '{"suggestions": [{"term": "<b></b>", "confidence": 0.9}, {"term": "Sports", "confidence": 0.8}]}';
-		$this->assertSame( array( 'Sports' ), wp_list_pluck( $this->parse( $response, 'allow_new', array(), 'post_tag', 10 ), 'term' ), 'A term empty after sanitizing should be skipped' );
-
-		$response = '{"suggestions": [{"term": "A < B", "confidence": 0.9}]}';
-		$this->assertSame( array( 'A < B' ), wp_list_pluck( $this->parse( $response, 'allow_new', array(), 'post_tag', 10 ), 'term' ), 'A "<" encoded by sanitize_text_field() should be kept' );
-	}
-
-	/**
-	 * Test how parse_suggestions() handles the parent field.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_parse_suggestions_parent_handling() {
-		$response = '{"suggestions": [
-			{"term": "Machine Learning", "confidence": 0.9, "parent": "Technology"},
-			{"term": "Finance", "confidence": 0.8}
-		]}';
-		$result   = $this->parse( $response, 'allow_new', array(), 'category', 10 );
-		$this->assertArrayHasKey( 'parent', $result[0], 'First suggestion should have parent key' );
-		$this->assertEquals( 'Technology', $result[0]['parent'], 'Parent should be Technology' );
-		$this->assertArrayNotHasKey( 'parent', $result[1], 'Second suggestion should not have parent key' );
-
-		$response = '{"suggestions": [{"term": "Machine Learning", "confidence": 0.9, "parent": "Technology"}]}';
-		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
-		$this->assertArrayNotHasKey( 'parent', $result[0], 'Parent should be stripped for non-hierarchical taxonomy' );
-
-		$response = '{"suggestions": [{"term": "Machine Learning", "confidence": 0.9, "parent": "category"}]}';
-		$result   = $this->parse( $response, 'allow_new', array(), 'category', 10 );
-		$this->assertArrayNotHasKey( 'parent', $result[0], 'Parent should be stripped when it matches the taxonomy slug' );
-
-		$response = '{"suggestions": [
-			{"term": "numeric parent", "confidence": 0.9, "parent": 2024},
-			{"term": "array parent", "confidence": 0.8, "parent": ["nested"]},
-			{"term": "string parent", "confidence": 0.7, "parent": "Technology"}
-		]}';
-		$result   = $this->parse( $response, 'allow_new', array(), 'category', 10 );
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertCount( 3, $result, 'All 3 suggestions should be kept' );
-		$this->assertArrayNotHasKey( 'parent', $result[0], 'A numeric parent should be ignored' );
-		$this->assertArrayNotHasKey( 'parent', $result[1], 'An array parent should be ignored' );
-		$this->assertSame( 'Technology', $result[2]['parent'], 'A string parent should be kept' );
 	}
 
 	/**
@@ -579,34 +600,6 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'Новости', 'Éducation' ), wp_list_pluck( $result, 'term' ), 'Non-ASCII terms should match case-insensitively' );
 		$this->assertFalse( $result[0]['is_new'], 'Новости should not be new' );
 		$this->assertFalse( $result[1]['is_new'], 'Éducation should not be new' );
-	}
-
-	/**
-	 * Test that parse_suggestions() filters assigned terms and dedupes case variants of new terms.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_parse_suggestions_filters_assigned_terms_and_dedupes_new_terms() {
-		$response = '{"suggestions": [
-			{"term": "php", "confidence": 0.9, "is_new": true},
-			{"term": "javascript", "confidence": 0.8, "is_new": true},
-			{"term": "python", "confidence": 0.7, "is_new": true}
-		]}';
-		$result   = $this->parse( $response, 'allow_new', array( 'PHP' ), 'post_tag', 10 );
-		$this->assertCount( 2, $result, 'Should exclude assigned term' );
-		$this->assertEquals( 'javascript', $result[0]['term'], 'javascript should remain' );
-		$this->assertEquals( 'python', $result[1]['term'], 'python should remain' );
-
-		// Assigned names come from wp_get_object_terms(), which returns the stored form.
-		$response = '{"suggestions": [{"term": "News & Events", "confidence": 0.9}, {"term": "Sports", "confidence": 0.8}]}';
-		$result   = $this->parse( $response, 'allow_new', array( 'News &amp; Events' ), 'category', 10 );
-		$this->assertSame( array( 'Sports' ), wp_list_pluck( $result, 'term' ), 'An entity-encoded assigned term should be filtered' );
-
-		$response = '{"suggestions": [{"term": "machine learning", "confidence": 0.7}, {"term": "Machine Learning", "confidence": 0.9}]}';
-		$result   = $this->parse( $response, 'allow_new', array(), 'post_tag', 10 );
-		$this->assertCount( 1, $result, 'Case variants of a new term should collapse' );
-		$this->assertSame( 'Machine Learning', $result[0]['term'], 'The highest-confidence variant should win' );
-		$this->assertTrue( $result[0]['is_new'], 'The deduped term should be new' );
 	}
 
 	/**
@@ -1014,35 +1007,6 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 			array( array( 'content' => 'Test content for suggestions.' ), 'post_tag', 'allow_new', 5, array() )
 		);
 		$this->assertInstanceOf( WP_Error::class, $result, 'Should return WP_Error without AI provider' );
-	}
-
-	/**
-	 * Test get_taxonomy_label() for built-in, unknown and custom multi-word taxonomies.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_get_taxonomy_label(): void {
-		$this->assertSame( 'Category', $this->call_method( 'get_taxonomy_label', array( 'category' ) ), 'Label for category should be Category' );
-		$this->assertSame( 'Tag', $this->call_method( 'get_taxonomy_label', array( 'post_tag' ) ), 'Label for post_tag should be Tag' );
-		$this->assertSame( 'Taxonomy', $this->call_method( 'get_taxonomy_label', array( 'nonexistent_taxonomy' ) ), 'Label for unknown taxonomy should default to Taxonomy' );
-		$this->assertSame( 'Taxonomy', $this->call_method( 'get_taxonomy_label', array( '' ) ), 'Label for an empty taxonomy should default to Taxonomy' );
-
-		register_taxonomy(
-			'book_genre',
-			'post',
-			array(
-				'labels' => array(
-					'singular_name' => 'Book Genre',
-					'name'          => 'Book Genres',
-				),
-			)
-		);
-
-		try {
-			$this->assertSame( 'Book Genre', $this->call_method( 'get_taxonomy_label', array( 'book_genre' ) ), 'Label for custom multi-word taxonomy should be Book Genre' );
-		} finally {
-			unregister_taxonomy( 'book_genre' );
-		}
 	}
 
 	/**

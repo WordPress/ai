@@ -95,11 +95,11 @@ class Content_ResizingTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability's definition: category, schemas, per-action system instructions and meta.
+	 * Test the ability's definition, content validation, the unsupported-model error and that rgb() colors survive.
 	 *
 	 * @since 0.9.0
 	 */
-	public function test_ability_definition() {
+	public function test_ability_definition_validation_and_output(): void {
 		// category() returns the correct category.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'category' );
@@ -177,14 +177,7 @@ class Content_ResizingTest extends WP_UnitTestCase {
 		$this->assertIsArray( $meta, 'Meta should be an array' );
 		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
 		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
-	}
 
-	/**
-	 * Test that execute_callback() rejects missing, empty and too-short (tag-stripped) content to shorten.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_execute_callback_validates_content() {
 		// execute_callback() returns error when content is missing.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'execute_callback' );
@@ -236,6 +229,48 @@ class Content_ResizingTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error when HTML-wrapped content has fewer than 25 characters' );
 		$this->assertEquals( 'content_too_short', $result->get_error_code(), 'Error code should be content_too_short' );
+
+		// generate_resized_content() returns a WP_Error when the model is not supported.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'generate_resized_content' );
+		$method->setAccessible( true );
+
+		$result = $method->invoke( $this->ability, '<content>Test content here.</content>', 'rephrase' );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertEquals( 'unsupported_model', $result->get_error_code(), 'Error code should be unsupported_model' );
+		$this->assertEquals( 'Content resizing failed. Please ensure you have a connected provider that supports text generation.', $result->get_error_message(), 'Error message should be passed through' );
+
+		// execute_callback() keeps rgb() and rgba() colors in the resized content.
+		$ability = new class(
+			'ai/content-resizing',
+			array(
+				'label'       => 'Content Resizing',
+				'description' => 'Test',
+			)
+		) extends Content_Resizing {
+			protected function generate_resized_content( string $prompt, string $action = self::ACTION_DEFAULT ) {
+				return 'Our <mark style="background-color:rgba(0, 0, 0, 0);color:#cf2e2e" class="has-inline-color">summer sale</mark> ends <span style="color:rgb(10, 120, 200)">Friday</span>.';
+			}
+		};
+
+		$method = ( new \ReflectionClass( $ability ) )->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$processor = new \WP_HTML_Tag_Processor(
+			$method->invoke(
+				$ability,
+				array(
+					'content' => 'Our <mark style="background-color:rgba(0, 0, 0, 0);color:#cf2e2e" class="has-inline-color">summer sale</mark> ends on <span style="color:rgb(10, 120, 200)">Friday</span> this week.',
+				)
+			)
+		);
+
+		$processor->next_tag( 'mark' );
+		$this->assertSame( 'background-color:rgba(0, 0, 0, 0);color:#cf2e2e', $processor->get_attribute( 'style' ) );
+
+		$processor->next_tag( 'span' );
+		$this->assertSame( 'color:rgb(10, 120, 200)', $processor->get_attribute( 'style' ) );
 	}
 
 	/**
@@ -374,59 +409,5 @@ class Content_ResizingTest extends WP_UnitTestCase {
 		$this->assertFalse( $result, 'Permission should be denied for post type without show_in_rest' );
 
 		unregister_post_type( 'test_no_rest' );
-	}
-
-	/**
-	 * Test that generate_resized_content() returns a WP_Error when the model is not supported.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_generate_resized_content_returns_wp_error_when_model_is_not_supported() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_resized_content' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability, '<content>Test content here.</content>', 'rephrase' );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'unsupported_model', $result->get_error_code(), 'Error code should be unsupported_model' );
-		$this->assertEquals( 'Content resizing failed. Please ensure you have a connected provider that supports text generation.', $result->get_error_message(), 'Error message should be passed through' );
-	}
-
-	/**
-	 * Test that execute_callback() keeps `rgb()` and `rgba()` colors in the resized content.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_execute_callback_keeps_rgb_colors() {
-		$ability = new class(
-			'ai/content-resizing',
-			array(
-				'label'       => 'Content Resizing',
-				'description' => 'Test',
-			)
-		) extends Content_Resizing {
-			protected function generate_resized_content( string $prompt, string $action = self::ACTION_DEFAULT ) {
-				return 'Our <mark style="background-color:rgba(0, 0, 0, 0);color:#cf2e2e" class="has-inline-color">summer sale</mark> ends <span style="color:rgb(10, 120, 200)">Friday</span>.';
-			}
-		};
-
-		$method = ( new \ReflectionClass( $ability ) )->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$processor = new \WP_HTML_Tag_Processor(
-			$method->invoke(
-				$ability,
-				array(
-					'content' => 'Our <mark style="background-color:rgba(0, 0, 0, 0);color:#cf2e2e" class="has-inline-color">summer sale</mark> ends on <span style="color:rgb(10, 120, 200)">Friday</span> this week.',
-				)
-			)
-		);
-
-		$processor->next_tag( 'mark' );
-		$this->assertSame( 'background-color:rgba(0, 0, 0, 0);color:#cf2e2e', $processor->get_attribute( 'style' ) );
-
-		$processor->next_tag( 'span' );
-		$this->assertSame( 'color:rgb(10, 120, 200)', $processor->get_attribute( 'style' ) );
 	}
 }

@@ -99,11 +99,11 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability's definition: guideline categories, category, schemas, system instruction and meta.
+	 * Test the ability's definition, the execute_callback() error paths and how it cleans the model's excerpt.
 	 *
 	 * @since 0.1.0
 	 */
-	public function test_ability_definition() {
+	public function test_ability_definition_and_execute_callback_output(): void {
 		// guideline_categories() returns site and copy.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'guideline_categories' );
@@ -173,6 +173,91 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 		$this->assertIsArray( $meta, 'Meta should be an array' );
 		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
 		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
+
+		// execute_callback() returns error when context points to non-existent post.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$input  = array(
+			'context' => '99999', // Non-existent post ID as string.
+		);
+		$result = $method->invoke( $this->ability, $input );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertEquals( 'post_not_found', $result->get_error_code(), 'Error code should be post_not_found' );
+
+		// execute_callback() returns error when content is missing.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$input  = array();
+		$result = $method->invoke( $this->ability, $input );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code should be content_not_provided' );
+
+		// execute_callback() keeps percent signs in the excerpt.
+		$ability = new class(
+			'ai/excerpt-generation',
+			array(
+				'label'       => 'Excerpt Generation',
+				'description' => 'Test',
+			)
+		) extends Excerpt_Generation {
+			protected function generate_excerpt( string $content, $context ) {
+				return 'Tüm ürünlerde %50 indirim ve %100 pamuk tişörtler.';
+			}
+		};
+
+		$reflection = new \ReflectionClass( $ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$result = $method->invoke( $ability, array( 'content' => 'Tüm ürünlerde %50 indirim.' ) );
+
+		$this->assertSame( 'Tüm ürünlerde %50 indirim ve %100 pamuk tişörtler.', $result );
+
+		// execute_callback() returns no_results when the excerpt is empty once quotes, markup and whitespace are removed.
+		$ability = new class(
+			'ai/excerpt-generation',
+			array(
+				'label'       => 'Excerpt Generation',
+				'description' => 'Test',
+			)
+		) extends Excerpt_Generation {
+			/**
+			 * The text the fake model returns.
+			 *
+			 * @var string
+			 */
+			public $model_output = '';
+
+			protected function generate_excerpt( string $content, $context ) {
+				return $this->model_output;
+			}
+		};
+
+		$reflection = new \ReflectionClass( $ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$empty_outputs = array(
+			'empty string' => '',
+			'quotes only'  => '""',
+			'markup only'  => '<p></p>',
+			'whitespace'   => " \n ",
+		);
+
+		foreach ( $empty_outputs as $label => $model_output ) {
+			$ability->model_output = $model_output;
+
+			$result = $method->invoke( $ability, array( 'content' => 'This is test content for excerpt generation.' ) );
+
+			$this->assertInstanceOf( WP_Error::class, $result, "An empty excerpt should return a WP_Error: {$label}." );
+			$this->assertSame( 'no_results', $result->get_error_code(), "Error code should be no_results: {$label}." );
+		}
 	}
 
 	/**
@@ -204,37 +289,6 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertIsString( $result, 'Result should be a string' );
 		$this->assertNotEmpty( $result, 'Excerpt should not be empty' );
-	}
-
-	/**
-	 * Test that execute_callback() rejects a nonexistent post and missing content.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_execute_callback_error_paths() {
-		// execute_callback() returns error when context points to non-existent post.
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input  = array(
-			'context' => '99999', // Non-existent post ID as string.
-		);
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'post_not_found', $result->get_error_code(), 'Error code should be post_not_found' );
-
-		// execute_callback() returns error when content is missing.
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input  = array();
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code should be content_not_provided' );
 	}
 
 	/**
@@ -452,88 +506,5 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		// Clean up.
 		unregister_post_type( 'test_no_rest' );
-	}
-
-	/**
-	 * Test that execute_callback() keeps percent signs in the excerpt.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_execute_callback_keeps_percent_signs_in_output(): void {
-		$ability = new class(
-			'ai/excerpt-generation',
-			array(
-				'label'       => 'Excerpt Generation',
-				'description' => 'Test',
-			)
-		) extends Excerpt_Generation {
-			protected function generate_excerpt( string $content, $context ) {
-				return 'Tüm ürünlerde %50 indirim ve %100 pamuk tişörtler.';
-			}
-		};
-
-		$reflection = new \ReflectionClass( $ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $ability, array( 'content' => 'Tüm ürünlerde %50 indirim.' ) );
-
-		$this->assertSame( 'Tüm ürünlerde %50 indirim ve %100 pamuk tişörtler.', $result );
-	}
-
-	/**
-	 * Test that execute_callback() returns an error when the excerpt is empty once quotes and markup are removed.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @dataProvider data_empty_model_outputs
-	 *
-	 * @param string $model_output The text returned by the model.
-	 */
-	public function test_execute_callback_returns_error_for_empty_excerpt( string $model_output ): void {
-		$ability = new class(
-			'ai/excerpt-generation',
-			array(
-				'label'       => 'Excerpt Generation',
-				'description' => 'Test',
-			)
-		) extends Excerpt_Generation {
-			/**
-			 * The text the fake model returns.
-			 *
-			 * @var string
-			 */
-			public $model_output = '';
-
-			protected function generate_excerpt( string $content, $context ) {
-				return $this->model_output;
-			}
-		};
-
-		$ability->model_output = $model_output;
-
-		$reflection = new \ReflectionClass( $ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $ability, array( 'content' => 'This is test content for excerpt generation.' ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'no_results', $result->get_error_code() );
-	}
-
-	/**
-	 * Data provider for test_execute_callback_returns_error_for_empty_excerpt().
-	 *
-	 * @return array<string, array{0: string}>
-	 */
-	public function data_empty_model_outputs(): array {
-		return array(
-			'empty string'  => array( '' ),
-			'double quotes' => array( '""' ),
-			'single quote'  => array( "'" ),
-			'markup only'   => array( '<p></p>' ),
-			'whitespace'    => array( " \n " ),
-		);
 	}
 }

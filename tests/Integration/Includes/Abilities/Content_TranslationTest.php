@@ -104,11 +104,11 @@ class Content_TranslationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability's definition: guideline categories, category, schemas, system instruction and meta.
+	 * Test the ability's definition, input validation, the unsupported-model error and that rgb() colors survive.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_ability_definition(): void {
+	public function test_ability_definition_validation_and_output(): void {
 		// guideline_categories() returns site, copy, and additional.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'guideline_categories' );
@@ -220,14 +220,7 @@ class Content_TranslationTest extends WP_UnitTestCase {
 		$this->assertIsArray( $meta, 'Meta should be an array' );
 		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
 		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
-	}
 
-	/**
-	 * Test that execute_callback() rejects missing, empty or too-short content and an invalid target language.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_execute_callback_validates_input(): void {
 		// execute_callback() returns error when content is missing.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'execute_callback' );
@@ -277,6 +270,49 @@ class Content_TranslationTest extends WP_UnitTestCase {
 			$result->get_error_code(),
 			'Error code should be invalid_target_language'
 		);
+
+		// generate_translated_content() returns a WP_Error when no supported model is available, as in the test environment.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'generate_translated_content' );
+		$method->setAccessible( true );
+
+		$result = $method->invoke(
+			$this->ability,
+			'<content>Test content to translate.</content>',
+			'French'
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertEquals( 'unsupported_model', $result->get_error_code(), 'Error code should be unsupported_model' );
+
+		// execute_callback() keeps rgb() and rgba() colors in the translated content.
+		$ability = new class(
+			'ai/content-translation',
+			array(
+				'label'       => 'Content Translation',
+				'description' => 'Test',
+			)
+		) extends Content_Translation {
+			protected function generate_translated_content( string $prompt, string $language ) {
+				return '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-vivid-red-color">tomates vermelhos</mark>';
+			}
+		};
+
+		$method = ( new \ReflectionClass( $ability ) )->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$processor = new \WP_HTML_Tag_Processor(
+			$method->invoke(
+				$ability,
+				array(
+					'content'         => '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-vivid-red-color">red tomatoes</mark>',
+					'target_language' => 'pt-br',
+				)
+			)
+		);
+		$processor->next_tag();
+
+		$this->assertSame( 'background-color:rgba(0, 0, 0, 0)', $processor->get_attribute( 'style' ) );
 	}
 
 	/**
@@ -455,63 +491,5 @@ class Content_TranslationTest extends WP_UnitTestCase {
 		);
 
 		unregister_post_type( 'test_no_rest' );
-	}
-
-	/**
-	 * Test that generate_translated_content() returns WP_Error when no supported model is available.
-	 *
-	 * This is the expected out-of-the-box result in the test environment, where no
-	 * AI provider/model is configured.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_generate_translated_content_returns_wp_error_when_no_supported_model_is_available(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_translated_content' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke(
-			$this->ability,
-			'<content>Test content to translate.</content>',
-			'French'
-		);
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'unsupported_model', $result->get_error_code(), 'Error code should be unsupported_model' );
-	}
-
-	/**
-	 * Test that execute_callback() keeps `rgb()` and `rgba()` colors in the translated content.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_execute_callback_keeps_rgb_colors(): void {
-		$ability = new class(
-			'ai/content-translation',
-			array(
-				'label'       => 'Content Translation',
-				'description' => 'Test',
-			)
-		) extends Content_Translation {
-			protected function generate_translated_content( string $prompt, string $language ) {
-				return '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-vivid-red-color">tomates vermelhos</mark>';
-			}
-		};
-
-		$method = ( new \ReflectionClass( $ability ) )->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$processor = new \WP_HTML_Tag_Processor(
-			$method->invoke(
-				$ability,
-				array(
-					'content'         => '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-vivid-red-color">red tomatoes</mark>',
-					'target_language' => 'pt-br',
-				)
-			)
-		);
-		$processor->next_tag();
-
-		$this->assertSame( 'background-color:rgba(0, 0, 0, 0)', $processor->get_attribute( 'style' ) );
 	}
 }

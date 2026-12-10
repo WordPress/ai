@@ -285,11 +285,12 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability's definition: guideline categories, category, schemas, meta and system instruction.
+	 * Test the ability's definition and that execute_callback() sanitizes image_url and returns a non-decorative result.
 	 *
 	 * @since 0.3.0
 	 */
-	public function test_ability_definition() {
+	public function test_ability_definition_and_generated_alt_text(): void {
+		// Definition: guideline categories, category, schemas, meta and system instruction.
 		$this->assertSame( array( 'site', 'images' ), $this->call_method( 'guideline_categories' ), 'Guideline categories should be site and images' );
 		$this->assertEquals( 'ai-experiments', $this->call_method( 'category' ), 'Category should be ai-experiments' );
 
@@ -328,6 +329,19 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		$system_instruction = $this->ability->get_system_instruction( 'alt-text-system-instruction.php' );
 		$this->assertIsString( $system_instruction, 'System instruction should be a string' );
 		$this->assertNotEmpty( $system_instruction, 'System instruction should not be empty' );
+
+		// execute_callback() sanitizes image_url and returns a non-decorative result.
+		$ability = new Testable_Alt_Text_Generation( 'A person writing in a notebook' );
+
+		$result = $this->call_method( 'execute_callback', array( array( 'image_url' => ' data:image/png;base64,dGVzdA== ' ) ), $ability );
+
+		$args = $ability->get_last_image_reference_args();
+		$this->assertSame( 'data:image/png;base64,dGVzdA==', $args['image_url'], 'image_url should be sanitized before image resolution.' );
+
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertSame( 'A person writing in a notebook', $result['alt_text'], 'Alt text should be returned.' );
+		$this->assertArrayHasKey( 'is_decorative', $result, 'Result should include is_decorative.' );
+		$this->assertFalse( $result['is_decorative'], 'Non-decorative generated alt text should return is_decorative as false.' );
 	}
 
 	/**
@@ -380,25 +394,6 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		$result = $this->call_method( 'execute_callback', array( array( 'attachment_id' => $attachment_id ) ) );
 		$this->assertInstanceOf( WP_Error::class, $result, 'A non-image attachment should return a WP_Error' );
 		$this->assertEquals( 'not_an_image', $result->get_error_code(), 'Error code should be not_an_image' );
-	}
-
-	/**
-	 * Test that execute_callback() sanitizes image_url and returns a non-decorative result.
-	 *
-	 * @since 1.0.2
-	 */
-	public function test_execute_callback_with_generated_alt_text(): void {
-		$ability = new Testable_Alt_Text_Generation( 'A person writing in a notebook' );
-
-		$result = $this->call_method( 'execute_callback', array( array( 'image_url' => ' data:image/png;base64,dGVzdA== ' ) ), $ability );
-
-		$args = $ability->get_last_image_reference_args();
-		$this->assertSame( 'data:image/png;base64,dGVzdA==', $args['image_url'], 'image_url should be sanitized before image resolution.' );
-
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertSame( 'A person writing in a notebook', $result['alt_text'], 'Alt text should be returned.' );
-		$this->assertArrayHasKey( 'is_decorative', $result, 'Result should include is_decorative.' );
-		$this->assertFalse( $result['is_decorative'], 'Non-decorative generated alt text should return is_decorative as false.' );
 	}
 
 	/**
@@ -512,11 +507,12 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test is_public_ip() for non-public, public, IPv6 and site addresses.
+	 * Test the address, remote URL and data URI checks that guard image fetching.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_is_public_ip(): void {
+	public function test_address_url_and_data_uri_validation(): void {
+		// is_public_ip() for non-public, public, IPv6 and site addresses.
 		$ability = new Fetch_Testable_Alt_Text_Generation();
 
 		$non_public = array(
@@ -563,16 +559,8 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		remove_filter( 'home_url', $as_ip_host );
 
 		$this->assertFalse( $allowed, 'An address the site itself answers on should not pass as a third-party address.' );
-	}
 
-	/**
-	 * Test addresses_are_requestable() for private, mixed, unresolved and filter-allowed hosts.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_addresses_are_requestable(): void {
-		$ability = new Fetch_Testable_Alt_Text_Generation();
-
+		// addresses_are_requestable() for private, mixed, unresolved and filter-allowed hosts.
 		$this->assertFalse(
 			$ability->public_addresses_are_requestable( array( '169.254.169.254' ), 'metadata.example.com', 'https://metadata.example.com/a.png' ),
 			'A host resolving to the cloud metadata address should be rejected.'
@@ -591,16 +579,8 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		remove_filter( 'http_request_host_is_external', '__return_true' );
 
 		$this->assertTrue( $allowed, 'Sites opting an internal host in should keep working.' );
-	}
 
-	/**
-	 * Test that validate_remote_image_url() rejects unsafe URLs and allows the site's own host.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_validate_remote_image_url(): void {
-		$ability = new Fetch_Testable_Alt_Text_Generation();
-
+		// validate_remote_image_url() rejects unsafe URLs and allows the site's own host.
 		$disallowed = array(
 			'loopback literal'     => 'http://127.0.0.1/image.png',
 			'metadata literal'     => 'http://169.254.169.254/latest/meta-data/iam/security-credentials/',
@@ -628,16 +608,8 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 			$ability->public_validate_remote_image_url( home_url( '/wp-content/uploads/image.png' ) ),
 			"The site's own host should remain fetchable and exempt from pinning."
 		);
-	}
 
-	/**
-	 * Test that validate_image_data_uri() accepts supported image types and rejects the rest.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_validate_image_data_uri(): void {
-		$ability = new Fetch_Testable_Alt_Text_Generation();
-
+		// validate_image_data_uri() accepts supported image types and rejects the rest.
 		$disallowed = array(
 			'data:text/html;base64,PHNjcmlwdD5hbGVydCgxKTwvc2NyaXB0Pg==',
 			'data:application/pdf;base64,JVBERi0xLjQK',
@@ -658,16 +630,8 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 			$ability->public_validate_image_data_uri( 'data:image/png;base64,' . base64_encode( $this->get_png_bytes() ) ),
 			'A PNG data URI should be accepted.'
 		);
-	}
 
-	/**
-	 * Test that file_to_data_uri() sniffs the media type from the contents, not the file name.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_file_to_data_uri_sniffs_contents(): void {
-		$ability = new Fetch_Testable_Alt_Text_Generation();
-
+		// file_to_data_uri() sniffs the media type from the contents, not the file name.
 		// An image extension on a file that is not an image must not be believed.
 		$fake = get_temp_dir() . 'wpai-fake-' . wp_generate_password( 8, false ) . '.png';
 		file_put_contents( $fake, 'DB_PASSWORD=hunter2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.

@@ -142,11 +142,12 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the ability's definition: category, meta, schemas and system instruction.
+	 * Test the ability's definition, execute_callback() content validation and its handling of model output.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_ability_definition() {
+	public function test_ability_definition_and_execute_callback(): void {
+		// Definition: category, meta, schemas and system instruction.
 		$this->assertEquals( 'ai-experiments', $this->call_method( $this->ability, 'category' ), 'Category should be ai-experiments' );
 
 		$meta = $this->call_method( $this->ability, 'meta' );
@@ -177,6 +178,60 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 		$instruction = $this->call_method( $this->ability, 'get_system_instruction', array( 'system-instruction.php' ) );
 		$this->assertIsString( $instruction, 'System instruction should be a string' );
 		$this->assertStringContainsString( 'List View labels', $instruction, 'System instruction should describe List View labels' );
+
+		// Content validation, including the filtered minimum length.
+		$result = $this->call_method( $this->ability, 'execute_callback', array( array() ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Missing content should return a WP_Error' );
+		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code for missing content' );
+
+		$result = $this->call_method( $this->ability, 'execute_callback', array( array( 'content' => '   ' ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Whitespace content should return a WP_Error' );
+		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code for whitespace content' );
+
+		$result = $this->call_method( $this->ability, 'execute_callback', array( array( 'content' => 'Short content' ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Short content should return a WP_Error' );
+		$this->assertEquals( 'content_too_short', $result->get_error_code(), 'Error code for short content' );
+
+		$this->testable_ability->mock_response = 'Short Label';
+
+		$filter = static function () {
+			return 10;
+		};
+		add_filter( 'wpai_min_content_length', $filter );
+		$result = $this->call_method( $this->testable_ability, 'execute_callback', array( array( 'content' => 'Valid length' ) ) );
+		remove_filter( 'wpai_min_content_length', $filter );
+
+		$this->assertEquals( 'Short Label', $result, 'A filtered minimum length should allow shorter content' );
+
+		// Empty, failed, HTML and percent-sign model responses.
+		$input = array( array( 'content' => 'This section contains multiple client reviews and customer feedback.' ) );
+
+		$this->testable_ability->mock_response = '';
+		$result                                = $this->call_method( $this->testable_ability, 'execute_callback', $input );
+		$this->assertInstanceOf( WP_Error::class, $result, 'An empty response should return a WP_Error' );
+		$this->assertEquals( 'no_results', $result->get_error_code(), 'Error code for an empty response' );
+
+		$this->testable_ability->mock_response = new WP_Error( 'provider_error', 'Failed to reach AI provider.' );
+		$result                                = $this->call_method( $this->testable_ability, 'execute_callback', $input );
+		$this->assertInstanceOf( WP_Error::class, $result, 'A provider error should be forwarded' );
+		$this->assertEquals( 'provider_error', $result->get_error_code(), 'The provider error code should be forwarded' );
+		$this->assertEquals( 'Failed to reach AI provider.', $result->get_error_message(), 'The provider error message should be forwarded' );
+
+		$this->testable_ability->mock_response = '"<strong>Pricing Table</strong>"';
+		$result                                = $this->call_method(
+			$this->testable_ability,
+			'execute_callback',
+			array( array( 'content' => 'This section lists our product pricing, monthly tiers, and discount details.' ) )
+		);
+		$this->assertEquals( 'Pricing Table', $result, 'HTML tags and quotes should be stripped' );
+
+		$this->testable_ability->mock_response = '"%50 İndirimli Ürünler"';
+		$result                                = $this->call_method(
+			$this->testable_ability,
+			'execute_callback',
+			array( array( 'content' => 'Tüm ürünlerde %50 indirim, sezon sonuna kadar geçerli.' ) )
+		);
+		$this->assertSame( '%50 İndirimli Ürünler', $result, 'Percent signs should be kept' );
 	}
 
 	/**
@@ -238,36 +293,6 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test execute_callback() content validation, including the filtered minimum length.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_validates_content() {
-		$result = $this->call_method( $this->ability, 'execute_callback', array( array() ) );
-		$this->assertInstanceOf( WP_Error::class, $result, 'Missing content should return a WP_Error' );
-		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code for missing content' );
-
-		$result = $this->call_method( $this->ability, 'execute_callback', array( array( 'content' => '   ' ) ) );
-		$this->assertInstanceOf( WP_Error::class, $result, 'Whitespace content should return a WP_Error' );
-		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code for whitespace content' );
-
-		$result = $this->call_method( $this->ability, 'execute_callback', array( array( 'content' => 'Short content' ) ) );
-		$this->assertInstanceOf( WP_Error::class, $result, 'Short content should return a WP_Error' );
-		$this->assertEquals( 'content_too_short', $result->get_error_code(), 'Error code for short content' );
-
-		$this->testable_ability->mock_response = 'Short Label';
-
-		$filter = static function () {
-			return 10;
-		};
-		add_filter( 'wpai_min_content_length', $filter );
-		$result = $this->call_method( $this->testable_ability, 'execute_callback', array( array( 'content' => 'Valid length' ) ) );
-		remove_filter( 'wpai_min_content_length', $filter );
-
-		$this->assertEquals( 'Short Label', $result, 'A filtered minimum length should allow shorter content' );
-	}
-
-	/**
 	 * Test the prompt execute_callback() builds, with and without document context.
 	 *
 	 * @since 1.5.0
@@ -322,47 +347,12 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test how execute_callback() handles empty, failed, HTML and percent-sign responses.
+	 * Test that get_prompt_builder() honors model support and generate_label() returns the builder's text.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_execute_callback_handles_model_output() {
-		$input = array( array( 'content' => 'This section contains multiple client reviews and customer feedback.' ) );
-
-		$this->testable_ability->mock_response = '';
-		$result                                = $this->call_method( $this->testable_ability, 'execute_callback', $input );
-		$this->assertInstanceOf( WP_Error::class, $result, 'An empty response should return a WP_Error' );
-		$this->assertEquals( 'no_results', $result->get_error_code(), 'Error code for an empty response' );
-
-		$this->testable_ability->mock_response = new WP_Error( 'provider_error', 'Failed to reach AI provider.' );
-		$result                                = $this->call_method( $this->testable_ability, 'execute_callback', $input );
-		$this->assertInstanceOf( WP_Error::class, $result, 'A provider error should be forwarded' );
-		$this->assertEquals( 'provider_error', $result->get_error_code(), 'The provider error code should be forwarded' );
-		$this->assertEquals( 'Failed to reach AI provider.', $result->get_error_message(), 'The provider error message should be forwarded' );
-
-		$this->testable_ability->mock_response = '"<strong>Pricing Table</strong>"';
-		$result                                = $this->call_method(
-			$this->testable_ability,
-			'execute_callback',
-			array( array( 'content' => 'This section lists our product pricing, monthly tiers, and discount details.' ) )
-		);
-		$this->assertEquals( 'Pricing Table', $result, 'HTML tags and quotes should be stripped' );
-
-		$this->testable_ability->mock_response = '"%50 İndirimli Ürünler"';
-		$result                                = $this->call_method(
-			$this->testable_ability,
-			'execute_callback',
-			array( array( 'content' => 'Tüm ürünlerde %50 indirim, sezon sonuna kadar geçerli.' ) )
-		);
-		$this->assertSame( '%50 İndirimli Ürünler', $result, 'Percent signs should be kept' );
-	}
-
-	/**
-	 * Test that get_prompt_builder() and generate_label() honor model support.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_prompt_builder_requires_supported_model() {
+	public function test_prompt_builder_and_generate_label(): void {
+		// get_prompt_builder() and generate_label() honor model support.
 		$unsupported = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
 			->disableOriginalConstructor()
 			->addMethods( array( 'is_supported_for_text_generation' ) )
@@ -409,14 +399,8 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 		remove_all_filters( 'wpai_block_container_label_generation_prompt_builder' );
 
 		$this->assertSame( $supported, $result, 'A supported builder should be returned' );
-	}
 
-	/**
-	 * Test that generate_label() and the real execute_callback() return the builder's text.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_generate_label_with_mock_builder() {
+		// generate_label() and the real execute_callback() return the builder's text.
 		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
 			->disableOriginalConstructor()
 			->addMethods( array( 'is_supported_for_text_generation', 'generate_text' ) )
