@@ -199,16 +199,21 @@ class Speech_Generator {
 		$config = get_feature_developer_model_config( Job_Manager::FEATURE_ID );
 
 		if ( ! empty( $config['provider'] ) && ! empty( $config['model'] ) ) {
-			$prompt_builder->using_model(
-				AiClient::defaultRegistry()->getProviderModel( $config['provider'], $config['model'] )
-			);
-		} else {
-			if ( ! empty( $config['provider'] ) ) {
-				$prompt_builder->using_provider( $config['provider'] );
+			try {
+				return $prompt_builder->using_model(
+					AiClient::defaultRegistry()->getProviderModel( $config['provider'], $config['model'] )
+				);
+			} catch ( \Throwable $e ) {
+				// Saved model unavailable: fall through and keep the saved provider.
+				unset( $e );
 			}
-
-			$prompt_builder->using_model_preference( ...get_preferred_speech_models() );
 		}
+
+		if ( ! empty( $config['provider'] ) ) {
+			$prompt_builder->using_provider( $config['provider'] );
+		}
+
+		$prompt_builder->using_model_preference( ...get_preferred_speech_models() );
 
 		return $prompt_builder;
 	}
