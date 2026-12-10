@@ -73,6 +73,10 @@ class SEO_Integration {
 				'file'     => 'autodescription/autodescription.php',
 				'meta_key' => '_genesis_description',
 			),
+			'seoward'           => array(
+				'file'     => 'seoward/seoward.php',
+				'meta_key' => '_seoward_description',
+			),
 		);
 
 		/**

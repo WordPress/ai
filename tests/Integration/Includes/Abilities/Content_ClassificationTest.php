@@ -91,7 +91,6 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
-		remove_all_filters( 'wpai_content_classification_content' );
 		remove_all_filters( 'wpai_content_classification_suggestions' );
 		remove_all_filters( 'wpai_content_classification_min_confidence' );
 		remove_all_filters( 'wpai_content_classification_available_terms' );
