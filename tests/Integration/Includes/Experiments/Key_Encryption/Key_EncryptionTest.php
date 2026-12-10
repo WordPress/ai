@@ -420,21 +420,30 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests Key_Encryption preloaded options and register method, that ensure_secrets_api is
-	 * safely callable multiple times and leaves the store, keyring and provider overrides to
-	 * a `secrets.php` drop-in, and that the vendored Secrets API stands down when core
-	 * provides it.
+	 * Tests Key_Encryption preloaded options and register method, and that ensure_secrets_api
+	 * is safely callable multiple times and leaves the store, keyring and provider overrides
+	 * to a `secrets.php` drop-in.
 	 *
 	 * @since 1.5.0
 	 */
 	public function test_experiment_and_secrets_api_loading(): void {
 		// Tests Key_Encryption preloaded options and register method.
 		$this->assertSame( array( Key_Encryption::RESUME_MIGRATION_OPTION ), $this->experiment->get_preloaded_options() );
+
+		// Clear what register() wires so the assertions below prove it re-adds them. The
+		// test case restores all hooks in tearDown, so nothing leaks into later tests.
+		$bridge = Key_Encryption::get_bridge();
+		remove_filter( 'pre_update_option_' . self::SETTING_NAME, array( $bridge, 'on_write' ), 10 );
+		remove_filter( 'option_' . self::SETTING_NAME, array( $bridge, 'on_read' ), 10 );
+		remove_action( 'admin_notices', array( Key_Encryption::class, 'render_unavailable_notice' ) );
+
 		$this->experiment->register();
-		$this->assertTrue( Key_Encryption::get_bridge()->is_secrets_manager_available() );
+		$this->assertTrue( $bridge->is_secrets_manager_available() );
+		$this->assertSame( 10, has_filter( 'pre_update_option_' . self::SETTING_NAME, array( $bridge, 'on_write' ) ) );
+		$this->assertSame( 10, has_filter( 'option_' . self::SETTING_NAME, array( $bridge, 'on_read' ) ) );
+		$this->assertSame( 10, has_action( 'admin_notices', array( Key_Encryption::class, 'render_unavailable_notice' ) ) );
 
 		// Tests ensure_secrets_api is safely callable multiple times.
-		$bridge = Key_Encryption::get_bridge();
 		$bridge->ensure_secrets_api();
 		$bridge->ensure_secrets_api();
 		$this->assertTrue( function_exists( 'wp_get_secret' ), 'The Secrets API should be loaded.' );
@@ -445,8 +454,17 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'wp_secrets_provider', $GLOBALS );
 		$this->assertFalse( class_exists( 'Secrets_API_Prototype_Fallback_Store', false ) );
 		$this->assertFalse( class_exists( 'Secrets_API_Migrator', false ) );
+	}
 
-		// Tests that the vendored Secrets API stands down when core provides it.
+	/**
+	 * Tests that the vendored Secrets API stands down when core provides it.
+	 *
+	 * Kept separate because it skips on WordPress versions without core's Secrets API, and
+	 * PHPUnit discards the coverage of a skipped test.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_vendored_secrets_api_stands_down_on_core(): void {
 		if ( ! file_exists( ABSPATH . WPINC . '/secrets.php' ) ) {
 			$this->markTestSkipped( 'This WordPress version does not include the Secrets API.' );
 		}
