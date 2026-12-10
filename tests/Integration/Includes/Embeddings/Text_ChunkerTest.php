@@ -48,17 +48,19 @@ class Text_ChunkerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that an invalid size or overlap is rejected.
 	 *
+	 * The constructor is pure, so the cases run in one test with a per-case message.
+	 *
 	 * @since 1.5.0
-	 *
-	 * @dataProvider data_invalid_sizes
-	 *
-	 * @param int $size    Chunk size.
-	 * @param int $overlap Chunk overlap.
 	 */
-	public function test_rejects_invalid_sizes( int $size, int $overlap ): void {
-		$this->expectException( InvalidArgumentException::class );
-
-		new Text_Chunker( $size, $overlap );
+	public function test_rejects_invalid_sizes(): void {
+		foreach ( $this->data_invalid_sizes() as $name => [ $size, $overlap ] ) {
+			try {
+				new Text_Chunker( $size, $overlap );
+				$this->fail( "{$name}: expected InvalidArgumentException." );
+			} catch ( InvalidArgumentException $e ) {
+				$this->addToAssertionCount( 1 );
+			}
+		}
 	}
 
 	/**

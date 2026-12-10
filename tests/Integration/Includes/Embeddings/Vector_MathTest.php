@@ -155,21 +155,26 @@ class Vector_MathTest extends WP_UnitTestCase {
 	/**
 	 * Tests that invalid operands are rejected.
 	 *
+	 * The arithmetic is pure, so the cases run in one test with a per-case message.
+	 *
 	 * @since 1.4.0
-	 *
-	 * @dataProvider data_invalid_operations
-	 *
-	 * @param callable    $operation       Operation expected to throw.
-	 * @param string|null $message_pattern Optional. Pattern the exception message must match. Default null.
 	 */
-	public function test_rejects_invalid_operands( callable $operation, ?string $message_pattern = null ): void {
-		$this->expectException( InvalidArgumentException::class );
+	public function test_rejects_invalid_operands(): void {
+		foreach ( $this->data_invalid_operations() as $name => $case ) {
+			$operation       = $case[0];
+			$message_pattern = $case[1] ?? null;
 
-		if ( null !== $message_pattern ) {
-			$this->expectExceptionMessageMatches( $message_pattern );
+			try {
+				$operation();
+				$this->fail( "{$name}: expected InvalidArgumentException." );
+			} catch ( InvalidArgumentException $e ) {
+				if ( null === $message_pattern ) {
+					$this->addToAssertionCount( 1 );
+				} else {
+					$this->assertMatchesRegularExpression( $message_pattern, $e->getMessage(), $name );
+				}
+			}
 		}
-
-		$operation();
 	}
 
 	/**

@@ -59,16 +59,19 @@ class Embedding_RecordTest extends WP_UnitTestCase {
 	/**
 	 * Tests that invalid identity fields and vectors are rejected.
 	 *
+	 * The constructor is pure, so the cases run in one test with a per-case message.
+	 *
 	 * @since 1.4.0
-	 *
-	 * @dataProvider data_invalid_records
-	 *
-	 * @param array<int, mixed> $args Constructor arguments.
 	 */
-	public function test_rejects_invalid_input( array $args ): void {
-		$this->expectException( InvalidArgumentException::class );
-
-		new Embedding_Record( ...$args );
+	public function test_rejects_invalid_input(): void {
+		foreach ( $this->data_invalid_records() as $name => [ $args ] ) {
+			try {
+				new Embedding_Record( ...$args );
+				$this->fail( "{$name}: expected InvalidArgumentException." );
+			} catch ( InvalidArgumentException $e ) {
+				$this->addToAssertionCount( 1 );
+			}
+		}
 	}
 
 	/**

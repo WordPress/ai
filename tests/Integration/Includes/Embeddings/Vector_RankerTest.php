@@ -122,24 +122,23 @@ class Vector_RankerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that invalid ranking input is rejected.
 	 *
+	 * Ranking is pure, so the cases run in one test with a per-case message.
+	 *
 	 * @since 1.4.0
-	 *
-	 * @dataProvider data_invalid_rankings
-	 *
-	 * @param list<float>                     $query           Query vector.
-	 * @param array<int|string, mixed>|null   $candidates      Candidates, or null for the standard set.
-	 * @param string                          $metric          Metric.
-	 * @param int|null                        $limit           Limit.
-	 * @param string|null                     $message_pattern Pattern the exception message must match, or null.
 	 */
-	public function test_rank_rejects_invalid_input( array $query, ?array $candidates, string $metric, ?int $limit, ?string $message_pattern ): void {
-		$this->expectException( InvalidArgumentException::class );
-
-		if ( null !== $message_pattern ) {
-			$this->expectExceptionMessageMatches( $message_pattern );
+	public function test_rank_rejects_invalid_input(): void {
+		foreach ( $this->data_invalid_rankings() as $name => [ $query, $candidates, $metric, $limit, $message_pattern ] ) {
+			try {
+				Vector_Ranker::rank( $query, $candidates ?? $this->candidates(), $metric, $limit );
+				$this->fail( "{$name}: expected InvalidArgumentException." );
+			} catch ( InvalidArgumentException $e ) {
+				if ( null === $message_pattern ) {
+					$this->addToAssertionCount( 1 );
+				} else {
+					$this->assertMatchesRegularExpression( $message_pattern, $e->getMessage(), $name );
+				}
+			}
 		}
-
-		Vector_Ranker::rank( $query, $candidates ?? $this->candidates(), $metric, $limit );
 	}
 
 	/**

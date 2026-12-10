@@ -57,21 +57,26 @@ class Vector_CodecTest extends WP_UnitTestCase {
 	 * them, but they round to `INF` on the way into four bytes. The write used to report success and
 	 * the row was then unreadable on every subsequent read.
 	 *
+	 * The codec is pure, so the cases run in one test with a per-case message.
+	 *
 	 * @since 1.4.0
-	 *
-	 * @dataProvider data_invalid_input
-	 *
-	 * @param callable    $operation Operation expected to throw.
-	 * @param string|null $message   Optional. Substring the exception message must contain. Default null.
 	 */
-	public function test_rejects_invalid_input( callable $operation, ?string $message = null ): void {
-		$this->expectException( InvalidArgumentException::class );
+	public function test_rejects_invalid_input(): void {
+		foreach ( $this->data_invalid_input() as $name => $case ) {
+			$operation = $case[0];
+			$message   = $case[1] ?? null;
 
-		if ( null !== $message ) {
-			$this->expectExceptionMessage( $message );
+			try {
+				$operation();
+				$this->fail( "{$name}: expected InvalidArgumentException." );
+			} catch ( InvalidArgumentException $e ) {
+				if ( null === $message ) {
+					$this->addToAssertionCount( 1 );
+				} else {
+					$this->assertStringContainsString( $message, $e->getMessage(), $name );
+				}
+			}
 		}
-
-		$operation();
 	}
 
 	/**

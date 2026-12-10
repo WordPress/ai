@@ -8,7 +8,6 @@
 namespace WordPress\AI\Tests\Integration\Includes\Embeddings\Sync;
 
 use RuntimeException;
-use Throwable;
 use WP_UnitTestCase;
 use WordPress\AI\Embeddings\Sync\Embedding_Client;
 use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
@@ -39,15 +38,14 @@ class Embedding_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Tests the classification table from the spec (§9).
 	 *
+	 * `classify()` is a pure function, so the cases run in one test with a per-case message.
+	 *
 	 * @since 1.5.0
-	 *
-	 * @dataProvider data_classification
-	 *
-	 * @param \Throwable $error    The SDK failure.
-	 * @param string     $expected The expected class.
 	 */
-	public function test_classify( Throwable $error, string $expected ): void {
-		$this->assertSame( $expected, Embedding_Client::classify( $error ) );
+	public function test_classify(): void {
+		foreach ( $this->data_classification() as $name => [ $error, $expected ] ) {
+			$this->assertSame( $expected, Embedding_Client::classify( $error ), $name );
+		}
 	}
 
 	/**
