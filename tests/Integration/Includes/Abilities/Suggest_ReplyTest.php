@@ -299,6 +299,7 @@ class Suggest_ReplyTest extends WP_UnitTestCase {
 			'password-protected post'   => array( array( 'post_password' => 'hunter2' ), false ),
 			'draft post'                => array( array( 'post_status' => 'draft' ), false ),
 			'private post'              => array( array( 'post_status' => 'private' ), false ),
+			'pending post'              => array( array( 'post_status' => 'pending' ), false ),
 			'non-viewable post type'    => array( array( 'post_type' => 'wpai_internal_memo' ), false ),
 			'private post, filter true' => array( array( 'post_status' => 'private' ), true, true ),
 		);
