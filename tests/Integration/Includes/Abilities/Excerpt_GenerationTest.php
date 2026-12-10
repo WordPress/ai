@@ -244,10 +244,11 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 		$method->setAccessible( true );
 
 		$empty_outputs = array(
-			'empty string' => '',
-			'quotes only'  => '""',
-			'markup only'  => '<p></p>',
-			'whitespace'   => " \n ",
+			'empty string'  => '',
+			'double quotes' => '""',
+			'single quote'  => "'",
+			'markup only'   => '<p></p>',
+			'whitespace'    => " \n ",
 		);
 
 		foreach ( $empty_outputs as $label => $model_output ) {
