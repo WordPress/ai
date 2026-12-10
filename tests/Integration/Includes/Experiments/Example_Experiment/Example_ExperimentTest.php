@@ -88,6 +88,13 @@ class Example_ExperimentTest extends WP_UnitTestCase {
 	 * @since 0.1.0
 	 */
 	public function test_add_footer_content_for_logged_in_users_only() {
+		// WP 6.9.1 added a check that fires _doing_it_wrong() when a script has
+		// unregistered deps. wp-edit-post depends on postbox, which is not registered
+		// in the test environment, so register a stub to silence the notice. It must
+		// be registered before the first wp_footer below, because the logged-out step
+		// prints the footer scripts too.
+		wp_register_script( 'postbox', '' );
+
 		$this->logOut();
 
 		$this->setExpectedDeprecated( 'the_block_template_skip_link' );
@@ -99,11 +106,6 @@ class Example_ExperimentTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<!-- Example Experiment: AI Plugin Active -->', $footer_content, 'Logged-out users get no footer content.' );
 
 		$this->logInAsAdmin();
-
-		// WP 6.9.1 added a check that fires _doing_it_wrong() when a script has
-		// unregistered deps. wp-edit-post depends on postbox, which is not registered
-		// in the test environment, so register a stub to silence the notice.
-		wp_register_script( 'postbox', '' );
 
 		ob_start();
 		do_action( 'wp_footer' );
