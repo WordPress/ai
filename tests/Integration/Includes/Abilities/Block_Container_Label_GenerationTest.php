@@ -142,49 +142,19 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that category() returns the correct category.
+	 * Test the ability's definition: category, meta, schemas and system instruction.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_category_returns_correct_category() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'category' );
-		$method->setAccessible( true );
+	public function test_ability_definition() {
+		$this->assertEquals( 'ai-experiments', $this->call_method( $this->ability, 'category' ), 'Category should be ai-experiments' );
 
-		$result = $method->invoke( $this->ability );
-
-		$this->assertEquals( 'ai-experiments', $result, 'Category should be ai-experiments' );
-	}
-
-	/**
-	 * Test that meta() returns the expected meta structure.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_meta_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'meta' );
-		$method->setAccessible( true );
-
-		$meta = $method->invoke( $this->ability );
-
+		$meta = $this->call_method( $this->ability, 'meta' );
 		$this->assertIsArray( $meta, 'Meta should be an array' );
 		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
 		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
-	}
 
-	/**
-	 * Test that input_schema() returns the expected schema structure.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_input_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'input_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
+		$schema = $this->call_method( $this->ability, 'input_schema' );
 		$this->assertIsArray( $schema, 'Input schema should be an array' );
 		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
 		$this->assertArrayHasKey( 'required', $schema, 'Schema should have required' );
@@ -194,80 +164,27 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'post_id', $schema['properties'], 'Schema should have post_id property' );
 		$this->assertArrayHasKey( 'content', $schema['properties'], 'Schema should have content property' );
 		$this->assertArrayHasKey( 'document_context', $schema['properties'], 'Schema should have document_context property' );
-
-		// Verify post_id property.
 		$this->assertEquals( 'integer', $schema['properties']['post_id']['type'], 'post_id should be integer type' );
 		$this->assertEquals( 'absint', $schema['properties']['post_id']['sanitize_callback'], 'post_id should use absint' );
-
-		// Verify content property.
 		$this->assertEquals( 'string', $schema['properties']['content']['type'], 'Content should be string type' );
-
-		// Verify document_context property.
 		$this->assertEquals( 'string', $schema['properties']['document_context']['type'], 'document_context should be string type' );
-	}
 
-	/**
-	 * Test that output_schema() returns the expected schema structure.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_output_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'output_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
+		$schema = $this->call_method( $this->ability, 'output_schema' );
 		$this->assertIsArray( $schema, 'Output schema should be an array' );
 		$this->assertEquals( 'string', $schema['type'], 'Schema type should be string' );
 		$this->assertArrayHasKey( 'description', $schema, 'Schema should have description property' );
-	}
 
-	/**
-	 * Test that get_system_instruction() returns the system instruction.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_system_instruction_returns_system_instruction() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'get_system_instruction' );
-		$method->setAccessible( true );
-
-		$instruction = $method->invoke( $this->ability, 'system-instruction.php' );
-
+		$instruction = $this->call_method( $this->ability, 'get_system_instruction', array( 'system-instruction.php' ) );
 		$this->assertIsString( $instruction, 'System instruction should be a string' );
-		$this->assertStringContainsString( 'List View labels', $instruction );
+		$this->assertStringContainsString( 'List View labels', $instruction, 'System instruction should describe List View labels' );
 	}
 
 	/**
-	 * Test that permission_callback() returns error when post_id is missing.
+	 * Test permission_callback() for missing, nonexistent, non-REST and permitted posts.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_permission_callback_without_post_id() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'missing_post_id', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for logged out user.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_for_logged_out_user() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
+	public function test_permission_callback() {
 		$post_id = $this->factory->post->create(
 			array(
 				'post_content' => 'Test content',
@@ -276,92 +193,28 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 		);
 
 		wp_set_current_user( 0 );
+		$result = $this->call_method( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Logged-out users should be denied' );
+		$this->assertEquals( 'insufficient_permissions', $result->get_error_code(), 'Logged-out error code' );
 
-		$result = $method->invoke( $this->ability, array( 'post_id' => $post_id ) );
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
+		$result = $this->call_method( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Users without edit_post should be denied' );
+		$this->assertEquals( 'insufficient_permissions', $result->get_error_code(), 'Error code without edit_post' );
 
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'insufficient_permissions', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that permission_callback() returns true for user with edit_post capability on a specific post.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_with_post_id_and_edit_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create(
-			array(
-				'post_content' => 'Test content',
-				'post_status'  => 'publish',
-			)
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertTrue(
+			$this->call_method( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) ),
+			'Permission should be granted for user with edit_post capability'
 		);
 
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
+		$result = $this->call_method( $this->ability, 'permission_callback', array( array() ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'A missing post_id should be denied' );
+		$this->assertEquals( 'missing_post_id', $result->get_error_code(), 'Error code without post_id' );
 
-		$result = $method->invoke( $this->ability, array( 'post_id' => $post_id ) );
-
-		$this->assertTrue( $result, 'Permission should be granted for user with edit_post capability' );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for user without edit_post capability on a specific post.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_with_post_id_without_edit_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create(
-			array(
-				'post_content' => 'Test content',
-				'post_status'  => 'publish',
-			)
-		);
-
-		$user_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array( 'post_id' => $post_id ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'insufficient_permissions', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for non-existent post.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_with_nonexistent_post_id() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array( 'post_id' => 999999 ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'post_not_found', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that permission_callback() returns false for post type without show_in_rest.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_with_post_type_without_show_in_rest() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
+		$result = $this->call_method( $this->ability, 'permission_callback', array( array( 'post_id' => 999999 ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'A nonexistent post should be denied' );
+		$this->assertEquals( 'post_not_found', $result->get_error_code(), 'Error code for a nonexistent post' );
 
 		register_post_type(
 			'test_no_rest',
@@ -370,70 +223,37 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 				'show_in_rest' => false,
 			)
 		);
-
-		$post_id = $this->factory->post->create(
+		$no_rest_post = $this->factory->post->create(
 			array(
 				'post_content' => 'Test content',
 				'post_type'    => 'test_no_rest',
 				'post_status'  => 'publish',
 			)
 		);
-
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array( 'post_id' => $post_id ) );
-
-		$this->assertFalse( $result, 'Permission should be denied for post type without show_in_rest' );
-
+		$this->assertFalse(
+			$this->call_method( $this->ability, 'permission_callback', array( array( 'post_id' => $no_rest_post ) ) ),
+			'Permission should be denied for post type without show_in_rest'
+		);
 		unregister_post_type( 'test_no_rest' );
 	}
 
 	/**
-	 * Test that execute_callback() returns error when content is missing or empty.
+	 * Test execute_callback() content validation, including the filtered minimum length.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_execute_callback_without_content() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+	public function test_execute_callback_validates_content() {
+		$result = $this->call_method( $this->ability, 'execute_callback', array( array() ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Missing content should return a WP_Error' );
+		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code for missing content' );
 
-		$result_empty = $method->invoke( $this->ability, array() );
-		$this->assertInstanceOf( WP_Error::class, $result_empty );
-		$this->assertEquals( 'content_not_provided', $result_empty->get_error_code() );
+		$result = $this->call_method( $this->ability, 'execute_callback', array( array( 'content' => '   ' ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Whitespace content should return a WP_Error' );
+		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code for whitespace content' );
 
-		$result_whitespace = $method->invoke( $this->ability, array( 'content' => '   ' ) );
-		$this->assertInstanceOf( WP_Error::class, $result_whitespace );
-		$this->assertEquals( 'content_not_provided', $result_whitespace->get_error_code() );
-	}
-
-	/**
-	 * Test that execute_callback() returns error when content is below minimum length.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_with_content_too_short() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input  = array( 'content' => 'Short content' );
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'content_too_short', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that execute_callback() respects filtered minimum content length.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_with_filtered_min_content_length() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+		$result = $this->call_method( $this->ability, 'execute_callback', array( array( 'content' => 'Short content' ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Short content should return a WP_Error' );
+		$this->assertEquals( 'content_too_short', $result->get_error_code(), 'Error code for short content' );
 
 		$this->testable_ability->mock_response = 'Short Label';
 
@@ -441,68 +261,43 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 			return 10;
 		};
 		add_filter( 'wpai_min_content_length', $filter );
-
-		$input  = array( 'content' => 'Valid length' );
-		$result = $method->invoke( $this->testable_ability, $input );
-
+		$result = $this->call_method( $this->testable_ability, 'execute_callback', array( array( 'content' => 'Valid length' ) ) );
 		remove_filter( 'wpai_min_content_length', $filter );
 
-		$this->assertEquals( 'Short Label', $result );
+		$this->assertEquals( 'Short Label', $result, 'A filtered minimum length should allow shorter content' );
 	}
 
 	/**
-	 * Test that execute_callback() returns generated label on success.
+	 * Test the prompt execute_callback() builds, with and without document context.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_execute_callback_success() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
+	public function test_execute_callback_builds_prompt() {
 		$this->testable_ability->mock_response = 'Customer Testimonials';
-
-		$input  = array( 'content' => 'This section contains multiple client reviews and customer feedback.' );
-		$result = $method->invoke( $this->testable_ability, $input );
-
-		$this->assertEquals( 'Customer Testimonials', $result );
-		$this->assertStringContainsString( '<content>This section contains multiple client reviews and customer feedback.</content>', $this->testable_ability->last_prompt );
-	}
-
-	/**
-	 * Test that execute_callback() includes and escapes document_context in the prompt when provided.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_with_document_context() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+		$result                                = $this->call_method(
+			$this->testable_ability,
+			'execute_callback',
+			array( array( 'content' => 'This section contains multiple client reviews and customer feedback.' ) )
+		);
+		$this->assertEquals( 'Customer Testimonials', $result, 'The generated label should be returned' );
+		$this->assertStringContainsString( '<content>This section contains multiple client reviews and customer feedback.</content>', $this->testable_ability->last_prompt, 'The prompt should wrap the content' );
 
 		$this->testable_ability->mock_response = 'Hero Section';
-
-		$input  = array(
-			'content'          => 'Deploy code instantly. Ship faster than ever.',
-			'document_context' => "Title: Acme Landing Page\nSection 1 (Target): Deploy code <instantly>.\nSection 2: Features",
+		$result                                = $this->call_method(
+			$this->testable_ability,
+			'execute_callback',
+			array(
+				array(
+					'content'          => 'Deploy code instantly. Ship faster than ever.',
+					'document_context' => "Title: Acme Landing Page\nSection 1 (Target): Deploy code <instantly>.\nSection 2: Features",
+				),
+			)
 		);
-		$result = $method->invoke( $this->testable_ability, $input );
-
-		$this->assertEquals( 'Hero Section', $result );
-		$this->assertStringContainsString( '<document-context>', $this->testable_ability->last_prompt );
-		$this->assertStringContainsString( 'Title: Acme Landing Page', $this->testable_ability->last_prompt );
-		$this->assertStringContainsString( '&lt;instantly&gt;', $this->testable_ability->last_prompt );
-		$this->assertStringContainsString( '<content>Deploy code instantly. Ship faster than ever.</content>', $this->testable_ability->last_prompt );
-	}
-
-	/**
-	 * Test that execute_callback() omits document-context tag when document_context is not provided.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_without_document_context() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+		$this->assertEquals( 'Hero Section', $result, 'The label should be returned with document context' );
+		$this->assertStringContainsString( '<document-context>', $this->testable_ability->last_prompt, 'The prompt should include document context' );
+		$this->assertStringContainsString( 'Title: Acme Landing Page', $this->testable_ability->last_prompt, 'The prompt should include the context text' );
+		$this->assertStringContainsString( '&lt;instantly&gt;', $this->testable_ability->last_prompt, 'Document context should be escaped' );
+		$this->assertStringContainsString( '<content>Deploy code instantly. Ship faster than ever.</content>', $this->testable_ability->last_prompt, 'The prompt should include the content with context' );
 
 		$post_id = $this->factory->post->create(
 			array(
@@ -511,174 +306,117 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 				'post_status'  => 'publish',
 			)
 		);
-
-		$this->testable_ability->mock_response = 'Hero Section';
-
-		$input  = array(
-			'post_id' => $post_id,
-			'content' => 'Introduction and hero text for the page.',
+		$result  = $this->call_method(
+			$this->testable_ability,
+			'execute_callback',
+			array(
+				array(
+					'post_id' => $post_id,
+					'content' => 'Introduction and hero text for the page.',
+				),
+			)
 		);
-		$result = $method->invoke( $this->testable_ability, $input );
-
-		$this->assertEquals( 'Hero Section', $result );
-		$this->assertStringNotContainsString( '<document-context>', $this->testable_ability->last_prompt );
-		$this->assertStringContainsString( '<content>Introduction and hero text for the page.</content>', $this->testable_ability->last_prompt );
+		$this->assertEquals( 'Hero Section', $result, 'The label should be returned without document context' );
+		$this->assertStringNotContainsString( '<document-context>', $this->testable_ability->last_prompt, 'The prompt should omit document context when not provided' );
+		$this->assertStringContainsString( '<content>Introduction and hero text for the page.</content>', $this->testable_ability->last_prompt, 'The prompt should include the content without context' );
 	}
 
 	/**
-	 * Test that execute_callback() returns error when AI generation produces empty output.
+	 * Test how execute_callback() handles empty, failed, HTML and percent-sign responses.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_execute_callback_when_ai_returns_empty() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+	public function test_execute_callback_handles_model_output() {
+		$input = array( array( 'content' => 'This section contains multiple client reviews and customer feedback.' ) );
 
 		$this->testable_ability->mock_response = '';
-
-		$input  = array( 'content' => 'This section contains multiple client reviews and customer feedback.' );
-		$result = $method->invoke( $this->testable_ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'no_results', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that execute_callback() forwards WP_Error returned by generate_label.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_when_ai_returns_error() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+		$result                                = $this->call_method( $this->testable_ability, 'execute_callback', $input );
+		$this->assertInstanceOf( WP_Error::class, $result, 'An empty response should return a WP_Error' );
+		$this->assertEquals( 'no_results', $result->get_error_code(), 'Error code for an empty response' );
 
 		$this->testable_ability->mock_response = new WP_Error( 'provider_error', 'Failed to reach AI provider.' );
-
-		$input  = array( 'content' => 'This section contains multiple client reviews and customer feedback.' );
-		$result = $method->invoke( $this->testable_ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'provider_error', $result->get_error_code() );
-		$this->assertEquals( 'Failed to reach AI provider.', $result->get_error_message() );
-	}
-
-	/**
-	 * Test that execute_callback() sanitizes HTML tags and quotes from the AI response.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_sanitizes_html_in_output() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+		$result                                = $this->call_method( $this->testable_ability, 'execute_callback', $input );
+		$this->assertInstanceOf( WP_Error::class, $result, 'A provider error should be forwarded' );
+		$this->assertEquals( 'provider_error', $result->get_error_code(), 'The provider error code should be forwarded' );
+		$this->assertEquals( 'Failed to reach AI provider.', $result->get_error_message(), 'The provider error message should be forwarded' );
 
 		$this->testable_ability->mock_response = '"<strong>Pricing Table</strong>"';
-
-		$input  = array( 'content' => 'This section lists our product pricing, monthly tiers, and discount details.' );
-		$result = $method->invoke( $this->testable_ability, $input );
-
-		$this->assertEquals( 'Pricing Table', $result );
-	}
-
-	/**
-	 * Test that execute_callback() keeps percent signs in the AI response.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_execute_callback_keeps_percent_signs_in_output() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+		$result                                = $this->call_method(
+			$this->testable_ability,
+			'execute_callback',
+			array( array( 'content' => 'This section lists our product pricing, monthly tiers, and discount details.' ) )
+		);
+		$this->assertEquals( 'Pricing Table', $result, 'HTML tags and quotes should be stripped' );
 
 		$this->testable_ability->mock_response = '"%50 İndirimli Ürünler"';
-
-		$input  = array( 'content' => 'Tüm ürünlerde %50 indirim, sezon sonuna kadar geçerli.' );
-		$result = $method->invoke( $this->testable_ability, $input );
-
-		$this->assertSame( '%50 İndirimli Ürünler', $result );
+		$result                                = $this->call_method(
+			$this->testable_ability,
+			'execute_callback',
+			array( array( 'content' => 'Tüm ürünlerde %50 indirim, sezon sonuna kadar geçerli.' ) )
+		);
+		$this->assertSame( '%50 İndirimli Ürünler', $result, 'Percent signs should be kept' );
 	}
 
 	/**
-	 * Test that get_prompt_builder() returns WP_Error when no valid text generation model is available.
+	 * Test that get_prompt_builder() and generate_label() honor model support.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_get_prompt_builder_returns_error_without_valid_model() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'get_prompt_builder' );
-		$method->setAccessible( true );
-
-		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
+	public function test_prompt_builder_requires_supported_model() {
+		$unsupported = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
 			->disableOriginalConstructor()
 			->addMethods( array( 'is_supported_for_text_generation' ) )
 			->getMock();
-
-		$mock_builder->method( 'is_supported_for_text_generation' )
-			->willReturn( false );
+		$unsupported->method( 'is_supported_for_text_generation' )->willReturn( false );
 
 		add_filter(
 			'wpai_block_container_label_generation_prompt_builder',
-			static function () use ( $mock_builder ) {
-				return $mock_builder;
+			static function () use ( $unsupported ) {
+				return $unsupported;
 			}
 		);
 
-		$result = $method->invoke( $this->ability, '<content>Test prompt content</content>' );
-
-		remove_all_filters( 'wpai_block_container_label_generation_prompt_builder' );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'unsupported_model', $result->get_error_code() );
+		$result = $this->call_method( $this->ability, 'get_prompt_builder', array( '<content>Test prompt content</content>' ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'An unsupported model should return a WP_Error' );
+		$this->assertSame( 'unsupported_model', $result->get_error_code(), 'Error code for an unsupported model' );
 		$this->assertSame(
 			'Label generation failed. Please ensure you have a connected provider that supports text generation.',
-			$result->get_error_message()
-		);
-	}
-
-	/**
-	 * Test that get_prompt_builder() returns prompt builder when model is supported.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_prompt_builder_returns_builder_when_supported() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'get_prompt_builder' );
-		$method->setAccessible( true );
-
-		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
-			->disableOriginalConstructor()
-			->addMethods( array( 'is_supported_for_text_generation' ) )
-			->getMock();
-
-		$mock_builder->method( 'is_supported_for_text_generation' )
-			->willReturn( true );
-
-		add_filter(
-			'wpai_block_container_label_generation_prompt_builder',
-			static function () use ( $mock_builder ) {
-				return $mock_builder;
-			}
+			$result->get_error_message(),
+			'Error message for an unsupported model'
 		);
 
-		$result = $method->invoke( $this->ability, '<content>Test prompt content</content>' );
+		$result = $this->call_method( $this->ability, 'generate_label', array( '<content>Test prompt content</content>' ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'generate_label() should forward the builder error' );
+		$this->assertSame( 'unsupported_model', $result->get_error_code(), 'generate_label() error code for an unsupported model' );
 
 		remove_all_filters( 'wpai_block_container_label_generation_prompt_builder' );
 
-		$this->assertSame( $mock_builder, $result );
+		$supported = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
+			->disableOriginalConstructor()
+			->addMethods( array( 'is_supported_for_text_generation' ) )
+			->getMock();
+		$supported->method( 'is_supported_for_text_generation' )->willReturn( true );
+
+		add_filter(
+			'wpai_block_container_label_generation_prompt_builder',
+			static function () use ( $supported ) {
+				return $supported;
+			}
+		);
+
+		$result = $this->call_method( $this->ability, 'get_prompt_builder', array( '<content>Test prompt content</content>' ) );
+
+		remove_all_filters( 'wpai_block_container_label_generation_prompt_builder' );
+
+		$this->assertSame( $supported, $result, 'A supported builder should be returned' );
 	}
 
 	/**
-	 * Test that generate_label() returns generated label string on success.
+	 * Test that generate_label() and the real execute_callback() return the builder's text.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_generate_label_success() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_label' );
-		$method->setAccessible( true );
-
+	public function test_generate_label_with_mock_builder() {
 		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
 			->disableOriginalConstructor()
 			->addMethods( array( 'is_supported_for_text_generation', 'generate_text' ) )
@@ -687,9 +425,9 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 		$mock_builder->method( 'is_supported_for_text_generation' )
 			->willReturn( true );
 
-		$mock_builder->expects( $this->once() )
+		$mock_builder->expects( $this->exactly( 2 ) )
 			->method( 'generate_text' )
-			->willReturn( 'Pricing Table' );
+			->willReturnOnConsecutiveCalls( 'Pricing Table', 'Features Breakdown' );
 
 		add_filter(
 			'wpai_block_container_label_generation_prompt_builder',
@@ -698,83 +436,33 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 			}
 		);
 
-		$result = $method->invoke( $this->ability, '<content>Test prompt content</content>' );
-
-		remove_all_filters( 'wpai_block_container_label_generation_prompt_builder' );
-
-		$this->assertSame( 'Pricing Table', $result );
-	}
-
-	/**
-	 * Test that generate_label() returns error when prompt builder returns WP_Error.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_generate_label_returns_error_when_builder_errors() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_label' );
-		$method->setAccessible( true );
-
-		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
-			->disableOriginalConstructor()
-			->addMethods( array( 'is_supported_for_text_generation' ) )
-			->getMock();
-
-		$mock_builder->method( 'is_supported_for_text_generation' )
-			->willReturn( false );
-
-		add_filter(
-			'wpai_block_container_label_generation_prompt_builder',
-			static function () use ( $mock_builder ) {
-				return $mock_builder;
-			}
-		);
-
-		$result = $method->invoke( $this->ability, '<content>Test prompt content</content>' );
-
-		remove_all_filters( 'wpai_block_container_label_generation_prompt_builder' );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'unsupported_model', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that execute_callback() works with the real ability instance when builder is mocked.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_with_real_ability_using_mock_builder() {
-		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
-			->disableOriginalConstructor()
-			->addMethods( array( 'is_supported_for_text_generation', 'generate_text' ) )
-			->getMock();
-
-		$mock_builder->method( 'is_supported_for_text_generation' )
-			->willReturn( true );
-
-		$mock_builder->expects( $this->once() )
-			->method( 'generate_text' )
-			->willReturn( 'Features Breakdown' );
-
-		add_filter(
-			'wpai_block_container_label_generation_prompt_builder',
-			static function () use ( $mock_builder ) {
-				return $mock_builder;
-			}
-		);
-
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke(
+		$label  = $this->call_method( $this->ability, 'generate_label', array( '<content>Test prompt content</content>' ) );
+		$result = $this->call_method(
 			$this->ability,
-			array( 'content' => 'Here is a comprehensive breakdown of our software features and capabilities.' )
+			'execute_callback',
+			array( array( 'content' => 'Here is a comprehensive breakdown of our software features and capabilities.' ) )
 		);
 
 		remove_all_filters( 'wpai_block_container_label_generation_prompt_builder' );
 
-		$this->assertSame( 'Features Breakdown', $result );
+		$this->assertSame( 'Pricing Table', $label, 'generate_label() should return the generated text' );
+		$this->assertSame( 'Features Breakdown', $result, 'execute_callback() should return the generated label' );
+	}
+
+	/**
+	 * Invoke a non-public method using reflection.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param object $instance    Object to invoke on.
+	 * @param string $method_name Name of the method to invoke.
+	 * @param array  $args        Arguments to pass to the method.
+	 * @return mixed The value returned by the invoked method.
+	 */
+	private function call_method( $instance, string $method_name, array $args = array() ) {
+		$reflection = new \ReflectionClass( $instance );
+		$method     = $reflection->getMethod( $method_name );
+		$method->setAccessible( true );
+		return $method->invokeArgs( $instance, $args );
 	}
 }
-

@@ -102,11 +102,12 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that input_schema() returns the expected structure.
+	 * Tests the ability's definition: schemas, meta, system instruction, suggestions schema and guideline categories.
 	 *
 	 * @since 0.4.0
 	 */
-	public function test_input_schema_returns_expected_structure() {
+	public function test_ability_definition() {
+		// input_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'input_schema' );
 		$method->setAccessible( true );
@@ -124,14 +125,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'review_types', $schema['properties'], 'Schema should have review_types property' );
 		$this->assertContains( 'block_type', $schema['required'], 'block_type should be required' );
 		$this->assertContains( 'block_content', $schema['required'], 'block_content should be required' );
-	}
 
-	/**
-	 * Tests that output_schema() returns the expected structure.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_output_schema_returns_expected_structure() {
+		// output_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'output_schema' );
 		$method->setAccessible( true );
@@ -143,6 +138,48 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
 		$this->assertArrayHasKey( 'suggestions', $schema['properties'], 'Schema should have suggestions property' );
 		$this->assertEquals( 'array', $schema['properties']['suggestions']['type'], 'Suggestions should be array type' );
+
+		// meta() includes show_in_rest.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'meta' );
+		$method->setAccessible( true );
+
+		$meta = $method->invoke( $this->ability );
+
+		$this->assertIsArray( $meta, 'Meta should be an array' );
+		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
+		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
+
+		// get_system_instruction() returns a non-empty string.
+		$instruction = $this->ability->get_system_instruction();
+
+		$this->assertIsString( $instruction, 'System instruction should be a string' );
+		$this->assertNotEmpty( $instruction, 'System instruction should not be empty' );
+
+		// suggestions_schema() returns a top-level JSON Schema object.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'suggestions_schema' );
+		$method->setAccessible( true );
+
+		$schema = $method->invoke( $this->ability );
+
+		$this->assertArrayHasKey( 'type', $schema, 'Schema should have a top-level type key' );
+		$this->assertEquals( 'object', $schema['type'], 'Top-level schema type must be object' );
+		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties key' );
+		$this->assertArrayHasKey( 'suggestions', $schema['properties'], 'Schema should have suggestions property' );
+		$this->assertEquals( 'array', $schema['properties']['suggestions']['type'], 'suggestions property should be array type' );
+		$this->assertArrayHasKey( 'required', $schema, 'Schema should define required keys' );
+		$this->assertContains( 'suggestions', $schema['required'], 'suggestions should be required' );
+
+		// guideline_categories() returns site, copy, and additional.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'guideline_categories' );
+		$method->setAccessible( true );
+
+		$this->assertSame(
+			array( 'site', 'copy', 'additional' ),
+			$method->invoke( $this->ability )
+		);
 	}
 
 	/**
@@ -203,13 +240,12 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that execute_callback() returns suggestions with proper structure.
-	 *
-	 * Uses reflection to test the generate_review method with a mocked response.
+	 * Tests that execute_callback() returns the suggestions generate_review() produces, including none.
 	 *
 	 * @since 0.4.0
 	 */
-	public function test_execute_callback_returns_empty_suggestions_when_no_issues() {
+	public function test_execute_callback_returns_generated_suggestions() {
+		// execute_callback() returns suggestions with proper structure.
 		// Create a partial mock that overrides generate_review to return empty.
 		$mock = $this->getMockBuilder( Editorial_Notes::class )
 			->setConstructorArgs(
@@ -239,14 +275,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result, 'Result should be an array' );
 		$this->assertArrayHasKey( 'suggestions', $result, 'Result should have suggestions key' );
 		$this->assertEmpty( $result['suggestions'], 'Suggestions should be empty when no issues found' );
-	}
 
-	/**
-	 * Tests that execute_callback() returns properly structured suggestions.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_execute_callback_returns_suggestions_array() {
+		// execute_callback() returns properly structured suggestions.
 		$mock_suggestions = array(
 			array(
 				'review_type' => 'readability',
@@ -315,11 +345,12 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that permission_callback() returns true for users with edit_posts capability.
+	 * Tests permission_callback() for capabilities, context posts and post types without show_in_rest.
 	 *
 	 * @since 0.4.0
 	 */
-	public function test_permission_callback_with_edit_posts_capability() {
+	public function test_permission_callback() {
+		// permission_callback() returns true for users with edit_posts capability.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -330,14 +361,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		$result = $method->invoke( $this->ability, array() );
 
 		$this->assertTrue( $result, 'Permission should be granted for editor role' );
-	}
 
-	/**
-	 * Tests that permission_callback() returns WP_Error for users without edit_posts capability.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_permission_callback_without_edit_posts_capability() {
+		// permission_callback() returns WP_Error for users without edit_posts capability.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -349,14 +374,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error for subscriber' );
 		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
-	}
 
-	/**
-	 * Tests that permission_callback() returns WP_Error for logged-out users.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_permission_callback_for_logged_out_user() {
+		// permission_callback() returns WP_Error for logged-out users.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -367,75 +386,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error for logged-out user' );
 		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
-	}
 
-	/**
-	 * Tests that meta() includes show_in_rest.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_meta_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'meta' );
-		$method->setAccessible( true );
-
-		$meta = $method->invoke( $this->ability );
-
-		$this->assertIsArray( $meta, 'Meta should be an array' );
-		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
-		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
-	}
-
-	/**
-	 * Tests that get_system_instruction() returns a non-empty string.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_get_system_instruction_returns_string() {
-		$instruction = $this->ability->get_system_instruction();
-
-		$this->assertIsString( $instruction, 'System instruction should be a string' );
-		$this->assertNotEmpty( $instruction, 'System instruction should not be empty' );
-	}
-
-	// -------------------------------------------------------------------------
-	// suggestions_schema()
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Tests that suggestions_schema() returns a top-level JSON Schema object.
-	 *
-	 * The Responses API expects the schema itself at the top level with
-	 * type object.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_suggestions_schema_has_top_level_object_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'suggestions_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
-		$this->assertArrayHasKey( 'type', $schema, 'Schema should have a top-level type key' );
-		$this->assertEquals( 'object', $schema['type'], 'Top-level schema type must be object' );
-		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties key' );
-		$this->assertArrayHasKey( 'suggestions', $schema['properties'], 'Schema should have suggestions property' );
-		$this->assertEquals( 'array', $schema['properties']['suggestions']['type'], 'suggestions property should be array type' );
-		$this->assertArrayHasKey( 'required', $schema, 'Schema should define required keys' );
-		$this->assertContains( 'suggestions', $schema['required'], 'suggestions should be required' );
-	}
-
-	// -------------------------------------------------------------------------
-	// permission_callback() — numeric context (post ID) path
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Tests that permission_callback() returns true for an editor with a valid post.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_permission_callback_returns_true_for_editor_with_valid_post() {
+		// permission_callback() returns true for an editor with a valid post.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -448,14 +400,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		$result = $method->invoke( $this->ability, array( 'post_id' => $post_id ) );
 
 		$this->assertTrue( $result, 'Permission should be granted for editor with a valid post' );
-	}
 
-	/**
-	 * Tests that permission_callback() returns WP_Error when the context post does not exist.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_permission_callback_returns_error_when_context_post_not_found() {
+		// permission_callback() returns WP_Error when the context post does not exist.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -467,14 +413,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error for missing post' );
 		$this->assertEquals( 'post_not_found', $result->get_error_code() );
-	}
 
-	/**
-	 * Tests that permission_callback() returns WP_Error when the user cannot edit the specific post.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_permission_callback_returns_error_when_user_cannot_edit_post() {
+		// permission_callback() returns WP_Error when the user cannot edit the specific post.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -488,14 +428,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error when user cannot edit the post' );
 		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
-	}
 
-	/**
-	 * Tests that permission_callback() returns false for a post type not shown in REST.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_permission_callback_returns_false_for_non_rest_post_type() {
+		// permission_callback() returns false for a post type not shown in REST.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -521,6 +455,14 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	// -------------------------------------------------------------------------
+	// suggestions_schema()
+	// -------------------------------------------------------------------------
+
+	// -------------------------------------------------------------------------
+	// permission_callback() — numeric context (post ID) path
+	// -------------------------------------------------------------------------
+
+	// -------------------------------------------------------------------------
 	// get_existing_review_types_from_notes() (private, tested via reflection)
 	// -------------------------------------------------------------------------
 
@@ -539,11 +481,12 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_existing_review_types_from_notes() extracts bracketed types from note text.
+	 * Tests that get_existing_review_types_from_notes() extracts lowercased bracketed types, several per note, and ignores unbracketed notes.
 	 *
 	 * @since 0.4.0
 	 */
-	public function test_get_existing_review_types_extracts_types_from_notes() {
+	public function test_get_existing_review_types_from_notes() {
+		// get_existing_review_types_from_notes() extracts bracketed types from note text.
 		$method = $this->get_existing_types_method();
 
 		$notes  = array(
@@ -555,14 +498,8 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'grammar', $result, 'grammar type should be extracted' );
 		$this->assertArrayHasKey( 'readability', $result, 'readability type should be extracted' );
 		$this->assertCount( 2, $result );
-	}
 
-	/**
-	 * Tests that get_existing_review_types_from_notes() normalises types to lowercase.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_get_existing_review_types_is_case_insensitive() {
+		// get_existing_review_types_from_notes() normalises types to lowercase.
 		$method = $this->get_existing_types_method();
 
 		$notes  = array( '[Grammar] A suggestion.' );
@@ -570,28 +507,16 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 
 		$this->assertArrayHasKey( 'grammar', $result, 'Type key should be lowercase' );
 		$this->assertArrayNotHasKey( 'Grammar', $result, 'Original-case key should not exist' );
-	}
 
-	/**
-	 * Tests that get_existing_review_types_from_notes() ignores notes without bracketed types.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_get_existing_review_types_ignores_notes_without_brackets() {
+		// get_existing_review_types_from_notes() ignores notes without bracketed types.
 		$method = $this->get_existing_types_method();
 
 		$notes  = array( 'A Note with no bracketed type at all.' );
 		$result = $method->invoke( $this->ability, $notes );
 
 		$this->assertEmpty( $result, 'Notes without [TYPE] should produce empty result' );
-	}
 
-	/**
-	 * Tests that get_existing_review_types_from_notes() handles multiple types in one note.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_get_existing_review_types_handles_multiple_types_in_one_note() {
+		// get_existing_review_types_from_notes() handles multiple types in one note.
 		$method = $this->get_existing_types_method();
 
 		$notes  = array( '[SEO] Title needs a keyword. [ACCESSIBILITY] Image missing alt text.' );
@@ -605,22 +530,6 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 	// Content Guidelines integration
 	// -------------------------------------------------------------------------
-
-	/**
-	 * Tests that guideline_categories() returns site, copy, and additional.
-	 *
-	 * @since 0.8.0
-	 */
-	public function test_guideline_categories_returns_site_copy_and_additional(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'guideline_categories' );
-		$method->setAccessible( true );
-
-		$this->assertSame(
-			array( 'site', 'copy', 'additional' ),
-			$method->invoke( $this->ability )
-		);
-	}
 
 	/**
 	 * Tests that get_system_instruction() includes guidelines when available.
@@ -721,5 +630,4 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 			$result
 		);
 	}
-
 }

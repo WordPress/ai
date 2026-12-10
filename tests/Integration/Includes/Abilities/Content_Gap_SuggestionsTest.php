@@ -184,24 +184,19 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that guideline_categories() returns site and copy.
+	 * Test the ability's definition: guideline categories, schemas, meta, suggestions schema and system instruction.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_guideline_categories_returns_site_and_copy(): void {
+	public function test_ability_definition(): void {
+		// guideline_categories() returns site and copy.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'guideline_categories' );
 		$method->setAccessible( true );
 
 		$this->assertSame( array( 'site', 'copy' ), $method->invoke( $this->ability ) );
-	}
 
-	/**
-	 * Test that input_schema() returns the expected structure.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_input_schema_returns_expected_structure(): void {
+		// input_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'input_schema' );
 		$method->setAccessible( true );
@@ -210,14 +205,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'object', $schema['type'] );
 		$this->assertArrayHasKey( 'limit', $schema['properties'] );
-	}
 
-	/**
-	 * Test that output_schema() returns the expected structure.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_output_schema_returns_expected_structure(): void {
+		// output_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'output_schema' );
 		$method->setAccessible( true );
@@ -226,32 +215,15 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'object', $schema['type'] );
 		$this->assertArrayHasKey( 'suggestions', $schema['properties'] );
-	}
 
-	/**
-	 * Test that meta() reports show_in_rest.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_meta_returns_expected_structure(): void {
+		// meta() reports show_in_rest.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'meta' );
 		$method->setAccessible( true );
 
 		$this->assertSame( array( 'show_in_rest' => true ), $method->invoke( $this->ability ) );
-	}
 
-	/**
-	 * Test that suggestions_schema() omits additionalProperties.
-	 *
-	 * Google's Gemini structured-output schema (a restricted OpenAPI subset)
-	 * has no `additionalProperties` field at all - sending it causes a 400
-	 * "Cannot find field" error at the `generation_config.response_schema`
-	 * level. This guards against reintroducing it.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_suggestions_schema_omits_additional_properties(): void {
+		// suggestions_schema() omits additionalProperties.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'suggestions_schema' );
 		$method->setAccessible( true );
@@ -263,14 +235,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			'additionalProperties',
 			$schema['properties']['suggestions']['items']
 		);
-	}
 
-	/**
-	 * Test that suggestions_schema() returns the expected structure.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_suggestions_schema_returns_expected_structure(): void {
+		// suggestions_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'suggestions_schema' );
 		$method->setAccessible( true );
@@ -284,14 +250,18 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'title', 'outline' ), $items['required'] );
 		$this->assertArrayHasKey( 'title', $items['properties'] );
 		$this->assertArrayHasKey( 'outline', $items['properties'] );
+
+		// the system instruction loads.
+		$this->assertStringContainsString( 'editorial strategist', $this->ability->get_system_instruction() );
 	}
 
 	/**
-	 * Test that permission_callback() denies users without manage_options.
+	 * Test that permission_callback() requires manage_options.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_permission_callback_denies_without_manage_options(): void {
+	public function test_permission_callback_requires_manage_options(): void {
+		// permission_callback() denies users without manage_options.
 		$subscriber = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		wp_set_current_user( $subscriber );
 
@@ -303,14 +273,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'insufficient_capabilities', $result->get_error_code() );
-	}
 
-	/**
-	 * Test that permission_callback() allows users with manage_options.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_permission_callback_allows_with_manage_options(): void {
+		// permission_callback() allows users with manage_options.
 		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin );
 
@@ -419,11 +383,12 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that parse_suggestions() parses valid JSON and sanitizes fields.
+	 * Test that parse_suggestions() parses valid JSON, rejects invalid JSON and limits results.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_parse_suggestions_with_valid_json(): void {
+	public function test_parse_suggestions_parses_and_limits(): void {
+		// parse_suggestions() parses valid JSON and sanitizes fields.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'parse_suggestions' );
 		$method->setAccessible( true );
@@ -435,14 +400,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 		$this->assertCount( 1, $result );
 		$this->assertSame( 'A Great Title', $result[0]['title'] );
 		$this->assertStringContainsString( 'point one', $result[0]['outline'] );
-	}
 
-	/**
-	 * Test that parse_suggestions() returns a WP_Error for invalid JSON.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_parse_suggestions_with_invalid_json(): void {
+		// parse_suggestions() returns a WP_Error for invalid JSON.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'parse_suggestions' );
 		$method->setAccessible( true );
@@ -451,14 +410,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'invalid_response', $result->get_error_code() );
-	}
 
-	/**
-	 * Test that parse_suggestions() limits results.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_parse_suggestions_limits_results(): void {
+		// parse_suggestions() limits results.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'parse_suggestions' );
 		$method->setAccessible( true );
@@ -642,14 +595,5 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '<search-patterns>', (string) $captured );
 		$this->assertStringContainsString( 'vegetable garden (seen 5 times)', (string) $captured );
-	}
-
-	/**
-	 * Test that the system instruction loads.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_system_instruction_is_loaded(): void {
-		$this->assertStringContainsString( 'editorial strategist', $this->ability->get_system_instruction() );
 	}
 }

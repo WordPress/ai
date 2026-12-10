@@ -99,11 +99,12 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that guideline_categories() returns site and copy.
+	 * Test the ability's definition: guideline categories, category, schemas, system instruction and meta.
 	 *
-	 * @since 0.8.0
+	 * @since 0.1.0
 	 */
-	public function test_guideline_categories_returns_site_and_copy(): void {
+	public function test_ability_definition() {
+		// guideline_categories() returns site and copy.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'guideline_categories' );
 		$method->setAccessible( true );
@@ -112,14 +113,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 			array( 'site', 'copy' ),
 			$method->invoke( $this->ability )
 		);
-	}
 
-	/**
-	 * Test that category() returns the correct category.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_category_returns_correct_category() {
+		// category() returns the correct category.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'category' );
 		$method->setAccessible( true );
@@ -127,14 +122,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 		$result = $method->invoke( $this->ability );
 
 		$this->assertEquals( 'ai-experiments', $result, 'Category should be ai-experiments' );
-	}
 
-	/**
-	 * Test that input_schema() returns the expected schema structure.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_input_schema_returns_expected_structure() {
+		// input_schema() returns the expected schema structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'input_schema' );
 		$method->setAccessible( true );
@@ -155,14 +144,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 		// Verify context property.
 		$this->assertEquals( 'string', $schema['properties']['context']['type'], 'Context should be string type' );
 		$this->assertEquals( 'sanitize_text_field', $schema['properties']['context']['sanitize_callback'], 'Context should use sanitize_text_field' );
-	}
 
-	/**
-	 * Test that output_schema() returns the expected schema structure.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_output_schema_returns_expected_structure() {
+		// output_schema() returns the expected schema structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'output_schema' );
 		$method->setAccessible( true );
@@ -172,19 +155,24 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 		$this->assertIsArray( $schema, 'Output schema should be an array' );
 		$this->assertEquals( 'string', $schema['type'], 'Schema type should be string' );
 		$this->assertArrayHasKey( 'description', $schema, 'Schema should have description' );
-	}
 
-	/**
-	 * Test that get_system_instruction() returns the system instruction.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_get_system_instruction_returns_system_instruction() {
+		// get_system_instruction() returns the system instruction.
 		$system_instruction = $this->ability->get_system_instruction();
 
 		// System instruction may be empty if file doesn't exist, or contain content if it does.
 		// We just verify it returns a string.
 		$this->assertIsString( $system_instruction, 'System instruction should be a string' );
+
+		// meta() returns the expected meta structure.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'meta' );
+		$method->setAccessible( true );
+
+		$meta = $method->invoke( $this->ability );
+
+		$this->assertIsArray( $meta, 'Meta should be an array' );
+		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
+		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
 	}
 
 	/**
@@ -219,50 +207,12 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() handles context parameter with post ID correctly.
+	 * Test that execute_callback() rejects a nonexistent post and missing content.
 	 *
 	 * @since 0.1.0
 	 */
-	public function test_execute_callback_with_post_id() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a test post.
-		$post_id = $this->factory->post->create(
-			array(
-				'post_content' => 'This is post content.',
-				'post_title'   => 'Test Post',
-			)
-		);
-
-		$input = array(
-			'context' => (string) $post_id,
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be string (success) or WP_Error (if AI client unavailable).
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsString( $result, 'Result should be a string' );
-		$this->assertNotEmpty( $result, 'Excerpt should not be empty' );
-	}
-
-	/**
-	 * Test that execute_callback() returns error when context points to non-existent post.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_execute_callback_with_invalid_post_id() {
+	public function test_execute_callback_error_paths() {
+		// execute_callback() returns error when context points to non-existent post.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'execute_callback' );
 		$method->setAccessible( true );
@@ -274,14 +224,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
 		$this->assertEquals( 'post_not_found', $result->get_error_code(), 'Error code should be post_not_found' );
-	}
 
-	/**
-	 * Test that execute_callback() returns error when content is missing.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_execute_callback_without_content() {
+		// execute_callback() returns error when content is missing.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'execute_callback' );
 		$method->setAccessible( true );
@@ -335,40 +279,7 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() returns single excerpt.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_execute_callback_returns_single_excerpt() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'content' => 'This is test content for excerpt generation.',
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be array (success) or WP_Error (if AI client unavailable).
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertArrayHasKey( 'excerpt', $result, 'Result should have excerpt key' );
-		$this->assertIsString( $result['excerpt'], 'Excerpt should be a string, not an array' );
-		$this->assertArrayNotHasKey( 'excerpts', $result, 'Result should not have excerpts key' );
-	}
-
-	/**
-	 * Test that execute_callback() sanitizes and trims excerpt.
+	 * Test that execute_callback() returns a single, sanitized and trimmed excerpt.
 	 *
 	 * @since 0.1.0
 	 */
@@ -396,7 +307,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertIsArray( $result, 'Result should be an array' );
 		$this->assertArrayHasKey( 'excerpt', $result, 'Result should have excerpt key' );
-		$this->assertIsString( $result['excerpt'], 'Excerpt should be a string' );
+		$this->assertIsString( $result['excerpt'], 'Excerpt should be a string, not an array' );
+		$this->assertArrayNotHasKey( 'excerpts', $result, 'Result should not have excerpts key' );
 
 		// Verify excerpt doesn't start or end with quotes (should be trimmed).
 		$excerpt = $result['excerpt'];
@@ -407,11 +319,12 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that permission_callback() returns true for user with edit_posts capability.
+	 * Test permission_callback() for capabilities, post IDs and post types without show_in_rest.
 	 *
 	 * @since 0.1.0
 	 */
-	public function test_permission_callback_with_edit_posts_capability() {
+	public function test_permission_callback() {
+		// permission_callback() returns true for user with edit_posts capability.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -423,14 +336,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 		$result = $method->invoke( $this->ability, array() );
 
 		$this->assertTrue( $result, 'Permission should be granted for user with edit_posts capability' );
-	}
 
-	/**
-	 * Test that permission_callback() returns error for user without edit_posts capability.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_permission_callback_without_edit_posts_capability() {
+		// permission_callback() returns error for user without edit_posts capability.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -443,14 +350,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
 		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
-	}
 
-	/**
-	 * Test that permission_callback() returns error for logged out user.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_permission_callback_for_logged_out_user() {
+		// permission_callback() returns error for logged out user.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -462,14 +363,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
 		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
-	}
 
-	/**
-	 * Test that permission_callback() returns true for user with edit_post capability.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_permission_callback_with_post_id_and_edit_capability() {
+		// permission_callback() returns true for user with edit_post capability.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -489,14 +384,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 		$result = $method->invoke( $this->ability, array( 'context' => (string) $post_id ) );
 
 		$this->assertTrue( $result, 'Permission should be granted for user with edit_post capability' );
-	}
 
-	/**
-	 * Test that permission_callback() returns error for user without edit_post capability.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_permission_callback_with_post_id_without_edit_capability() {
+		// permission_callback() returns error for user without edit_post capability.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -517,14 +406,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
 		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
-	}
 
-	/**
-	 * Test that permission_callback() returns error for non-existent post.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_permission_callback_with_nonexistent_post_id() {
+		// permission_callback() returns error for non-existent post.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -536,14 +419,8 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
 		$this->assertEquals( 'post_not_found', $result->get_error_code(), 'Error code should be post_not_found' );
-	}
 
-	/**
-	 * Test that permission_callback() returns false for post type without show_in_rest.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_permission_callback_with_post_type_without_show_in_rest() {
+		// permission_callback() returns false for post type without show_in_rest.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'permission_callback' );
 		$method->setAccessible( true );
@@ -575,23 +452,6 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 
 		// Clean up.
 		unregister_post_type( 'test_no_rest' );
-	}
-
-	/**
-	 * Test that meta() returns the expected meta structure.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_meta_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'meta' );
-		$method->setAccessible( true );
-
-		$meta = $method->invoke( $this->ability );
-
-		$this->assertIsArray( $meta, 'Meta should be an array' );
-		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
-		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
 	}
 
 	/**
