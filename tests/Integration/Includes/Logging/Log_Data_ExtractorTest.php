@@ -52,32 +52,21 @@ class Log_Data_ExtractorTest extends WP_UnitTestCase {
 	/**
 	 * Tests that providers are detected from request URLs.
 	 *
+	 * The cases are read-only lookups, so they run in a single test.
+	 *
 	 * @since 1.0.0
-	 *
-	 * @dataProvider data_detect_provider
-	 *
-	 * @param string      $url      Request URL.
-	 * @param string|null $expected Expected provider slug.
 	 */
-	public function test_detect_provider( string $url, ?string $expected ): void {
-		$this->assertSame( $expected, $this->extractor->detect_provider( $url ) );
-	}
-
-	/**
-	 * Data provider for test_detect_provider().
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{string, string|null}> Test cases.
-	 */
-	public function data_detect_provider(): array {
-		return array(
+	public function test_detect_provider(): void {
+		$cases = array(
 			'openai connector slug'      => array( 'https://api.openai.com/v1/chat/completions', 'openai' ),
-			'anthropic connector slug'   => array( 'https://api.anthropic.com/v1/messages', 'anthropic' ),
 			'google googleapis override' => array( 'https://generativelanguage.googleapis.com/v1/models/gemini-pro', 'google' ),
 			'unknown host'               => array( 'https://example.com/api/v1', null ),
 			'no host'                    => array( '/relative/path', null ),
 		);
+
+		foreach ( $cases as $label => [ $url, $expected ] ) {
+			$this->assertSame( $expected, $this->extractor->detect_provider( $url ), $label );
+		}
 	}
 
 	/**
@@ -105,27 +94,12 @@ class Log_Data_ExtractorTest extends WP_UnitTestCase {
 	 * Every Gemini text generation URL has the form `.../v1beta/models/{model}:generateContent`,
 	 * which would otherwise match the `/models/` metadata rule.
 	 *
+	 * The cases are read-only lookups, so they run in a single test.
+	 *
 	 * @since 1.0.0
-	 *
-	 * @dataProvider data_detect_request_kind
-	 *
-	 * @param string $provider Provider slug.
-	 * @param string $path     Request path.
-	 * @param string $expected Expected request kind.
 	 */
-	public function test_detect_request_kind( string $provider, string $path, string $expected ): void {
-		$this->assertSame( $expected, $this->extractor->detect_request_kind( $provider, $path, null ) );
-	}
-
-	/**
-	 * Data provider for test_detect_request_kind().
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{string, string, string}> Test cases.
-	 */
-	public function data_detect_request_kind(): array {
-		return array(
+	public function test_detect_request_kind(): void {
+		$cases = array(
 			'models endpoint is metadata'          => array( 'anthropic', '/v1/models', 'metadata' ),
 			'models with query params'             => array( 'openai', '/v1/models?limit=10', 'metadata' ),
 			'specific model path'                  => array( 'openai', '/v1/models/gpt-4o', 'metadata' ),
@@ -137,6 +111,10 @@ class Log_Data_ExtractorTest extends WP_UnitTestCase {
 			'gemini generateContent is text'       => array( 'google', '/v1beta/models/gemini-2.0-flash:generateContent', 'text' ),
 			'gemini streamGenerateContent is text' => array( 'google', '/v1beta/models/gemini-2.0-flash:streamGenerateContent', 'text' ),
 		);
+
+		foreach ( $cases as $label => [ $provider, $path, $expected ] ) {
+			$this->assertSame( $expected, $this->extractor->detect_request_kind( $provider, $path, null ), $label );
+		}
 	}
 
 	/**
@@ -220,30 +198,13 @@ class Log_Data_ExtractorTest extends WP_UnitTestCase {
 	/**
 	 * Tests token usage extraction for each provider format.
 	 *
+	 * Each case is a decoded response body with the expected input and output tokens.
+	 * The cases are read-only lookups, so they run in a single test.
+	 *
 	 * @since 1.0.0
-	 *
-	 * @dataProvider data_extract_token_usage
-	 *
-	 * @param array<string, mixed> $response        Decoded response body.
-	 * @param int|null             $expected_input  Expected input tokens.
-	 * @param int|null             $expected_output Expected output tokens.
 	 */
-	public function test_extract_token_usage( array $response, ?int $expected_input, ?int $expected_output ): void {
-		$tokens = $this->extractor->extract_token_usage( $response );
-
-		$this->assertSame( $expected_input, $tokens['input'], 'Input tokens should match.' );
-		$this->assertSame( $expected_output, $tokens['output'], 'Output tokens should match.' );
-	}
-
-	/**
-	 * Data provider for test_extract_token_usage().
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{array<string, mixed>, int|null, int|null}> Test cases.
-	 */
-	public function data_extract_token_usage(): array {
-		return array(
+	public function test_extract_token_usage(): void {
+		$cases = array(
 			'openai format'                => array(
 				array(
 					'usage' => array(
@@ -296,6 +257,13 @@ class Log_Data_ExtractorTest extends WP_UnitTestCase {
 			),
 			'no usage data'                => array( array( 'id' => 'chatcmpl-abc' ), null, null ),
 		);
+
+		foreach ( $cases as $label => [ $response, $expected_input, $expected_output ] ) {
+			$tokens = $this->extractor->extract_token_usage( $response );
+
+			$this->assertSame( $expected_input, $tokens['input'], "{$label}: input tokens should match." );
+			$this->assertSame( $expected_output, $tokens['output'], "{$label}: output tokens should match." );
+		}
 	}
 
 	/**

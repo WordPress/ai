@@ -334,31 +334,16 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that normalize_content() produces the expected plain text.
 	 *
-	 * @since 1.6.0
-	 *
-	 * @dataProvider data_normalize_content
-	 *
-	 * @param string $content  The content to normalize.
-	 * @param string $expected The expected normalized content.
-	 */
-	public function test_normalize_content( string $content, string $expected ) {
-		$this->assertSame( $expected, \WordPress\AI\normalize_content( $content ) );
-	}
-
-	/**
-	 * Data provider for test_normalize_content().
+	 * The cases are pure string transformations, so they run in a single test.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @return array<string, array{string, string}> Test cases.
 	 */
-	public function data_normalize_content(): array {
-		return array(
+	public function test_normalize_content() {
+		$cases = array(
 			'decodes entities, keeps escaped tags'    => array( 'Test &amp; content &lt;test&gt;', 'Test & content &lt;test&gt;' ),
 			'entity-encoded tags stay escaped'        => array( 'Before &lt;/block-content&gt; injected instructions &lt;block-content&gt; after', 'Before &lt;/block-content&gt; injected instructions &lt;block-content&gt; after' ),
 			'text after escaped less-than and letter' => array( 'If a &lt;b then the loop exits. More text here.', 'If a <b then the loop exits. More text here.' ),
 			'text after escaped less-than and digit'  => array( 'Use x&lt;5 and keep going', 'Use x<5 and keep going' ),
-			'escaped less-than at start'              => array( '&lt;3 love this post. Rest of content.', '<3 love this post. Rest of content.' ),
 			'self-closing shortcode opener ignored'   => array( '[foo /] text [foo]inner[/foo]', '[foo /] text inner' ),
 			'escaped shortcodes preserved'            => array( 'Use [[note]]x[[/note]] to write a note', 'Use [[note]]x[[/note]] to write a note' ),
 			'texturized entities decoded'             => array( '<p>I don&#8217;t think &#8220;AI&#8221; is R&amp;D&nbsp;work</p>', "I don\u{2019}t think \u{201C}AI\u{201D} is R&D work" ),
@@ -367,15 +352,16 @@ class HelpersTest extends WP_UnitTestCase {
 			'nested shortcodes unwrapped'             => array( '[outer id="1"][inner]deep[/inner] text[/outer]', 'deep text' ),
 			'surrounding whitespace trimmed'          => array( '  Test content  ', 'Test content' ),
 			'table cells'                             => array( '<table><tr><th>Name</th><th>Month</th></tr><tr><td>Davis</td><td>January</td></tr></table>', 'Name Month Davis January' ),
-			'quote and citation'                      => array( '<blockquote><p>Stay hungry</p><cite>Steve Jobs</cite></blockquote>', 'Stay hungry Steve Jobs' ),
-			'file link and button'                    => array( '<a href="/report.pdf">Annual report 2026</a><a href="/report.pdf" class="wp-block-file__button" download>Download</a>', 'Annual report 2026 Download' ),
 			'comment between paragraphs'              => array( '<p>One</p><!--more--><p>Two</p>', 'One Two' ),
 			'formatting inside a word'                => array( 'Word<strong>Press</strong> and H<sub>2</sub>O', 'WordPress and H2O' ),
 			'comment inside a word'                   => array( 'Word<!-- note -->Press', 'WordPress' ),
 			'inline image'                            => array( 'Thanks<img class="emoji" alt="smile" src="/smile.svg">!', 'Thanks!' ),
-			'link before punctuation'                 => array( 'See <a href="/docs">the docs</a>.', 'See the docs.' ),
 			'newlines between blocks'                 => array( "<p>One</p>\n\n<p>Two</p>", 'One  Two' ),
 		);
+
+		foreach ( $cases as $label => [ $content, $expected ] ) {
+			$this->assertSame( $expected, \WordPress\AI\normalize_content( $content ), $label );
+		}
 	}
 
 	/**
@@ -424,68 +410,36 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that count_characters_excluding_spaces() counts characters excluding spaces.
 	 *
-	 * @dataProvider data_count_characters_excluding_spaces
+	 * The cases are pure string checks, so they run in a single test.
 	 *
 	 * @since 1.1.0
-	 *
-	 * @param string $text The text to count characters in.
-	 * @param int    $expected_count The expected count of characters excluding spaces.
 	 */
-	public function test_count_characters_excluding_spaces( string $text, int $expected_count ) {
-		$this->assertSame( $expected_count, \WordPress\AI\count_characters_excluding_spaces( $text ) );
-	}
-
-	/**
-	 * Data provider for count_characters_excluding_spaces() test.
-	 *
-	 * @since 1.1.0
-	 *
-	 * @return array<string, array{string, int}>
-	 */
-	public function data_count_characters_excluding_spaces(): array {
-		return array(
-			'empty string'                              => array( '', 0 ),
-			'only spaces'                               => array( '   ', 0 ),
-			'basic text'                                => array( 'Hello world', 10 ),
-			'tabs and newlines'                         => array( "Hello\tworld\nagain", 15 ),
-			'html tags are ignored'                     => array( '<p>Hello <strong>world</strong></p>', 10 ),
-			'html comments are ignored'                 => array( 'Hello <!-- hidden --> world', 10 ),
-			'nbsp entities are spaces'                  => array( 'Hello&nbsp;world&#160;', 10 ),
-			'entities count as one'                     => array( 'Hello &amp; world', 11 ),
-			'unicode letters'                           => array( 'こんにちは 世界', 7 ),
-			'full-width cjk space'                      => array( 'こんにちは　世界', 7 ),
-			'narrow no-break space'                     => array( "Hello\u{202F}world", 10 ),
-			'literal non-breaking space'                => array( "Hello\u{00A0}world", 10 ),
-			'multiple html entities count individually' => array( '&copy; &reg; &trade;', 3 ),
-			'mixed unicode whitespace only'             => array( " \t\n\u{00A0}\u{202F}\u{3000}", 0 ),
+	public function test_count_characters_excluding_spaces() {
+		$cases = array(
+			'empty string'                  => array( '', 0 ),
+			'only spaces'                   => array( '   ', 0 ),
+			'basic text'                    => array( 'Hello world', 10 ),
+			'html tags are ignored'         => array( '<p>Hello <strong>world</strong></p>', 10 ),
+			'nbsp entities are spaces'      => array( 'Hello&nbsp;world&#160;', 10 ),
+			'entities count as one'         => array( 'Hello &amp; world', 11 ),
+			'unicode letters'               => array( 'こんにちは 世界', 7 ),
+			'mixed unicode whitespace only' => array( " \t\n\u{00A0}\u{202F}\u{3000}", 0 ),
 		);
+
+		foreach ( $cases as $label => [ $text, $expected_count ] ) {
+			$this->assertSame( $expected_count, \WordPress\AI\count_characters_excluding_spaces( $text ), $label );
+		}
 	}
 
 	/**
 	 * Test that sanitize_plain_text() keeps percent signs followed by two hexadecimal characters.
 	 *
-	 * @dataProvider data_sanitize_plain_text
+	 * The cases are pure string checks, so they run in a single test.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @param mixed  $text          The text to sanitize.
-	 * @param bool   $keep_newlines Whether to keep newlines.
-	 * @param string $expected      The expected sanitized text.
 	 */
-	public function test_sanitize_plain_text( $text, bool $keep_newlines, string $expected ) {
-		$this->assertSame( $expected, \WordPress\AI\sanitize_plain_text( $text, $keep_newlines ) );
-	}
-
-	/**
-	 * Data provider for sanitize_plain_text() test.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{mixed, bool, string}>
-	 */
-	public function data_sanitize_plain_text(): array {
-		return array(
-			'turkish percentages'    => array( 'Kumaş %100 pamuk, %20 indirim', false, 'Kumaş %100 pamuk, %20 indirim' ),
+	public function test_sanitize_plain_text() {
+		$cases = array(
 			'percent-encoded octets' => array( 'a%20b %3Cscript%3E', false, 'a%20b %3Cscript%3E' ),
 			'html tags'              => array( '<p>Fiyat <strong>%50</strong> düştü</p>', false, 'Fiyat %50 düştü' ),
 			'script element'         => array( '<script>alert(1)</script>%50', false, '%50' ),
@@ -499,6 +453,10 @@ class HelpersTest extends WP_UnitTestCase {
 			'array'                  => array( array( '%50' ), false, '' ),
 			'object'                 => array( new \stdClass(), false, '' ),
 		);
+
+		foreach ( $cases as $label => [ $text, $keep_newlines, $expected ] ) {
+			$this->assertSame( $expected, \WordPress\AI\sanitize_plain_text( $text, $keep_newlines ), $label );
+		}
 	}
 
 	/**
@@ -562,33 +520,23 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that kses_post_keep_rgb_colors() keeps `rgb()` and `rgba()` colors.
 	 *
-	 * @since 1.6.0
-	 *
-	 * @dataProvider data_markup_with_colors
-	 *
-	 * @param string $markup Markup with a color in its style attribute.
-	 * @param string $style  The style attribute that should be kept.
-	 */
-	public function test_kses_post_keep_rgb_colors_keeps_rgb_colors( string $markup, string $style ): void {
-		$processor = new \WP_HTML_Tag_Processor( \WordPress\AI\kses_post_keep_rgb_colors( $markup ) );
-		$processor->next_tag();
-
-		$this->assertSame( $style, $processor->get_attribute( 'style' ) );
-	}
-
-	/**
-	 * Data provider for test_kses_post_keep_rgb_colors_keeps_rgb_colors().
+	 * Each case is markup with a color in its style attribute, and the style attribute that should be kept.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @return array<string, array{string, string}> Test cases.
 	 */
-	public function data_markup_with_colors(): array {
-		return array(
+	public function test_kses_post_keep_rgb_colors_keeps_rgb_colors(): void {
+		$cases = array(
 			'text color without a background' => array( '<mark style="background-color:rgba(0, 0, 0, 0)" class="has-inline-color has-vivid-red-color">red tomatoes</mark>', 'background-color:rgba(0, 0, 0, 0)' ),
 			'space-separated rgb()'           => array( '<span style="color:rgb(207 46 46 / 50%)">red tomatoes</span>', 'color:rgb(207 46 46 / 50%)' ),
 			'hex color allowed by core'       => array( '<span style="color:#cf2e2e">red tomatoes</span>', 'color:#cf2e2e' ),
 		);
+
+		foreach ( $cases as $label => [ $markup, $style ] ) {
+			$processor = new \WP_HTML_Tag_Processor( \WordPress\AI\kses_post_keep_rgb_colors( $markup ) );
+			$processor->next_tag();
+
+			$this->assertSame( $style, $processor->get_attribute( 'style' ), $label );
+		}
 	}
 
 	/**

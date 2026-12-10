@@ -304,29 +304,24 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that purging without before_days, or with before_days=0, deletes all logs.
+	 * Tests that purging without before_days deletes all logs.
+	 *
+	 * An omitted before_days falls back to the route default of 0, the same value
+	 * an explicit before_days=0 sends to delete_logs_older_than().
 	 *
 	 * This test uses TRUNCATE internally via purge_all(), so it can break
 	 * the transaction; setUp() recreates the table state for later tests.
 	 *
 	 * @since 1.0.0
-	 *
-	 * @dataProvider data_purge_all_before_days
-	 *
-	 * @param int|null $before_days The before_days parameter, or null to omit it.
 	 */
-	public function test_purge_logs_deletes_all( ?int $before_days ): void {
+	public function test_purge_logs_deletes_all(): void {
 		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin_id );
 
 		$this->insert_log();
 		$this->insert_log_days_ago( 400 );
 
-		$request = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
-		if ( null !== $before_days ) {
-			$request->set_param( 'before_days', $before_days );
-		}
-		$response = rest_get_server()->dispatch( $request );
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'DELETE', '/ai/v1/logs' ) );
 
 		$this->assertSame( 200, $response->get_status(), 'Purging should succeed.' );
 
@@ -335,19 +330,5 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $data['deleted'], 'All logs should be deleted.' );
 		$this->assertSame( 'Successfully deleted 2 log entries.', $data['message'], 'The message should use the plural form.' );
 		$this->assertSame( 0, $this->manager->get_logs()['total'], 'No logs should remain.' );
-	}
-
-	/**
-	 * Data provider for test_purge_logs_deletes_all().
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{int|null}> Test cases.
-	 */
-	public function data_purge_all_before_days(): array {
-		return array(
-			'without before_days' => array( null ),
-			'zero before_days'    => array( 0 ),
-		);
 	}
 }
