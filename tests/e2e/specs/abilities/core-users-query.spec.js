@@ -79,126 +79,137 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 	} );
 
-	test( 'returns the current user by ID', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			where: { ids: [ currentUser.id ] },
-			fields: [ 'id', 'name', 'email' ],
-		} );
-
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items ).toHaveLength( 1 );
-		expect( outcome.result.items[ 0 ].id ).toBe( currentUser.id );
-		expect( outcome.result.items[ 0 ].email ).toBe( currentUser.email );
-		expect( outcome.result.pagination ).toEqual( {
-			total: 1,
-			total_pages: 1,
-		} );
-	} );
-
-	test( 'returns lean fields by default', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			where: { ids: [ currentUser.id ] },
-		} );
-
-		expect( outcome.ok ).toBe( true );
-		expect( Object.keys( outcome.result.items[ 0 ] ).sort() ).toEqual( [
-			'avatar_urls',
-			'id',
-			'link',
-			'name',
-			'slug',
-		] );
-	} );
-
-	test( 'returns a page of users for an empty request', async ( {
+	test( 'queries users and rejects the old root-level filters', async ( {
 		page,
 	} ) => {
-		const outcome = await runCoreUsers( page, {} );
+		await test.step( 'returns the current user by ID', async () => {
+			const outcome = await runCoreUsers( page, {
+				where: { ids: [ currentUser.id ] },
+				fields: [ 'id', 'name', 'email' ],
+			} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( Array.isArray( outcome.result.items ) ).toBe( true );
-		expect( outcome.result.items.length ).toBeGreaterThan( 0 );
-		expect(
-			outcome.result.items.some( ( user ) => user.id === currentUser.id )
-		).toBe( true );
-	} );
-
-	test( 'returns a page of users when input is omitted', async ( {
-		page,
-	} ) => {
-		const outcome = await runCoreUsers( page );
-
-		expect( outcome.ok ).toBe( true );
-		expect( Array.isArray( outcome.result.items ) ).toBe( true );
-		expect( outcome.result.items.length ).toBeGreaterThan( 0 );
-		expect(
-			outcome.result.items.some( ( user ) => user.id === currentUser.id )
-		).toBe( true );
-	} );
-
-	test( 'limits each user to the requested fields', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			fields: [ 'id', 'name' ],
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items ).toHaveLength( 1 );
+			expect( outcome.result.items[ 0 ].id ).toBe( currentUser.id );
+			expect( outcome.result.items[ 0 ].email ).toBe( currentUser.email );
+			expect( outcome.result.pagination ).toEqual( {
+				total: 1,
+				total_pages: 1,
+			} );
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items.length ).toBeGreaterThan( 0 );
-		for ( const user of outcome.result.items ) {
-			expect( Object.keys( user ).sort() ).toEqual( [ 'id', 'name' ] );
-		}
-	} );
+		await test.step( 'returns lean fields by default', async () => {
+			const outcome = await runCoreUsers( page, {
+				where: { ids: [ currentUser.id ] },
+			} );
 
-	test( 'filters users by slug and username', async ( { page } ) => {
-		const bySlug = await runCoreUsers( page, {
-			where: { slugs: [ currentUser.slug ] },
-			fields: [ 'id' ],
+			expect( outcome.ok ).toBe( true );
+			expect( Object.keys( outcome.result.items[ 0 ] ).sort() ).toEqual( [
+				'avatar_urls',
+				'id',
+				'link',
+				'name',
+				'slug',
+			] );
 		} );
 
-		expect( bySlug.ok ).toBe( true );
-		expect( bySlug.result.items ).toEqual( [ { id: currentUser.id } ] );
+		await test.step( 'returns a page of users for an empty request', async () => {
+			const outcome = await runCoreUsers( page, {} );
 
-		const byUsername = await runCoreUsers( page, {
-			where: { usernames: [ currentUser.username ] },
-			fields: [ 'id' ],
+			expect( outcome.ok ).toBe( true );
+			expect( Array.isArray( outcome.result.items ) ).toBe( true );
+			expect( outcome.result.items.length ).toBeGreaterThan( 0 );
+			expect(
+				outcome.result.items.some(
+					( user ) => user.id === currentUser.id
+				)
+			).toBe( true );
 		} );
 
-		expect( byUsername.ok ).toBe( true );
-		expect( byUsername.result.items ).toEqual( [ { id: currentUser.id } ] );
-	} );
+		await test.step( 'returns a page of users when input is omitted', async () => {
+			const outcome = await runCoreUsers( page );
 
-	test( 'filters users by role', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			where: { roles: [ 'administrator' ] },
-			fields: [ 'id', 'roles' ],
+			expect( outcome.ok ).toBe( true );
+			expect( Array.isArray( outcome.result.items ) ).toBe( true );
+			expect( outcome.result.items.length ).toBeGreaterThan( 0 );
+			expect(
+				outcome.result.items.some(
+					( user ) => user.id === currentUser.id
+				)
+			).toBe( true );
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect(
-			outcome.result.items.some( ( user ) => user.id === currentUser.id )
-		).toBe( true );
-		for ( const user of outcome.result.items ) {
-			expect( user.roles ).toContain( 'administrator' );
-		}
-	} );
+		await test.step( 'limits each user to the requested fields', async () => {
+			const outcome = await runCoreUsers( page, {
+				fields: [ 'id', 'name' ],
+			} );
 
-	test( 'paginates the results', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			fields: [ 'id' ],
-			pagination: { page: 1, per_page: 1 },
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items.length ).toBeGreaterThan( 0 );
+			for ( const user of outcome.result.items ) {
+				expect( Object.keys( user ).sort() ).toEqual( [
+					'id',
+					'name',
+				] );
+			}
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items ).toHaveLength( 1 );
-		expect( outcome.result.pagination.total_pages ).toBe(
-			outcome.result.pagination.total
-		);
-	} );
+		await test.step( 'filters users by slug and username', async () => {
+			const bySlug = await runCoreUsers( page, {
+				where: { slugs: [ currentUser.slug ] },
+				fields: [ 'id' ],
+			} );
 
-	test( 'rejects the old root-level filters', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			id: currentUser.id,
+			expect( bySlug.ok ).toBe( true );
+			expect( bySlug.result.items ).toEqual( [ { id: currentUser.id } ] );
+
+			const byUsername = await runCoreUsers( page, {
+				where: { usernames: [ currentUser.username ] },
+				fields: [ 'id' ],
+			} );
+
+			expect( byUsername.ok ).toBe( true );
+			expect( byUsername.result.items ).toEqual( [
+				{ id: currentUser.id },
+			] );
 		} );
 
-		expect( outcome.ok ).toBe( false );
+		await test.step( 'filters users by role', async () => {
+			const outcome = await runCoreUsers( page, {
+				where: { roles: [ 'administrator' ] },
+				fields: [ 'id', 'roles' ],
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect(
+				outcome.result.items.some(
+					( user ) => user.id === currentUser.id
+				)
+			).toBe( true );
+			for ( const user of outcome.result.items ) {
+				expect( user.roles ).toContain( 'administrator' );
+			}
+		} );
+
+		await test.step( 'paginates the results', async () => {
+			const outcome = await runCoreUsers( page, {
+				fields: [ 'id' ],
+				pagination: { page: 1, per_page: 1 },
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items ).toHaveLength( 1 );
+			expect( outcome.result.pagination.total_pages ).toBe(
+				outcome.result.pagination.total
+			);
+		} );
+
+		await test.step( 'rejects the old root-level filters', async () => {
+			const outcome = await runCoreUsers( page, {
+				id: currentUser.id,
+			} );
+
+			expect( outcome.ok ).toBe( false );
+		} );
 	} );
 } );

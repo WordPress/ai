@@ -92,173 +92,176 @@ test.describe( 'core/content-query ability (client-side Abilities API)', () => {
 		await admin.editPost( seededPostIds[ 0 ] );
 	} );
 
-	test( 'returns a page of posts of the requested post type', async ( {
-		page,
-	} ) => {
-		const outcome = await runCoreContentQuery( page, {
-			where: { type: 'post' },
+	test( 'queries posts by type, page, fields and IDs', async ( { page } ) => {
+		await test.step( 'returns a page of posts of the requested post type', async () => {
+			const outcome = await runCoreContentQuery( page, {
+				where: { type: 'post' },
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( Array.isArray( outcome.result.items ) ).toBe( true );
+			expect( typeof outcome.result.pagination.total ).toBe( 'number' );
+			expect( typeof outcome.result.pagination.total_pages ).toBe(
+				'number'
+			);
+
+			// Without this the per-post assertions below pass vacuously on an empty list.
+			expect( outcome.result.items.length ).toBeGreaterThan( 0 );
+			expect( outcome.result.pagination.total ).toBeGreaterThanOrEqual(
+				seededPostIds.length
+			);
+
+			for ( const post of outcome.result.items ) {
+				expect( post.type ).toBe( 'post' );
+				expect( post.status ).toBe( 'publish' );
+				expect( Object.keys( post ).sort() ).toEqual( [
+					'date',
+					'id',
+					'slug',
+					'status',
+					'title',
+					'type',
+				] );
+				expect( Object.keys( post.title ) ).toEqual( [ 'rendered' ] );
+			}
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( Array.isArray( outcome.result.items ) ).toBe( true );
-		expect( typeof outcome.result.pagination.total ).toBe( 'number' );
-		expect( typeof outcome.result.pagination.total_pages ).toBe( 'number' );
+		await test.step( 'paginates with page and per_page', async () => {
+			const first = await runCoreContentQuery( page, {
+				where: { type: 'post' },
+				pagination: { per_page: 1, page: 1 },
+			} );
 
-		// Without this the per-post assertions below pass vacuously on an empty list.
-		expect( outcome.result.items.length ).toBeGreaterThan( 0 );
-		expect( outcome.result.pagination.total ).toBeGreaterThanOrEqual(
-			seededPostIds.length
-		);
+			expect( first.ok ).toBe( true );
+			expect( first.result.items ).toHaveLength( 1 );
+			expect( first.result.pagination.total ).toBeGreaterThanOrEqual(
+				seededPostIds.length
+			);
+			// One post per page, so there are as many pages as there are posts.
+			expect( first.result.pagination.total_pages ).toBe(
+				first.result.pagination.total
+			);
 
-		for ( const post of outcome.result.items ) {
-			expect( post.type ).toBe( 'post' );
-			expect( post.status ).toBe( 'publish' );
-			expect( Object.keys( post ).sort() ).toEqual( [
-				'date',
-				'id',
-				'slug',
-				'status',
-				'title',
-				'type',
+			const second = await runCoreContentQuery( page, {
+				where: { type: 'post' },
+				pagination: { per_page: 1, page: 2 },
+			} );
+
+			expect( second.ok ).toBe( true );
+			expect( second.result.items ).toHaveLength( 1 );
+			expect( second.result.pagination.total ).toBe(
+				first.result.pagination.total
+			);
+			expect( second.result.items[ 0 ].id ).not.toBe(
+				first.result.items[ 0 ].id
+			);
+		} );
+
+		await test.step( 'limits each post to the requested fields', async () => {
+			const outcome = await runCoreContentQuery( page, {
+				where: { type: 'post' },
+				fields: [ 'id', 'title.rendered' ],
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items.length ).toBeGreaterThan( 0 );
+			for ( const post of outcome.result.items ) {
+				expect( Object.keys( post ).sort() ).toEqual( [
+					'id',
+					'title',
+				] );
+				expect( Object.keys( post.title ) ).toEqual( [ 'rendered' ] );
+			}
+		} );
+
+		await test.step( 'limits results to the listed post IDs', async () => {
+			const ids = [ seededPostIds[ 2 ], seededPostIds[ 0 ] ];
+			const outcome = await runCoreContentQuery( page, {
+				where: { type: 'post', ids },
+				fields: [ 'id' ],
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect(
+				outcome.result.items
+					.map( ( post ) => post.id )
+					.sort( ( a, b ) => a - b )
+			).toEqual( [ ...ids ].sort( ( a, b ) => a - b ) );
+			expect( outcome.result.pagination ).toEqual( {
+				total: 2,
+				total_pages: 1,
+			} );
+		} );
+
+		await test.step( 'returns a single post by ID in the items list', async () => {
+			const outcome = await runCoreContentQuery( page, {
+				where: { type: 'post', ids: [ seededPostIds[ 0 ] ] },
+				fields: [ 'id', 'title.rendered' ],
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items ).toEqual( [
+				{
+					id: seededPostIds[ 0 ],
+					title: { rendered: 'core/content-query seeded post one' },
+				},
 			] );
-			expect( Object.keys( post.title ) ).toEqual( [ 'rendered' ] );
-		}
-	} );
-
-	test( 'paginates with page and per_page', async ( { page } ) => {
-		const first = await runCoreContentQuery( page, {
-			where: { type: 'post' },
-			pagination: { per_page: 1, page: 1 },
+			expect( outcome.result.pagination ).toEqual( {
+				total: 1,
+				total_pages: 1,
+			} );
 		} );
 
-		expect( first.ok ).toBe( true );
-		expect( first.result.items ).toHaveLength( 1 );
-		expect( first.result.pagination.total ).toBeGreaterThanOrEqual(
-			seededPostIds.length
-		);
-		// One post per page, so there are as many pages as there are posts.
-		expect( first.result.pagination.total_pages ).toBe(
-			first.result.pagination.total
-		);
+		await test.step( 'exposes a post type registered by another active plugin', async () => {
+			// The `e2e-testing` plugin (mapped in .wp-env.test.json) registers the
+			// `ai_e2e_sample` post type with `show_in_abilities` and seeds a published post.
+			const outcome = await runCoreContentQuery( page, {
+				where: {
+					type: 'ai_e2e_sample',
+					slugs: [ 'ai-e2e-sample-content' ],
+				},
+				fields: [ 'slug', 'title.rendered' ],
+			} );
 
-		const second = await runCoreContentQuery( page, {
-			where: { type: 'post' },
-			pagination: { per_page: 1, page: 2 },
-		} );
-
-		expect( second.ok ).toBe( true );
-		expect( second.result.items ).toHaveLength( 1 );
-		expect( second.result.pagination.total ).toBe(
-			first.result.pagination.total
-		);
-		expect( second.result.items[ 0 ].id ).not.toBe(
-			first.result.items[ 0 ].id
-		);
-	} );
-
-	test( 'rejects a page beyond the last one', async ( { page } ) => {
-		const outcome = await runCoreContentQuery( page, {
-			where: { type: 'post' },
-			pagination: { per_page: 1, page: 999 },
-		} );
-
-		expect( outcome.ok ).toBe( false );
-		expect( outcome.code ).toBe( 'content_invalid_page_number' );
-	} );
-
-	test( 'limits each post to the requested fields', async ( { page } ) => {
-		const outcome = await runCoreContentQuery( page, {
-			where: { type: 'post' },
-			fields: [ 'id', 'title.rendered' ],
-		} );
-
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items.length ).toBeGreaterThan( 0 );
-		for ( const post of outcome.result.items ) {
-			expect( Object.keys( post ).sort() ).toEqual( [ 'id', 'title' ] );
-			expect( Object.keys( post.title ) ).toEqual( [ 'rendered' ] );
-		}
-	} );
-
-	test( 'limits results to the listed post IDs', async ( { page } ) => {
-		const ids = [ seededPostIds[ 2 ], seededPostIds[ 0 ] ];
-		const outcome = await runCoreContentQuery( page, {
-			where: { type: 'post', ids },
-			fields: [ 'id' ],
-		} );
-
-		expect( outcome.ok ).toBe( true );
-		expect(
-			outcome.result.items
-				.map( ( post ) => post.id )
-				.sort( ( a, b ) => a - b )
-		).toEqual( [ ...ids ].sort( ( a, b ) => a - b ) );
-		expect( outcome.result.pagination ).toEqual( {
-			total: 2,
-			total_pages: 1,
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items ).toHaveLength( 1 );
+			expect( outcome.result.items[ 0 ].title.rendered ).toBe(
+				'AI E2E Sample Content'
+			);
+			expect( outcome.result.items[ 0 ].slug ).toBe(
+				'ai-e2e-sample-content'
+			);
 		} );
 	} );
 
-	test( 'returns a single post by ID in the items list', async ( {
-		page,
-	} ) => {
-		const outcome = await runCoreContentQuery( page, {
-			where: { type: 'post', ids: [ seededPostIds[ 0 ] ] },
-			fields: [ 'id', 'title.rendered' ],
+	test( 'rejects invalid queries', async ( { page } ) => {
+		await test.step( 'rejects a page beyond the last one', async () => {
+			const outcome = await runCoreContentQuery( page, {
+				where: { type: 'post' },
+				pagination: { per_page: 1, page: 999 },
+			} );
+
+			expect( outcome.ok ).toBe( false );
+			expect( outcome.code ).toBe( 'content_invalid_page_number' );
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items ).toEqual( [
-			{
-				id: seededPostIds[ 0 ],
-				title: { rendered: 'core/content-query seeded post one' },
-			},
-		] );
-		expect( outcome.result.pagination ).toEqual( {
-			total: 1,
-			total_pages: 1,
-		} );
-	} );
+		await test.step( 'rejects a query without a post type', async () => {
+			const outcome = await runCoreContentQuery( page, {
+				where: { slugs: [ 'whatever' ] },
+			} );
 
-	test( 'rejects a query without a post type', async ( { page } ) => {
-		const outcome = await runCoreContentQuery( page, {
-			where: { slugs: [ 'whatever' ] },
+			expect( outcome.ok ).toBe( false );
+			expect( outcome.code ).toBe( 'ability_invalid_input' );
 		} );
 
-		expect( outcome.ok ).toBe( false );
-		expect( outcome.code ).toBe( 'ability_invalid_input' );
-	} );
+		await test.step( 'rejects the old root-level filters', async () => {
+			const outcome = await runCoreContentQuery( page, {
+				post_type: 'post',
+				slug: 'whatever',
+			} );
 
-	test( 'rejects the old root-level filters', async ( { page } ) => {
-		const outcome = await runCoreContentQuery( page, {
-			post_type: 'post',
-			slug: 'whatever',
+			expect( outcome.ok ).toBe( false );
+			expect( outcome.code ).toBe( 'ability_invalid_input' );
 		} );
-
-		expect( outcome.ok ).toBe( false );
-		expect( outcome.code ).toBe( 'ability_invalid_input' );
-	} );
-
-	test( 'exposes a post type registered by another active plugin', async ( {
-		page,
-	} ) => {
-		// The `e2e-testing` plugin (mapped in .wp-env.test.json) registers the
-		// `ai_e2e_sample` post type with `show_in_abilities` and seeds a published post.
-		const outcome = await runCoreContentQuery( page, {
-			where: {
-				type: 'ai_e2e_sample',
-				slugs: [ 'ai-e2e-sample-content' ],
-			},
-			fields: [ 'slug', 'title.rendered' ],
-		} );
-
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items ).toHaveLength( 1 );
-		expect( outcome.result.items[ 0 ].title.rendered ).toBe(
-			'AI E2E Sample Content'
-		);
-		expect( outcome.result.items[ 0 ].slug ).toBe(
-			'ai-e2e-sample-content'
-		);
 	} );
 } );

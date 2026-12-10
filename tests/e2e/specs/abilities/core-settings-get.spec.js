@@ -64,66 +64,68 @@ test.describe( 'core/settings-get ability (client-side Abilities API)', () => {
 		} );
 	} );
 
-	test( 'returns a flat, correctly typed map of settings', async ( {
+	test( 'returns settings, filtered by group and fields', async ( {
 		page,
 	} ) => {
-		const outcome = await runCoreSettingsGet( page, {} );
+		await test.step( 'returns a flat, correctly typed map of settings', async () => {
+			const outcome = await runCoreSettingsGet( page, {} );
 
-		expect( outcome.ok ).toBe( true );
-		// Flat map keyed by setting name (not grouped/nested), using the REST API names.
-		expect( typeof outcome.result.title ).toBe( 'string' );
-		expect( typeof outcome.result.posts_per_page ).toBe( 'number' );
-		expect( typeof outcome.result.use_smilies ).toBe( 'boolean' );
-	} );
-
-	test( 'filters by group', async ( { page } ) => {
-		const outcome = await runCoreSettingsGet( page, { group: 'reading' } );
-
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result ).toHaveProperty( 'posts_per_page' );
-		// Settings from other groups must not leak in.
-		expect( outcome.result ).not.toHaveProperty( 'title' );
-		expect( outcome.result ).not.toHaveProperty( 'use_smilies' );
-	} );
-
-	test( 'filters by fields', async ( { page } ) => {
-		const outcome = await runCoreSettingsGet( page, {
-			fields: [ 'title', 'posts_per_page' ],
+			expect( outcome.ok ).toBe( true );
+			// Flat map keyed by setting name (not grouped/nested), using the REST API names.
+			expect( typeof outcome.result.title ).toBe( 'string' );
+			expect( typeof outcome.result.posts_per_page ).toBe( 'number' );
+			expect( typeof outcome.result.use_smilies ).toBe( 'boolean' );
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( Object.keys( outcome.result ).sort() ).toEqual( [
-			'posts_per_page',
-			'title',
-		] );
-	} );
+		await test.step( 'filters by group', async () => {
+			const outcome = await runCoreSettingsGet( page, {
+				group: 'reading',
+			} );
 
-	test( 'combines group and fields filters (intersection)', async ( {
-		page,
-	} ) => {
-		// `title` is in the `general` group and `posts_per_page` in `reading`; only the
-		// latter satisfies both filters.
-		const outcome = await runCoreSettingsGet( page, {
-			group: 'reading',
-			fields: [ 'title', 'posts_per_page' ],
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result ).toHaveProperty( 'posts_per_page' );
+			// Settings from other groups must not leak in.
+			expect( outcome.result ).not.toHaveProperty( 'title' );
+			expect( outcome.result ).not.toHaveProperty( 'use_smilies' );
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( Object.keys( outcome.result ) ).toEqual( [ 'posts_per_page' ] );
-	} );
+		await test.step( 'filters by fields', async () => {
+			const outcome = await runCoreSettingsGet( page, {
+				fields: [ 'title', 'posts_per_page' ],
+			} );
 
-	test( 'exposes a setting registered by another active plugin', async ( {
-		page,
-	} ) => {
-		// Registered by the `e2e-testing` plugin (mapped in .wp-env.test.json)
-		// with `show_in_abilities` and a default of `sample-default`.
-		const outcome = await runCoreSettingsGet( page, {
-			fields: [ 'ai_e2e_sample_setting' ],
+			expect( outcome.ok ).toBe( true );
+			expect( Object.keys( outcome.result ).sort() ).toEqual( [
+				'posts_per_page',
+				'title',
+			] );
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result ).toEqual( {
-			ai_e2e_sample_setting: 'sample-default',
+		await test.step( 'combines group and fields filters (intersection)', async () => {
+			// `title` is in the `general` group and `posts_per_page` in `reading`; only the
+			// latter satisfies both filters.
+			const outcome = await runCoreSettingsGet( page, {
+				group: 'reading',
+				fields: [ 'title', 'posts_per_page' ],
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( Object.keys( outcome.result ) ).toEqual( [
+				'posts_per_page',
+			] );
+		} );
+
+		await test.step( 'exposes a setting registered by another active plugin', async () => {
+			// Registered by the `e2e-testing` plugin (mapped in .wp-env.test.json)
+			// with `show_in_abilities` and a default of `sample-default`.
+			const outcome = await runCoreSettingsGet( page, {
+				fields: [ 'ai_e2e_sample_setting' ],
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result ).toEqual( {
+				ai_e2e_sample_setting: 'sample-default',
+			} );
 		} );
 	} );
 } );

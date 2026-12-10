@@ -106,90 +106,97 @@ test.describe( 'AI Workspace turn with a dropped connection', () => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
 	} );
 
-	test( 'a first turn whose response is lost still shows its reply, in a chat that carries on', async ( {
+	test( 'a turn whose response is lost still shows the reply the server saved', async ( {
 		admin,
 		page,
+		requestUtils,
 	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await loseNextTurnResponse( page, 'drop' );
+		await test.step( 'a first turn whose response is lost still shows its reply, in a chat that carries on', async () => {
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await loseNextTurnResponse( page, 'drop' );
 
-		await send( page, 'Plan the spring newsletter' );
+			await send( page, 'Plan the spring newsletter' );
 
-		const turns = page.locator( '.ai-workspace__turn' );
+			const turns = page.locator( '.ai-workspace__turn' );
 
-		await expect( turns ).toHaveCount( 1 );
-		await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
-			timeout: 30000,
-		} );
-		await expect( turns.last() ).not.toContainText( 'NetworkError' );
-		await expect(
-			page.getByRole( 'button', { name: 'Send this message again' } )
-		).toHaveCount( 0 );
+			await expect( turns ).toHaveCount( 1 );
+			await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
+				timeout: 30000,
+			} );
+			await expect( turns.last() ).not.toContainText( 'NetworkError' );
+			await expect(
+				page.getByRole( 'button', { name: 'Send this message again' } )
+			).toHaveCount( 0 );
 
-		// The next turn continues the same chat rather than starting another.
-		await send( page, 'And the summer one' );
-		await expect( turns ).toHaveCount( 2 );
-		await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
-			timeout: 30000,
-		} );
+			// The next turn continues the same chat rather than starting another.
+			await send( page, 'And the summer one' );
+			await expect( turns ).toHaveCount( 2 );
+			await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
+				timeout: 30000,
+			} );
 
-		const panel = await openSpacesPanel( page );
+			const panel = await openSpacesPanel( page );
 
-		await expect(
-			panel.getByRole( 'button', {
-				name: 'Plan the spring newsletter',
-				exact: true,
-			} )
-		).toHaveCount( 1 );
-		await expect(
-			panel.getByRole( 'button', {
-				name: 'And the summer one',
-				exact: true,
-			} )
-		).toHaveCount( 0 );
-	} );
-
-	test( 'a later turn whose response is lost still shows its reply', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		const turns = page.locator( '.ai-workspace__turn' );
-
-		await send( page, 'Plan the spring newsletter' );
-		await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
-			timeout: 30000,
+			await expect(
+				panel.getByRole( 'button', {
+					name: 'Plan the spring newsletter',
+					exact: true,
+				} )
+			).toHaveCount( 1 );
+			await expect(
+				panel.getByRole( 'button', {
+					name: 'And the summer one',
+					exact: true,
+				} )
+			).toHaveCount( 0 );
 		} );
 
-		await loseNextTurnResponse( page, 'drop' );
-		await send( page, 'And the summer one' );
+		await test.step( 'a later turn whose response is lost still shows its reply', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
 
-		await expect( turns ).toHaveCount( 2 );
-		await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
-			timeout: 30000,
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+
+			const turns = page.locator( '.ai-workspace__turn' );
+
+			await send( page, 'Plan the spring newsletter' );
+			await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
+				timeout: 30000,
+			} );
+
+			await loseNextTurnResponse( page, 'drop' );
+			await send( page, 'And the summer one' );
+
+			await expect( turns ).toHaveCount( 2 );
+			await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
+				timeout: 30000,
+			} );
+			await expect(
+				page.getByRole( 'button', { name: 'Send this message again' } )
+			).toHaveCount( 0 );
 		} );
-		await expect(
-			page.getByRole( 'button', { name: 'Send this message again' } )
-		).toHaveCount( 0 );
-	} );
 
-	test( 'a gateway timeout still shows the reply the server saved', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await loseNextTurnResponse( page, 'gateway-timeout' );
+		await test.step( 'a gateway timeout still shows the reply the server saved', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
 
-		await send( page, 'Plan the spring newsletter' );
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await loseNextTurnResponse( page, 'gateway-timeout' );
 
-		const turns = page.locator( '.ai-workspace__turn' );
+			await send( page, 'Plan the spring newsletter' );
 
-		await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
-			timeout: 30000,
+			const turns = page.locator( '.ai-workspace__turn' );
+
+			await expect( turns.last() ).toContainText( MOCKED_RESPONSE, {
+				timeout: 30000,
+			} );
+			await expect(
+				page.getByRole( 'button', { name: 'Send this message again' } )
+			).toHaveCount( 0 );
 		} );
-		await expect(
-			page.getByRole( 'button', { name: 'Send this message again' } )
-		).toHaveCount( 0 );
 	} );
 } );

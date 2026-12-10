@@ -89,31 +89,6 @@ test.describe( 'Settings import/export', () => {
 		}
 	} );
 
-	test( 'Export and Import settings options are available in the Settings menu', async ( {
-		admin,
-		page,
-	} ) => {
-		await visitSettingsPage( admin );
-
-		const settingsMenu = await openSettingsMenu( page );
-
-		// Both actions should be visible within the Settings menu group.
-		const exportItem = settingsMenu.getByRole( 'menuitem', {
-			name: 'Export settings',
-		} );
-		const importItem = settingsMenu.getByRole( 'menuitem', {
-			name: 'Import settings',
-		} );
-
-		await expect( exportItem ).toBeVisible();
-		await expect( exportItem ).toBeEnabled();
-		await expect( importItem ).toBeVisible();
-		await expect( importItem ).toBeEnabled();
-
-		// Close the menu.
-		await page.keyboard.press( 'Escape' );
-	} );
-
 	test( 'Can export settings as a downloadable JSON file', async ( {
 		admin,
 		page,
@@ -145,110 +120,108 @@ test.describe( 'Settings import/export', () => {
 		expect( serialized ).not.toMatch( /api_?key|token|secret|password/ );
 	} );
 
-	test( 'Selecting a file to import shows a confirmation modal', async ( {
+	test( 'Importing a file asks for confirmation, and only Import applies it', async ( {
 		admin,
 		page,
 	} ) => {
-		await visitSettingsPage( admin );
+		await test.step( 'Selecting a file to import shows a confirmation modal', async () => {
+			await visitSettingsPage( admin );
 
-		const filePath = writeTempExportFile();
-		tempFiles.push( filePath );
+			const filePath = writeTempExportFile();
+			tempFiles.push( filePath );
 
-		await openSettingsMenu( page );
-		await selectImportFile( page, filePath );
+			await openSettingsMenu( page );
+			await selectImportFile( page, filePath );
 
-		// The confirmation modal should appear before anything is imported.
-		const dialog = page.getByRole( 'dialog', {
-			name: 'Import AI Settings',
-		} );
-		await expect( dialog ).toBeVisible();
-		await expect(
-			dialog.getByText(
-				'This will overwrite your existing AI settings. Are you sure?'
-			)
-		).toBeVisible();
-		await expect(
-			dialog.getByRole( 'button', { name: 'Cancel' } )
-		).toBeVisible();
-		await expect(
-			dialog.getByRole( 'button', { name: 'Import' } )
-		).toBeVisible();
-	} );
-
-	test( 'Cancelling the import confirmation does not change settings', async ( {
-		admin,
-		page,
-	} ) => {
-		// Ensure Title Generation is disabled so we can confirm cancelling leaves it untouched.
-		await disableExperiment( admin, page, 'Title Generation' );
-
-		const filePath = writeTempExportFile( {
-			'wpai_feature_title-generation_enabled': true,
-		} );
-		tempFiles.push( filePath );
-
-		await openSettingsMenu( page );
-		await selectImportFile( page, filePath );
-
-		const dialog = page.getByRole( 'dialog', {
-			name: 'Import AI Settings',
-		} );
-		await expect( dialog ).toBeVisible();
-
-		await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
-		await expect( dialog ).not.toBeVisible();
-
-		// Title Generation toggle must remain disabled since the import was cancelled.
-		await expect(
-			page.getByRole( 'checkbox', { name: 'Title Generation' } )
-		).not.toBeChecked();
-	} );
-
-	test( 'Confirming the import applies settings without a page reload', async ( {
-		admin,
-		page,
-	} ) => {
-		// Ensure Title Generation is disabled so the imported value is a visible change.
-		await disableExperiment( admin, page, 'Title Generation' );
-		await expect(
-			page.getByRole( 'checkbox', { name: 'Title Generation' } )
-		).not.toBeChecked();
-
-		const filePath = writeTempExportFile( {
-			'wpai_feature_title-generation_enabled': true,
-		} );
-		tempFiles.push( filePath );
-
-		await openSettingsMenu( page );
-		await selectImportFile( page, filePath );
-
-		const dialog = page.getByRole( 'dialog', {
-			name: 'Import AI Settings',
-		} );
-		await expect( dialog ).toBeVisible();
-
-		await dialog.getByRole( 'button', { name: 'Import' } ).click();
-
-		// Success notice confirms the request completed.
-		await expect(
-			page
-				.getByRole( 'main' )
-				.getByText( 'Settings imported successfully.', { exact: true } )
-		).toBeVisible();
-
-		await expect( dialog ).not.toBeVisible();
-
-		// The toggle should reflect the imported value immediately, with no
-		// manual page reload required (regression guard for the stale
-		// core-data cache/infinite-spinner issue).
-		await expect(
-			page.getByRole( 'checkbox', { name: 'Title Generation' } )
-		).toBeChecked( {
-			timeout: 10000,
+			// The confirmation modal should appear before anything is imported.
+			const dialog = page.getByRole( 'dialog', {
+				name: 'Import AI Settings',
+			} );
+			await expect( dialog ).toBeVisible();
+			await expect(
+				dialog.getByText(
+					'This will overwrite your existing AI settings. Are you sure?'
+				)
+			).toBeVisible();
+			await expect(
+				dialog.getByRole( 'button', { name: 'Cancel' } )
+			).toBeVisible();
+			await expect(
+				dialog.getByRole( 'button', { name: 'Import' } )
+			).toBeVisible();
 		} );
 
-		// Cleanup: restore Title Generation to disabled.
-		await disableExperiment( admin, page, 'Title Generation' );
+		await test.step( 'Cancelling the import confirmation does not change settings', async () => {
+			// Ensure Title Generation is disabled so we can confirm cancelling leaves it untouched.
+			await disableExperiment( admin, page, 'Title Generation' );
+
+			const filePath = writeTempExportFile( {
+				'wpai_feature_title-generation_enabled': true,
+			} );
+			tempFiles.push( filePath );
+
+			await openSettingsMenu( page );
+			await selectImportFile( page, filePath );
+
+			const dialog = page.getByRole( 'dialog', {
+				name: 'Import AI Settings',
+			} );
+			await expect( dialog ).toBeVisible();
+
+			await dialog.getByRole( 'button', { name: 'Cancel' } ).click();
+			await expect( dialog ).not.toBeVisible();
+
+			// Title Generation toggle must remain disabled since the import was cancelled.
+			await expect(
+				page.getByRole( 'checkbox', { name: 'Title Generation' } )
+			).not.toBeChecked();
+		} );
+
+		await test.step( 'Confirming the import applies settings without a page reload', async () => {
+			// Ensure Title Generation is disabled so the imported value is a visible change.
+			await disableExperiment( admin, page, 'Title Generation' );
+			await expect(
+				page.getByRole( 'checkbox', { name: 'Title Generation' } )
+			).not.toBeChecked();
+
+			const filePath = writeTempExportFile( {
+				'wpai_feature_title-generation_enabled': true,
+			} );
+			tempFiles.push( filePath );
+
+			await openSettingsMenu( page );
+			await selectImportFile( page, filePath );
+
+			const dialog = page.getByRole( 'dialog', {
+				name: 'Import AI Settings',
+			} );
+			await expect( dialog ).toBeVisible();
+
+			await dialog.getByRole( 'button', { name: 'Import' } ).click();
+
+			// Success notice confirms the request completed.
+			await expect(
+				page
+					.getByRole( 'main' )
+					.getByText( 'Settings imported successfully.', {
+						exact: true,
+					} )
+			).toBeVisible();
+
+			await expect( dialog ).not.toBeVisible();
+
+			// The toggle should reflect the imported value immediately, with no
+			// manual page reload required (regression guard for the stale
+			// core-data cache/infinite-spinner issue).
+			await expect(
+				page.getByRole( 'checkbox', { name: 'Title Generation' } )
+			).toBeChecked( {
+				timeout: 10000,
+			} );
+
+			// Cleanup: restore Title Generation to disabled.
+			await disableExperiment( admin, page, 'Title Generation' );
+		} );
 	} );
 
 	test( 'Rejects an invalid file and shows an error notice', async ( {
