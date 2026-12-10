@@ -339,20 +339,38 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that delete_logs_older_than with a non-positive value (0, the boundary) deletes all logs.
+	 * Tests that delete_logs_older_than with 0 or a negative value deletes all logs.
 	 *
 	 * This test uses TRUNCATE internally, which commits the open transaction,
 	 * so it avoids writing anything (such as transients) that would leak into
 	 * later tests. setUp() recreates the table state for later tests.
 	 *
 	 * @since 1.5.0
+	 *
+	 * @dataProvider data_delete_all_days
+	 *
+	 * @param int $days Days value that should delete every log.
 	 */
-	public function test_delete_logs_older_than_non_positive_deletes_all(): void {
+	public function test_delete_logs_older_than_non_positive_deletes_all( int $days ): void {
 		$this->insert_log_days_ago( 400 );
 		$this->insert_log_days_ago( 0 );
 
-		$this->assertSame( 2, $this->manager->delete_logs_older_than( 0 ) );
+		$this->assertSame( 2, $this->manager->delete_logs_older_than( $days ) );
 		$this->assertSame( 0, $this->manager->get_logs()['total'] );
+	}
+
+	/**
+	 * Data provider for test_delete_logs_older_than_non_positive_deletes_all().
+	 *
+	 * @since 1.5.0
+	 *
+	 * @return array<string, array{0: int}>
+	 */
+	public function data_delete_all_days(): array {
+		return array(
+			'zero'     => array( 0 ),
+			'negative' => array( -1 ),
+		);
 	}
 
 	/**
@@ -459,10 +477,29 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 					'status'    => 'success',
 				),
 			),
+			'missing type'      => array(
+				array(
+					'operation' => 'example',
+					'status'    => 'success',
+				),
+			),
 			'missing operation' => array(
 				array(
 					'type'   => 'mcp_tool',
 					'status' => 'success',
+				),
+			),
+			'empty operation'   => array(
+				array(
+					'type'      => 'mcp_tool',
+					'operation' => '',
+					'status'    => 'success',
+				),
+			),
+			'missing status'    => array(
+				array(
+					'type'      => 'mcp_tool',
+					'operation' => 'example',
 				),
 			),
 			'empty status'      => array(

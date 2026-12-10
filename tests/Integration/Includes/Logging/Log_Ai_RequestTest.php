@@ -124,24 +124,41 @@ class Log_Ai_RequestTest extends WP_UnitTestCase {
 	 * Tests that the helper rejects an unsupported type and data missing a required field.
 	 *
 	 * `operation` and `status` are stored in columns that cannot be null, so an
-	 * incomplete payload is refused instead of reaching the insert.
+	 * incomplete payload is refused instead of reaching the insert. Each row makes
+	 * one call, so the expected incorrect usage proves that call triggered it.
 	 *
 	 * @since 1.3.0
+	 *
+	 * @dataProvider data_invalid_data
+	 *
+	 * @param array<string, mixed> $data Invalid log data.
 	 */
-	public function test_rejects_invalid_data(): void {
+	public function test_rejects_invalid_data( array $data ): void {
 		$this->setExpectedIncorrectUsage( 'WordPress\AI\Logging\AI_Request_Log_Manager::log' );
 		$this->set_shared_manager( $this->manager );
 
-		$this->assertFalse(
-			log_ai_request(
+		$this->assertFalse( log_ai_request( $data ), 'Should reject invalid data.' );
+	}
+
+	/**
+	 * Data provider for test_rejects_invalid_data().
+	 *
+	 * @since 1.3.0
+	 *
+	 * @return array<string, array{array<string, mixed>}> Test data.
+	 */
+	public function data_invalid_data(): array {
+		return array(
+			'unsupported type'       => array(
 				array(
 					'type'      => 'not-a-real-type',
 					'operation' => 'example',
 					'status'    => 'success',
-				)
+				),
 			),
-			'Should reject an unsupported type.'
+			'missing required field' => array(
+				array( 'type' => 'mcp_tool' ),
+			),
 		);
-		$this->assertFalse( log_ai_request( array( 'type' => 'mcp_tool' ) ), 'Should reject data missing a required field.' );
 	}
 }

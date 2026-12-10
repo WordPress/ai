@@ -357,6 +357,11 @@ class HelpersTest extends WP_UnitTestCase {
 			'comment inside a word'                   => array( 'Word<!-- note -->Press', 'WordPress' ),
 			'inline image'                            => array( 'Thanks<img class="emoji" alt="smile" src="/smile.svg">!', 'Thanks!' ),
 			'newlines between blocks'                 => array( "<p>One</p>\n\n<p>Two</p>", 'One  Two' ),
+			'quote and citation'                      => array( '<blockquote><p>Stay hungry</p><cite>Steve Jobs</cite></blockquote>', 'Stay hungry Steve Jobs' ),
+			'file link and button'                    => array( '<a href="/report.pdf">Annual report 2026</a><a href="/report.pdf" class="wp-block-file__button" download>Download</a>', 'Annual report 2026 Download' ),
+			'link before punctuation'                 => array( 'See <a href="/docs">the docs</a>.', 'See the docs.' ),
+			'escaped less-than at start'              => array( '&lt;3 love this post. Rest of content.', '<3 love this post. Rest of content.' ),
+			'escaped tag stays escaped'               => array( 'Wrap text in &lt;strong&gt; tags', 'Wrap text in &lt;strong&gt; tags' ),
 		);
 
 		foreach ( $cases as $label => [ $content, $expected ] ) {
@@ -416,15 +421,20 @@ class HelpersTest extends WP_UnitTestCase {
 	 */
 	public function test_count_characters_excluding_spaces() {
 		$cases = array(
-			'empty string'                  => array( '', 0 ),
-			'only spaces'                   => array( '   ', 0 ),
-			'basic text'                    => array( 'Hello world', 10 ),
-			'tabs and newlines'             => array( "Hello\tworld\nagain", 15 ),
-			'html tags are ignored'         => array( '<p>Hello <strong>world</strong></p>', 10 ),
-			'nbsp entities are spaces'      => array( 'Hello&nbsp;world&#160;', 10 ),
-			'entities count as one'         => array( 'Hello &amp; world', 11 ),
-			'unicode letters'               => array( 'こんにちは 世界', 7 ),
-			'mixed unicode whitespace only' => array( " \t\n\u{00A0}\u{202F}\u{3000}", 0 ),
+			'empty string'                              => array( '', 0 ),
+			'only spaces'                               => array( '   ', 0 ),
+			'basic text'                                => array( 'Hello world', 10 ),
+			'tabs and newlines'                         => array( "Hello\tworld\nagain", 15 ),
+			'html tags are ignored'                     => array( '<p>Hello <strong>world</strong></p>', 10 ),
+			'nbsp entities are spaces'                  => array( 'Hello&nbsp;world&#160;', 10 ),
+			'entities count as one'                     => array( 'Hello &amp; world', 11 ),
+			'unicode letters'                           => array( 'こんにちは 世界', 7 ),
+			'mixed unicode whitespace only'             => array( " \t\n\u{00A0}\u{202F}\u{3000}", 0 ),
+			'html comments are ignored'                 => array( 'Hello <!-- hidden --> world', 10 ),
+			'multiple html entities count individually' => array( '&copy; &reg; &trade;', 3 ),
+			'full-width cjk space'                      => array( 'こんにちは　世界', 7 ),
+			'narrow no-break space'                     => array( "Hello\u{202F}world", 10 ),
+			'literal non-breaking space'                => array( "Hello\u{00A0}world", 10 ),
 		);
 
 		foreach ( $cases as $label => [ $text, $expected_count ] ) {
@@ -453,6 +463,7 @@ class HelpersTest extends WP_UnitTestCase {
 			'integer'                => array( 50, false, '50' ),
 			'array'                  => array( array( '%50' ), false, '' ),
 			'object'                 => array( new \stdClass(), false, '' ),
+			'turkish percentages'    => array( 'Kumaş %100 pamuk, %20 indirim', false, 'Kumaş %100 pamuk, %20 indirim' ),
 		);
 
 		foreach ( $cases as $label => [ $text, $keep_newlines, $expected ] ) {
@@ -1274,6 +1285,7 @@ class HelpersTest extends WP_UnitTestCase {
 	public function test_get_provider_availability_data_reflects_credential_filter(): void {
 		$data = \WordPress\AI\get_provider_availability_data();
 		$this->assertArrayHasKey( 'connectorsUrl', $data, 'Should include the connectors URL.' );
+		$this->assertIsBool( $data['hasProvider'], 'hasProvider should be a boolean.' );
 
 		add_filter( 'wpai_has_ai_credentials', '__return_true' );
 		$data = \WordPress\AI\get_provider_availability_data();
