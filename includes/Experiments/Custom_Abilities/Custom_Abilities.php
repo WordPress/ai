@@ -96,7 +96,7 @@ class Custom_Abilities extends Abstract_Feature {
 		 * nothing from the package's manifest does. The Registrar's treatment
 		 * of core-provided abilities is unaffected either way.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool $register True to register the package abilities. Default true.
 		 */
@@ -108,7 +108,7 @@ class Custom_Abilities extends Abstract_Feature {
 			_doing_it_wrong(
 				self::class . '::register',
 				esc_html__( 'The `wordpress/abilities` package is not available. Install Composer dependencies to provide it, or use the `wpai_register_wordpress_abilities` filter to skip registering the package abilities on purpose.', 'ai' ),
-				'x.x.x'
+				'1.6.0'
 			);
 
 			return;

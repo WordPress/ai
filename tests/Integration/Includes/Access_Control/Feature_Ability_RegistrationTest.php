@@ -14,7 +14,7 @@ use WP_UnitTestCase;
 /**
  * Feature ability registration test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Feature_Ability_RegistrationTest extends WP_UnitTestCase {
 
@@ -22,7 +22,7 @@ class Feature_Ability_RegistrationTest extends WP_UnitTestCase {
 	 * A feature that registers an ability with wp_register_ability() skips the
 	 * `wpai_feature` tag, so its access control would silently not apply.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_features_do_not_call_wp_register_ability_directly(): void {
 		$root      = dirname( __DIR__, 4 ) . '/includes';

@@ -17,7 +17,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This interface should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 interface Proposal_Kind {
 
@@ -26,7 +26,7 @@ interface Proposal_Kind {
 	 *
 	 * A kind reports every count, at zero when it never has that outcome.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -37,7 +37,7 @@ interface Proposal_Kind {
 	 *
 	 * Set only when absent, so a person's edit keeps the original snapshot.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -46,7 +46,7 @@ interface Proposal_Kind {
 	/**
 	 * Returns the kind's name, as stored on the proposal and read by the card.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The kind name.
 	 */
@@ -55,7 +55,7 @@ interface Proposal_Kind {
 	/**
 	 * Returns the most items one proposal of this kind may carry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The item limit.
 	 */
@@ -64,7 +64,7 @@ interface Proposal_Kind {
 	/**
 	 * Returns the name of the ability the model calls to propose this kind.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The ability name.
 	 */
@@ -73,7 +73,7 @@ interface Proposal_Kind {
 	/**
 	 * Returns the coarse capability a user needs to be offered the propose ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The capability, or an empty string for any user who reaches the workspace.
 	 */
@@ -82,7 +82,7 @@ interface Proposal_Kind {
 	/**
 	 * Returns the sentence the system instruction carries while the propose ability is declared.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The translated sentence.
 	 */
@@ -93,7 +93,7 @@ interface Proposal_Kind {
 	 *
 	 * Update kinds are the ones the `wpai_workspace_write_proposals_enabled` filter turns off.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True for an update kind.
 	 */
@@ -102,7 +102,7 @@ interface Proposal_Kind {
 	/**
 	 * Reports whether the person may edit an item's proposed values before approving.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when edits are accepted.
 	 */
@@ -111,7 +111,7 @@ interface Proposal_Kind {
 	/**
 	 * Normalizes, sanitizes and validates one proposed item, keeping only the kind's own fields.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $item The raw item.
 	 * @return array<string, string>|\WP_Error The stored fields, without a key, or an error.
@@ -121,7 +121,7 @@ interface Proposal_Kind {
 	/**
 	 * Returns the fields the card shows for one stored item.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item The stored item.
 	 * @return array<string, mixed> The presented fields, without the key.
@@ -131,7 +131,7 @@ interface Proposal_Kind {
 	/**
 	 * Writes the selected items of an approved proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The stored proposal.
 	 * @param array<int, string>   $selected The item keys the person approved.
@@ -143,7 +143,7 @@ interface Proposal_Kind {
 	/**
 	 * Returns the operation name recorded on the kind's log rows and outcome.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The operation name.
 	 */

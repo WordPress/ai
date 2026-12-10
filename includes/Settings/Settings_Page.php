@@ -42,7 +42,7 @@ class Settings_Page {
 	/**
 	 * Roles pre-checked when access control is turned on for a feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -173,7 +173,7 @@ class Settings_Page {
 	/**
 	 * Gets a feature's developer-mode model picker lock.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Contracts\Feature $feature Feature instance.
 	 * @return array{field: string, equals: string, note: string}|null The lock, or null when the feature has none.
@@ -370,7 +370,7 @@ class Settings_Page {
 	/**
 	 * Returns the roles offered in access control settings.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array{id: string, name: string}> Role IDs and translated names.
 	 */

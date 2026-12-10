@@ -18,7 +18,7 @@ use WordPress\AI\Admin\Tools_Page;
  *
  * @covers \WordPress\AI\Admin\Tools_Page
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Tools_PageTest extends WP_UnitTestCase {
 

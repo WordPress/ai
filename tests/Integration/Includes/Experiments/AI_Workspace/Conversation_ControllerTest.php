@@ -15,7 +15,7 @@ use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 /**
  * Conversation_Controller test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller
  */
@@ -24,7 +24,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -33,7 +33,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -48,7 +48,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -65,7 +65,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		global $wp_rest_server;
@@ -79,7 +79,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Saves a chat and returns its ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int                        $user_id  The owner.
 	 * @param string                     $prompt   The first message.
@@ -106,7 +106,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a request.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $method The HTTP method.
 	 * @param string               $path   The route path after the namespace.
@@ -126,7 +126,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The list holds only the caller's active chats unless archived ones are asked for.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_list_excludes_archived_chats_unless_asked(): void {
 		$owner = self::$user_ids['owner'];
@@ -153,7 +153,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The list pages through chats, most recently active first.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_list_pages_most_recent_first(): void {
 		global $wpdb;
@@ -205,7 +205,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Opening a chat returns its entries and any reported proposal outcome.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_get_returns_the_entries_and_write_results(): void {
 		$owner = self::$user_ids['owner'];
@@ -258,7 +258,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Reopening a chat whose proposal was discarded returns the discard, marked as one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_write_results_include_a_discarded_proposal(): void {
 		$owner = self::$user_ids['owner'];
@@ -317,7 +317,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A written item carries its post's current type, status and edit link.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_write_results_link_to_the_posts_they_wrote(): void {
 		$owner = self::$user_ids['owner'];
@@ -380,7 +380,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Nobody but the owner can open, rename, archive or delete a chat, and they are told it is not there.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_another_users_chat_is_not_found(): void {
 		$id = $this->save_chat( self::$user_ids['owner'] );
@@ -401,7 +401,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Rename trims and strips markup, and refuses an empty name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_rename_sanitizes_and_refuses_an_empty_name(): void {
 		$owner = self::$user_ids['owner'];
@@ -424,7 +424,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * An update with nothing to change, or a name over the limit, is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_update_refuses_an_empty_request_and_an_overlong_name(): void {
 		$owner = self::$user_ids['owner'];
@@ -447,7 +447,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Delete removes the chat for good, and opening it again is not found.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_delete_removes_the_chat(): void {
 		$owner = self::$user_ids['owner'];
@@ -473,7 +473,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The turn ID the open question in {@see self::save_question_chat()} was asked under.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -482,7 +482,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Saves a chat whose last turn asked a question, and returns its ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int                        $user_id The owner.
 	 * @param list<array<string, mixed>> $after   Optional. Entries stored after the question.
@@ -519,7 +519,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dismissing the open question stores a dismissed entry for it and leaves the model messages alone.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_stores_a_dismissed_entry(): void {
 		$owner = self::$user_ids['owner'];
@@ -547,7 +547,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Follow-up turns after a question leave it open, so it can still be dismissed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_accepts_a_question_followed_only_by_follow_ups(): void {
 		$owner = self::$user_ids['owner'];
@@ -571,7 +571,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Returns the ways a question can be no longer open.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: list<array<string, mixed>>, 1: string}> Entries after the question, and the turn ID dismissed.
 	 */
@@ -607,7 +607,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A question that is no longer open is refused with a conflict, and nothing is stored.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_closed_questions
 	 *
@@ -630,7 +630,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dismissing a question in another user's chat is not found, and leaves the chat unchanged.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_in_another_users_chat_is_not_found(): void {
 		$owner = self::$user_ids['owner'];
@@ -647,7 +647,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A subscriber cannot dismiss a question.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_refuses_insufficient_capability(): void {
 		$id = $this->save_question_chat( self::$user_ids['owner'] );
@@ -660,7 +660,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Subscribers and logged-out visitors cannot reach the routes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_routes_refuse_insufficient_capability(): void {
 		wp_set_current_user( self::$user_ids['subscriber'] );

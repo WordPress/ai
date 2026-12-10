@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI\Onboarding
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -30,14 +30,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Holds the state of the Get started guide and passes it to Settings > AI.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Onboarding {
 
 	/**
 	 * Option holding the IDs of the chosen use cases and add-ons.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -46,7 +46,7 @@ final class Onboarding {
 	/**
 	 * Option holding the IDs of the tools the guide turned on itself.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -55,7 +55,7 @@ final class Onboarding {
 	/**
 	 * Option recording that the guide's last step was finished or skipped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -64,7 +64,7 @@ final class Onboarding {
 	/**
 	 * Option set on activation so the welcome notice shows on the Plugins screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -76,7 +76,7 @@ final class Onboarding {
 	 * The value is stored for each site of a network under
 	 * {@see Onboarding::get_hidden_meta_key()}.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -85,7 +85,7 @@ final class Onboarding {
 	/**
 	 * Slug of the Settings > AI page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -94,7 +94,7 @@ final class Onboarding {
 	/**
 	 * Wapuu sprites the guide uses, by pose.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -115,7 +115,7 @@ final class Onboarding {
 	/**
 	 * The feature registry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Features\Registry
 	 */
@@ -124,7 +124,7 @@ final class Onboarding {
 	/**
 	 * The use case definitions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Onboarding\Use_Cases
 	 */
@@ -133,7 +133,7 @@ final class Onboarding {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Features\Registry $registry The feature registry.
 	 */
@@ -145,7 +145,7 @@ final class Onboarding {
 	/**
 	 * Registers the guide's settings and admin hooks.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		$this->register_settings();
@@ -164,7 +164,7 @@ final class Onboarding {
 	/**
 	 * Flags a newly activated site so the welcome notice shows once.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function flag_welcome(): void {
 		if ( get_option( self::OPTION_COMPLETED, false ) ) {
@@ -178,7 +178,7 @@ final class Onboarding {
 	 * Clears the welcome flag once an administrator has opened Settings > AI
 	 * or dismissed the welcome notice.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function clear_welcome_flag(): void {
 		if ( ! current_user_can( 'manage_options' ) ) {
@@ -191,7 +191,7 @@ final class Onboarding {
 	/**
 	 * Registers the guide's site settings and user meta.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_settings(): void {
 		register_setting(
@@ -268,7 +268,7 @@ final class Onboarding {
 	/**
 	 * Keeps only known use case and add-on IDs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The submitted value.
 	 * @return list<string> The sanitized IDs.
@@ -295,7 +295,7 @@ final class Onboarding {
 	/**
 	 * Keeps only the IDs of tools that a use case or add-on can turn on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The submitted value.
 	 * @return list<string> The sanitized tool IDs.
@@ -327,7 +327,7 @@ final class Onboarding {
 	/**
 	 * Returns the chosen use case and add-on IDs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The chosen IDs.
 	 */
@@ -338,7 +338,7 @@ final class Onboarding {
 	/**
 	 * Returns the IDs of the tools the guide turned on itself.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The tool IDs.
 	 */
@@ -349,7 +349,7 @@ final class Onboarding {
 	/**
 	 * Whether the guide's last step was finished or skipped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the guide is complete.
 	 */
@@ -360,7 +360,7 @@ final class Onboarding {
 	/**
 	 * Returns the user meta key that holds the hidden preference for this site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The meta key for the current site.
 	 */
@@ -373,7 +373,7 @@ final class Onboarding {
 	/**
 	 * Whether the current user hid the guide on this site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the guide is hidden for the current user.
 	 */
@@ -384,7 +384,7 @@ final class Onboarding {
 	/**
 	 * Returns the IDs of the Features and Experiments that are turned on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The IDs of the enabled features.
 	 */
@@ -405,7 +405,7 @@ final class Onboarding {
 	/**
 	 * Counts the Features and Experiments that are turned on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The number of enabled features.
 	 */
@@ -416,7 +416,7 @@ final class Onboarding {
 	/**
 	 * Whether the guide is still leading the current user through setup.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when setup guidance should be shown outside Settings > AI.
 	 */
@@ -439,7 +439,7 @@ final class Onboarding {
 	/**
 	 * Returns the name of the connected AI provider, when there is exactly one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The provider name, or an empty string.
 	 */
@@ -464,7 +464,7 @@ final class Onboarding {
 	/**
 	 * Returns the URL of a Wapuu sprite.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $pose The sprite's pose, such as `navigating`.
 	 * @return string The sprite URL, or an empty string for an unknown pose.
@@ -480,7 +480,7 @@ final class Onboarding {
 	/**
 	 * Returns the URL of the Settings > AI page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The settings page URL.
 	 */
@@ -491,7 +491,7 @@ final class Onboarding {
 	/**
 	 * Adds the guide's state to the Settings > AI script module data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $data The script module data.
 	 * @return array<string, mixed> The data with an `onboarding` entry.
@@ -544,7 +544,7 @@ final class Onboarding {
 	/**
 	 * Returns the use case Wapuu suggests as the place to start.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<array{id: string, features: list<string>, unsupported: list<string>}> $use_cases The use cases, with their unsupported features.
 	 * @return string The use case ID, or an empty string when there is nothing to suggest.
@@ -579,7 +579,7 @@ final class Onboarding {
 	/**
 	 * Returns the labels of the features the connected providers cannot serve.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<string> $feature_ids The feature IDs to check.
 	 * @return list<string> Labels of unsupported features.
@@ -602,7 +602,7 @@ final class Onboarding {
 	/**
 	 * Whether the connected providers can run a feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $feature_id The feature ID.
 	 * @param string $capability The capability the feature needs, such as `image_generation`.
@@ -624,7 +624,7 @@ final class Onboarding {
 	/**
 	 * Whether the connected providers can serve a capability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $capability The capability a feature needs, such as `image_generation`.
 	 * @return bool True when the capability is supported.

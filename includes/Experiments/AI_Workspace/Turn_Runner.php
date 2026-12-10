@@ -27,14 +27,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * Calls `execute_ability()` per call rather than `execute_abilities()`, so each result can be enveloped and logged.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Turn_Runner {
 
 	/**
 	 * The model answered without asking for another tool.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -43,7 +43,7 @@ final class Turn_Runner {
 	/**
 	 * The turn stopped because it reached the round cap.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -52,7 +52,7 @@ final class Turn_Runner {
 	/**
 	 * The turn stopped because it was cancelled out of band.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -61,7 +61,7 @@ final class Turn_Runner {
 	/**
 	 * The turn stopped because the model handed a decision to the person.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -70,7 +70,7 @@ final class Turn_Runner {
 	/**
 	 * Entry status recorded when the person closed a question without answering it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -79,7 +79,7 @@ final class Turn_Runner {
 	/**
 	 * Default maximum number of model rounds in a single turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -88,7 +88,7 @@ final class Turn_Runner {
 	/**
 	 * Entry status recorded when the model call failed and ended the turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -97,7 +97,7 @@ final class Turn_Runner {
 	/**
 	 * Default number of stored messages replayed to the model on a later turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -106,7 +106,7 @@ final class Turn_Runner {
 	/**
 	 * Surface identifier recorded on every log row this loop writes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -115,7 +115,7 @@ final class Turn_Runner {
 	/**
 	 * Log status recorded when an ability refused the caller.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -124,7 +124,7 @@ final class Turn_Runner {
 	/**
 	 * Retrieval kind recorded for an ability that searched for matches.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -133,7 +133,7 @@ final class Turn_Runner {
 	/**
 	 * Retrieval kind recorded for an ability that read items named by the caller.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -142,7 +142,7 @@ final class Turn_Runner {
 	/**
 	 * Longest echoed query carried in a retrieval summary, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -151,7 +151,7 @@ final class Turn_Runner {
 	/**
 	 * Error code the Abilities API returns for a refused invocation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -160,7 +160,7 @@ final class Turn_Runner {
 	/**
 	 * The tool selector.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Tool_Selector
 	 */
@@ -169,7 +169,7 @@ final class Turn_Runner {
 	/**
 	 * The conversation store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Conversation_Store
 	 */
@@ -178,7 +178,7 @@ final class Turn_Runner {
 	/**
 	 * The model client.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Model_Client_Interface
 	 */
@@ -187,7 +187,7 @@ final class Turn_Runner {
 	/**
 	 * Answers the effect-class question the system instruction is derived from.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Tool_Policy
 	 */
@@ -196,7 +196,7 @@ final class Turn_Runner {
 	/**
 	 * The proposal store, whose kinds name the propose abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
 	 */
@@ -205,7 +205,7 @@ final class Turn_Runner {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Tool_Selector|null          $selector  The tool selector.
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Conversation_Store|null     $store     The conversation store.
@@ -230,7 +230,7 @@ final class Turn_Runner {
 	/**
 	 * Returns the abilities that propose a write, withheld from a follow-up turn so approvals can't loop.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The ability names.
 	 */
@@ -241,7 +241,7 @@ final class Turn_Runner {
 	/**
 	 * Returns the abilities whose successful call ends the turn, because they hand a decision to the person.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The ability names.
 	 */
@@ -252,7 +252,7 @@ final class Turn_Runner {
 	/**
 	 * Runs a turn against a conversation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation to continue.
 	 * @param string               $message      The person's message. Ignored for a follow-up.
@@ -359,7 +359,7 @@ final class Turn_Runner {
 	/**
 	 * Carries over proposal outcomes recorded while this turn ran, so the save doesn't erase them.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation about to be saved.
 	 * @param int                  $stored_count The stored message count the turn started from.
@@ -390,7 +390,7 @@ final class Turn_Runner {
 	/**
 	 * Runs the bounded round loop.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_AI_Client_Ability_Function_Resolver                        $resolver        The resolver.
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message>                $history         The conversation history.
@@ -500,7 +500,7 @@ final class Turn_Runner {
 	 *
 	 * Unfiltered: providers reject a replayed history with an unanswered call, even an unknown one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AiClient\Messages\DTO\Message $message The model message.
 	 * @return list<\WordPress\AiClient\Tools\DTO\FunctionCall> The calls, in the order the model made them.
@@ -528,7 +528,7 @@ final class Turn_Runner {
 	/**
 	 * Executes one ability call, wrapping it in provenance and one log row.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_AI_Client_Ability_Function_Resolver     $resolver        The resolver holding the allowlist.
 	 * @param \WordPress\AiClient\Tools\DTO\FunctionCall  $call            The call to execute.
@@ -608,7 +608,7 @@ final class Turn_Runner {
 	 *
 	 * `examined` is the pre-permission-filter count and `returned` the post-filter count; neither is derived.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                                     $ability_name The ability name.
 	 * @param \WordPress\AiClient\Tools\DTO\FunctionCall $call         The call, whose arguments carry the query.
@@ -653,7 +653,7 @@ final class Turn_Runner {
 	/**
 	 * Reads the pre-filter row count an ability reported; null (not zero) when it reports none.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $payload The ability's own result.
 	 * @return int|null The reported count, or null when the ability reports none.
@@ -667,7 +667,7 @@ final class Turn_Runner {
 	/**
 	 * Reads the permission-withheld count an ability reported; null (not zero) when it reports none.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $payload The ability's own result.
 	 * @return int|null The reported count, or null when the ability reports none.
@@ -681,7 +681,7 @@ final class Turn_Runner {
 	/**
 	 * Counts the rows an ability returned under one key.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $payload The ability's own result.
 	 * @param string       $key     The key holding the list of rows.
@@ -698,7 +698,7 @@ final class Turn_Runner {
 	 *
 	 * Model-supplied, so untrusted: consumers must render it as text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AiClient\Tools\DTO\FunctionCall $call The call.
 	 * @param string                                      $key  The argument holding the query.
@@ -723,7 +723,7 @@ final class Turn_Runner {
 	/**
 	 * Writes the single log row for one tool invocation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                                     $ability_name    The ability name.
 	 * @param \WordPress\AiClient\Tools\DTO\FunctionCall $call            The call.
@@ -782,7 +782,7 @@ final class Turn_Runner {
 	/**
 	 * Wraps a tool result as provenance-tagged, untrusted data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $ability_name The ability name.
 	 * @param int    $round        The one-based round index.
@@ -820,7 +820,7 @@ final class Turn_Runner {
 	 *
 	 * Requires both `error` and `code`, so a result that merely has a `code` field isn't a failure.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $payload The ability result payload.
 	 * @return array{code: string, message: string}|null The error, or null on success.
@@ -839,7 +839,7 @@ final class Turn_Runner {
 	/**
 	 * Rebuilds stored messages into SDK message objects.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation.
 	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The message objects.
@@ -870,7 +870,7 @@ final class Turn_Runner {
 	/**
 	 * Builds the entry record a turn saves, from which the transcript is redrawn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                     $prompt     The person's message.
 	 * @param string                     $text       The reply text.
@@ -904,7 +904,7 @@ final class Turn_Runner {
 	/**
 	 * Builds the entry that records a question closed without an answer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $turn_id The ID of the turn that asked the question.
 	 * @return array<string, mixed> The entry record.
@@ -916,7 +916,7 @@ final class Turn_Runner {
 	/**
 	 * Reports whether the person's last action was closing a question.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<mixed> $entries The stored entry records.
 	 * @return bool True when the last entry that is not a follow-up is a dismissal.
@@ -951,7 +951,7 @@ final class Turn_Runner {
 	 *
 	 * The window opens on a person's message, since a provider rejects a tool result without its call.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The stored history.
 	 * @param list<mixed>                                    $entries  The stored entry records.
@@ -997,7 +997,7 @@ final class Turn_Runner {
 	/**
 	 * Reports whether a message is one the person sent, rather than tool results.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AiClient\Messages\DTO\Message $message The message.
 	 * @return bool True when the message opens a turn.
@@ -1019,7 +1019,7 @@ final class Turn_Runner {
 	/**
 	 * Maps each stored tool call to its retrieval summary.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<mixed> $entries The stored entry records.
 	 * @return array<string, array<string, mixed>> The summaries, keyed by call ID.
@@ -1047,7 +1047,7 @@ final class Turn_Runner {
 	/**
 	 * Replaces the bodies of a message's tool results with their retrieval summary.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AiClient\Messages\DTO\Message $message   The message.
 	 * @param array<string, array<string, mixed>>     $summaries The summaries, keyed by call ID.
@@ -1084,7 +1084,7 @@ final class Turn_Runner {
 	/**
 	 * Converts message objects back into storable arrays.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The messages.
 	 * @return list<array<string, mixed>> The storable arrays.
@@ -1104,7 +1104,7 @@ final class Turn_Runner {
 	 *
 	 * Reads the whole trailing run of model messages: some connectors split the text and the tool call.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The messages.
 	 * @return string The assistant's text, or an empty string.
@@ -1158,7 +1158,7 @@ final class Turn_Runner {
 	/**
 	 * Returns how many stored messages a turn replays to the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The window, always at least two.
 	 */
@@ -1166,7 +1166,7 @@ final class Turn_Runner {
 		/**
 		 * Filters how many stored messages a workspace turn replays to the model.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param int $messages The window, in messages.
 		 */
@@ -1178,7 +1178,7 @@ final class Turn_Runner {
 	/**
 	 * Returns the maximum number of rounds a turn may run.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The round cap, always at least one.
 	 */
@@ -1186,7 +1186,7 @@ final class Turn_Runner {
 		/**
 		 * Filters the maximum number of model rounds in a single workspace turn.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param int $max_rounds The round cap.
 		 */
@@ -1200,7 +1200,7 @@ final class Turn_Runner {
 	 *
 	 * Proposal abilities are skipped: they aren't `readonly` but only store a proposal for a person to approve.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<string> $tools              The ability names declared to the model.
 	 * @param list<string> $proposal_abilities The proposal kinds' propose abilities.
@@ -1229,7 +1229,7 @@ final class Turn_Runner {
 	/**
 	 * Returns the system instruction for a scope. Tool output must never be merged into it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $scope     The conversation scope.
 	 * @param list<string> $tools     The ability names actually declared to the model.
@@ -1278,7 +1278,7 @@ final class Turn_Runner {
 		 *
 		 * Tool results must never be merged into this value.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param string $instruction The system instruction.
 		 * @param string $scope       The conversation scope.

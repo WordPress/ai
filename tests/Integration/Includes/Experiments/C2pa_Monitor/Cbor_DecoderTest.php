@@ -18,7 +18,7 @@ require_once __DIR__ . '/Fixtures.php';
  * Verifies Cbor_Decoder decodes the CBOR subset used by C2PA and rejects
  * malformed or hostile input with an \UnexpectedValueException.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Cbor_DecoderTest extends WP_UnitTestCase {
 	/**

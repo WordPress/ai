@@ -140,7 +140,7 @@ class Post_Source implements Embedding_Source_Interface {
 	/**
 	 * Builds the text embedded for a post, optionally from content other than the saved content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post    $post    The post.
 	 * @param string|null $content Optional. Content to use in place of the saved post content. Default null.

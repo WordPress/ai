@@ -147,7 +147,7 @@ class Comment_Moderation extends Abstract_Feature {
 	/**
 	 * Default minimum toxicity score for blocking a draft in the form.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public const DEFAULT_DRAFT_TOXICITY_THRESHOLD = 0.7;
 
@@ -345,7 +345,7 @@ class Comment_Moderation extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		// Add columns to comments list table.
@@ -455,7 +455,7 @@ class Comment_Moderation extends Abstract_Feature {
 	/**
 	 * Checks whether to enable analysis in public comment forms.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool Whether the administrator opted in.
 	 */
@@ -466,7 +466,7 @@ class Comment_Moderation extends Abstract_Feature {
 	/**
 	 * Returns the draft toxicity threshold on the model's 0 to 1 scale.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return float Draft toxicity threshold.
 	 */
@@ -474,7 +474,7 @@ class Comment_Moderation extends Abstract_Feature {
 		/**
 		 * Filters the minimum toxicity score for blocking negative drafts in the form.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param float $threshold Toxicity threshold from 0 to 1. Default 0.7.
 		 */

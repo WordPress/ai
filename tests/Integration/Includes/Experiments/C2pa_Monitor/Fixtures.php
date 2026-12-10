@@ -443,7 +443,7 @@ class Fixtures {
 	 * Builds a C2PA manifest store holding $manifests, in order (the last one
 	 * is the active manifest).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<string> $manifests Manifest superboxes from c2pa_manifest().
 	 * @return string Bytes of the complete JUMBF manifest store.
@@ -455,7 +455,7 @@ class Fixtures {
 	/**
 	 * Builds a manifest superbox with an assertion store and a claim.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                $label       Manifest label.
 	 * @param string                $claim_label Claim box label (c2pa.claim or c2pa.claim.v2).
@@ -482,7 +482,7 @@ class Fixtures {
 	/**
 	 * Builds a JUMBF superbox: a `jumd` description box followed by $boxes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $uuid_prefix First four bytes of the C2PA type UUID, as hex.
 	 * @param string       $label       Description box label.
@@ -498,7 +498,7 @@ class Fixtures {
 	/**
 	 * Builds a single JUMBF box with a 32-bit LBox.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $type Four-byte box type.
 	 * @param string $data Box payload.
@@ -515,7 +515,7 @@ class Fixtures {
 	 * become maps. Pass an object with a `raw` property to splice in bytes
 	 * that are already CBOR-encoded (byte strings, tags, malformed data).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value Value to encode.
 	 * @return string
@@ -552,7 +552,7 @@ class Fixtures {
 	/**
 	 * Encodes a CBOR initial byte and argument.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $major    Major type (0-7).
 	 * @param int $argument Argument value.

@@ -14,7 +14,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
 /**
  * Get_Site_Info ability test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Abilities\Site\Get_Site_Info
  */
@@ -23,7 +23,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * The fields every caller gets.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -42,7 +42,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * The fields only a user who can `view_site_health_checks` gets.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -51,7 +51,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -60,7 +60,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -82,7 +82,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * Revokes the super admin granted on multisite.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		if ( ! is_multisite() ) {
@@ -95,7 +95,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -112,7 +112,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		if ( wp_has_ability( Get_Site_Info::ABILITY ) ) {
@@ -127,7 +127,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * Registers the ability inside a faked `wp_abilities_api_init` action.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_ability(): void {
 		global $wp_current_filter;
@@ -142,7 +142,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * Runs the ability as a user with the given role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role The role to run as.
 	 * @return mixed The ability result.
@@ -156,7 +156,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * An administrator gets every field, including the WordPress and PHP versions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_administrator_gets_every_field_including_versions(): void {
 		$result = $this->run_as( 'administrator' );
@@ -179,7 +179,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * The ability runs when called with no input at all, as core's own `core/get-site-info` does.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_executes_without_any_input(): void {
 		wp_set_current_user( self::$user_ids['editor'] );
@@ -193,7 +193,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * The name and tagline come back as plain text, not with the HTML entities they are stored with.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_name_and_tagline_are_decoded(): void {
 		update_option( 'blogname', "Tom & Jerry's" );
@@ -208,7 +208,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * A user with `manage_options` but not `view_site_health_checks` gets no versions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_manage_options_without_site_health_access_gets_no_versions(): void {
 		$deny = static function ( array $caps, string $cap ): array {
@@ -233,7 +233,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * An editor gets the same fields without the versions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_editor_gets_the_fields_without_versions(): void {
 		$result = $this->run_as( 'editor' );
@@ -249,7 +249,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * A visitor who is not logged in is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_logged_out_visitor_is_refused(): void {
 		wp_set_current_user( 0 );
@@ -260,7 +260,7 @@ class Get_Site_InfoTest extends WP_UnitTestCase {
 	/**
 	 * The declared input schema never sends `properties` as an empty list, which OpenAI refuses.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_input_schema_declared_to_the_model_has_no_empty_list(): void {
 		$schema = wp_get_ability( Get_Site_Info::ABILITY )->get_input_schema();

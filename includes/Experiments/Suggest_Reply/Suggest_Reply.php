@@ -67,7 +67,7 @@ class Suggest_Reply extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		add_filter( 'comment_row_actions', array( $this, 'add_row_action' ), 10, 2 );

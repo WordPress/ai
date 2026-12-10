@@ -16,7 +16,7 @@ use WordPress\AI\Stats\Stats_Provider_Interface;
 /**
  * Always-available stats provider.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Test_Dashboard_Stats_Provider implements Stats_Provider_Interface {
 
@@ -148,7 +148,7 @@ class Dashboard_WidgetsTest extends WP_UnitTestCase {
 	/**
 	 * Registers an always-available fake stats provider.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function add_available_stats_provider(): void {
 		add_filter(
@@ -164,7 +164,7 @@ class Dashboard_WidgetsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the Content Opportunities widget registers when the feature is enabled.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_register_widgets_includes_content_opportunities_when_enabled() {
 		if ( ! function_exists( 'wp_add_dashboard_widget' ) ) {
@@ -211,7 +211,7 @@ class Dashboard_WidgetsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the Content Opportunities widget is skipped when the feature is disabled.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_register_widgets_excludes_content_opportunities_when_disabled() {
 		if ( ! function_exists( 'wp_add_dashboard_widget' ) ) {
@@ -255,7 +255,7 @@ class Dashboard_WidgetsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the Content Opportunities widget is skipped without a stats provider.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_register_widgets_excludes_content_opportunities_without_stats_provider() {
 		if ( ! function_exists( 'wp_add_dashboard_widget' ) ) {

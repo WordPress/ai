@@ -19,14 +19,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * Keeps provider-specific streaming classes behind one seam; callers never name them.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 interface Stream_Driver_Interface {
 
 	/**
 	 * Streams a model round.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation so far.
 	 * @param list<string>                                   $ability_names      Abilities to declare as tools.

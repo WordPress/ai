@@ -18,7 +18,7 @@ use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Sync_Tables_Trait;
 /**
  * Embeddings_Controller test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\REST\Embeddings_Controller
  */
@@ -40,7 +40,7 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Creates the tables once for the class.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function wpSetUpBeforeClass(): void {
 		self::create_sync_tables();
@@ -49,7 +49,7 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Drops the tables after the class.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		self::drop_sync_tables();
@@ -58,7 +58,7 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function setUp(): void {
 		parent::setUp();
@@ -74,7 +74,7 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function tearDown(): void {
 		Embedding_Sync::set_instance( null );
@@ -85,7 +85,7 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Registers the test consumer on a model indexing tags.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_consumer(): void {
 		$this->assertTrue(
@@ -103,7 +103,7 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that every route rejects users without manage_options.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_routes_require_manage_options(): void {
 		$this->register_consumer();
@@ -123,7 +123,7 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the status carries the target and totals summed over coverage.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_status_includes_totals_and_target(): void {
 		$this->register_consumer();
@@ -152,7 +152,7 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the status for an unregistered consumer is a 404 with a code the settings panel branches on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_status_for_unknown_consumer_returns_404(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );

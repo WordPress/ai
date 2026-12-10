@@ -236,7 +236,7 @@ class REST_Controller {
 	/**
 	 * Returns an error when the current user may not use Text to Speech.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WP_Error|null Error when access is denied, null otherwise.
 	 */
