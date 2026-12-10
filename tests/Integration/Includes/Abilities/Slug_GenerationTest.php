@@ -378,6 +378,17 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 				array( 'first-slug', 'second-slug', 'third-slug' ),
 				array( "<additional-context>Context line 1\nContext line 2</additional-context>" ),
 			),
+			// The post's own slug matches the suggestion; it must not count as a collision.
+			'post context'                     => array(
+				array(
+					'post_title'   => 'Sample Article',
+					'post_content' => 'Sample content body text.',
+				),
+				array(),
+				array( 'sample-article' ),
+				array( 'sample-article' ),
+				array( 'Sample Article' ),
+			),
 			'title overrides post title'       => array(
 				$original_post,
 				array( 'title' => 'Custom Overridden Title' ),
@@ -455,9 +466,10 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 	 */
 	public function data_post_statuses(): array {
 		return array(
-			'publish' => array( 'publish' ),
-			// Draft stands in for pending and auto-draft, which take the same remapping branch.
-			'draft'   => array( 'draft' ),
+			'publish'    => array( 'publish' ),
+			'draft'      => array( 'draft' ),
+			'pending'    => array( 'pending' ),
+			'auto-draft' => array( 'auto-draft' ),
 		);
 	}
 
