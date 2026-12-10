@@ -370,7 +370,6 @@ body.ai-workspace-frame {
 .ai-workspace__message {
 	margin: 0;
 
-	// Nested Markdown paragraphs manage their own spacing.
 	> p {
 		margin: 0;
 	}
