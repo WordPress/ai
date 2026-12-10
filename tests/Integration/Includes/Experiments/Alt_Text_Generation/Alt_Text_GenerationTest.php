@@ -69,83 +69,85 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment is registered correctly.
+	 * Test that the experiment is registered correctly and offers its bulk action, and that disabling it via
+	 * filter disables it and withdraws the bulk action.
 	 *
 	 * @since 0.3.0
+	 * @since 0.7.0 Covers the bulk action.
 	 */
 	public function test_experiment_registration() {
 		$experiment = new Alt_Text_Generation();
 
-		$this->assertEquals( 'alt-text-generation', $experiment->get_id() );
-		$this->assertEquals( 'Alt Text Generation', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertEquals( 'alt-text-generation', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Alt Text Generation', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Test that the experiment can be disabled via filter.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_experiment_can_be_disabled_via_filter() {
+		$actions = $experiment->register_bulk_action( array() );
+
+		$this->assertArrayHasKey( 'wpai_generate_alt_text', $actions, 'The bulk action is registered.' );
+		$this->assertSame( 'Generate Alt Text', $actions['wpai_generate_alt_text'], 'The bulk action label.' );
+
 		add_filter( 'wpai_feature_alt-text-generation_enabled', '__return_false' );
 
-		$experiment = new Alt_Text_Generation();
-		$this->assertFalse( $experiment->is_enabled() );
+		try {
+			$experiment = new Alt_Text_Generation();
+			$initial    = array( 'delete' => 'Delete Permanently' );
+			$actions    = $experiment->register_bulk_action( $initial );
 
-		remove_all_filters( 'wpai_feature_alt-text-generation_enabled' );
+			$this->assertFalse( $experiment->is_enabled(), 'The experiment can be disabled via filter.' );
+			$this->assertSame( $initial, $actions, 'A disabled experiment leaves the actions untouched.' );
+			$this->assertArrayNotHasKey( 'wpai_generate_alt_text', $actions, 'A disabled experiment adds no bulk action.' );
+		} finally {
+			remove_all_filters( 'wpai_feature_alt-text-generation_enabled' );
+		}
 	}
 
 	/**
-	 * Test that the bulk action is added to the actions list when the experiment is enabled.
+	 * Test that the bulk action handler adds signed query args for image attachments, and leaves the redirect
+	 * unchanged for unrelated actions, non-image attachments, and users without upload_files.
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_bulk_action_is_registered(): void {
+	public function test_handle_bulk_action(): void {
 		$experiment = new Alt_Text_Generation();
-		$actions    = $experiment->register_bulk_action( array() );
+		$redirect   = 'https://example.com/wp-admin/upload.php';
 
-		$this->assertArrayHasKey( 'wpai_generate_alt_text', $actions );
-		$this->assertSame( 'Generate Alt Text', $actions['wpai_generate_alt_text'] );
-	}
+		$this->assertSame( $redirect, $experiment->handle_bulk_action( $redirect, 'delete', array( 1, 2, 3 ) ), 'Unrelated bulk actions are ignored.' );
 
-	/**
-	 * Test that the bulk action is not added when the experiment is disabled.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_bulk_action_not_registered_when_disabled(): void {
-		add_filter( 'wpai_feature_alt-text-generation_enabled', '__return_false' );
+		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		wp_set_current_user( $subscriber_id );
 
-		$experiment = new Alt_Text_Generation();
-		$initial    = array( 'delete' => 'Delete Permanently' );
-		$actions    = $experiment->register_bulk_action( $initial );
+		$this->assertSame(
+			$redirect,
+			$experiment->handle_bulk_action( $redirect, 'wpai_generate_alt_text', array( 1 ) ),
+			'Redirect should be unchanged when user lacks upload_files capability.'
+		);
 
-		$this->assertSame( $initial, $actions );
-		$this->assertArrayNotHasKey( 'wpai_generate_alt_text', $actions );
-
-		remove_all_filters( 'wpai_feature_alt-text-generation_enabled' );
-	}
-
-	/**
-	 * Test that the bulk action handler adds query args for image attachments.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_handle_bulk_action_adds_query_args_for_images(): void {
 		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin_id );
+
+		$non_image_id = self::factory()->post->create(
+			array(
+				'post_type'      => 'attachment',
+				'post_mime_type' => 'text/plain',
+			)
+		);
+
+		$this->assertSame(
+			$redirect,
+			$experiment->handle_bulk_action( $redirect, 'wpai_generate_alt_text', array( $non_image_id ) ),
+			'Redirect should be unchanged when no image attachments are selected.'
+		);
 
 		$image_id = self::factory()->attachment->create_upload_object(
 			__DIR__ . '/../../../../data/sample.png'
 		);
 
-		$experiment = new Alt_Text_Generation();
-		$redirect   = 'https://example.com/wp-admin/upload.php';
-		$result     = $experiment->handle_bulk_action( $redirect, 'wpai_generate_alt_text', array( $image_id ) );
+		$result = $experiment->handle_bulk_action( $redirect, 'wpai_generate_alt_text', array( $image_id ) );
 
-		$this->assertStringContainsString( 'wpai_bulk_alt_text=1', $result );
-		$this->assertStringContainsString( 'wpai_attachment_ids=' . $image_id, $result );
+		$this->assertStringContainsString( 'wpai_bulk_alt_text=1', $result, 'The bulk flag is added.' );
+		$this->assertStringContainsString( 'wpai_attachment_ids=' . $image_id, $result, 'The image ID is added.' );
 
 		parse_str( (string) wp_parse_url( $result, PHP_URL_QUERY ), $query );
 
@@ -157,85 +159,25 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the bulk action handler ignores non-image attachments.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_handle_bulk_action_filters_out_non_images(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$non_image_id = self::factory()->post->create(
-			array(
-				'post_type'      => 'attachment',
-				'post_mime_type' => 'text/plain',
-			)
-		);
-
-		$experiment = new Alt_Text_Generation();
-		$redirect   = 'https://example.com/wp-admin/upload.php';
-		$result     = $experiment->handle_bulk_action( $redirect, 'wpai_generate_alt_text', array( $non_image_id ) );
-
-		$this->assertSame( $redirect, $result, 'Redirect should be unchanged when no image attachments are selected.' );
-	}
-
-	/**
-	 * Test that the bulk action handler ignores unrelated bulk actions.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_handle_bulk_action_ignores_other_actions(): void {
-		$experiment = new Alt_Text_Generation();
-		$redirect   = 'https://example.com/wp-admin/upload.php';
-		$result     = $experiment->handle_bulk_action( $redirect, 'delete', array( 1, 2, 3 ) );
-
-		$this->assertSame( $redirect, $result );
-	}
-
-	/**
-	 * Test that the bulk action handler requires upload_files capability.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_handle_bulk_action_requires_capability(): void {
-		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $subscriber_id );
-
-		$experiment = new Alt_Text_Generation();
-		$redirect   = 'https://example.com/wp-admin/upload.php';
-		$result     = $experiment->handle_bulk_action( $redirect, 'wpai_generate_alt_text', array( 1 ) );
-
-		$this->assertSame( $redirect, $result, 'Redirect should be unchanged when user lacks upload_files capability.' );
-	}
-
-	/**
-	 * Test that the bulk alt text trigger params are registered as removable query args.
+	 * Test that the bulk alt text trigger params are registered as removable query args, and that the bulk
+	 * script enqueue scrubs them from the request URI.
 	 *
 	 * Core cleans removable args out of the address bar, so a reload of the
-	 * results page does not re-trigger the whole generation.
+	 * results page does not re-trigger the whole generation. Sort header links are built from the request
+	 * URI and only strip `paged`, so leaving the params in place re-triggers generation on every sort click.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_bulk_alt_text_params_are_removable_query_args(): void {
+	public function test_bulk_alt_text_params_are_removed_from_urls(): void {
 		$experiment = new Alt_Text_Generation();
 		$experiment->register();
 
 		$removable = wp_removable_query_args();
 
-		$this->assertContains( 'wpai_bulk_alt_text', $removable );
-		$this->assertContains( 'wpai_attachment_ids', $removable );
+		$this->assertContains( 'wpai_bulk_alt_text', $removable, 'The bulk flag is removable.' );
+		$this->assertContains( 'wpai_attachment_ids', $removable, 'The attachment IDs are removable.' );
 		$this->assertContains( '_wpai_bulk_nonce', $removable, 'The nonce must not linger in the address bar or browser history.' );
-	}
 
-	/**
-	 * Test that the bulk script enqueue scrubs the trigger params from the request URI.
-	 *
-	 * Sort header links are built from the request URI and only strip `paged`,
-	 * so leaving the params in place re-triggers generation on every sort click.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_media_library_assets_scrub_bulk_params_from_request_uri(): void {
 		$original_request_uri = $_SERVER['REQUEST_URI'] ?? ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
 		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
@@ -252,9 +194,9 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 			$experiment->maybe_enqueue_media_library_assets( 'upload.php' );
 
 			// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Asserting on the raw value.
-			$this->assertStringNotContainsString( 'wpai_bulk_alt_text', $_SERVER['REQUEST_URI'] );
-			$this->assertStringNotContainsString( 'wpai_attachment_ids', $_SERVER['REQUEST_URI'] );
-			$this->assertStringNotContainsString( '_wpai_bulk_nonce', $_SERVER['REQUEST_URI'] );
+			$this->assertStringNotContainsString( 'wpai_bulk_alt_text', $_SERVER['REQUEST_URI'], 'The bulk flag is scrubbed.' );
+			$this->assertStringNotContainsString( 'wpai_attachment_ids', $_SERVER['REQUEST_URI'], 'The attachment IDs are scrubbed.' );
+			$this->assertStringNotContainsString( '_wpai_bulk_nonce', $_SERVER['REQUEST_URI'], 'The nonce is scrubbed.' );
 			$this->assertStringContainsString( 'mode=list', $_SERVER['REQUEST_URI'], 'Unrelated query args must survive the scrub.' );
 			$this->assertStringContainsString( 'orderby=date', $_SERVER['REQUEST_URI'], 'Unrelated query args must survive the scrub.' );
 			// phpcs:enable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
@@ -300,75 +242,43 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the bulk script is not enqueued when the GET flag is absent.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_maybe_enqueue_bulk_script_skips_without_flag(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$experiment = new Alt_Text_Generation();
-		$experiment->register();
-		$experiment->maybe_enqueue_media_library_assets( 'upload.php' );
-
-		$this->assertFalse( wp_script_is( 'ai_alt_text_generation_bulk', 'enqueued' ) );
-	}
-
-	/**
-	 * Test that the bulk script is not enqueued when the user lacks the upload_files capability.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_maybe_enqueue_bulk_script_skips_without_capability(): void {
-		wp_set_current_user( 0 );
-
-		$_GET['wpai_bulk_alt_text']  = '1';
-		$_GET['wpai_attachment_ids'] = '1,2';
-
-		$experiment = new Alt_Text_Generation();
-		$experiment->register();
-		$experiment->maybe_enqueue_media_library_assets( 'upload.php' );
-
-		$this->assertFalse( wp_script_is( 'ai_alt_text_generation_bulk', 'enqueued' ) );
-	}
-
-	/**
-	 * Test that the bulk script is not enqueued when the attachment IDs resolve to an empty list.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_maybe_enqueue_bulk_script_skips_empty_ids(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$_GET['wpai_bulk_alt_text']  = '1';
-		$_GET['wpai_attachment_ids'] = '0,0';
-		$_GET['_wpai_bulk_nonce']    = wp_create_nonce( 'wpai_bulk_alt_text' );
-
-		$experiment = new Alt_Text_Generation();
-		$experiment->register();
-		$experiment->maybe_enqueue_media_library_assets( 'upload.php' );
-
-		$this->assertFalse( wp_script_is( 'ai_alt_text_generation_bulk', 'enqueued' ) );
-	}
-
-	/**
-	 * Test that the bulk script is not enqueued when the nonce is missing.
+	 * Test that the bulk script is not enqueued when the request is not a valid, signed bulk run.
 	 *
 	 * Enqueueing is the trigger for a run that overwrites alt text, which has no
 	 * revision history, so an unsigned request must not start one. Guards against
-	 * CSRF where a victim is lured into loading an attacker-supplied admin URL.
+	 * CSRF where a victim is lured into loading an attacker-supplied admin URL. Nonces
+	 * are bound to the user and action, so a URL captured from one user's session or
+	 * signed for another action must not unlock the run.
 	 *
-	 * @since 1.4.0
+	 * @since 0.7.0
+	 * @since 1.4.0 Covers nonce verification.
+	 *
+	 * @dataProvider data_invalid_bulk_requests
+	 *
+	 * @param string $scenario Which part of the request is invalid.
 	 */
-	public function test_maybe_enqueue_bulk_script_skips_without_nonce(): void {
+	public function test_maybe_enqueue_bulk_script_skips_invalid_requests( string $scenario ): void {
 		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin_id );
 
-		$_GET['wpai_bulk_alt_text']  = '1';
-		$_GET['wpai_attachment_ids'] = '1,2';
-		unset( $_GET['_wpai_bulk_nonce'] );
+		if ( 'flag absent' !== $scenario ) {
+			$_GET['wpai_bulk_alt_text']  = '1';
+			$_GET['wpai_attachment_ids'] = 'empty ids' === $scenario ? '0,0' : '1,2';
+			$_GET['_wpai_bulk_nonce']    = wp_create_nonce( 'wpai_bulk_alt_text' );
+		}
+
+		if ( 'no capability' === $scenario ) {
+			wp_set_current_user( 0 );
+			unset( $_GET['_wpai_bulk_nonce'] );
+		} elseif ( 'missing nonce' === $scenario ) {
+			unset( $_GET['_wpai_bulk_nonce'] );
+		} elseif ( 'invalid nonce' === $scenario ) {
+			$_GET['_wpai_bulk_nonce'] = 'not-a-valid-nonce';
+		} elseif ( 'nonce for other action' === $scenario ) {
+			$_GET['_wpai_bulk_nonce'] = wp_create_nonce( 'wpai_bulk_summary' );
+		} elseif ( 'nonce from other user' === $scenario ) {
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		}
 
 		$experiment = new Alt_Text_Generation();
 		$experiment->register();
@@ -378,71 +288,22 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the bulk script is not enqueued when the nonce is invalid.
+	 * Data provider of bulk requests that must not start a run.
 	 *
 	 * @since 1.4.0
-	 */
-	public function test_maybe_enqueue_bulk_script_skips_with_invalid_nonce(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$_GET['wpai_bulk_alt_text']  = '1';
-		$_GET['wpai_attachment_ids'] = '1,2';
-		$_GET['_wpai_bulk_nonce']    = 'not-a-valid-nonce';
-
-		$experiment = new Alt_Text_Generation();
-		$experiment->register();
-		$experiment->maybe_enqueue_media_library_assets( 'upload.php' );
-
-		$this->assertFalse( wp_script_is( 'ai_alt_text_generation_bulk', 'enqueued' ) );
-	}
-
-	/**
-	 * Test that a nonce created for a different action does not unlock the bulk run.
 	 *
-	 * @since 1.4.0
+	 * @return array<string, array{string}> Invalid request scenarios.
 	 */
-	public function test_maybe_enqueue_bulk_script_skips_with_nonce_for_other_action(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$_GET['wpai_bulk_alt_text']  = '1';
-		$_GET['wpai_attachment_ids'] = '1,2';
-		$_GET['_wpai_bulk_nonce']    = wp_create_nonce( 'wpai_bulk_summary' );
-
-		$experiment = new Alt_Text_Generation();
-		$experiment->register();
-		$experiment->maybe_enqueue_media_library_assets( 'upload.php' );
-
-		$this->assertFalse( wp_script_is( 'ai_alt_text_generation_bulk', 'enqueued' ) );
-	}
-
-	/**
-	 * Test that a nonce signed by another user does not unlock the bulk run.
-	 *
-	 * Nonces are bound to the user, so a URL captured from one user's session
-	 * must not act on behalf of a different logged-in user.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_maybe_enqueue_bulk_script_skips_with_nonce_from_other_user(): void {
-		$first_admin  = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		$second_admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
-
-		wp_set_current_user( $first_admin );
-		$other_users_nonce = wp_create_nonce( 'wpai_bulk_alt_text' );
-
-		wp_set_current_user( $second_admin );
-
-		$_GET['wpai_bulk_alt_text']  = '1';
-		$_GET['wpai_attachment_ids'] = '1,2';
-		$_GET['_wpai_bulk_nonce']    = $other_users_nonce;
-
-		$experiment = new Alt_Text_Generation();
-		$experiment->register();
-		$experiment->maybe_enqueue_media_library_assets( 'upload.php' );
-
-		$this->assertFalse( wp_script_is( 'ai_alt_text_generation_bulk', 'enqueued' ) );
+	public function data_invalid_bulk_requests(): array {
+		return array(
+			'flag absent'            => array( 'flag absent' ),
+			'no capability'          => array( 'no capability' ),
+			'empty ids'              => array( 'empty ids' ),
+			'missing nonce'          => array( 'missing nonce' ),
+			'invalid nonce'          => array( 'invalid nonce' ),
+			'nonce for other action' => array( 'nonce for other action' ),
+			'nonce from other user'  => array( 'nonce from other user' ),
+		);
 	}
 
 	/**
@@ -497,90 +358,59 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the media editor script is not enqueued when the Gutenberg plugin is inactive.
+	 * Test that the media editor script only enqueues when Gutenberg is active with a media editor
+	 * experiment enabled.
+	 *
+	 * With the Entity Fields API (WordPress 7.2+), the script module replaces the script.
 	 *
 	 * @since 1.0.0
+	 *
+	 * @dataProvider data_media_editor_states
+	 *
+	 * @param array<string>             $active_plugins Active plugins.
+	 * @param array<string,string>|null $experiments    Gutenberg experiments option, or null for none.
+	 * @param bool                      $enqueues       Whether the media editor integration should load.
 	 */
-	public function test_maybe_enqueue_media_editor_script_skips_when_gutenberg_inactive(): void {
-		update_option( 'active_plugins', array() );
+	public function test_maybe_enqueue_media_editor_script( array $active_plugins, ?array $experiments, bool $enqueues ): void {
+		update_option( 'active_plugins', $active_plugins );
+
+		if ( null === $experiments ) {
+			delete_option( 'gutenberg-experiments' );
+		} else {
+			update_option( 'gutenberg-experiments', $experiments );
+		}
 
 		$this->invoke_maybe_enqueue_media_editor_script( new Alt_Text_Generation() );
 
-		$this->assertFalse(
-			wp_script_is( 'ai_alt_text_generation_media_editor', 'enqueued' ),
-			'Media editor script should not enqueue when Gutenberg is inactive.'
-		);
-	}
-
-	/**
-	 * Test that the media editor script is not enqueued when neither media-editor experiment key is set.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_maybe_enqueue_media_editor_script_skips_when_no_experiment_enabled(): void {
-		update_option( 'active_plugins', array( 'gutenberg/gutenberg.php' ) );
-		delete_option( 'gutenberg-experiments' );
-
-		$this->invoke_maybe_enqueue_media_editor_script( new Alt_Text_Generation() );
-
-		$this->assertFalse(
-			wp_script_is( 'ai_alt_text_generation_media_editor', 'enqueued' ),
-			'Media editor script should not enqueue without an active experiment key.'
-		);
-	}
-
-	/**
-	 * Test that the media editor script enqueues when the route-based experiment is enabled.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_maybe_enqueue_media_editor_script_enqueues_for_route_experiment(): void {
-		update_option( 'active_plugins', array( 'gutenberg/gutenberg.php' ) );
-		update_option( 'gutenberg-experiments', array( 'gutenberg-media-editor' => '1' ) );
-
-		$this->invoke_maybe_enqueue_media_editor_script( new Alt_Text_Generation() );
-
-		// With the Entity Fields API (WordPress 7.2+), the script module replaces the script.
 		$entity_fields_api = function_exists( 'wp_update_entity_fields' );
 
 		$this->assertSame(
-			! $entity_fields_api,
+			$enqueues && ! $entity_fields_api,
 			wp_script_is( 'ai_alt_text_generation_media_editor', 'enqueued' ),
-			'Media editor script should enqueue when the route-based experiment is enabled.'
+			'The media editor script enqueue state.'
 		);
 
-		if ( ! $entity_fields_api ) {
+		if ( ! $enqueues || ! $entity_fields_api ) {
 			return;
 		}
 
-		$this->assertContains( '@ai/alt-text-field', wp_script_modules()->get_queue() );
+		$this->assertContains( '@ai/alt-text-field', wp_script_modules()->get_queue(), 'The script module is enqueued.' );
 	}
 
 	/**
-	 * Test that the media editor script enqueues when the Modal experiment is enabled.
+	 * Data provider of Gutenberg and media editor experiment states.
 	 *
 	 * @since 1.0.0
+	 *
+	 * @return array<string, array{array<string>, array<string,string>|null, bool}> Media editor states.
 	 */
-	public function test_maybe_enqueue_media_editor_script_enqueues_for_modal_experiment(): void {
-		update_option( 'active_plugins', array( 'gutenberg/gutenberg.php' ) );
-		update_option( 'gutenberg-experiments', array( 'gutenberg-media-editor-modal' => '1' ) );
-
-		$this->invoke_maybe_enqueue_media_editor_script( new Alt_Text_Generation() );
-
-		// With the Entity Fields API (WordPress 7.2+), the script module replaces the script.
-		$entity_fields_api = function_exists( 'wp_update_entity_fields' );
-
-		$this->assertSame(
-			! $entity_fields_api,
-			wp_script_is( 'ai_alt_text_generation_media_editor', 'enqueued' ),
-			'Media editor script should enqueue when the Modal experiment is enabled.'
+	public function data_media_editor_states(): array {
+		return array(
+			'gutenberg inactive'       => array( array(), null, false ),
+			'no experiment enabled'    => array( array( 'gutenberg/gutenberg.php' ), null, false ),
+			'route experiment enabled' => array( array( 'gutenberg/gutenberg.php' ), array( 'gutenberg-media-editor' => '1' ), true ),
+			'modal experiment enabled' => array( array( 'gutenberg/gutenberg.php' ), array( 'gutenberg-media-editor-modal' => '1' ), true ),
 		);
-
-		if ( ! $entity_fields_api ) {
-			return;
-		}
-
-		$this->assertContains( '@ai/alt-text-field', wp_script_modules()->get_queue() );
 	}
 
 	/**
@@ -615,7 +445,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	 *
 	 * @since 1.0.0
 	 *
-	 * @param Alt_Text_Generation $experiment Experiment instance.
+	 * @param \WordPress\AI\Experiments\Alt_Text_Generation\Alt_Text_Generation $experiment Experiment instance.
 	 */
 	private function invoke_maybe_enqueue_media_editor_script( Alt_Text_Generation $experiment ): void {
 		$method = new \ReflectionMethod( $experiment, 'maybe_enqueue_media_editor_script' );

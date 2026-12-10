@@ -20,7 +20,7 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 	/**
 	 * Converter under test.
 	 *
-	 * @var Markdown_Converter
+	 * @var \WordPress\AI\Experiments\Markdown_Feeds\Markdown_Converter
 	 */
 	private $converter;
 
@@ -33,100 +33,66 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that headings convert to ATX markdown headings.
+	 * Tests that inline and block HTML converts to the expected Markdown syntax.
 	 */
-	public function test_converts_headings(): void {
-		$markdown = $this->converter->convert( '<h2>Section Title</h2>' );
+	public function test_converts_inline_and_block_html(): void {
+		$this->assertStringContainsString( '## Section Title', $this->converter->convert( '<h2>Section Title</h2>' ), 'Headings convert to ATX headings.' );
 
-		$this->assertStringContainsString( '## Section Title', $markdown );
-	}
-
-	/**
-	 * Tests bold and emphasis conversion (syntax verified against upstream spec fixtures).
-	 */
-	public function test_converts_bold_and_emphasis(): void {
+		// Bold and emphasis syntax verified against upstream spec fixtures.
 		$markdown = $this->converter->convert( '<p>The <em>dog</em> did it, I <strong>swear</strong>!</p>' );
+		$this->assertStringContainsString( '_dog_', $markdown, 'Emphasis converts to underscores.' );
+		$this->assertStringContainsString( '**swear**', $markdown, 'Bold converts to double asterisks.' );
 
-		$this->assertStringContainsString( '_dog_', $markdown );
-		$this->assertStringContainsString( '**swear**', $markdown );
-	}
-
-	/**
-	 * Tests link conversion to inline markdown links.
-	 */
-	public function test_converts_links(): void {
-		$markdown = $this->converter->convert( '<p>See <a href="https://example.com/page">the docs</a> now.</p>' );
-
-		$this->assertStringContainsString( '[the docs](https://example.com/page)', $markdown );
-	}
-
-	/**
-	 * Tests that relative link URLs resolve against the base URL.
-	 */
-	public function test_resolves_relative_urls_against_base_url(): void {
-		$markdown = $this->converter->convert(
-			'<p><a href="/about/">About</a></p>',
-			'https://example.com/blog/my-post/'
+		$this->assertStringContainsString(
+			'[the docs](https://example.com/page)',
+			$this->converter->convert( '<p>See <a href="https://example.com/page">the docs</a> now.</p>' ),
+			'Links convert to inline Markdown links.'
 		);
 
-		$this->assertStringContainsString( 'https://example.com/about/', $markdown );
+		$this->assertStringContainsString(
+			'https://example.com/about/',
+			$this->converter->convert( '<p><a href="/about/">About</a></p>', 'https://example.com/blog/my-post/' ),
+			'Relative link URLs resolve against the base URL.'
+		);
+
+		$lines = array_map( 'trim', explode( "\n", $this->converter->convert( '<ul><li>Eggs</li><li>Milk</li><li>Bread</li></ul>' ) ) );
+		$this->assertNotEmpty( preg_grep( '/Eggs$/', $lines ), 'First list item lands on its own line.' );
+		$this->assertNotEmpty( preg_grep( '/Milk$/', $lines ), 'Second list item lands on its own line.' );
+		$this->assertNotEmpty( preg_grep( '/Bread$/', $lines ), 'Third list item lands on its own line.' );
+
+		$this->assertStringContainsString(
+			"echo 'hi';",
+			$this->converter->convert( "<pre><code class=\"language-php\">echo 'hi';</code></pre>" ),
+			'Code blocks survive conversion.'
+		);
 	}
 
 	/**
-	 * Tests that list items each land on their own line.
+	 * Tests that empty input produces empty output, and that malformed HTML falls back to stripped text.
+	 *
+	 * The renderer aborts on incomplete HTML and returns '', so the converter must fall back to stripped text.
 	 */
-	public function test_converts_unordered_lists(): void {
-		$markdown = $this->converter->convert( '<ul><li>Eggs</li><li>Milk</li><li>Bread</li></ul>' );
-		$lines    = array_map( 'trim', explode( "\n", $markdown ) );
+	public function test_empty_and_malformed_input(): void {
+		$this->assertSame( '', $this->converter->convert( '' ), 'Empty input returns an empty string.' );
+		$this->assertSame( '', $this->converter->convert( "   \n  " ), 'Whitespace-only input returns an empty string.' );
 
-		$this->assertNotEmpty( preg_grep( '/Eggs$/', $lines ) );
-		$this->assertNotEmpty( preg_grep( '/Milk$/', $lines ) );
-		$this->assertNotEmpty( preg_grep( '/Bread$/', $lines ) );
-	}
-
-	/**
-	 * Tests that code blocks survive conversion.
-	 */
-	public function test_converts_code_blocks(): void {
-		$markdown = $this->converter->convert( "<pre><code class=\"language-php\">echo 'hi';</code></pre>" );
-
-		$this->assertStringContainsString( "echo 'hi';", $markdown );
-	}
-
-	/**
-	 * Tests that empty input produces empty output.
-	 */
-	public function test_empty_input_returns_empty_string(): void {
-		$this->assertSame( '', $this->converter->convert( '' ) );
-		$this->assertSame( '', $this->converter->convert( "   \n  " ) );
-	}
-
-	/**
-	 * Tests the fallback path: the renderer aborts on incomplete HTML and
-	 * returns '', so the converter must fall back to stripped text.
-	 */
-	public function test_malformed_html_falls_back_to_stripped_text(): void {
 		$markdown = $this->converter->convert( '<p>Hello world</p><div class="unterminated' );
 
-		$this->assertNotSame( '', $markdown );
-		$this->assertStringContainsString( 'Hello world', $markdown );
-		$this->assertStringNotContainsString( '<p>', $markdown );
+		$this->assertNotSame( '', $markdown, 'Malformed HTML does not produce empty output.' );
+		$this->assertStringContainsString( 'Hello world', $markdown, 'Malformed HTML keeps its text.' );
+		$this->assertStringNotContainsString( '<p>', $markdown, 'Malformed HTML is stripped of tags.' );
 	}
 
 	/**
-	 * Tests that HTML entities in plain text decode to their characters.
+	 * Tests that HTML entities decode to their characters in the site's charset.
 	 */
-	public function test_decodes_entities_in_plain_text(): void {
+	public function test_decodes_entities(): void {
 		$this->assertSame(
 			"Tom & Jerry\u{2019}s \u{201C}best\u{201D} day\u{2026}",
-			$this->converter->decode_entities( 'Tom &amp; Jerry&#8217;s &#8220;best&#8221; day&hellip;' )
+			$this->converter->decode_entities( 'Tom &amp; Jerry&#8217;s &#8220;best&#8221; day&hellip;' ),
+			'Entities in plain text decode to their characters.'
 		);
-	}
 
-	/**
-	 * Tests that entities are decoded to the site's charset.
-	 */
-	public function test_decodes_entities_to_the_site_charset(): void {
 		$original_charset = get_option( 'blog_charset' );
 
 		update_option( 'blog_charset', 'ISO-8859-1' );
@@ -134,7 +100,8 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 		try {
 			$this->assertSame(
 				"Caf\xE9 & cr\xE8me",
-				$this->converter->decode_entities( 'Caf&eacute; &amp; cr&egrave;me' )
+				$this->converter->decode_entities( 'Caf&eacute; &amp; cr&egrave;me' ),
+				'Entities decode to the site charset.'
 			);
 		} finally {
 			update_option( 'blog_charset', $original_charset );

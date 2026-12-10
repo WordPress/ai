@@ -18,13 +18,13 @@ use WordPress\AI\Experiments\Markdown_Feeds\Markdown_Singular_Renderer;
 class Markdown_Singular_RendererTest extends WP_UnitTestCase {
 
 	/**
-	 * Tests that the document contains title, permalink, author, and converted content.
+	 * Tests that the document contains a plain-text title, permalink, escaped author, and converted content.
 	 */
 	public function test_renders_title_meta_and_content(): void {
-		$user_id = self::factory()->user->create( array( 'display_name' => 'Jane Doe' ) );
+		$user_id = self::factory()->user->create( array( 'display_name' => 'Alice &amp; *Bob*' ) );
 		$post_id = self::factory()->post->create(
 			array(
-				'post_title'   => 'Hello Markdown',
+				'post_title'   => 'It\'s a "quoted" title',
 				'post_content' => '<p>Some <strong>bold</strong> text.</p>',
 				'post_status'  => 'publish',
 				'post_author'  => $user_id,
@@ -34,47 +34,11 @@ class Markdown_Singular_RendererTest extends WP_UnitTestCase {
 
 		$markdown = ( new Markdown_Singular_Renderer() )->render( $post );
 
-		$this->assertStringContainsString( '# Hello Markdown', $markdown );
-		$this->assertStringContainsString( get_permalink( $post ), $markdown );
-		$this->assertStringContainsString( '- Author: Jane Doe', $markdown );
-		$this->assertStringContainsString( '**bold**', $markdown );
-	}
-
-	/**
-	 * Tests that the author line is omitted when the post has no author.
-	 */
-	public function test_omits_author_meta_when_post_has_no_author(): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_title'  => 'Authorless Post',
-				'post_author' => 0,
-				'post_status' => 'publish',
-			)
-		);
-		$post    = get_post( $post_id );
-
-		$markdown = ( new Markdown_Singular_Renderer() )->render( $post );
-
-		$this->assertStringNotContainsString( 'Author:', $markdown );
-	}
-
-	/**
-	 * Tests that author display name decodes HTML entities and escapes Markdown syntax.
-	 */
-	public function test_author_meta_escapes_markdown_and_decodes_entities(): void {
-		$user_id = self::factory()->user->create( array( 'display_name' => 'Alice &amp; *Bob*' ) );
-		$post_id = self::factory()->post->create(
-			array(
-				'post_title'  => 'Special Author Post',
-				'post_status' => 'publish',
-				'post_author' => $user_id,
-			)
-		);
-		$post    = get_post( $post_id );
-
-		$markdown = ( new Markdown_Singular_Renderer() )->render( $post );
-
-		$this->assertStringContainsString( '- Author: Alice & \\*Bob\\*', $markdown );
+		$this->assertStringContainsString( "# It\u{2019}s a \u{201C}quoted\u{201D} title", $markdown, 'The title is plain text.' );
+		$this->assertStringNotContainsString( '&#', $markdown, 'No numeric entities remain.' );
+		$this->assertStringContainsString( get_permalink( $post ), $markdown, 'The permalink is listed.' );
+		$this->assertStringContainsString( '- Author: Alice & \\*Bob\\*', $markdown, 'The author name decodes entities and escapes Markdown.' );
+		$this->assertStringContainsString( '**bold**', $markdown, 'Content is converted to Markdown.' );
 	}
 
 	/**
@@ -95,15 +59,16 @@ class Markdown_Singular_RendererTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the sections filter can inject and remove sections.
+	 * Tests that the sections filter can inject and remove sections, the Comments section included.
 	 */
 	public function test_sections_are_filterable(): void {
 		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
 
 		add_filter(
 			'wpai_markdown_singular_sections',
 			static function ( array $sections ): array {
-				unset( $sections['meta'] );
+				unset( $sections['meta'], $sections['comments'] );
 				$sections['custom'] = 'CUSTOM SECTION MARKER';
 				return $sections;
 			}
@@ -111,25 +76,9 @@ class Markdown_Singular_RendererTest extends WP_UnitTestCase {
 
 		$markdown = ( new Markdown_Singular_Renderer() )->render( get_post( $post_id ) );
 
-		$this->assertStringContainsString( 'CUSTOM SECTION MARKER', $markdown );
-		$this->assertStringNotContainsString( 'Published:', $markdown );
-	}
-
-	/**
-	 * Tests that the title is plain text, not HTML entities.
-	 */
-	public function test_title_has_no_html_entities(): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_title'  => 'It\'s a "quoted" title',
-				'post_status' => 'publish',
-			)
-		);
-
-		$markdown = ( new Markdown_Singular_Renderer() )->render( get_post( $post_id ) );
-
-		$this->assertStringContainsString( "# It\u{2019}s a \u{201C}quoted\u{201D} title", $markdown );
-		$this->assertStringNotContainsString( '&#', $markdown );
+		$this->assertStringContainsString( 'CUSTOM SECTION MARKER', $markdown, 'A section can be added.' );
+		$this->assertStringNotContainsString( 'Published:', $markdown, 'The meta section can be removed.' );
+		$this->assertStringNotContainsString( '## Comments', $markdown, 'The Comments section can be removed.' );
 	}
 
 	/**
@@ -176,21 +125,24 @@ class Markdown_Singular_RendererTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a post without approved comments renders no Comments section.
+	 * Tests that a post without approved comments renders no Comments section, and that a post
+	 * without an author renders no author line.
 	 */
-	public function test_document_without_comments_has_no_comments_section(): void {
+	public function test_document_without_comments_or_author(): void {
 		$post_id = self::factory()->post->create(
 			array(
 				'post_title'   => 'Quiet Post',
 				'post_content' => '<p>Quiet body.</p>',
 				'post_status'  => 'publish',
+				'post_author'  => 0,
 			)
 		);
 
 		$markdown = ( new Markdown_Singular_Renderer() )->render( get_post( $post_id ) );
 
-		$this->assertStringEndsWith( "Quiet body.\n", $markdown );
-		$this->assertStringNotContainsString( '## Comments', $markdown );
+		$this->assertStringEndsWith( "Quiet body.\n", $markdown, 'The document ends with the content.' );
+		$this->assertStringNotContainsString( '## Comments', $markdown, 'No Comments section is rendered.' );
+		$this->assertStringNotContainsString( 'Author:', $markdown, 'No author line is rendered.' );
 	}
 
 	/**
@@ -230,23 +182,5 @@ class Markdown_Singular_RendererTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '### By: Second', $markdown );
 		$this->assertStringNotContainsString( '### By: First', $markdown );
-	}
-
-	/**
-	 * Tests that the Comments section can be removed through the sections filter.
-	 */
-	public function test_comments_section_is_removable_through_the_sections_filter(): void {
-		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
-
-		add_filter(
-			'wpai_markdown_singular_sections',
-			static function ( array $sections ): array {
-				unset( $sections['comments'] );
-				return $sections;
-			}
-		);
-
-		$this->assertStringNotContainsString( '## Comments', ( new Markdown_Singular_Renderer() )->render( get_post( $post_id ) ) );
 	}
 }

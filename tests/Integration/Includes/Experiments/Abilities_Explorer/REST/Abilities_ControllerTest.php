@@ -135,7 +135,11 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	 */
 
 	/**
-	 * The list holds every registered ability, including one not opted into REST.
+	 * The list holds every registered ability, including one not opted into REST, and every row's origin
+	 * is one of the three known origins.
+	 *
+	 * The provider filter offers Core, Plugin and Theme from these origins, so
+	 * a row carrying anything else would add an option no rule can match.
 	 *
 	 * @since 1.5.0
 	 */
@@ -160,49 +164,53 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 		$this->assertArrayNotHasKey( 'raw_data', $row, 'Raw data comes only from the item route.' );
 		$this->assertArrayHasKey( 'meta', $row );
 		$this->assertSame( array(), $row['unencodable_fields'] );
+
+		$origins = array_values( array_unique( array_column( $data['items'], 'origin' ) ) );
+
+		$this->assertSame(
+			array(),
+			array_diff( $origins, array( 'Core', 'Plugin', 'Theme' ) ),
+			'Every row must resolve to one of the known origins.'
+		);
+		$this->assertContains( 'Plugin', $origins, 'The plugin fixture must be counted under Plugin.' );
 	}
 
 	/**
-	 * Origin and provider stay separate, and the category label arrives unescaped.
+	 * Origin and provider stay separate, a custom provider label is listed beside the known origins, and
+	 * category labels arrive as plain text, whether stored with special characters or escaped by a filter.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_list_keeps_origin_and_provider_apart_and_sends_the_category_label_unescaped(): void {
+	public function test_list_keeps_origin_and_provider_apart_and_sends_category_labels_unescaped(): void {
 		$category = $this->register_category( 'wpai-test-picks', "Editor's picks & more" );
 
-		$slug = $this->register_fixture(
+		$slug    = $this->register_fixture(
 			'wpai-test/custom-provider',
 			array(
 				'category' => $category,
 				'meta'     => array( 'provider' => 'My Custom Plugin' ),
 			)
 		);
+		$escaped = $this->register_fixture( 'wpai-test/escaped-category' );
 
-		$row = $this->row( $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data()['items'], $slug );
-
-		$this->assertSame( 'Plugin', $row['origin'] );
-		$this->assertSame( 'My Custom Plugin', $row['provider'] );
-		$this->assertSame( "Editor's picks & more", $row['category'] );
-	}
-
-	/**
-	 * A category label a filter escaped still arrives as plain text.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_list_decodes_a_category_label_escaped_by_a_filter(): void {
-		$slug = $this->register_fixture( 'wpai-test/escaped-category' );
-
-		$filter = static function ( $category, $name ) use ( $slug ) {
-			return $name === $slug ? esc_html( "Editor's picks" ) : $category;
+		$filter = static function ( $category, $name ) use ( $escaped ) {
+			return $name === $escaped ? esc_html( "Editor's picks" ) : $category;
 		};
 		add_filter( 'wpai_ability_category', $filter, 10, 2 );
 
-		$row = $this->row( $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data()['items'], $slug );
+		$items = $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data()['items'];
 
 		remove_filter( 'wpai_ability_category', $filter, 10 );
 
-		$this->assertSame( "Editor's picks", $row['category'] );
+		$row = $this->row( $items, $slug );
+
+		$this->assertSame( 'Plugin', $row['origin'], 'The origin stays a known origin.' );
+		$this->assertSame( 'My Custom Plugin', $row['provider'], 'The provider carries the custom label.' );
+		$this->assertSame( 'My Custom Plugin', $row['provider_label'], 'The provider label carries the custom label.' );
+		$this->assertSame( "Editor's picks & more", $row['category'], 'The category label arrives unescaped.' );
+		$this->assertContains( 'My Custom Plugin', array_column( $items, 'provider' ), 'The custom label must reach the screen so it can be offered as a filter option.' );
+		$this->assertNotContains( 'My Custom Plugin', array_column( $items, 'origin' ), 'A custom label must never become an origin.' );
+		$this->assertSame( "Editor's picks", $this->row( $items, $escaped )['category'], 'A category label a filter escaped still arrives as plain text.' );
 	}
 
 	/**
@@ -239,7 +247,8 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	 */
 
 	/**
-	 * The item route sends schemas, raw data and example input.
+	 * The item route sends schemas, raw data and example input, and answers 404 for an unregistered
+	 * name and 400 when the name is missing.
 	 *
 	 * @since 1.5.0
 	 */
@@ -272,28 +281,9 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( $slug, $data['raw_data']['name'] );
 		$this->assertSame( array( 'title' => 'Hello' ), $data['example_input'] );
 		$this->assertArrayHasKey( 'meta', $data );
-	}
 
-	/**
-	 * The item route answers 404 for an unregistered name.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_item_returns_404_for_an_unregistered_name(): void {
-		$response = $this->dispatch( 'GET', Abilities_Controller::ITEM_ROUTE, array( 'name' => 'wpai-test/never-registered' ) );
-
-		$this->assertSame( 404, $response->get_status() );
-	}
-
-	/**
-	 * The item route answers 400 when the name is missing.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_item_returns_400_for_a_missing_name(): void {
-		$response = $this->dispatch( 'GET', Abilities_Controller::ITEM_ROUTE );
-
-		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 404, $this->dispatch( 'GET', Abilities_Controller::ITEM_ROUTE, array( 'name' => 'wpai-test/never-registered' ) )->get_status(), 'An unregistered name is a 404.' );
+		$this->assertSame( 400, $this->dispatch( 'GET', Abilities_Controller::ITEM_ROUTE )->get_status(), 'A missing name is a 400.' );
 	}
 
 	/*
@@ -303,16 +293,23 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	 */
 
 	/**
-	 * Valid input runs the ability and returns its data.
+	 * Valid input runs the ability and returns its data, and input the Explorer's own validation
+	 * rejects returns 400 with the messages.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_invoke_with_valid_input_returns_the_data(): void {
+	public function test_invoke_validates_input_before_running(): void {
 		$slug = $this->register_echo_fixture( 'wpai-test/echo', $this->message_schema() );
+
+		$response = $this->invoke( $slug, '{}' );
+
+		$this->assertSame( 400, $response->get_status(), 'Input missing a required field is refused.' );
+		$this->assertSame( array( 'Required field "message" is missing' ), $response->get_data()['data']['errors'] );
+		$this->assertSame( array(), $this->executions, 'Rejected input must never reach the ability.' );
 
 		$response = $this->invoke( $slug, '{"message":"hello"}' );
 
-		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 200, $response->get_status(), 'Valid input runs.' );
 		$this->assertSame(
 			array(
 				'success' => true,
@@ -320,24 +317,6 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 			),
 			$response->get_data()
 		);
-	}
-
-	/**
-	 * Input the Explorer's own validation rejects returns 400 with the messages.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_invoke_with_input_failing_explorer_validation_returns_400(): void {
-		$slug = $this->register_echo_fixture( 'wpai-test/echo-required', $this->message_schema() );
-
-		$response = $this->invoke( $slug, '{}' );
-
-		$this->assertSame( 400, $response->get_status() );
-
-		$data = $response->get_data();
-
-		$this->assertSame( array( 'Required field "message" is missing' ), $data['data']['errors'] );
-		$this->assertSame( array(), $this->executions, 'Rejected input must never reach the ability.' );
 	}
 
 	/**
@@ -405,11 +384,12 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An empty string and a JSON null both mean "no input".
+	 * An empty string, a JSON null and an omitted input all mean "no input", and scalar input is decoded
+	 * on the server and reaches the ability as an integer.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_invoke_without_an_input_schema_accepts_empty_and_null(): void {
+	public function test_invoke_decodes_input_on_the_server(): void {
 		$slug = $this->register_echo_fixture( 'wpai-test/no-input', array() );
 
 		foreach ( array( '', 'null' ) as $raw ) {
@@ -419,59 +399,32 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 			$this->assertTrue( $response->get_data()['success'], sprintf( 'Input %s must succeed.', wp_json_encode( $raw ) ) );
 		}
 
-		$this->assertSame( array( null, null ), $this->executions );
-	}
-
-	/**
-	 * An omitted input is the same as an empty one.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_invoke_with_input_omitted_invokes_with_no_input(): void {
-		$slug = $this->register_echo_fixture( 'wpai-test/no-input-omitted', array() );
+		$this->assertSame( array( null, null ), $this->executions, 'Empty and null input reach the ability as no input.' );
 
 		$response = $this->dispatch( 'POST', Abilities_Controller::INVOKE_ROUTE, array( 'name' => $slug ) );
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertTrue( $response->get_data()['success'] );
+		$this->assertSame( 200, $response->get_status(), 'An omitted input invokes.' );
+		$this->assertTrue( $response->get_data()['success'], 'An omitted input succeeds.' );
+
+		$this->executions = array();
+		$integer          = $this->register_echo_fixture( 'wpai-test/integer', array( 'type' => 'integer' ) );
+
+		$response = $this->invoke( $integer, '42' );
+
+		$this->assertSame( 200, $response->get_status(), 'Scalar input invokes.' );
+		$this->assertTrue( $response->get_data()['success'], 'Scalar input succeeds.' );
+		$this->assertSame( array( 42 ), $this->executions, 'Scalar input reaches the ability as an integer.' );
 	}
 
 	/**
-	 * Scalar input is decoded on the server and reaches the ability as an integer.
+	 * Malformed JSON and non-string input are route-level 400s, and an unregistered ability is a 404.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_invoke_decodes_scalar_input_on_the_server(): void {
-		$slug = $this->register_echo_fixture( 'wpai-test/integer', array( 'type' => 'integer' ) );
-
-		$response = $this->invoke( $slug, '42' );
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertTrue( $response->get_data()['success'] );
-		$this->assertSame( array( 42 ), $this->executions );
-	}
-
-	/**
-	 * Malformed JSON is a route-level problem.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_invoke_with_malformed_json_returns_400(): void {
+	public function test_invoke_refuses_malformed_or_unknown_requests(): void {
 		$slug = $this->register_echo_fixture( 'wpai-test/malformed', $this->message_schema() );
 
-		$response = $this->invoke( $slug, '{' );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( array(), $this->executions );
-	}
-
-	/**
-	 * Input must arrive as a string, not a pre-decoded value.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_invoke_refuses_non_string_input(): void {
-		$slug = $this->register_echo_fixture( 'wpai-test/non-string', $this->message_schema() );
+		$this->assertSame( 400, $this->invoke( $slug, '{' )->get_status(), 'Malformed JSON is a 400.' );
 
 		$response = $this->dispatch(
 			'POST',
@@ -482,19 +435,10 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( array(), $this->executions );
-	}
+		$this->assertSame( 400, $response->get_status(), 'Input must arrive as a string, not a pre-decoded value.' );
+		$this->assertSame( array(), $this->executions, 'Refused input never reaches the ability.' );
 
-	/**
-	 * An unregistered ability is a 404.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_invoke_returns_404_for_an_unregistered_ability(): void {
-		$response = $this->invoke( 'wpai-test/never-registered', '' );
-
-		$this->assertSame( 404, $response->get_status() );
+		$this->assertSame( 404, $this->invoke( 'wpai-test/never-registered', '' )->get_status(), 'An unregistered ability is a 404.' );
 	}
 
 	/**
@@ -596,102 +540,57 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An unknown change is refused and changes nothing.
+	 * An unknown change, and a remove with an unregistered or missing name, are refused and change nothing.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_surface_refuses_an_unknown_change(): void {
+	public function test_surface_refuses_an_unknown_change_or_name(): void {
 		$slug = $this->register_declared_fixture( 'wpai-test/surface-unknown' );
 
-		$response = $this->surface( 'obliterate', $slug );
-
-		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 400, $this->surface( 'obliterate', $slug )->get_status(), 'An unknown change is a 400.' );
+		$this->assertSame( 404, $this->surface( 'remove', 'wpai-test/never-registered' )->get_status(), 'An unregistered name is a 404.' );
+		$this->assertSame( 400, $this->surface( 'remove' )->get_status(), 'A missing name is a 400.' );
 		$this->assertOptionsUntouched();
 	}
 
 	/**
-	 * Remove refuses an unregistered or missing name.
+	 * Removing an ability takes it out of the model's declarations.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_surface_remove_refuses_an_unregistered_or_missing_name(): void {
-		$this->assertSame( 404, $this->surface( 'remove', 'wpai-test/never-registered' )->get_status() );
-		$this->assertSame( 400, $this->surface( 'remove' )->get_status() );
-		$this->assertOptionsUntouched();
+	public function test_surface_remove_takes_the_ability_off_the_model_declarations(): void {
+		$this->require_filtered_discovery();
+
+		$slug = $this->register_declared_fixture( 'wpai-test/table-removed' );
+
+		$this->assertContains( $slug, ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ), 'The fixture must reach the assistant before its removal can prove anything.' );
+
+		$this->assertSame( 200, $this->surface( 'remove', $slug )->get_status() );
+
+		$this->assertTrue( ( new Tool_Policy() )->is_owner_excluded( $slug ), 'The removal must persist.' );
+		$this->assertNotContains( $slug, ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ), 'An ability the owner removed must not be declared to the model on the next turn.' );
 	}
 
 	/*
 	 * ---------------------------------------------------------------------
-	 * Rows and surface changes, ported from the retired list table's tests.
+	 * Rows' AI Workspace flags, ported from the retired list table's tests.
 	 * ---------------------------------------------------------------------
 	 */
 
 	/**
-	 * Every row's origin is one of the three known origins.
+	 * A declared, admitted ability is reported on the assistant with no reason; with admission on, an
+	 * ability excluded for any reason but the owner's removal shows nothing; and a removed ability is not
+	 * reported as held, with no workspace bootstrap.
 	 *
-	 * The provider filter offers Core, Plugin and Theme from these origins, so
-	 * a row carrying anything else would add an option no rule can match.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_list_reports_only_known_origins(): void {
-		$this->register_fixture( 'wpai-test/known-origin' );
-
-		$items   = $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data()['items'];
-		$origins = array_values( array_unique( array_column( $items, 'origin' ) ) );
-
-		$this->assertSame(
-			array(),
-			array_diff( $origins, array( 'Core', 'Plugin', 'Theme' ) ),
-			'Every row must resolve to one of the known origins.'
-		);
-		$this->assertContains( 'Plugin', $origins, 'The plugin fixture must be counted under Plugin.' );
-	}
-
-	/**
-	 * A custom provider label is listed beside the known origins, not in place of one.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_list_carries_a_custom_provider_beside_the_known_origins(): void {
-		$slug = $this->register_fixture(
-			'custom-provider-plugin/table-ability',
-			array( 'meta' => array( 'provider' => 'My Custom Plugin' ) )
-		);
-
-		$items = $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data()['items'];
-
-		$this->assertContains( 'My Custom Plugin', array_column( $items, 'provider' ), 'The custom label must reach the screen so it can be offered as a filter option.' );
-		$this->assertNotContains( 'My Custom Plugin', array_column( $items, 'origin' ), 'A custom label must never become an origin.' );
-		$this->assertSame( 'My Custom Plugin', $this->row( $items, $slug )['provider_label'] );
-	}
-
-	/**
-	 * A declared, admitted ability is reported on the assistant with no reason.
+	 * The list carries no reason or reason label, only the two flags the screen shows. The Explorer can
+	 * load without the AI Workspace, so removal must not depend on its bootstrap.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_list_marks_a_declared_admitted_ability_as_on_the_assistant(): void {
+	public function test_list_marks_the_ai_workspace_flags(): void {
 		$this->require_filtered_discovery();
 
-		$slug = $this->register_declared_fixture( 'wpai-test/table-admitted' );
-
-		$row = $this->row( $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data()['items'], $slug );
-
-		$this->assertTrue( $row['conversational_surface'], 'A declared, read-only, closed-world ability the workspace admits must be marked as on the assistant.' );
-		$this->assertFalse( $row['owner_excluded'] );
-	}
-
-	/**
-	 * With admission on, an ability excluded for any reason but the owner's removal shows nothing.
-	 *
-	 * The list carries no reason or reason label, only the two flags the screen shows.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_list_shows_nothing_for_an_ability_the_workspace_does_not_use(): void {
-		$this->require_filtered_discovery();
-
+		$admitted   = $this->register_declared_fixture( 'wpai-test/table-admitted' );
 		$undeclared = $this->register_fixture(
 			'wpai-test/table-undeclared',
 			array(
@@ -705,6 +604,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 			)
 		);
 		$withheld   = $this->register_declared_fixture( 'wpai-test/table-withheld' );
+		$removed    = $this->register_declared_fixture( 'wpai-test/table-explorer-only' );
 
 		add_filter(
 			'wpai_workspace_withheld_abilities',
@@ -714,11 +614,18 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 			}
 		);
 
+		( new Tool_Policy() )->exclude_from_surface( $removed );
+
 		$this->assertTrue( ( new Tool_Policy() )->admission_is_enabled(), 'Admission must be on for the policy reasons to arise.' );
 
 		$data = $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data();
 
 		$this->assertArrayNotHasKey( 'policy', $data, 'The list must not carry the admission policy state.' );
+
+		$row = $this->row( $data['items'], $admitted );
+
+		$this->assertTrue( $row['conversational_surface'], 'A declared, read-only, closed-world ability the workspace admits must be marked as on the assistant.' );
+		$this->assertFalse( $row['owner_excluded'], 'An admitted ability is not marked as removed.' );
 
 		$policy = new Tool_Policy();
 
@@ -732,23 +639,8 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 			$this->assertArrayNotHasKey( 'surface_reason', $row, 'The screen no longer shows exclusion reasons.' );
 			$this->assertArrayNotHasKey( 'surface_reason_label', $row, 'The screen no longer shows exclusion reasons.' );
 		}
-	}
 
-	/**
-	 * A removed ability is not reported as held, with no workspace bootstrap.
-	 *
-	 * The Explorer can load without the AI Workspace, so removal must not depend on its bootstrap.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_list_does_not_report_a_removed_ability_as_held_without_the_workspace_bootstrap(): void {
-		$this->require_filtered_discovery();
-
-		$slug = $this->register_declared_fixture( 'wpai-test/table-explorer-only' );
-
-		( new Tool_Policy() )->exclude_from_surface( $slug );
-
-		$row = $this->row( $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_data()['items'], $slug );
+		$row = $this->row( $data['items'], $removed );
 
 		$this->assertFalse( $row['conversational_surface'], 'An ability the owner removed must not be reported as one the assistant holds.' );
 		$this->assertTrue( $row['owner_excluded'], 'The row must carry the flag that offers "Restore to AI Workspace".' );
@@ -804,24 +696,6 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 		$this->assertTrue( $row['show_in_mcp'], 'Nothing resolves mcp.public, so the row has to inherit it from the general flag or it under-reports MCP exposure.' );
 	}
 
-	/**
-	 * Removing an ability takes it out of the model's declarations.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_surface_remove_takes_the_ability_off_the_model_declarations(): void {
-		$this->require_filtered_discovery();
-
-		$slug = $this->register_declared_fixture( 'wpai-test/table-removed' );
-
-		$this->assertContains( $slug, ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ), 'The fixture must reach the assistant before its removal can prove anything.' );
-
-		$this->assertSame( 200, $this->surface( 'remove', $slug )->get_status() );
-
-		$this->assertTrue( ( new Tool_Policy() )->is_owner_excluded( $slug ), 'The removal must persist.' );
-		$this->assertNotContains( $slug, ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ), 'An ability the owner removed must not be declared to the model on the next turn.' );
-	}
-
 	/*
 	 * ---------------------------------------------------------------------
 	 * Trust boundary.
@@ -829,119 +703,91 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	 */
 
 	/**
-	 * An editor is refused on every route.
+	 * Every route refuses anyone but a cookie-authenticated administrator with a valid REST nonce.
+	 *
+	 * An application password is refused even if the cookie flag is also set. An administrator set by a
+	 * `determine_current_user` filter is how JWT, OAuth and Basic Auth plugins authenticate, and core's
+	 * nonce check never applies to them. Core's cookie check skips the nonce when an earlier
+	 * `rest_authentication_errors` filter already answered, so the cookie flag alone does not prove the
+	 * nonce was checked.
 	 *
 	 * @since 1.5.0
+	 *
+	 * @dataProvider data_refused_requesters
+	 *
+	 * @param string $scenario Which requester to set up.
+	 * @param string $who      Who is being refused, for the messages.
 	 */
-	public function test_editor_is_refused_on_every_route(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+	public function test_requester_is_refused_on_every_route( string $scenario, string $who ): void {
+		switch ( $scenario ) {
+			case 'editor':
+				wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+				break;
 
-		$this->assertRefusedEverywhere( 'An editor' );
+			case 'application_password':
+				unset( $GLOBALS['wp_rest_auth_cookie'] );
+				$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Core's own authentication global, set as core would.
+				break;
+
+			case 'application_password_with_cookie':
+				$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Core's own authentication global, set as core would.
+				break;
+
+			case 'determine_current_user':
+				unset( $GLOBALS['wp_rest_auth_cookie'] );
+
+				$admin_id = $this->admin_id;
+
+				wp_set_current_user( 0 );
+				$GLOBALS['current_user'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Forces core to resolve the user through the filter again.
+				add_filter(
+					'determine_current_user',
+					static function () use ( $admin_id ) {
+						return $admin_id;
+					},
+					100
+				);
+
+				$this->assertSame( $admin_id, get_current_user_id(), 'The filter must authenticate the administrator for the refusal to mean anything.' );
+				$this->assertTrue( current_user_can( 'manage_options' ) );
+				break;
+
+			case 'no_nonce':
+				$this->nonce = '';
+				break;
+
+			case 'invalid_nonce':
+				$this->nonce = 'not-a-nonce';
+				break;
+
+			case 'other_action_nonce':
+				$this->nonce = wp_create_nonce( 'some-other-action' );
+				break;
+		}
+
+		$this->assertRefusedEverywhere( $who );
 	}
 
 	/**
-	 * An administrator's application password, with no cookie, is refused on every route.
+	 * Data provider for test_requester_is_refused_on_every_route().
 	 *
-	 * @since 1.5.0
+	 * @return array<string, array{string, string}>
 	 */
-	public function test_application_password_is_refused_on_every_route(): void {
-		unset( $GLOBALS['wp_rest_auth_cookie'] );
-		$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Core's own authentication global, set as core would.
-
-		$this->assertRefusedEverywhere( 'An application password' );
+	public function data_refused_requesters(): array {
+		return array(
+			'editor'                                => array( 'editor', 'An editor' ),
+			'application password, no cookie'       => array( 'application_password', 'An application password' ),
+			'application password with cookie flag' => array( 'application_password_with_cookie', 'An application password alongside a cookie' ),
+			'determine_current_user administrator'  => array( 'determine_current_user', 'A determine_current_user administrator' ),
+			'cookie administrator, no nonce'        => array( 'no_nonce', 'A cookie administrator with no nonce' ),
+			'cookie administrator, invalid nonce'   => array( 'invalid_nonce', 'A cookie administrator with an invalid nonce' ),
+			'cookie administrator, other nonce'     => array( 'other_action_nonce', 'A cookie administrator with a nonce for another action' ),
+		);
 	}
 
 	/**
-	 * An application password is refused even if the cookie flag is also set.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_application_password_is_refused_even_alongside_the_cookie_flag(): void {
-		$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Core's own authentication global, set as core would.
-
-		$this->assertRefusedEverywhere( 'An application password alongside a cookie' );
-	}
-
-	/**
-	 * An administrator set by a `determine_current_user` filter, with no cookie, is refused.
-	 *
-	 * This is how JWT, OAuth and Basic Auth plugins authenticate, and core's
-	 * nonce check never applies to them.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_determine_current_user_without_a_cookie_is_refused_on_every_route(): void {
-		unset( $GLOBALS['wp_rest_auth_cookie'] );
-
-		$admin_id = $this->admin_id;
-		$filter   = static function () use ( $admin_id ) {
-			return $admin_id;
-		};
-
-		wp_set_current_user( 0 );
-		$GLOBALS['current_user'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Forces core to resolve the user through the filter again.
-		add_filter( 'determine_current_user', $filter, 100 );
-
-		$this->assertSame( $admin_id, get_current_user_id(), 'The filter must authenticate the administrator for the refusal to mean anything.' );
-		$this->assertTrue( current_user_can( 'manage_options' ) );
-
-		$this->assertRefusedEverywhere( 'A determine_current_user administrator' );
-
-		remove_filter( 'determine_current_user', $filter, 100 );
-	}
-
-	/**
-	 * A cookie-authenticated administrator with no REST nonce is refused on every route.
-	 *
-	 * Core's cookie check skips the nonce when an earlier
-	 * `rest_authentication_errors` filter already answered, so the cookie flag
-	 * alone does not prove the nonce was checked.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_cookie_administrator_without_a_nonce_is_refused_on_every_route(): void {
-		$this->nonce = '';
-
-		$this->assertRefusedEverywhere( 'A cookie administrator with no nonce' );
-	}
-
-	/**
-	 * A cookie-authenticated administrator with an invalid REST nonce is refused on every route.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_cookie_administrator_with_an_invalid_nonce_is_refused_on_every_route(): void {
-		$this->nonce = 'not-a-nonce';
-
-		$this->assertRefusedEverywhere( 'A cookie administrator with an invalid nonce' );
-	}
-
-	/**
-	 * A nonce for another action is refused on every route.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_cookie_administrator_with_a_nonce_for_another_action_is_refused_on_every_route(): void {
-		$this->nonce = wp_create_nonce( 'some-other-action' );
-
-		$this->assertRefusedEverywhere( 'A cookie administrator with a nonce for another action' );
-	}
-
-	/**
-	 * A valid nonce sent as the `_wpnonce` parameter is accepted like the header.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_cookie_administrator_with_the_nonce_as_a_parameter_is_accepted(): void {
-		$this->nonce = '';
-
-		$response = $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE, array( '_wpnonce' => wp_create_nonce( 'wp_rest' ) ) );
-
-		$this->assertSame( 200, $response->get_status() );
-	}
-
-	/**
-	 * A cookie-authenticated administrator reaches every route.
+	 * A cookie-authenticated administrator reaches every route, and a valid nonce sent as the `_wpnonce`
+	 * parameter is accepted like the header.
 	 *
 	 * The positive control for the refusals above.
 	 *
@@ -950,10 +796,16 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	public function test_cookie_administrator_reaches_every_route(): void {
 		$slug = $this->register_echo_fixture( 'wpai-test/control', array() );
 
-		$this->assertSame( 200, $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_status() );
-		$this->assertSame( 200, $this->dispatch( 'GET', Abilities_Controller::ITEM_ROUTE, array( 'name' => $slug ) )->get_status() );
-		$this->assertSame( 200, $this->invoke( $slug, '' )->get_status() );
-		$this->assertSame( 200, $this->surface( 'remove', $slug )->get_status() );
+		$this->assertSame( 200, $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE )->get_status(), 'The list route is reached.' );
+		$this->assertSame( 200, $this->dispatch( 'GET', Abilities_Controller::ITEM_ROUTE, array( 'name' => $slug ) )->get_status(), 'The item route is reached.' );
+		$this->assertSame( 200, $this->invoke( $slug, '' )->get_status(), 'The invoke route is reached.' );
+		$this->assertSame( 200, $this->surface( 'remove', $slug )->get_status(), 'The surface route is reached.' );
+
+		$this->nonce = '';
+
+		$response = $this->dispatch( 'GET', Abilities_Controller::ABILITIES_ROUTE, array( '_wpnonce' => wp_create_nonce( 'wp_rest' ) ) );
+
+		$this->assertSame( 200, $response->get_status(), 'A nonce sent as the _wpnonce parameter is accepted.' );
 	}
 
 	/*

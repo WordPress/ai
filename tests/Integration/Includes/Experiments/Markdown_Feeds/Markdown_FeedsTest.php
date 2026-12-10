@@ -20,7 +20,7 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	/**
 	 * Experiment under test.
 	 *
-	 * @var Markdown_Feeds
+	 * @var \WordPress\AI\Experiments\Markdown_Feeds\Markdown_Feeds
 	 */
 	private $experiment;
 
@@ -67,33 +67,25 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests experiment identity and metadata.
-	 */
-	public function test_metadata(): void {
-		$this->assertSame( 'markdown-feeds', Markdown_Feeds::get_id() );
-		$this->assertSame( 'none', $this->experiment->get_capability() );
-		$this->assertSame( 'experimental', $this->experiment->get_stability() );
-		$this->assertNotSame( '', $this->experiment->get_label() );
-	}
-
-	/**
-	 * Tests the accept_header settings field exists and defaults off.
-	 */
-	public function test_settings_fields(): void {
-		$fields = $this->experiment->get_settings_fields();
-
-		$this->assertCount( 1, $fields );
-		$this->assertSame( 'accept_header', $fields[0]['id'] );
-		$this->assertSame( 'boolean', $fields[0]['type'] );
-		$this->assertFalse( $fields[0]['default'] );
-	}
-
-	/**
-	 * Tests the accept_header setting can be saved through the settings endpoint.
+	 * Tests experiment identity, metadata, settings fields and preloaded options, and that the
+	 * accept_header setting can be saved through the settings endpoint.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_accept_header_setting_saves_through_rest(): void {
+	public function test_metadata_and_settings(): void {
+		$this->assertSame( 'markdown-feeds', Markdown_Feeds::get_id(), 'Experiment ID.' );
+		$this->assertSame( 'none', $this->experiment->get_capability(), 'Experiment capability.' );
+		$this->assertSame( 'experimental', $this->experiment->get_stability(), 'Experiment stability.' );
+		$this->assertNotSame( '', $this->experiment->get_label(), 'Experiment label.' );
+		$this->assertSame( array( Markdown_Feeds::FLUSH_FLAG_OPTION ), $this->experiment->get_preloaded_options(), 'The flush flag is preloaded with the feature toggles.' );
+
+		$fields = $this->experiment->get_settings_fields();
+
+		$this->assertCount( 1, $fields, 'One settings field.' );
+		$this->assertSame( 'accept_header', $fields[0]['id'], 'The field is accept_header.' );
+		$this->assertSame( 'boolean', $fields[0]['type'], 'The field is a boolean.' );
+		$this->assertFalse( $fields[0]['default'], 'The field defaults off.' );
+
 		$option = Markdown_Feeds::get_field_option_name( 'accept_header' );
 
 		$this->experiment->register_settings();
@@ -103,39 +95,25 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 		$request->set_body_params( array( $option => true ) );
 		$response = rest_do_request( $request );
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertTrue( $response->get_data()[ $option ] );
-		$this->assertTrue( get_option( $option ) );
+		$this->assertSame( 200, $response->get_status(), 'The settings endpoint accepts the field.' );
+		$this->assertTrue( $response->get_data()[ $option ], 'The endpoint returns the saved value.' );
+		$this->assertTrue( get_option( $option ), 'The option is saved.' );
 	}
 
 	/**
-	 * Tests the flush flag is listed for loading with the feature toggles.
-	 */
-	public function test_preloaded_options_list_the_flush_flag(): void {
-		$this->assertSame( array( Markdown_Feeds::FLUSH_FLAG_OPTION ), $this->experiment->get_preloaded_options() );
-	}
-
-	/**
-	 * Tests that register() wires the feed and front-end hooks.
+	 * Tests that register() wires the feed and front-end hooks, and that the feed content type is mapped
+	 * to text/markdown for the markdown feed and left untouched for other feeds.
 	 */
 	public function test_register_adds_hooks(): void {
 		$this->experiment->register();
 
-		$this->assertNotFalse( has_action( 'do_feed_markdown', array( $this->experiment, 'do_feed_markdown' ) ) );
-		$this->assertNotFalse( has_action( 'template_redirect', array( $this->experiment, 'handle_template_redirect' ) ) );
-		$this->assertNotFalse( has_action( 'wp_head', array( $this->experiment, 'add_discovery_links' ) ) );
-		$this->assertNotFalse( has_filter( 'feed_content_type', array( $this->experiment, 'filter_feed_content_type' ) ) );
-	}
+		$this->assertNotFalse( has_action( 'do_feed_markdown', array( $this->experiment, 'do_feed_markdown' ) ), 'Feed callback hook.' );
+		$this->assertNotFalse( has_action( 'template_redirect', array( $this->experiment, 'handle_template_redirect' ) ), 'Template redirect hook.' );
+		$this->assertNotFalse( has_action( 'wp_head', array( $this->experiment, 'add_discovery_links' ) ), 'Discovery links hook.' );
+		$this->assertNotFalse( has_filter( 'feed_content_type', array( $this->experiment, 'filter_feed_content_type' ) ), 'Feed content type filter.' );
 
-	/**
-	 * Tests that the feed content type is mapped to text/markdown for the
-	 * markdown feed and left untouched for other feeds.
-	 */
-	public function test_feed_content_type_filtered(): void {
-		$this->experiment->register();
-
-		$this->assertSame( 'text/markdown', feed_content_type( Markdown_Feeds::FEED_NAME ) );
-		$this->assertSame( 'application/rss+xml', feed_content_type( 'rss2' ) );
+		$this->assertSame( 'text/markdown', feed_content_type( Markdown_Feeds::FEED_NAME ), 'The Markdown feed is text/markdown.' );
+		$this->assertSame( 'application/rss+xml', feed_content_type( 'rss2' ), 'Other feeds are untouched.' );
 	}
 
 	/**
@@ -311,9 +289,10 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that ?output_format=markdown on a published singular post yields markdown.
+	 * Tests that ?output_format=markdown yields markdown only for a published singular post: it is
+	 * ignored on non-singular views, password-protected posts, and private posts for anonymous visitors.
 	 */
-	public function test_singular_markdown_served_for_published_post(): void {
+	public function test_format_param_serves_only_public_singular_posts(): void {
 		$post_id = self::factory()->post->create(
 			array(
 				'post_title'  => 'Singular Target',
@@ -326,70 +305,33 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 
 		$markdown = $this->experiment->get_singular_markdown();
 
-		$this->assertNotNull( $markdown );
-		$this->assertStringContainsString( '# Singular Target', $markdown );
-	}
-
-	/**
-	 * Tests that ?output_format=markdown is ignored on non-singular views.
-	 */
-	public function test_format_param_ignored_on_home(): void {
-		self::factory()->post->create();
+		$this->assertNotNull( $markdown, 'A published post is served as Markdown.' );
+		$this->assertStringContainsString( '# Singular Target', $markdown, 'The Markdown document has the post title.' );
 
 		$this->go_to( '/' );
 		$_GET['output_format'] = 'markdown';
+		$this->assertNull( $this->experiment->get_singular_markdown(), 'The home page is not served as Markdown.' );
 
-		$this->assertNull( $this->experiment->get_singular_markdown() );
-	}
-
-	/**
-	 * Tests that password-protected posts are never served as markdown.
-	 */
-	public function test_password_protected_post_refused(): void {
-		$post_id = self::factory()->post->create(
+		$protected_id = self::factory()->post->create(
 			array(
 				'post_password' => 'secret',
 				'post_status'   => 'publish',
 			)
 		);
-
-		$this->go_to( get_permalink( $post_id ) );
+		$this->go_to( get_permalink( $protected_id ) );
 		$_GET['output_format'] = 'markdown';
+		$this->assertNull( $this->experiment->get_singular_markdown(), 'A password-protected post is never served as Markdown.' );
 
-		$this->assertNull( $this->experiment->get_singular_markdown() );
-	}
-
-	/**
-	 * Tests that private posts are not served to anonymous visitors.
-	 */
-	public function test_private_post_refused_for_anonymous(): void {
 		wp_set_current_user( 0 );
-		$post_id = self::factory()->post->create( array( 'post_status' => 'private' ) );
-
-		$this->go_to( get_permalink( $post_id ) );
+		$private_id = self::factory()->post->create( array( 'post_status' => 'private' ) );
+		$this->go_to( get_permalink( $private_id ) );
 		$_GET['output_format'] = 'markdown';
-
-		$this->assertNull( $this->experiment->get_singular_markdown() );
+		$this->assertNull( $this->experiment->get_singular_markdown(), 'A private post is not served to anonymous visitors.' );
 	}
 
 	/**
-	 * Tests Accept-header negotiation is gated behind the default-off sub-toggle.
-	 */
-	public function test_accept_header_respects_sub_toggle(): void {
-		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		$this->go_to( get_permalink( $post_id ) );
-		$_SERVER['HTTP_ACCEPT'] = 'text/markdown';
-
-		// Toggle off (default): Accept header alone must not trigger markdown.
-		$this->assertNull( $this->experiment->get_singular_markdown() );
-
-		// Toggle on: Accept header now negotiates markdown.
-		update_option( Markdown_Feeds::get_field_option_name( 'accept_header' ), true );
-		$this->assertNotNull( $this->experiment->get_singular_markdown() );
-	}
-
-	/**
-	 * Tests that discovery link tags are emitted on singular views.
+	 * Tests that discovery link tags are emitted on singular views, and that the singular link is
+	 * suppressed for password-protected posts while the feed link remains.
 	 */
 	public function test_discovery_links_on_singular(): void {
 		$post_id = self::factory()->post->create(
@@ -404,21 +346,41 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 		$this->experiment->add_discovery_links();
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( 'type="text/markdown"', $output );
-		$this->assertStringContainsString( 'output_format=markdown', $output );
-		$this->assertStringContainsString( 'title="Singular Target (Markdown)"', $output );
-		$this->assertStringContainsString( esc_url( get_feed_link( Markdown_Feeds::FEED_NAME ) ), $output );
+		$this->assertStringContainsString( 'type="text/markdown"', $output, 'Links use the Markdown type.' );
+		$this->assertStringContainsString( 'output_format=markdown', $output, 'The singular link is emitted.' );
+		$this->assertStringContainsString( 'title="Singular Target (Markdown)"', $output, 'The singular link is titled after the post.' );
+		$this->assertStringContainsString( esc_url( get_feed_link( Markdown_Feeds::FEED_NAME ) ), $output, 'The feed link is emitted.' );
+
+		$protected_id = self::factory()->post->create(
+			array(
+				'post_password' => 'secret',
+				'post_status'   => 'publish',
+			)
+		);
+		$this->go_to( get_permalink( $protected_id ) );
+
+		ob_start();
+		$this->experiment->add_discovery_links();
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( esc_url( get_feed_link( Markdown_Feeds::FEED_NAME ) ), $output, 'The feed link remains on a protected post.' );
+		$this->assertStringNotContainsString( 'output_format=markdown', $output, 'The singular link is suppressed on a protected post.' );
 	}
 
 	/**
-	 * Tests the deferred rewrite-flush flag lifecycle.
+	 * Tests the deferred rewrite-flush flag lifecycle, including the flush scheduled when the experiment's
+	 * enabled option changes.
 	 */
 	public function test_rewrite_flush_flag_lifecycle(): void {
 		$this->experiment->schedule_rewrite_flush();
-		$this->assertNotFalse( get_option( Markdown_Feeds::FLUSH_FLAG_OPTION ) );
+		$this->assertNotFalse( get_option( Markdown_Feeds::FLUSH_FLAG_OPTION ), 'Scheduling sets the flag.' );
 
 		$this->experiment->maybe_flush_rewrite_rules();
-		$this->assertFalse( get_option( Markdown_Feeds::FLUSH_FLAG_OPTION ) );
+		$this->assertFalse( get_option( Markdown_Feeds::FLUSH_FLAG_OPTION ), 'Flushing clears the flag.' );
+
+		$this->experiment->register_settings();
+		update_option( 'wpai_feature_markdown-feeds_enabled', true );
+		$this->assertNotFalse( get_option( Markdown_Feeds::FLUSH_FLAG_OPTION ), 'Toggling the experiment schedules a flush.' );
 	}
 
 	/**
@@ -480,25 +442,6 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that rules built while the feed was not registered are rebuilt.
-	 *
-	 * This is the state after a flush that ran without the experiment loaded, for
-	 * example while the plugin was inactive, or when the experiment is enabled by filter.
-	 */
-	public function test_rules_missing_the_registered_feed_are_rebuilt(): void {
-		$this->set_feed_registered( false );
-		$this->set_permalink_structure( '/%postname%/' );
-		$this->assertSame( 'feed/(feed|rdf|rss|rss2|atom)/?$', $this->get_stored_feed_rule() );
-
-		$this->set_feed_registered( true );
-		$this->assertFalse( get_option( Markdown_Feeds::FLUSH_FLAG_OPTION ) );
-
-		$this->experiment->maybe_flush_rewrite_rules();
-
-		$this->assertSame( 'feed/(feed|rdf|rss|rss2|atom|markdown)/?$', $this->get_stored_feed_rule() );
-	}
-
-	/**
 	 * Tests that another feed whose name only starts with the feed name does not hide the missing feed.
 	 */
 	public function test_feed_with_a_similar_name_does_not_hide_the_missing_feed(): void {
@@ -515,79 +458,59 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that rules which already list the feed are not rebuilt.
-	 */
-	public function test_rules_listing_the_feed_are_not_rebuilt(): void {
-		$this->set_feed_registered( true );
-		$this->set_permalink_structure( '/%postname%/' );
-
-		$rebuilds = 0;
-		$this->count_rewrite_rule_rebuilds( $rebuilds );
-
-		$this->experiment->maybe_flush_rewrite_rules();
-
-		$this->assertSame( 0, $rebuilds );
-	}
-
-	/**
-	 * Tests that a rule from elsewhere pointing to the same query does not make the feed look missing.
-	 */
-	public function test_other_rule_with_the_feed_query_does_not_cause_a_rebuild(): void {
-		$this->set_feed_registered( true );
-
-		add_filter(
-			'rewrite_rules_array',
-			static function ( array $rules ): array {
-				return array( 'podcast/(feed|rss2)/?$' => 'index.php?&feed=$matches[1]' ) + $rules;
-			}
-		);
-		$this->set_permalink_structure( '/%postname%/' );
-
-		$rebuilds = 0;
-		$this->count_rewrite_rule_rebuilds( $rebuilds );
-
-		$this->experiment->maybe_flush_rewrite_rules();
-
-		$this->assertSame( 0, $rebuilds );
-	}
-
-	/**
-	 * Tests that rules without a root feed rule are left alone.
-	 */
-	public function test_rules_without_a_root_feed_rule_are_not_rebuilt(): void {
-		$this->set_feed_registered( true );
-
-		add_filter(
-			'rewrite_rules_array',
-			static function ( array $rules ): array {
-				return array_diff( $rules, array( 'index.php?&feed=$matches[1]' ) );
-			}
-		);
-		$this->set_permalink_structure( '/%postname%/' );
-		$this->assertSame( '', $this->get_stored_feed_rule() );
-
-		$rebuilds = 0;
-		$this->count_rewrite_rule_rebuilds( $rebuilds );
-
-		$this->experiment->maybe_flush_rewrite_rules();
-
-		$this->assertSame( 0, $rebuilds );
-	}
-
-	/**
-	 * Tests that nothing is rebuilt while the feed is not registered.
+	 * Tests that stored rules are left alone when they already list the feed, when a rule from elsewhere
+	 * points to the same query, when there is no root feed rule, with plain permalinks (which store no
+	 * rules), and while the feed is not registered.
 	 *
 	 * A rule left behind for a feed that is not registered only matches a URL
 	 * that answers 404 either way, so it is left for the next regular flush.
 	 *
-	 * @dataProvider data_feed_listed_in_stored_rules
+	 * @dataProvider data_rules_that_are_not_rebuilt
 	 *
-	 * @param bool $listed Whether the stored rules list the feed.
+	 * @param string $scenario Which stored-rules state to set up.
 	 */
-	public function test_rules_are_not_rebuilt_while_feed_is_not_registered( bool $listed ): void {
-		$this->set_feed_registered( $listed );
-		$this->set_permalink_structure( '/%postname%/' );
-		$this->set_feed_registered( false );
+	public function test_rules_are_not_rebuilt( string $scenario ): void {
+		switch ( $scenario ) {
+			case 'listed':
+				$this->set_feed_registered( true );
+				$this->set_permalink_structure( '/%postname%/' );
+				break;
+
+			case 'other_rule':
+				$this->set_feed_registered( true );
+				add_filter(
+					'rewrite_rules_array',
+					static function ( array $rules ): array {
+						return array( 'podcast/(feed|rss2)/?$' => 'index.php?&feed=$matches[1]' ) + $rules;
+					}
+				);
+				$this->set_permalink_structure( '/%postname%/' );
+				break;
+
+			case 'no_root_rule':
+				$this->set_feed_registered( true );
+				add_filter(
+					'rewrite_rules_array',
+					static function ( array $rules ): array {
+						return array_diff( $rules, array( 'index.php?&feed=$matches[1]' ) );
+					}
+				);
+				$this->set_permalink_structure( '/%postname%/' );
+				$this->assertSame( '', $this->get_stored_feed_rule(), 'The stored rules have no root feed rule.' );
+				break;
+
+			case 'plain_permalinks':
+				$this->set_permalink_structure( '' );
+				$this->set_feed_registered( true );
+				break;
+
+			case 'unregistered':
+			case 'unregistered_leftover':
+				$this->set_feed_registered( 'unregistered_leftover' === $scenario );
+				$this->set_permalink_structure( '/%postname%/' );
+				$this->set_feed_registered( false );
+				break;
+		}
 
 		$rebuilds = 0;
 		$this->count_rewrite_rule_rebuilds( $rebuilds );
@@ -598,30 +521,19 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Data provider for the stored rules listing the feed or not.
+	 * Data provider for test_rules_are_not_rebuilt().
 	 *
-	 * @return array<string, array{bool}>
+	 * @return array<string, array{string}>
 	 */
-	public function data_feed_listed_in_stored_rules(): array {
+	public function data_rules_that_are_not_rebuilt(): array {
 		return array(
-			'rules do not list the feed'         => array( false ),
-			'rules still list the leftover feed' => array( true ),
+			'rules already list the feed'               => array( 'listed' ),
+			'another rule points to the feed query'     => array( 'other_rule' ),
+			'rules have no root feed rule'              => array( 'no_root_rule' ),
+			'plain permalinks'                          => array( 'plain_permalinks' ),
+			'feed not registered, rules do not list it' => array( 'unregistered' ),
+			'feed not registered, rules still list leftover' => array( 'unregistered_leftover' ),
 		);
-	}
-
-	/**
-	 * Tests that nothing is rebuilt with plain permalinks, which store no rules.
-	 */
-	public function test_plain_permalinks_are_not_rebuilt(): void {
-		$this->set_permalink_structure( '' );
-		$this->set_feed_registered( true );
-
-		$rebuilds = 0;
-		$this->count_rewrite_rule_rebuilds( $rebuilds );
-
-		$this->experiment->maybe_flush_rewrite_rules();
-
-		$this->assertSame( 0, $rebuilds );
 	}
 
 	/**
@@ -680,34 +592,32 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a rebuild which brings the feed back does not delay the next one.
+	 * Tests that rules built while the feed was not registered are rebuilt, and that a rebuild which
+	 * brings the feed back does not delay the next one.
+	 *
+	 * Rules missing the feed are the state after a flush that ran without the experiment loaded, for
+	 * example while the plugin was inactive, or when the experiment is enabled by filter.
 	 */
-	public function test_rebuild_that_helps_does_not_delay_the_next_one(): void {
+	public function test_rules_missing_the_registered_feed_are_rebuilt(): void {
 		$this->set_feed_registered( false );
 		$this->set_permalink_structure( '/%postname%/' );
+		$this->assertSame( 'feed/(feed|rdf|rss|rss2|atom)/?$', $this->get_stored_feed_rule(), 'The stored rules start without the feed.' );
+
 		$this->set_feed_registered( true );
+		$this->assertFalse( get_option( Markdown_Feeds::FLUSH_FLAG_OPTION ), 'No flush is scheduled.' );
+
 		$this->experiment->maybe_flush_rewrite_rules();
+		$this->assertSame( 'feed/(feed|rdf|rss|rss2|atom|markdown)/?$', $this->get_stored_feed_rule(), 'The first rebuild adds the feed.' );
 
 		// The rules are rebuilt without the feed a second time.
 		$this->set_feed_registered( false );
 		$this->set_permalink_structure( '/%postname%/' );
 		$this->set_feed_registered( true );
-		$this->assertSame( 'feed/(feed|rdf|rss|rss2|atom)/?$', $this->get_stored_feed_rule() );
+		$this->assertSame( 'feed/(feed|rdf|rss|rss2|atom)/?$', $this->get_stored_feed_rule(), 'The stored rules lose the feed again.' );
 
 		$this->experiment->maybe_flush_rewrite_rules();
 
-		$this->assertSame( 'feed/(feed|rdf|rss|rss2|atom|markdown)/?$', $this->get_stored_feed_rule() );
-	}
-
-	/**
-	 * Tests that toggling the experiment's enabled option schedules a flush.
-	 */
-	public function test_enabled_option_change_schedules_flush(): void {
-		$this->experiment->register_settings();
-
-		update_option( 'wpai_feature_markdown-feeds_enabled', true );
-
-		$this->assertNotFalse( get_option( Markdown_Feeds::FLUSH_FLAG_OPTION ) );
+		$this->assertSame( 'feed/(feed|rdf|rss|rss2|atom|markdown)/?$', $this->get_stored_feed_rule(), 'The next rebuild is not delayed.' );
 	}
 
 	/**
@@ -722,10 +632,10 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the Vary: Accept header is emitted (appended) on singular
-	 * views exactly when Accept negotiation is enabled.
+	 * Tests that Accept-header negotiation is gated behind the default-off sub-toggle, and that the
+	 * Vary: Accept header is emitted (appended) on singular views exactly when negotiation is enabled.
 	 */
-	public function test_vary_accept_header_emitted_when_negotiation_enabled(): void {
+	public function test_accept_header_respects_sub_toggle_and_varies(): void {
 		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		$this->go_to( get_permalink( $post_id ) );
 
@@ -748,15 +658,21 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 			}
 		};
 
-		// Toggle off (default): no Vary header.
+		// Toggle off (default): Accept header alone must not trigger markdown, and no Vary header is sent.
+		$_SERVER['HTTP_ACCEPT'] = 'text/markdown';
+		$this->assertNull( $recorder->get_singular_markdown(), 'The Accept header is ignored while the toggle is off.' );
 		$recorder->handle_template_redirect();
-		$this->assertSame( array(), $recorder->sent );
+		$this->assertSame( array(), $recorder->sent, 'No Vary header while the toggle is off.' );
 
-		// Toggle on: Vary: Accept appended (replace = false). No ?output_format=markdown is
-		// set, so the handler returns before its exit path.
+		// Toggle on: Accept header now negotiates markdown.
 		update_option( Markdown_Feeds::get_field_option_name( 'accept_header' ), true );
+		$this->assertNotNull( $recorder->get_singular_markdown(), 'The Accept header negotiates Markdown while the toggle is on.' );
+
+		// Vary: Accept appended (replace = false). Neither a Markdown Accept header nor
+		// ?output_format=markdown is set, so the handler returns before its exit path.
+		unset( $_SERVER['HTTP_ACCEPT'] );
 		$recorder->handle_template_redirect();
-		$this->assertContains( array( 'Vary: Accept', false ), $recorder->sent );
+		$this->assertContains( array( 'Vary: Accept', false ), $recorder->sent, 'Vary: Accept is appended while the toggle is on.' );
 	}
 
 	/**
@@ -799,27 +715,6 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the singular discovery link is suppressed for
-	 * password-protected posts while the feed link remains.
-	 */
-	public function test_discovery_link_suppressed_for_password_protected_post(): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_password' => 'secret',
-				'post_status'   => 'publish',
-			)
-		);
-		$this->go_to( get_permalink( $post_id ) );
-
-		ob_start();
-		$this->experiment->add_discovery_links();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( esc_url( get_feed_link( Markdown_Feeds::FEED_NAME ) ), $output );
-		$this->assertStringNotContainsString( 'output_format=markdown', $output );
-	}
-
-	/**
 	 * Returns the description defined in the experiment metadata.
 	 */
 	private function get_metadata_description(): string {
@@ -830,16 +725,11 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the description is unchanged when no Markdown-serving plugin is active.
-	 */
-	public function test_description_unchanged_without_conflicting_plugin(): void {
-		$this->assertSame( $this->get_metadata_description(), $this->experiment->get_description() );
-	}
-
-	/**
-	 * Tests that the description names an active Markdown-serving plugin.
+	 * Tests that the description is unchanged when no Markdown-serving plugin is active, and names one when it is.
 	 */
 	public function test_description_names_active_conflicting_plugin(): void {
+		$this->assertSame( $this->get_metadata_description(), $this->experiment->get_description(), 'The description is unchanged without a conflicting plugin.' );
+
 		$active = get_option( 'active_plugins', array() );
 		update_option( 'active_plugins', array_merge( $active, array( 'markdown-for-ai-agents/markdown-for-ai-agents.php' ) ) );
 
@@ -847,7 +737,7 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 
 		update_option( 'active_plugins', $active );
 
-		$this->assertStringStartsWith( $this->get_metadata_description(), $description );
-		$this->assertStringContainsString( 'Markdown for AI Agents', $description );
+		$this->assertStringStartsWith( $this->get_metadata_description(), $description, 'The metadata description is kept.' );
+		$this->assertStringContainsString( 'Markdown for AI Agents', $description, 'The conflicting plugin is named.' );
 	}
 }

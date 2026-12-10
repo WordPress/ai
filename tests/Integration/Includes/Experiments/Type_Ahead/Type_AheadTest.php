@@ -63,40 +63,19 @@ class Type_AheadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests experiment metadata and registration.
+	 * Tests experiment metadata and registration, that register() hooks expected actions, and that the
+	 * experiment can be disabled via filter.
 	 *
 	 * @since 1.1.0
 	 */
 	public function test_experiment_registration() {
 		$experiment = new Type_Ahead();
 
-		$this->assertEquals( 'type-ahead', $experiment->get_id() );
-		$this->assertEquals( 'Type-ahead Text', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertEquals( 'type-ahead', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Type-ahead Text', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Tests experiment can be disabled via filter.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_experiment_can_be_disabled_via_filter() {
-		add_filter( 'wpai_feature_type-ahead_enabled', '__return_false' );
-
-		$experiment = new Type_Ahead();
-		$this->assertFalse( $experiment->is_enabled() );
-
-		remove_all_filters( 'wpai_feature_type-ahead_enabled' );
-	}
-
-	/**
-	 * Tests register() hooks expected actions.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_register_hooks_actions() {
-		$experiment = new Type_Ahead();
 		$experiment->register();
 		$experiment->register_ui();
 
@@ -112,6 +91,12 @@ class Type_AheadTest extends WP_UnitTestCase {
 			has_action( 'enqueue_block_assets', array( $experiment, 'enqueue_block_assets' ) ),
 			'enqueue_block_assets should be hooked to enqueue_block_assets'
 		);
+
+		add_filter( 'wpai_feature_type-ahead_enabled', '__return_false' );
+
+		$this->assertFalse( ( new Type_Ahead() )->is_enabled(), 'The experiment can be disabled via filter.' );
+
+		remove_all_filters( 'wpai_feature_type-ahead_enabled' );
 	}
 
 	/**
@@ -127,34 +112,23 @@ class Type_AheadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests enqueue_block_assets() enqueues styles in the admin, where the block
-	 * editor iframe's stylesheet is assembled from.
+	 * Tests enqueue_block_assets() skips styles on the front end, since type-ahead has no front-end output,
+	 * and enqueues them in the admin, where the block editor iframe's stylesheet is assembled from.
 	 *
 	 * @since 1.2.0
 	 */
-	public function test_enqueue_block_assets_enqueues_styles_in_admin() {
+	public function test_enqueue_block_assets_enqueues_styles_only_in_admin() {
+		$experiment = new Type_Ahead();
+
+		set_current_screen( 'front' );
+		$experiment->enqueue_block_assets();
+
+		$this->assertFalse( wp_style_is( 'ai_type_ahead', 'enqueued' ), 'Styles are skipped on the front end.' );
+
 		set_current_screen( 'post' );
-
-		$experiment = new Type_Ahead();
 		$experiment->enqueue_block_assets();
-
 		set_current_screen( 'front' );
 
-		$this->assertTrue( wp_style_is( 'ai_type_ahead', 'enqueued' ) );
-	}
-
-	/**
-	 * Tests enqueue_block_assets() skips styles on the front end, since type-ahead
-	 * has no front-end output.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_enqueue_block_assets_skips_styles_on_front_end() {
-		set_current_screen( 'front' );
-
-		$experiment = new Type_Ahead();
-		$experiment->enqueue_block_assets();
-
-		$this->assertFalse( wp_style_is( 'ai_type_ahead', 'enqueued' ) );
+		$this->assertTrue( wp_style_is( 'ai_type_ahead', 'enqueued' ), 'Styles are enqueued in the admin.' );
 	}
 }

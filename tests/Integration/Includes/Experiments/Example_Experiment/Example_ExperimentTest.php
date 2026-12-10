@@ -83,33 +83,11 @@ class Example_ExperimentTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that footer content is added for logged-in users.
+	 * Test that footer content is added for logged-in users only.
 	 *
 	 * @since 0.1.0
 	 */
-	public function test_add_footer_content_for_logged_in_users() {
-		$this->logInAsAdmin();
-
-		// WP 6.9.1 added a check that fires _doing_it_wrong() when a script has
-		// unregistered deps. wp-edit-post depends on postbox, which is not registered
-		// in the test environment, so register a stub to silence the notice.
-		wp_register_script( 'postbox', '' );
-
-		$this->setExpectedDeprecated( 'the_block_template_skip_link' );
-
-		ob_start();
-		do_action( 'wp_footer' );
-		$footer_content = ob_get_clean();
-
-		$this->assertStringContainsString( '<!-- Example Experiment: AI Plugin Active -->', $footer_content );
-	}
-
-	/**
-	 * Test that footer content is not added for logged-out users.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_add_footer_content_for_logged_out_users() {
+	public function test_add_footer_content_for_logged_in_users_only() {
 		$this->logOut();
 
 		$this->setExpectedDeprecated( 'the_block_template_skip_link' );
@@ -118,7 +96,20 @@ class Example_ExperimentTest extends WP_UnitTestCase {
 		do_action( 'wp_footer' );
 		$footer_content = ob_get_clean();
 
-		$this->assertStringNotContainsString( '<!-- Example Experiment: AI Plugin Active -->', $footer_content );
+		$this->assertStringNotContainsString( '<!-- Example Experiment: AI Plugin Active -->', $footer_content, 'Logged-out users get no footer content.' );
+
+		$this->logInAsAdmin();
+
+		// WP 6.9.1 added a check that fires _doing_it_wrong() when a script has
+		// unregistered deps. wp-edit-post depends on postbox, which is not registered
+		// in the test environment, so register a stub to silence the notice.
+		wp_register_script( 'postbox', '' );
+
+		ob_start();
+		do_action( 'wp_footer' );
+		$footer_content = ob_get_clean();
+
+		$this->assertStringContainsString( '<!-- Example Experiment: AI Plugin Active -->', $footer_content, 'Logged-in users get the footer content.' );
 	}
 
 	/**
@@ -167,70 +158,42 @@ class Example_ExperimentTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the REST route is registered.
+	 * Test that the REST route is registered, its callback responds for users with manage_options, and its
+	 * permission callback refuses users without manage_options.
 	 *
 	 * @since 0.1.0
 	 */
-	public function test_rest_route_registration() {
+	public function test_rest_route() {
 		$routes = rest_get_server()->get_routes();
 
-		$this->assertArrayHasKey( '/ai/v1/example', $routes );
-		$this->assertArrayHasKey( 'methods', $routes['/ai/v1/example'][0] );
+		$this->assertArrayHasKey( '/ai/v1/example', $routes, 'The route is registered.' );
+		$this->assertArrayHasKey( 'methods', $routes['/ai/v1/example'][0], 'The route declares its methods.' );
 		$methods = $routes['/ai/v1/example'][0]['methods'];
 
 		if ( is_array( $methods ) ) {
-			$this->assertContains( 'GET', array_keys( $methods ) );
+			$this->assertContains( 'GET', array_keys( $methods ), 'The route accepts GET.' );
 		} else {
-			$this->assertEquals( 'GET', $methods );
+			$this->assertEquals( 'GET', $methods, 'The route accepts GET.' );
 		}
-	}
 
-	/**
-	 * Test the REST endpoint callback.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_rest_endpoint_callback() {
 		$this->logInAsAdmin();
 
 		$request  = new \WP_REST_Request( 'GET', '/ai/v1/example' );
 		$response = rest_get_server()->dispatch( $request );
 		$data     = $response->get_data();
 
-		$this->assertEquals( 200, $response->get_status() );
-		$this->assertEquals( 'example-experiment', $data['experiment_id'] );
-		$this->assertEquals( 'Example Experiment', $data['label'] );
-		$this->assertEquals( 'Example experiment is active!', $data['message'] );
-	}
+		$this->assertEquals( 200, $response->get_status(), 'Users with manage_options are allowed.' );
+		$this->assertEquals( 'example-experiment', $data['experiment_id'], 'The response names the experiment.' );
+		$this->assertEquals( 'Example Experiment', $data['label'], 'The response carries the label.' );
+		$this->assertEquals( 'Example experiment is active!', $data['message'], 'The response carries the message.' );
 
-	/**
-	 * Test REST permission callback for users with manage_options capability.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_rest_permission_callback_with_manage_options() {
-		$this->logInAsAdmin();
-
-		$request  = new \WP_REST_Request( 'GET', '/ai/v1/example' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertEquals( 200, $response->get_status() );
-	}
-
-	/**
-	 * Test REST permission callback for users without manage_options capability.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_rest_permission_callback_without_manage_options() {
 		$this->logOut();
 		$subscriber_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
 		wp_set_current_user( $subscriber_id );
 
-		$request  = new \WP_REST_Request( 'GET', '/ai/v1/example' );
 		$response = rest_get_server()->dispatch( $request );
 
-		$this->assertEquals( 403, $response->get_status() ); // 403 Forbidden
+		$this->assertEquals( 403, $response->get_status(), 'Users without manage_options are forbidden.' );
 	}
 
 	/**

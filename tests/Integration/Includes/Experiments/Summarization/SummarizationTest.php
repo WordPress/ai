@@ -68,26 +68,20 @@ class SummarizationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment is registered correctly.
+	 * Test that the experiment is registered correctly, register() wires its hooks, and register_bulk_action()
+	 * adds the Generate Summary option only while the experiment is enabled.
 	 *
 	 * @since 0.2.0
+	 * @since 1.0.2 Covers the block editor assets hook.
+	 * @since 1.2.0 Covers the bulk action.
 	 */
 	public function test_experiment_registration() {
 		$experiment = new Summarization();
 
-		$this->assertEquals( 'summarization', $experiment->get_id() );
-		$this->assertEquals( 'Content Summarization', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
-
-	/**
-	 * Tests that the editor assets are registered with the block editor assets hook.
-	 *
-	 * @since 1.0.2
-	 */
-	public function test_register_uses_block_editor_assets_hook() {
-		$experiment = new Summarization();
+		$this->assertEquals( 'summarization', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Content Summarization', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
 		try {
 			$experiment->register();
@@ -102,6 +96,10 @@ class SummarizationTest extends WP_UnitTestCase {
 				has_action( 'admin_enqueue_scripts', array( $experiment, 'enqueue_assets' ) ),
 				'Summarization editor assets should not load through the general admin assets hook.'
 			);
+			$this->assertNotFalse(
+				has_action( 'load-edit.php', array( $experiment, 'register_bulk_action_hooks_for_screen' ) ),
+				'The bulk action hooks are wired onto load-edit.php.'
+			);
 		} finally {
 			remove_action( 'enqueue_block_editor_assets', array( $experiment, 'enqueue_assets' ), 5 );
 			remove_action( 'admin_enqueue_scripts', array( $experiment, 'enqueue_assets' ) );
@@ -110,14 +108,28 @@ class SummarizationTest extends WP_UnitTestCase {
 			remove_action( 'load-edit.php', array( $experiment, 'register_bulk_action_hooks_for_screen' ) );
 			remove_action( 'admin_enqueue_scripts', array( $experiment, 'maybe_enqueue_bulk_assets' ) );
 		}
+
+		$result = $experiment->register_bulk_action( array() );
+
+		$this->assertArrayHasKey( 'wpai_generate_summary', $result, 'The bulk action is added.' );
+		$this->assertEquals( 'Generate Summary', $result['wpai_generate_summary'], 'The bulk action label.' );
+
+		update_option( 'wpai_feature_summarization_enabled', false );
+
+		$experiment = new Summarization();
+		$result     = $experiment->register_bulk_action( array() );
+
+		$this->assertArrayNotHasKey( 'wpai_generate_summary', $result, 'A disabled experiment adds no bulk action.' );
 	}
 
 	/**
-	 * Tests that enqueue_assets() does not load outside the post editor.
+	 * Tests that enqueue_assets() does not load outside the post editor, and that in the post editor it
+	 * localizes the minimum content length, which the wpai_min_content_length filter controls.
 	 *
 	 * @since 1.0.2
+	 * @since 1.1.0 Covers the minimum content length.
 	 */
-	public function test_enqueue_assets_skips_non_post_screens() {
+	public function test_enqueue_assets() {
 		$experiment = new Summarization();
 
 		set_current_screen( 'dashboard' );
@@ -129,137 +141,56 @@ class SummarizationTest extends WP_UnitTestCase {
 				wp_script_is( 'ai_summarization', 'enqueued' ),
 				'Summarization assets should not load outside post editor screens.'
 			);
+
+			set_current_screen( 'post' );
+
+			$experiment->enqueue_assets();
+
+			$this->assertTrue( wp_script_is( 'ai_summarization', 'enqueued' ), 'Summarization assets load in the post editor.' );
+			$this->assertStringContainsString(
+				'"minContentLength":"250"',
+				(string) wp_scripts()->get_data( 'ai_summarization', 'data' ),
+				'The default minimum content length is localized.'
+			);
+
+			wp_dequeue_script( 'ai_summarization' );
+			wp_deregister_script( 'ai_summarization' );
+
+			$filter = static function () {
+				return 400;
+			};
+
+			add_filter( 'wpai_min_content_length', $filter );
+			$experiment->enqueue_assets();
+			remove_filter( 'wpai_min_content_length', $filter );
+
+			$this->assertStringContainsString(
+				'"minContentLength":"400"',
+				(string) wp_scripts()->get_data( 'ai_summarization', 'data' ),
+				'The filtered minimum content length is localized.'
+			);
 		} finally {
 			set_current_screen( 'front' );
 		}
 	}
 
 	/**
-	 * Tests that enqueue_assets() localizes the default minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_default_min_content_length() {
-		set_current_screen( 'post' );
-
-		$experiment = new Summarization();
-		$experiment->enqueue_assets();
-
-		$this->assertTrue( wp_script_is( 'ai_summarization', 'enqueued' ) );
-		$this->assertStringContainsString(
-			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_summarization', 'data' )
-		);
-	}
-
-	/**
-	 * Tests that enqueue_assets() localizes the filtered minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_filtered_min_content_length() {
-		set_current_screen( 'post' );
-
-		$filter = static function () {
-			return 250;
-		};
-
-		add_filter( 'wpai_min_content_length', $filter );
-
-		$experiment = new Summarization();
-		$experiment->enqueue_assets();
-
-		remove_filter( 'wpai_min_content_length', $filter );
-
-		$this->assertStringContainsString(
-			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_summarization', 'data' )
-		);
-	}
-
-	/**
-	 * Tests that register_bulk_action() adds the Generate Summary option.
+	 * Tests that handle_bulk_action() appends signed query args to the redirect URL, and returns the original
+	 * URL for users without edit_posts or when no editable posts remain.
 	 *
 	 * @since 1.2.0
 	 */
-	public function test_register_bulk_action_adds_option(): void {
+	public function test_handle_bulk_action(): void {
 		$experiment = new Summarization();
-		$result     = $experiment->register_bulk_action( array() );
+		$url        = 'https://example.com/wp-admin/edit.php';
 
-		$this->assertArrayHasKey( 'wpai_generate_summary', $result );
-		$this->assertEquals( 'Generate Summary', $result['wpai_generate_summary'] );
-	}
-
-	/**
-	 * Tests that register_bulk_action() does nothing when the experiment is disabled.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_register_bulk_action_skips_when_experiment_disabled(): void {
-		update_option( 'wpai_feature_summarization_enabled', false );
-
-		$experiment = new Summarization();
-		$result     = $experiment->register_bulk_action( array() );
-
-		$this->assertArrayNotHasKey( 'wpai_generate_summary', $result );
-	}
-
-	/**
-	 * Tests that handle_bulk_action() does nothing for users without edit_posts capability.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_handle_bulk_action_requires_edit_posts_capability(): void {
 		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		wp_set_current_user( $subscriber_id );
 
-		$post_id    = self::factory()->post->create();
-		$experiment = new Summarization();
-		$url        = 'https://example.com/wp-admin/edit.php';
-		$result     = $experiment->handle_bulk_action( $url, 'wpai_generate_summary', array( $post_id ) );
+		$post_id = self::factory()->post->create();
 
-		$this->assertSame( $url, $result );
-	}
+		$this->assertSame( $url, $experiment->handle_bulk_action( $url, 'wpai_generate_summary', array( $post_id ) ), 'Users without edit_posts are ignored.' );
 
-	/**
-	 * Tests that handle_bulk_action() appends the expected query args to the redirect URL.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_handle_bulk_action_appends_post_ids_to_redirect_url(): void {
-		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $editor_id );
-
-		$post_id_1 = self::factory()->post->create();
-		$post_id_2 = self::factory()->post->create();
-
-		$experiment = new Summarization();
-		$result     = $experiment->handle_bulk_action(
-			'https://example.com/wp-admin/edit.php',
-			'wpai_generate_summary',
-			array( $post_id_1, $post_id_2 )
-		);
-
-		parse_str( (string) wp_parse_url( $result, PHP_URL_QUERY ), $query );
-
-		$this->assertEquals( '1', $query['wpai_bulk_summary'] );
-		$this->assertEqualsCanonicalizing(
-			array( $post_id_1, $post_id_2 ),
-			array_map( 'intval', explode( ',', $query['wpai_post_ids'] ) )
-		);
-		$this->assertArrayHasKey( '_wpai_bulk_nonce', $query, 'The redirect must be signed so the next request can verify it.' );
-		$this->assertNotFalse(
-			wp_verify_nonce( $query['_wpai_bulk_nonce'], 'wpai_bulk_summary' ),
-			'The signed redirect must carry a nonce valid for the bulk summary action.'
-		);
-	}
-
-	/**
-	 * Tests that handle_bulk_action() returns the original URL when no editable posts remain.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_handle_bulk_action_returns_unchanged_url_when_no_editable_posts(): void {
 		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		$admin_id  = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $author_id );
@@ -271,59 +202,29 @@ class SummarizationTest extends WP_UnitTestCase {
 			)
 		);
 
-		$experiment = new Summarization();
-		$url        = 'https://example.com/wp-admin/edit.php';
-		$result     = $experiment->handle_bulk_action( $url, 'wpai_generate_summary', array( $others_post_id ) );
+		$this->assertSame( $url, $experiment->handle_bulk_action( $url, 'wpai_generate_summary', array( $others_post_id ) ), 'No editable posts leaves the URL unchanged.' );
 
-		$this->assertSame( $url, $result );
-	}
+		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+		wp_set_current_user( $editor_id );
 
-	/**
-	 * Tests that maybe_enqueue_bulk_assets() does nothing on non-edit screens.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_maybe_enqueue_bulk_assets_skips_non_edit_screens(): void {
-		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+		$post_id_1 = self::factory()->post->create();
+		$post_id_2 = self::factory()->post->create();
 
-		try {
-			$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-			wp_set_current_user( $editor_id );
+		$result = $experiment->handle_bulk_action( $url, 'wpai_generate_summary', array( $post_id_1, $post_id_2 ) );
 
-			$_GET['wpai_bulk_summary'] = '1';
-			$_GET['wpai_post_ids']     = '1';
-			$_GET['_wpai_bulk_nonce']  = wp_create_nonce( 'wpai_bulk_summary' );
+		parse_str( (string) wp_parse_url( $result, PHP_URL_QUERY ), $query );
 
-			$experiment = new Summarization();
-			$experiment->maybe_enqueue_bulk_assets( 'post.php' );
-
-			$this->assertFalse( wp_script_is( 'ai_summarization_bulk', 'enqueued' ) );
-		} finally {
-			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		}
-	}
-
-	/**
-	 * Tests that maybe_enqueue_bulk_assets() does nothing when the query param is absent.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_maybe_enqueue_bulk_assets_skips_without_query_param(): void {
-		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		try {
-			$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-			wp_set_current_user( $editor_id );
-
-			unset( $_GET['wpai_bulk_summary'], $_GET['wpai_post_ids'], $_GET['_wpai_bulk_nonce'] );
-
-			$experiment = new Summarization();
-			$experiment->maybe_enqueue_bulk_assets( 'edit.php' );
-
-			$this->assertFalse( wp_script_is( 'ai_summarization_bulk', 'enqueued' ) );
-		} finally {
-			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		}
+		$this->assertEquals( '1', $query['wpai_bulk_summary'], 'The bulk flag is added.' );
+		$this->assertEqualsCanonicalizing(
+			array( $post_id_1, $post_id_2 ),
+			array_map( 'intval', explode( ',', $query['wpai_post_ids'] ) ),
+			'The post IDs are added.'
+		);
+		$this->assertArrayHasKey( '_wpai_bulk_nonce', $query, 'The redirect must be signed so the next request can verify it.' );
+		$this->assertNotFalse(
+			wp_verify_nonce( $query['_wpai_bulk_nonce'], 'wpai_bulk_summary' ),
+			'The signed redirect must carry a nonce valid for the bulk summary action.'
+		);
 	}
 
 	/**
@@ -353,28 +254,46 @@ class SummarizationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that maybe_enqueue_bulk_assets() does nothing when the nonce is missing.
+	 * Tests that maybe_enqueue_bulk_assets() does nothing off the edit screen or when the request is not a
+	 * valid, signed bulk run.
 	 *
 	 * Enqueueing is the trigger for a run that writes post content, so an
 	 * unsigned request must not start one. Guards against CSRF where a victim is
 	 * lured into loading an attacker-supplied admin URL.
 	 *
-	 * @since 1.4.0
+	 * @since 1.2.0
+	 * @since 1.4.0 Covers nonce verification.
+	 *
+	 * @dataProvider data_invalid_bulk_requests
+	 *
+	 * @param string $hook_suffix The admin page hook suffix.
+	 * @param bool   $flag        Whether the bulk query params are present.
+	 * @param string $nonce       The nonce kind: valid, missing, invalid or other action.
 	 */
-	public function test_maybe_enqueue_bulk_assets_skips_without_nonce(): void {
+	public function test_maybe_enqueue_bulk_assets_skips_invalid_requests( string $hook_suffix, bool $flag, string $nonce ): void {
 		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		try {
 			$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 			wp_set_current_user( $editor_id );
 
-			$post_id                   = self::factory()->post->create();
-			$_GET['wpai_bulk_summary'] = '1';
-			$_GET['wpai_post_ids']     = (string) $post_id;
-			unset( $_GET['_wpai_bulk_nonce'] );
+			unset( $_GET['wpai_bulk_summary'], $_GET['wpai_post_ids'], $_GET['_wpai_bulk_nonce'] );
+
+			if ( $flag ) {
+				$_GET['wpai_bulk_summary'] = '1';
+				$_GET['wpai_post_ids']     = (string) self::factory()->post->create();
+			}
+
+			if ( 'valid' === $nonce ) {
+				$_GET['_wpai_bulk_nonce'] = wp_create_nonce( 'wpai_bulk_summary' );
+			} elseif ( 'invalid' === $nonce ) {
+				$_GET['_wpai_bulk_nonce'] = 'not-a-valid-nonce';
+			} elseif ( 'other action' === $nonce ) {
+				$_GET['_wpai_bulk_nonce'] = wp_create_nonce( 'wpai_bulk_alt_text' );
+			}
 
 			$experiment = new Summarization();
-			$experiment->maybe_enqueue_bulk_assets( 'edit.php' );
+			$experiment->maybe_enqueue_bulk_assets( $hook_suffix );
 
 			$this->assertFalse( wp_script_is( 'ai_summarization_bulk', 'enqueued' ) );
 		} finally {
@@ -383,55 +302,20 @@ class SummarizationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that maybe_enqueue_bulk_assets() does nothing when the nonce is invalid.
+	 * Data provider of bulk requests that must not start a run.
 	 *
 	 * @since 1.4.0
-	 */
-	public function test_maybe_enqueue_bulk_assets_skips_with_invalid_nonce(): void {
-		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		try {
-			$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-			wp_set_current_user( $editor_id );
-
-			$post_id                   = self::factory()->post->create();
-			$_GET['wpai_bulk_summary'] = '1';
-			$_GET['wpai_post_ids']     = (string) $post_id;
-			$_GET['_wpai_bulk_nonce']  = 'not-a-valid-nonce';
-
-			$experiment = new Summarization();
-			$experiment->maybe_enqueue_bulk_assets( 'edit.php' );
-
-			$this->assertFalse( wp_script_is( 'ai_summarization_bulk', 'enqueued' ) );
-		} finally {
-			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		}
-	}
-
-	/**
-	 * Tests that a nonce created for a different action does not unlock the bulk run.
 	 *
-	 * @since 1.4.0
+	 * @return array<string, array{string, bool, string}> Hook suffix, flag presence, nonce kind.
 	 */
-	public function test_maybe_enqueue_bulk_assets_skips_with_nonce_for_other_action(): void {
-		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		try {
-			$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-			wp_set_current_user( $editor_id );
-
-			$post_id                   = self::factory()->post->create();
-			$_GET['wpai_bulk_summary'] = '1';
-			$_GET['wpai_post_ids']     = (string) $post_id;
-			$_GET['_wpai_bulk_nonce']  = wp_create_nonce( 'wpai_bulk_alt_text' );
-
-			$experiment = new Summarization();
-			$experiment->maybe_enqueue_bulk_assets( 'edit.php' );
-
-			$this->assertFalse( wp_script_is( 'ai_summarization_bulk', 'enqueued' ) );
-		} finally {
-			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		}
+	public function data_invalid_bulk_requests(): array {
+		return array(
+			'non-edit screen'        => array( 'post.php', true, 'valid' ),
+			'query param absent'     => array( 'edit.php', false, 'missing' ),
+			'missing nonce'          => array( 'edit.php', true, 'missing' ),
+			'invalid nonce'          => array( 'edit.php', true, 'invalid' ),
+			'nonce for other action' => array( 'edit.php', true, 'other action' ),
+		);
 	}
 
 	/**
@@ -574,33 +458,25 @@ class SummarizationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the bulk summary trigger params are registered as removable query args.
+	 * Tests that the bulk summary trigger params are registered as removable query args, and that
+	 * maybe_enqueue_bulk_assets() scrubs them from the request URI.
 	 *
 	 * Core cleans removable args out of the address bar, so a reload of the
-	 * results page does not re-trigger the whole generation.
+	 * results page does not re-trigger the whole generation. Sort header links are built from the request
+	 * URI and only strip `paged`, so leaving the params in place re-triggers generation on every sort click.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_bulk_summary_params_are_removable_query_args(): void {
+	public function test_bulk_summary_params_are_removed_from_urls(): void {
 		$experiment = new Summarization();
 		$experiment->register();
 
 		$removable = wp_removable_query_args();
 
-		$this->assertContains( 'wpai_bulk_summary', $removable );
-		$this->assertContains( 'wpai_post_ids', $removable );
+		$this->assertContains( 'wpai_bulk_summary', $removable, 'The bulk flag is removable.' );
+		$this->assertContains( 'wpai_post_ids', $removable, 'The post IDs are removable.' );
 		$this->assertContains( '_wpai_bulk_nonce', $removable, 'The nonce must not linger in the address bar or browser history.' );
-	}
 
-	/**
-	 * Tests that maybe_enqueue_bulk_assets() scrubs the trigger params from the request URI.
-	 *
-	 * Sort header links are built from the request URI and only strip `paged`,
-	 * so leaving the params in place re-triggers generation on every sort click.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_maybe_enqueue_bulk_assets_scrubs_request_uri(): void {
 		$original_get         = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		$original_request_uri = $_SERVER['REQUEST_URI'] ?? ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
@@ -619,9 +495,9 @@ class SummarizationTest extends WP_UnitTestCase {
 			$experiment->maybe_enqueue_bulk_assets( 'edit.php' );
 
 			// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Asserting on the raw value.
-			$this->assertStringNotContainsString( 'wpai_bulk_summary', $_SERVER['REQUEST_URI'] );
-			$this->assertStringNotContainsString( 'wpai_post_ids', $_SERVER['REQUEST_URI'] );
-			$this->assertStringNotContainsString( '_wpai_bulk_nonce', $_SERVER['REQUEST_URI'] );
+			$this->assertStringNotContainsString( 'wpai_bulk_summary', $_SERVER['REQUEST_URI'], 'The bulk flag is scrubbed.' );
+			$this->assertStringNotContainsString( 'wpai_post_ids', $_SERVER['REQUEST_URI'], 'The post IDs are scrubbed.' );
+			$this->assertStringNotContainsString( '_wpai_bulk_nonce', $_SERVER['REQUEST_URI'], 'The nonce is scrubbed.' );
 			$this->assertStringContainsString( 'orderby=date', $_SERVER['REQUEST_URI'], 'Unrelated query args must survive the scrub.' );
 			// phpcs:enable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 		} finally {
@@ -631,62 +507,12 @@ class SummarizationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that register() wires register_bulk_action_hooks_for_screen() onto load-edit.php.
+	 * Tests that register_bulk_action_hooks_for_screen() registers filters for REST-enabled post types, and
+	 * skips post types not exposed in REST and the attachment post type.
 	 *
 	 * @since 1.2.0
 	 */
-	public function test_register_wires_bulk_action_hooks_via_load_edit(): void {
-		$experiment = new Summarization();
-
-		try {
-			$experiment->register();
-			$experiment->register_ui();
-
-			$this->assertNotFalse(
-				has_action( 'load-edit.php', array( $experiment, 'register_bulk_action_hooks_for_screen' ) )
-			);
-		} finally {
-			remove_action( 'load-edit.php', array( $experiment, 'register_bulk_action_hooks_for_screen' ) );
-			remove_action( 'enqueue_block_editor_assets', array( $experiment, 'enqueue_assets' ), 5 );
-			remove_action( 'enqueue_block_assets', array( $experiment, 'enqueue_block_assets' ) );
-			remove_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) );
-			remove_action( 'admin_enqueue_scripts', array( $experiment, 'maybe_enqueue_bulk_assets' ) );
-		}
-	}
-
-	/**
-	 * Tests that register_bulk_action_hooks_for_screen() registers filters for REST-enabled post types.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_register_bulk_action_hooks_for_screen_registers_for_rest_post_type(): void {
-		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		try {
-			$_GET['post_type'] = 'post';
-
-			$experiment = new Summarization();
-			$experiment->register_bulk_action_hooks_for_screen();
-
-			$this->assertNotFalse(
-				has_filter( 'bulk_actions-edit-post', array( $experiment, 'register_bulk_action' ) )
-			);
-			$this->assertNotFalse(
-				has_filter( 'handle_bulk_actions-edit-post', array( $experiment, 'handle_bulk_action' ) )
-			);
-		} finally {
-			remove_filter( 'bulk_actions-edit-post', array( $experiment, 'register_bulk_action' ) );
-			remove_filter( 'handle_bulk_actions-edit-post', array( $experiment, 'handle_bulk_action' ) );
-			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-		}
-	}
-
-	/**
-	 * Tests that register_bulk_action_hooks_for_screen() skips post types not exposed in REST.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_register_bulk_action_hooks_for_screen_skips_non_rest_post_types(): void {
+	public function test_register_bulk_action_hooks_for_screen(): void {
 		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		register_post_type(
@@ -698,40 +524,41 @@ class SummarizationTest extends WP_UnitTestCase {
 			)
 		);
 
-		try {
-			$_GET['post_type'] = 'no_rest_cpt';
+		$experiment = new Summarization();
 
-			$experiment = new Summarization();
+		try {
+			$_GET['post_type'] = 'post';
+			$experiment->register_bulk_action_hooks_for_screen();
+
+			$this->assertNotFalse(
+				has_filter( 'bulk_actions-edit-post', array( $experiment, 'register_bulk_action' ) ),
+				'The bulk action is offered for a REST post type.'
+			);
+			$this->assertNotFalse(
+				has_filter( 'handle_bulk_actions-edit-post', array( $experiment, 'handle_bulk_action' ) ),
+				'The bulk action is handled for a REST post type.'
+			);
+
+			$_GET['post_type'] = 'no_rest_cpt';
 			$experiment->register_bulk_action_hooks_for_screen();
 
 			$this->assertFalse(
-				has_filter( 'bulk_actions-edit-no_rest_cpt', array( $experiment, 'register_bulk_action' ) )
+				has_filter( 'bulk_actions-edit-no_rest_cpt', array( $experiment, 'register_bulk_action' ) ),
+				'Post types not in REST are skipped.'
+			);
+
+			$_GET['post_type'] = 'attachment';
+			$experiment->register_bulk_action_hooks_for_screen();
+
+			$this->assertFalse(
+				has_filter( 'bulk_actions-edit-attachment', array( $experiment, 'register_bulk_action' ) ),
+				'Attachments are skipped.'
 			);
 		} finally {
+			remove_filter( 'bulk_actions-edit-post', array( $experiment, 'register_bulk_action' ) );
+			remove_filter( 'handle_bulk_actions-edit-post', array( $experiment, 'handle_bulk_action' ) );
 			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			unregister_post_type( 'no_rest_cpt' );
-		}
-	}
-
-	/**
-	 * Tests that register_bulk_action_hooks_for_screen() skips the attachment post type for summarization.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_register_bulk_action_summarization_hooks_for_screen_skips_attachment(): void {
-		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		try {
-			$_GET['post_type'] = 'attachment';
-
-			$experiment = new Summarization();
-			$experiment->register_bulk_action_hooks_for_screen();
-
-			$this->assertFalse(
-				has_filter( 'bulk_actions-edit-attachment', array( $experiment, 'register_bulk_action' ) )
-			);
-		} finally {
-			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		}
 	}
 

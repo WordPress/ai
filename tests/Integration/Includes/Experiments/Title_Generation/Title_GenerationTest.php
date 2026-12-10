@@ -58,99 +58,71 @@ class Title_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment is registered correctly.
+	 * Test that the experiment is registered correctly, register() adds the expected hooks, and the
+	 * experiment is not enabled when individually disabled.
 	 *
 	 * @since 0.1.0
+	 * @since 0.7.0 Covers hooks and the feature toggle.
 	 */
 	public function test_experiment_registration() {
 		$experiment = new Title_Generation();
 
-		$this->assertEquals( 'title-generation', $experiment->get_id() );
-		$this->assertEquals( 'Title Generation', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertEquals( 'title-generation', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Title Generation', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Test that register() adds the expected hooks.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_register_adds_hooks() {
-		$experiment = new Title_Generation();
 		$experiment->register();
 		$experiment->register_ui();
 		$this->assertIsInt( has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ), 'Should register abilities hook' );
 		$this->assertIsInt( has_action( 'admin_enqueue_scripts', array( $experiment, 'enqueue_assets' ) ), 'Should register assets hook' );
+
+		update_option( 'wpai_feature_title-generation_enabled', false );
+
+		$this->assertFalse( ( new Title_Generation() )->is_enabled(), 'Should not be enabled when feature toggle is off' );
 	}
 
 	/**
-	 * Test that enqueue_assets() returns early for non-post screens.
+	 * Tests that enqueue_assets() returns early for non-post screens, and on post.php localizes the minimum
+	 * content length, which the wpai_min_content_length filter controls.
 	 *
 	 * @since 0.7.0
+	 * @since 1.1.0 Covers the minimum content length.
 	 */
-	public function test_enqueue_assets_returns_early_for_non_post_screens() {
+	public function test_enqueue_assets() {
 		$experiment = new Title_Generation();
 
 		// Should not enqueue for a non-post screen.
 		$experiment->enqueue_assets( 'options-general.php' );
 
 		$this->assertFalse( wp_script_is( 'ai_title_generation', 'enqueued' ), 'Should not enqueue on options page' );
-	}
 
-	/**
-	 * Test that the experiment is not enabled when individually disabled.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_experiment_not_enabled_when_individually_disabled() {
-		update_option( 'wpai_feature_title-generation_enabled', false );
-
-		$experiment = new Title_Generation();
-
-		$this->assertFalse( $experiment->is_enabled(), 'Should not be enabled when feature toggle is off' );
-	}
-
-	/**
-	 * Tests that enqueue_assets() localizes the default minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_default_min_content_length() {
 		set_current_screen( 'post' );
 
-		$experiment = new Title_Generation();
 		$experiment->enqueue_assets( 'post.php' );
 
-		$this->assertTrue( wp_script_is( 'ai_title_generation', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'ai_title_generation', 'enqueued' ), 'Should enqueue on post.php' );
 		$this->assertStringContainsString(
 			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_title_generation', 'data' )
+			(string) wp_scripts()->get_data( 'ai_title_generation', 'data' ),
+			'The default minimum content length is localized.'
 		);
-	}
 
-	/**
-	 * Tests that enqueue_assets() localizes the filtered minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_filtered_min_content_length() {
-		set_current_screen( 'post' );
+		wp_dequeue_script( 'ai_title_generation' );
+		wp_deregister_script( 'ai_title_generation' );
 
 		$filter = static function () {
-			return 250;
+			return 400;
 		};
 
 		add_filter( 'wpai_min_content_length', $filter );
-
-		$experiment = new Title_Generation();
 		$experiment->enqueue_assets( 'post.php' );
-
 		remove_filter( 'wpai_min_content_length', $filter );
 
 		$this->assertStringContainsString(
-			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_title_generation', 'data' )
+			'"minContentLength":"400"',
+			(string) wp_scripts()->get_data( 'ai_title_generation', 'data' ),
+			'The filtered minimum content length is localized.'
 		);
 	}
 }
