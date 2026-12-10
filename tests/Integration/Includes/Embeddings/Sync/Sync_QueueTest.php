@@ -59,25 +59,36 @@ class Sync_QueueTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that repeated enqueues of one object collapse into one row with a rising version.
+	 * Tests that repeated enqueues collapse into one row with a rising version, and that completing is version guarded.
+	 *
+	 * Completing with a stale version keeps the row, so a save that happened mid-run wins; completing
+	 * with the current version deletes it.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_repeated_enqueues_collapse_into_one_row(): void {
+	public function test_enqueue_collapses_and_complete_is_version_guarded(): void {
 		$this->queue->enqueue( 'post', 5 );
 		$this->queue->enqueue( 'post', 5 );
 		$this->queue->enqueue( 'post', 5 );
 
 		$items = $this->queue->claim_due( 10 );
 
-		$this->assertCount( 1, $items );
-		$this->assertSame( 5, $items[0]->get_object_id() );
-		$this->assertSame( 3, $items[0]->get_version() );
-		$this->assertSame( 0, $items[0]->get_attempts() );
+		$this->assertCount( 1, $items, 'Repeated enqueues collapse into one row.' );
+		$this->assertSame( 5, $items[0]->get_object_id(), 'Object ID.' );
+		$this->assertSame( 3, $items[0]->get_version(), 'The version rises with each enqueue.' );
+		$this->assertSame( 0, $items[0]->get_attempts(), 'No attempts charged.' );
+
+		$this->queue->enqueue( 'post', 5 ); // An edit while the worker was processing.
+
+		$this->assertFalse( $this->queue->complete( $items[0] ), 'Completing a stale version is refused.' );
+		$this->assertCount( 1, $this->queue->claim_due( 10 ), 'The row survives a stale complete.' );
+
+		$this->assertTrue( $this->queue->complete( $this->queue->claim_due( 1 )[0] ), 'Completing the current version succeeds.' );
+		$this->assertSame( array(), $this->queue->claim_due( 10 ), 'Completing deletes the row.' );
 	}
 
 	/**
-	 * Tests that only due pending rows are claimed, oldest first.
+	 * Tests that only due pending rows are claimed, oldest first, and that removing an object's row ignores other types.
 	 *
 	 * @since 1.5.0
 	 */
@@ -90,83 +101,55 @@ class Sync_QueueTest extends WP_UnitTestCase {
 
 		$items = $this->queue->claim_due( 10, $now );
 
-		$this->assertSame( array( 1, 2 ), array_map( static fn( $item ): int => $item->get_object_id(), $items ) );
-		$this->assertSame( $now - 20, $this->queue->get_next_available_at() );
+		$this->assertSame( array( 1, 2 ), array_map( static fn( $item ): int => $item->get_object_id(), $items ), 'Due rows, oldest first.' );
+		$this->assertSame( $now - 20, $this->queue->get_next_available_at(), 'Next available time is the oldest row.' );
+
+		$this->queue->enqueue( 'term', 2, $now - 5 );
+		$this->queue->remove_object( 'post', 2 );
+
+		$items = $this->queue->claim_due( 10, $now );
+
+		$this->assertSame(
+			array( 'post:1', 'term:2' ),
+			array_map( static fn( $item ): string => $item->get_object_type() . ':' . $item->get_object_id(), $items ),
+			'remove_object() drops only the named type and ID.'
+		);
 	}
 
 	/**
-	 * Tests that completing with a stale version keeps the row: a save that happened mid-run wins.
+	 * Tests deferring and postponing: defer charges an attempt and delays, a stale defer is ignored, and postpone charges nothing.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_complete_with_a_stale_version_keeps_the_row(): void {
-		$this->queue->enqueue( 'post', 5 );
-		$claimed = $this->queue->claim_due( 1 )[0];
-
-		$this->queue->enqueue( 'post', 5 ); // An edit while the worker was processing.
-
-		$this->assertFalse( $this->queue->complete( $claimed ) );
-		$this->assertCount( 1, $this->queue->claim_due( 10 ) );
-	}
-
-	/**
-	 * Tests that completing with the current version deletes the row.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_complete_deletes_the_row(): void {
-		$this->queue->enqueue( 'post', 5 );
-
-		$this->assertTrue( $this->queue->complete( $this->queue->claim_due( 1 )[0] ) );
-		$this->assertSame( array(), $this->queue->claim_due( 10 ) );
-	}
-
-	/**
-	 * Tests that deferring charges an attempt and hides the row until it is due.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_defer_charges_an_attempt_and_delays(): void {
+	public function test_defer_and_postpone(): void {
 		$now = time();
 		$this->queue->enqueue( 'post', 5, $now );
 
-		$this->assertTrue( $this->queue->defer( $this->queue->claim_due( 1, $now )[0], $now + 120, 'Server error (503)' ) );
-		$this->assertSame( array(), $this->queue->claim_due( 10, $now ) );
+		$this->assertTrue( $this->queue->defer( $this->queue->claim_due( 1, $now )[0], $now + 120, 'Server error (503)' ), 'Defer succeeds.' );
+		$this->assertSame( array(), $this->queue->claim_due( 10, $now ), 'A deferred row is hidden until due.' );
 
 		$later = $this->queue->claim_due( 10, $now + 121 );
 
-		$this->assertCount( 1, $later );
-		$this->assertSame( 1, $later[0]->get_attempts() );
-	}
+		$this->assertCount( 1, $later, 'The deferred row comes back when due.' );
+		$this->assertSame( 1, $later[0]->get_attempts(), 'Defer charges an attempt.' );
 
-	/**
-	 * Tests that a failure update is version guarded too, so a fresh edit is never pushed back.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_defer_with_a_stale_version_is_ignored(): void {
-		$now = time();
+		$this->queue->remove_object( 'post', 5 );
+
+		// A failure update is version guarded too, so a fresh edit is never pushed back.
 		$this->queue->enqueue( 'post', 5, $now );
 		$claimed = $this->queue->claim_due( 1, $now )[0];
 
 		$this->queue->enqueue( 'post', 5, $now );
 
-		$this->assertFalse( $this->queue->defer( $claimed, $now + 3600, 'boom' ) );
-		$this->assertCount( 1, $this->queue->claim_due( 10, $now ) );
-	}
+		$this->assertFalse( $this->queue->defer( $claimed, $now + 3600, 'boom' ), 'A stale defer is ignored.' );
+		$this->assertCount( 1, $this->queue->claim_due( 10, $now ), 'The fresh edit stays due.' );
 
-	/**
-	 * Tests that postponing does not charge an attempt.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_postpone_does_not_charge_an_attempt(): void {
-		$now = time();
+		$this->queue->remove_object( 'post', 5 );
+
 		$this->queue->enqueue( 'post', 5, $now );
-
 		$this->queue->postpone( $this->queue->claim_due( 1, $now )[0], $now + 60 );
 
-		$this->assertSame( 0, $this->queue->claim_due( 10, $now + 61 )[0]->get_attempts() );
+		$this->assertSame( 0, $this->queue->claim_due( 10, $now + 61 )[0]->get_attempts(), 'Postpone does not charge an attempt.' );
 	}
 
 	/**
@@ -227,22 +210,5 @@ class Sync_QueueTest extends WP_UnitTestCase {
 			),
 			$this->queue->count_by_status()
 		);
-	}
-
-	/**
-	 * Tests removing an object's row regardless of version.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_remove_object(): void {
-		$this->queue->enqueue( 'post', 5 );
-		$this->queue->enqueue( 'term', 5 );
-
-		$this->queue->remove_object( 'post', 5 );
-
-		$items = $this->queue->claim_due( 10 );
-
-		$this->assertCount( 1, $items );
-		$this->assertSame( 'term', $items[0]->get_object_type() );
 	}
 }

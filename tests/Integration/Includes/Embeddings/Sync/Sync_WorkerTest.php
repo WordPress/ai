@@ -200,24 +200,7 @@ class Sync_WorkerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a second runner bails while the lock is held.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bails_when_the_lock_is_held(): void {
-		$held = new Lock( Sync_Worker::LOCK_NAME );
-		$held->acquire();
-		$this->queue->enqueue( 'post', self::factory()->post->create() );
-
-		$stats = $this->worker()->run();
-		$held->release();
-
-		$this->assertFalse( $stats['ran'] );
-		$this->assertSame( array(), $this->client->calls );
-	}
-
-	/**
-	 * Tests that a runner bailing on a held lock with work due retries once the lock would be stale.
+	 * Tests that a second runner bails while the lock is held, and with work due retries once the lock would be stale.
 	 *
 	 * A lock holder that dies without unwinding never reschedules, so the bailing run must.
 	 *
@@ -233,13 +216,14 @@ class Sync_WorkerTest extends WP_UnitTestCase {
 		$stats  = $this->worker()->run();
 		$held->release();
 
-		$this->assertFalse( $stats['ran'] );
-		$this->assertGreaterThanOrEqual( $before + Lock::DEFAULT_TTL, wp_next_scheduled( Sync_Worker::CRON_HOOK ) );
-		$this->assertLessThanOrEqual( time() + Lock::DEFAULT_TTL, wp_next_scheduled( Sync_Worker::CRON_HOOK ) );
+		$this->assertFalse( $stats['ran'], 'A second runner bails while the lock is held.' );
+		$this->assertSame( array(), $this->client->calls, 'A bailing runner makes no call.' );
+		$this->assertGreaterThanOrEqual( $before + Lock::DEFAULT_TTL, wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'The retry is scheduled no earlier than the lock TTL.' );
+		$this->assertLessThanOrEqual( time() + Lock::DEFAULT_TTL, wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'The retry is scheduled no later than the lock TTL.' );
 	}
 
 	/**
-	 * Tests that a watchdog run is scheduled while the worker holds the lock.
+	 * Tests that a watchdog run is scheduled while the worker holds the lock, and replaced by later work once it ends.
 	 *
 	 * If the process dies mid-run (no finally), this event is what restarts sync.
 	 *
@@ -259,23 +243,18 @@ class Sync_WorkerTest extends WP_UnitTestCase {
 		$before = time();
 		$this->worker()->run();
 
-		$this->assertCount( 1, $during );
-		$this->assertGreaterThanOrEqual( $before + Lock::DEFAULT_TTL + MINUTE_IN_SECONDS, $during[0] );
-		$this->assertLessThanOrEqual( time() + Lock::DEFAULT_TTL + MINUTE_IN_SECONDS, $during[0] );
-	}
+		$this->assertCount( 1, $during, 'The client was called once.' );
+		$this->assertGreaterThanOrEqual( $before + Lock::DEFAULT_TTL + MINUTE_IN_SECONDS, $during[0], 'The watchdog is no earlier than the lock TTL plus a minute.' );
+		$this->assertLessThanOrEqual( time() + Lock::DEFAULT_TTL + MINUTE_IN_SECONDS, $during[0], 'The watchdog is no later than the lock TTL plus a minute.' );
 
-	/**
-	 * Tests that a run leaving only later work replaces its watchdog with that work's time.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_run_with_later_work_replaces_the_watchdog(): void {
-		$later = time() + HOUR_IN_SECONDS;
+		// A run leaving only later work replaces its watchdog with that work's time.
+		$this->client->fail_when = null;
+		$later                   = time() + HOUR_IN_SECONDS;
 		$this->queue->enqueue( 'post', self::factory()->post->create(), $later );
 
 		$this->worker()->run();
 
-		$this->assertSame( $later, wp_next_scheduled( Sync_Worker::CRON_HOOK ) );
+		$this->assertSame( $later, wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'Later work replaces the watchdog.' );
 	}
 
 	/**
@@ -384,7 +363,7 @@ class Sync_WorkerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the happy path: queued post embedded, row removed, last run recorded.
+	 * Tests the happy path: queued post embedded, row removed, last run recorded; then an object deleted after queueing is removed without a call.
 	 *
 	 * @since 1.5.0
 	 */
@@ -403,27 +382,23 @@ class Sync_WorkerTest extends WP_UnitTestCase {
 			),
 			$this->queue->count_by_status()
 		);
-		$this->assertGreaterThan( 0, (int) get_option( Sync_Worker::LAST_RUN_OPTION ) );
-		$this->assertFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ) );
-	}
+		$this->assertGreaterThan( 0, (int) get_option( Sync_Worker::LAST_RUN_OPTION ), 'The last run is recorded.' );
+		$this->assertFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'Nothing is left to schedule.' );
 
-	/**
-	 * Review focus 5: an object deleted after queueing is cleaned up without an API call.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_object_deleted_after_queueing_is_removed_without_api_call(): void {
+		// An object deleted after queueing is cleaned up without an API call.
+		$this->client->calls = array();
 		$this->queue->enqueue( 'post', 999999 );
 
 		$this->worker()->run();
 
-		$this->assertSame( array(), $this->client->calls );
+		$this->assertSame( array(), $this->client->calls, 'A deleted object makes no call.' );
 		$this->assertSame(
 			array(
 				'pending' => 0,
 				'failed'  => 0,
 			),
-			$this->queue->count_by_status()
+			$this->queue->count_by_status(),
+			'A deleted object leaves the queue.'
 		);
 	}
 
@@ -543,24 +518,17 @@ class Sync_WorkerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that existing content is not touched until a backfill is started.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_existing_content_waits_for_an_explicit_backfill(): void {
-		self::factory()->post->create_many( 3 );
-
-		$this->worker()->run();
-
-		$this->assertSame( array(), $this->client->calls );
-	}
-
-	/**
-	 * Tests a full backfill across several batches.
+	 * Tests that existing content is not touched until a backfill is started, then a full backfill across several batches.
 	 *
 	 * @since 1.5.0
 	 */
 	public function test_backfill_runs_to_completion(): void {
+		self::factory()->post->create_many( 3 );
+
+		$this->worker()->run();
+
+		$this->assertSame( array(), $this->client->calls, 'Existing content waits for an explicit backfill.' );
+
 		add_filter( 'wpai_embedding_sync_batch_size', static fn(): int => 2 );
 		$ids    = self::factory()->post->create_many( 5 );
 		$target = $this->registry->get_target_for_consumer( 'test' );
@@ -1060,45 +1028,35 @@ class Sync_WorkerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a model-scoped pause holds the backfill and sets the next run time.
+	 * Tests that a model-scoped pause holds the backfill and sets the next run time, and that a pause on another model does not.
 	 *
 	 * @since 1.5.0
 	 */
 	public function test_model_scoped_pause_holds_the_backfill(): void {
-		self::factory()->post->create();
-		$target = $this->registry->get_target_for_consumer( 'test' );
-		$now    = time();
-		$until  = $this->backoff->record_provider_error( 'openai', 'Not Found (404)', $now, self::MODEL );
-
-		$this->backfills->start( $target );
-
-		$this->assertSame( $until, $this->worker()->get_next_run_at( $now ) );
-
-		$this->worker()->run();
-
-		$this->assertSame( array(), $this->client->calls );
-		$this->assertTrue( $this->backfills->is_running( $target->get_key() ) );
-	}
-
-	/**
-	 * Tests that a pause on another model of the same provider does not hold the backfill.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_pause_on_another_model_does_not_hold_the_backfill(): void {
 		$post_id = self::factory()->post->create();
 		$target  = $this->registry->get_target_for_consumer( 'test' );
 		$now     = time();
+		$until   = $this->backoff->record_provider_error( 'openai', 'Not Found (404)', $now, self::MODEL );
 
-		$this->backoff->record_provider_error( 'openai', 'Not Found (404)', $now, 'text-embedding-3-large' );
 		$this->backfills->start( $target );
 
-		$this->assertSame( $now, $this->worker()->get_next_run_at( $now ) );
+		$this->assertSame( $until, $this->worker()->get_next_run_at( $now ), 'The next run waits for the model pause.' );
 
 		$this->worker()->run();
 
-		$this->assertSame( Backfill_Manager::STATUS_COMPLETE, $this->backfills->get( $target->get_key() )['status'] );
-		$this->assertCount( 1, $this->repository->get( 'post', $post_id, 'openai', self::MODEL ) );
+		$this->assertSame( array(), $this->client->calls, 'A paused model is not called.' );
+		$this->assertTrue( $this->backfills->is_running( $target->get_key() ), 'The paused backfill keeps running.' );
+
+		// A pause on another model of the same provider does not hold the backfill.
+		$this->backoff->clear( 'openai', self::MODEL );
+		$this->backoff->record_provider_error( 'openai', 'Not Found (404)', $now, 'text-embedding-3-large' );
+
+		$this->assertSame( $now, $this->worker()->get_next_run_at( $now ), 'Another model pause does not delay the run.' );
+
+		$this->worker()->run();
+
+		$this->assertSame( Backfill_Manager::STATUS_COMPLETE, $this->backfills->get( $target->get_key() )['status'], 'The backfill completes.' );
+		$this->assertCount( 1, $this->repository->get( 'post', $post_id, 'openai', self::MODEL ), 'The post is embedded.' );
 	}
 
 	/**

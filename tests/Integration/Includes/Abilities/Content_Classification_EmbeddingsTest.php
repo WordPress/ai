@@ -250,11 +250,14 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the closest existing terms above the cutoff are suggested.
+	 * Tests which existing terms are suggested.
+	 *
+	 * The closest terms above the cutoff are suggested, terms already on the post are not, and a term
+	 * deleted after it was embedded is dropped even though its vector is still stored.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_returns_closest_existing_terms_above_cutoff(): void {
+	public function test_suggests_closest_unassigned_existing_terms(): void {
 		$this->configure( 'embeddings' );
 		$this->allow_unused_terms();
 		$post    = $this->make_post();
@@ -264,77 +267,41 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 		$this->seed_term( $finance, 'post_tag', self::ORTHOGONAL );
 		$this->seed_default_category();
 
-		$result = $this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
+		$input = array(
+			'post_id'  => $post->ID,
+			'taxonomy' => 'post_tag',
 		);
 
-		$this->assertSame( array( 'Cooking' ), $this->names( $result ) );
-		$this->assertFalse( $result['suggestions'][0]['is_new'] );
-	}
+		$result = $this->execute( $input );
 
-	/**
-	 * Tests that terms already on the post are not suggested.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_excludes_assigned_terms(): void {
-		$this->configure( 'embeddings' );
-		$this->allow_unused_terms();
-		$post    = $this->make_post();
-		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$pasta   = $this->make_term( 'Pasta', 'post_tag' );
-		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
+		$this->assertSame( array( 'Cooking' ), $this->names( $result ), 'Only the closest term above the cutoff is suggested.' );
+		$this->assertFalse( $result['suggestions'][0]['is_new'], 'The suggestion is an existing term.' );
+
+		$pasta = $this->make_term( 'Pasta', 'post_tag' );
 		$this->seed_term( $pasta, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_default_category();
 		wp_set_post_terms( $post->ID, array( 'Cooking' ), 'post_tag' );
 
-		$result = $this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
-		);
+		$this->assertSame( array( 'Pasta' ), $this->names( $this->execute( $input ) ), 'Terms already on the post are not suggested.' );
 
-		$this->assertSame( array( 'Pasta' ), $this->names( $result ) );
+		$soup = $this->make_term( 'Soup', 'post_tag' );
+		$this->seed_term( $soup, 'post_tag', $this->post_vector( $post ) );
+		wp_delete_term( $soup, 'post_tag' );
+
+		$this->assertSame( 1, count( Embedding_Sync::instance()->get_repository()->get( 'term', $soup, self::PROVIDER, self::MODEL ) ), 'The deleted term vector is still stored.' );
+		$this->assertSame( array( 'Pasta' ), $this->names( $this->execute( $input ) ), 'A term deleted after embedding is not suggested.' );
 	}
 
 	/**
-	 * Tests that a term deleted after it was embedded is not suggested.
+	 * Tests how post vectors are cached and stored.
+	 *
+	 * Unchanged content reuses the stored vectors, and the stored rows carry the hash sync would
+	 * compute, so sync skips them. Unsaved editor content is embedded on each click but never stored,
+	 * and password-protected posts and drafts are embedded but not stored, since sync only indexes
+	 * published, public posts.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_drops_terms_deleted_after_embedding(): void {
-		$this->configure( 'embeddings' );
-		$this->allow_unused_terms();
-		$post    = $this->make_post();
-		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$pasta   = $this->make_term( 'Pasta', 'post_tag' );
-		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_term( $pasta, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_default_category();
-		wp_delete_term( $cooking, 'post_tag' );
-
-		$this->assertSame( 1, count( Embedding_Sync::instance()->get_repository()->get( 'term', $cooking, self::PROVIDER, self::MODEL ) ) );
-
-		$result = $this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
-		);
-
-		$this->assertSame( array( 'Pasta' ), $this->names( $result ) );
-	}
-
-	/**
-	 * Tests that unchanged content reuses the stored post vectors.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_reuses_cached_post_vectors_when_content_unchanged(): void {
+	public function test_post_vectors_are_cached_and_stored_like_sync(): void {
 		$this->configure( 'embeddings' );
 		$this->allow_unused_terms();
 		$post    = $this->make_post();
@@ -349,179 +316,66 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 		$this->execute( $input );
 		$this->execute( $input );
 
-		$this->assertSame( 1, count( $this->fake->calls ) );
+		$repository = Embedding_Sync::instance()->get_repository();
+		$hash       = Object_Processor::hash_text( ( new Post_Source() )->build_text( $post ), Object_Processor::max_chunks(), null );
+
+		$this->assertSame( 1, count( $this->fake->calls ), 'Unchanged content reuses the stored post vectors.' );
+		$this->assertSame( $hash, $repository->get_content_hash( 'post', $post->ID, self::PROVIDER, self::MODEL ), 'Stored post rows match the sync hash.' );
+
+		$this->execute( $input + array( 'content' => 'First draft about pasta.' ) );
+		$this->execute( $input + array( 'content' => 'Second draft about risotto.' ) );
+
+		$this->assertSame( 3, count( $this->fake->calls ), 'Unsaved editor content is embedded on each click.' );
+		$this->assertSame( $hash, $repository->get_content_hash( 'post', $post->ID, self::PROVIDER, self::MODEL ), 'Unsaved editor content is never stored for the post.' );
+
+		foreach ( array(
+			'password-protected' => array( 'post_password' => 'secret' ),
+			'draft'              => array( 'post_status' => 'draft' ),
+		) as $label => $args ) {
+			$calls  = count( $this->fake->calls );
+			$other  = $this->make_post( $args );
+			$result = $this->execute(
+				array(
+					'post_id'  => $other->ID,
+					'taxonomy' => 'post_tag',
+				)
+			);
+
+			$this->assertSame( array( 'Cooking' ), $this->names( $result ), "A {$label} post gets suggestions." );
+			$this->assertSame( $calls + 1, count( $this->fake->calls ), "A {$label} post is embedded." );
+			$this->assertSame( array(), $repository->get( 'post', $other->ID, self::PROVIDER, self::MODEL ), "A {$label} post is not stored." );
+		}
+
+		$this->assertSame( 1, $repository->count_objects( 'post', self::PROVIDER, self::MODEL ), 'Only the published post is stored.' );
 	}
 
 	/**
-	 * Tests that unsaved editor content is embedded on each click but never stored for the post.
+	 * Tests the embeddings method from input alone, with nothing saved and no consumer registered:
+	 * with no model it is not ready, and with a model passed it suggests terms.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_reembeds_unsaved_editor_content_without_storing_it(): void {
-		$this->configure( 'embeddings' );
+	public function test_embeddings_method_without_saved_settings(): void {
+		$post  = $this->make_post();
+		$input = array(
+			'post_id'  => $post->ID,
+			'taxonomy' => 'post_tag',
+			'method'   => 'embeddings',
+		);
+
+		$result = $this->execute( $input );
+
+		$this->assertWPError( $result, 'No model passed or saved is an error.' );
+		$this->assertSame( 'ai_embeddings_not_ready', $result->get_error_code(), 'No model passed or saved is not ready.' );
+		$this->assertSame( array(), $this->fake->calls, 'Nothing is embedded without a model.' );
+
 		$this->allow_unused_terms();
-		$post    = $this->make_post();
-		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_default_category();
-
-		$this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'content'  => 'First draft about pasta.',
-				'taxonomy' => 'post_tag',
-			)
-		);
-		$this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'content'  => 'Second draft about risotto.',
-				'taxonomy' => 'post_tag',
-			)
-		);
-
-		$this->assertSame( 2, count( $this->fake->calls ) );
-		$this->assertSame( 0, Embedding_Sync::instance()->get_repository()->count_objects( 'post', self::PROVIDER, self::MODEL ) );
-	}
-
-	/**
-	 * Tests that the stored post rows carry the hash sync would compute, so sync skips them.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_stored_post_rows_match_sync_hash(): void {
-		$this->configure( 'embeddings' );
-		$this->allow_unused_terms();
-		$post    = $this->make_post();
-		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_default_category();
-
-		$this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
-		);
-
-		$this->assertSame(
-			Object_Processor::hash_text( ( new Post_Source() )->build_text( $post ), Object_Processor::max_chunks(), null ),
-			Embedding_Sync::instance()->get_repository()->get_content_hash( 'post', $post->ID, self::PROVIDER, self::MODEL )
-		);
-	}
-
-	/**
-	 * Tests that a password-protected post is embedded but its vectors are not stored.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_password_protected_post_is_embedded_but_not_stored(): void {
-		$this->configure( 'embeddings' );
-		$this->allow_unused_terms();
-		$post    = $this->make_post( array( 'post_password' => 'secret' ) );
 		$cooking = $this->make_term( 'Cooking', 'post_tag' );
 		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
 		$this->seed_default_category();
 
 		$result = $this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
-		);
-
-		$this->assertSame( array( 'Cooking' ), $this->names( $result ) );
-		$this->assertSame( 1, count( $this->fake->calls ) );
-		$this->assertSame( 0, Embedding_Sync::instance()->get_repository()->count_objects( 'post', self::PROVIDER, self::MODEL ) );
-	}
-
-	/**
-	 * Tests that a draft is embedded but its vectors are not stored, since sync only indexes published posts.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_draft_post_is_embedded_but_not_stored(): void {
-		$this->configure( 'embeddings' );
-		$this->allow_unused_terms();
-		$post    = $this->make_post( array( 'post_status' => 'draft' ) );
-		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_default_category();
-
-		$result = $this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
-		);
-
-		$this->assertSame( array( 'Cooking' ), $this->names( $result ) );
-		$this->assertSame( 1, count( $this->fake->calls ) );
-		$this->assertSame( 0, Embedding_Sync::instance()->get_repository()->count_objects( 'post', self::PROVIDER, self::MODEL ) );
-	}
-
-	/**
-	 * Tests that missing term vectors return a not-ready error.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_not_ready_returns_error(): void {
-		$this->configure( 'embeddings' );
-		$post = $this->make_post();
-
-		$result = $this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
-		);
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'ai_embeddings_not_ready', $result->get_error_code() );
-		$this->assertSame( array(), $this->fake->calls );
-	}
-
-	/**
-	 * Tests that the ability uses the llm method when no method is passed, whatever the saved setting.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_defaults_to_llm_method_even_when_embeddings_saved(): void {
-		$this->configure( 'embeddings' );
-		$this->allow_unused_terms();
-		$post    = $this->make_post();
-		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_default_category();
-		$this->method = null;
-
-		$this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
-		);
-
-		$this->assertSame( array(), $this->fake->calls );
-	}
-
-	/**
-	 * Tests that the embeddings method works from input alone, with nothing saved and no consumer registered.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_embeddings_method_works_without_saved_settings(): void {
-		$this->allow_unused_terms();
-		$post    = $this->make_post();
-		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_default_category();
-
-		$result = $this->execute(
-			array(
-				'post_id'         => $post->ID,
-				'taxonomy'        => 'post_tag',
-				'method'          => 'embeddings',
+			$input + array(
 				'embedding_model' => array(
 					'provider' => self::PROVIDER,
 					'model'    => self::MODEL,
@@ -529,26 +383,36 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array( 'Cooking' ), $this->names( $result ) );
+		$this->assertSame( array( 'Cooking' ), $this->names( $result ), 'The embeddings method works from input alone.' );
 	}
 
 	/**
-	 * Tests that a passed embedding model overrides the saved one.
+	 * Tests the saved settings: missing term vectors are not ready, a passed embedding model overrides
+	 * the saved one, and the ability uses the llm method when no method is passed, whatever is saved.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_embedding_model_input_overrides_saved_model(): void {
+	public function test_saved_settings_and_overrides(): void {
 		$this->configure( 'embeddings' );
+		$post  = $this->make_post();
+		$input = array(
+			'post_id'  => $post->ID,
+			'taxonomy' => 'post_tag',
+		);
+
+		$result = $this->execute( $input );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Missing term vectors are an error.' );
+		$this->assertSame( 'ai_embeddings_not_ready', $result->get_error_code(), 'Missing term vectors are not ready.' );
+		$this->assertSame( array(), $this->fake->calls, 'Nothing is embedded before the terms are.' );
+
 		$this->allow_unused_terms();
-		$post    = $this->make_post();
 		$cooking = $this->make_term( 'Cooking', 'post_tag' );
 		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
 		$this->seed_default_category();
 
 		$result = $this->execute(
-			array(
-				'post_id'         => $post->ID,
-				'taxonomy'        => 'post_tag',
+			$input + array(
 				'embedding_model' => array(
 					'provider' => self::PROVIDER,
 					'model'    => 'text-embedding-3-large',
@@ -556,30 +420,15 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'ai_embeddings_not_ready', $result->get_error_code() );
-		$this->assertSame( array(), $this->fake->calls );
-	}
+		$this->assertWPError( $result, 'The overriding model has no term vectors.' );
+		$this->assertSame( 'ai_embeddings_not_ready', $result->get_error_code(), 'A passed embedding model overrides the saved one.' );
+		$this->assertSame( array(), $this->fake->calls, 'Nothing is embedded for the overriding model.' );
 
-	/**
-	 * Tests that the embeddings method with no model passed or saved returns a not-ready error.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_embeddings_method_without_model_is_not_ready(): void {
-		$post = $this->make_post();
+		$this->method = null;
 
-		$result = $this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-				'method'   => 'embeddings',
-			)
-		);
+		$this->execute( $input );
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'ai_embeddings_not_ready', $result->get_error_code() );
-		$this->assertSame( array(), $this->fake->calls );
+		$this->assertSame( array(), $this->fake->calls, 'With no method passed, the llm method is used even when embeddings is saved.' );
 	}
 
 	/**
@@ -609,7 +458,8 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that terms used on fewer posts than the minimum count are not suggested.
+	 * Tests that the post is not embedded when no term is used often enough, and that terms used on
+	 * fewer posts than the minimum count are not suggested.
 	 *
 	 * @since 1.6.0
 	 */
@@ -618,48 +468,31 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 		$post    = $this->make_post();
 		$vector  = $this->post_vector( $post );
 		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$baking  = $this->make_term( 'Baking', 'post_tag' );
 		$this->seed_term( $cooking, 'post_tag', $vector );
-		$this->seed_term( $baking, 'post_tag', array( $vector[0], $vector[1], $vector[2] + 0.1 ) );
 		$this->seed_default_category();
-
-		wp_set_post_terms( $this->make_post( array( 'post_title' => 'Soup' ) )->ID, array( $cooking ), 'post_tag' );
-		wp_set_post_terms( $this->make_post( array( 'post_title' => 'Bread' ) )->ID, array( $baking ), 'post_tag' );
-		wp_set_post_terms( $this->make_post( array( 'post_title' => 'Cake' ) )->ID, array( $baking ), 'post_tag' );
 
 		$input = array(
 			'post_id'  => $post->ID,
 			'taxonomy' => 'post_tag',
 		);
 
-		$this->assertSame( array( 'Baking' ), $this->names( $this->execute( $input ) ) );
+		$result = $this->execute( $input );
+
+		$this->assertWPError( $result, 'No eligible term is an error.' );
+		$this->assertSame( 'no_results', $result->get_error_code(), 'No eligible term gives no results.' );
+		$this->assertSame( 0, count( $this->fake->calls ), 'The post is not embedded when no term is eligible.' );
+
+		$baking = $this->make_term( 'Baking', 'post_tag' );
+		$this->seed_term( $baking, 'post_tag', array( $vector[0], $vector[1], $vector[2] + 0.1 ) );
+
+		wp_set_post_terms( $this->make_post( array( 'post_title' => 'Soup' ) )->ID, array( $cooking ), 'post_tag' );
+		wp_set_post_terms( $this->make_post( array( 'post_title' => 'Bread' ) )->ID, array( $baking ), 'post_tag' );
+		wp_set_post_terms( $this->make_post( array( 'post_title' => 'Cake' ) )->ID, array( $baking ), 'post_tag' );
+
+		$this->assertSame( array( 'Baking' ), $this->names( $this->execute( $input ) ), 'Only terms used often enough are suggested.' );
 
 		$this->allow_unused_terms();
 
-		$this->assertSame( array( 'Cooking', 'Baking' ), $this->names( $this->execute( $input ) ) );
-	}
-
-	/**
-	 * Tests that the post is not embedded when no term is used often enough to be suggested.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_skips_embedding_when_no_term_is_eligible(): void {
-		$this->configure( 'embeddings' );
-		$post    = $this->make_post();
-		$cooking = $this->make_term( 'Cooking', 'post_tag' );
-		$this->seed_term( $cooking, 'post_tag', $this->post_vector( $post ) );
-		$this->seed_default_category();
-
-		$result = $this->execute(
-			array(
-				'post_id'  => $post->ID,
-				'taxonomy' => 'post_tag',
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'no_results', $result->get_error_code() );
-		$this->assertSame( 0, count( $this->fake->calls ) );
+		$this->assertSame( array( 'Cooking', 'Baking' ), $this->names( $this->execute( $input ) ), 'Lowering the minimum count admits the less-used term.' );
 	}
 }

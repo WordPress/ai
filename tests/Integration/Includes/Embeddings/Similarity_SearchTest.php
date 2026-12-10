@@ -100,11 +100,11 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the most similar object comes back first.
+	 * Tests ranking: most similar first, several chunks collapsed to the best one.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_search_returns_most_similar_objects_first(): void {
+	public function test_search_ranks_objects_by_best_chunk(): void {
 		$query = array( 0.9, -0.4, 0.3, 0.1, -0.7, 0.2, 0.5, -0.1 );
 
 		$this->repository->save_many(
@@ -117,16 +117,11 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 
 		$results = $this->search->search( $query, self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ), 3 );
 
-		$this->assertSame( array( 2, 3, 1 ), array_keys( $results ) );
+		$this->assertSame( array( 2, 3, 1 ), array_keys( $results ), 'The most similar object comes back first.' );
 		$this->assertGreaterThan( 0.99, $results[2] );
-	}
 
-	/**
-	 * Tests that an object with several chunks appears once, scored by its best chunk.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_search_collapses_chunks_to_best_score(): void {
+		$this->repository->delete_for_model( self::PROVIDER, self::MODEL );
+
 		$query = array( 1.0, 0.5, -0.5, 0.2, 0.0, 0.3, -0.2, 0.1 );
 		$close = array( 0.95, 0.5, -0.5, 0.2, 0.05, 0.3, -0.2, 0.1 );
 		$far   = array( -1.0, -0.5, 0.5, -0.2, 0.0, -0.3, 0.2, -0.1 );
@@ -141,16 +136,16 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 
 		$results = $this->search->search( $query, self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ), 10 );
 
-		$this->assertSame( array( 7, 8 ), array_keys( $results ) );
-		$this->assertGreaterThan( 0.99, $results[7] );
+		$this->assertSame( array( 7, 8 ), array_keys( $results ), 'An object with several chunks appears once.' );
+		$this->assertGreaterThan( 0.99, $results[7], 'It is scored by its best chunk.' );
 	}
 
 	/**
-	 * Tests that vectors from another model or subtype are never returned, however close.
+	 * Tests filtering: other models, other subtypes, objects outside the allowlist and zero vectors never come back.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_search_never_crosses_models_or_subtypes(): void {
+	public function test_search_excludes_filtered_and_zero_norm_vectors(): void {
 		$query = array( 0.3, 0.6, -0.2, 0.8, -0.5, 0.1, 0.4, -0.3 );
 
 		$this->repository->save_many(
@@ -158,52 +153,19 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 				$this->make_term( 1, array( -0.3, 0.6, 0.2, 0.1, -0.5, 0.4, -0.4, 0.3 ) ),
 				$this->make_term( 2, $query, 'post_tag', 'other-model' ),
 				$this->make_term( 3, $query, 'category' ),
+				$this->make_term( 4, array_fill( 0, 8, 0.0 ) ),
 			)
 		);
 
 		$results = $this->search->search( $query, self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ), 10 );
 
-		$this->assertSame( array( 1 ), array_keys( $results ) );
-	}
+		$this->assertSame( array( 1 ), array_keys( $results ), 'Other models, other subtypes and zero vectors are never returned, however close.' );
 
-	/**
-	 * Tests that objects outside the allowlist are never returned, however close.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_search_respects_object_id_allowlist(): void {
-		$query = array( 0.3, 0.6, -0.2, 0.8, -0.5, 0.1, 0.4, -0.3 );
+		$this->repository->save( $this->make_term( 5, $query ) );
 
-		$this->repository->save_many(
-			array(
-				$this->make_term( 1, $query ),
-				$this->make_term( 2, array( 0.25, 0.6, -0.1, 0.7, -0.5, 0.2, 0.3, -0.3 ) ),
-			)
-		);
+		$results = $this->search->search( $query, self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ), 10, array( 1 ) );
 
-		$results = $this->search->search( $query, self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ), 10, array( 2 ) );
-
-		$this->assertSame( array( 2 ), array_keys( $results ) );
-	}
-
-	/**
-	 * Tests that a stored zero vector is skipped instead of failing the whole search.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_search_skips_zero_norm_vectors(): void {
-		$query = array( 0.3, 0.6, -0.2, 0.8, -0.5, 0.1, 0.4, -0.3 );
-
-		$this->repository->save_many(
-			array(
-				$this->make_term( 1, array_fill( 0, 8, 0.0 ) ),
-				$this->make_term( 2, $query ),
-			)
-		);
-
-		$results = $this->search->search( $query, self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ), 10 );
-
-		$this->assertSame( array( 2 ), array_keys( $results ) );
+		$this->assertSame( array( 1 ), array_keys( $results ), 'Objects outside the allowlist are never returned, however close.' );
 	}
 
 	/**

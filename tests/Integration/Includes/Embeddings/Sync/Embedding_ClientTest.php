@@ -76,7 +76,7 @@ class Embedding_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that an unregistered provider fails as a provider-level error without any HTTP request.
+	 * Tests that an unregistered provider fails as a provider-level error, and that no inputs return nothing, without any HTTP request.
 	 *
 	 * The SDK resolves the provider before it sends anything, so this path never reaches the network.
 	 *
@@ -93,19 +93,8 @@ class Embedding_ClientTest extends WP_UnitTestCase {
 			$this->assertNotNull( $e->getPrevious() );
 		}
 
-		$this->assertSame( 0, $this->http_requests );
-	}
-
-	/**
-	 * Tests that embedding no inputs returns nothing without any request.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_embed_with_no_inputs_returns_empty_without_a_request(): void {
-		$this->block_http_requests();
-
-		$this->assertSame( array(), ( new Embedding_Client() )->embed( new Embedding_Target( 'wpai-nonexistent-provider', 'some-model' ), array() ) );
-		$this->assertSame( 0, $this->http_requests );
+		$this->assertSame( array(), ( new Embedding_Client() )->embed( new Embedding_Target( 'wpai-nonexistent-provider', 'some-model' ), array() ), 'No inputs returns nothing.' );
+		$this->assertSame( 0, $this->http_requests, 'Neither path sends a request.' );
 	}
 
 	/**

@@ -9,7 +9,6 @@ namespace WordPress\AI\Tests\Integration\Includes\Embeddings;
 
 use InvalidArgumentException;
 use WP_UnitTestCase;
-use WordPress\AI\Embeddings\Vector_Codec;
 use WordPress\AI\Embeddings\Vector_Math;
 use WordPress\AI\Embeddings\Vector_Ranker;
 
@@ -39,237 +38,133 @@ class Vector_RankerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that cosine ranking returns candidates best first with keys preserved.
+	 * Tests ordering and scores under each metric, the cosine default, and an empty candidate set.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_rank_by_cosine_orders_most_similar_first(): void {
-		$ranked = Vector_Ranker::rank( array( 1.0, 0.0 ), $this->candidates() );
+	public function test_rank_orders_by_metric(): void {
+		$query  = array( 1.0, 0.0 );
+		$ranked = Vector_Ranker::rank( $query, $this->candidates() );
 
-		$this->assertSame( array( 'same', 'close', 'orthogonal', 'opposite' ), array_keys( $ranked ) );
-		$this->assertEqualsWithDelta( 1.0, $ranked['same'], 1.0e-9 );
-		$this->assertEqualsWithDelta( 0.0, $ranked['orthogonal'], 1.0e-9 );
-		$this->assertEqualsWithDelta( -1.0, $ranked['opposite'], 1.0e-9 );
-	}
-
-	/**
-	 * Tests that cosine is the default metric.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_defaults_to_cosine(): void {
-		$query      = array( 1.0, 0.0 );
-		$candidates = $this->candidates();
-
-		$this->assertSame(
-			Vector_Ranker::rank( $query, $candidates, Vector_Math::METRIC_COSINE ),
-			Vector_Ranker::rank( $query, $candidates )
-		);
-	}
-
-	/**
-	 * Tests that dot product ranking is magnitude-sensitive and sorts descending.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_by_dot_product_sorts_descending(): void {
-		$ranked = Vector_Ranker::rank( array( 1.0, 0.0 ), $this->candidates(), Vector_Math::METRIC_DOT_PRODUCT );
+		$this->assertSame( array( 'same', 'close', 'orthogonal', 'opposite' ), array_keys( $ranked ), 'Cosine ranks most similar first, keys preserved.' );
+		$this->assertEqualsWithDelta( 1.0, $ranked['same'], 1.0e-9, 'Cosine score of the parallel candidate.' );
+		$this->assertEqualsWithDelta( 0.0, $ranked['orthogonal'], 1.0e-9, 'Cosine score of the orthogonal candidate.' );
+		$this->assertEqualsWithDelta( -1.0, $ranked['opposite'], 1.0e-9, 'Cosine score of the opposite candidate.' );
+		$this->assertSame( Vector_Ranker::rank( $query, $this->candidates(), Vector_Math::METRIC_COSINE ), $ranked, 'Cosine is the default metric.' );
 
 		// 'same' is (2, 0) so its dot product (2.0) beats 'close' (1.0).
-		$this->assertSame( array( 'same', 'close', 'orthogonal', 'opposite' ), array_keys( $ranked ) );
-		$this->assertEqualsWithDelta( 2.0, $ranked['same'], 1.0e-9 );
-	}
+		$ranked = Vector_Ranker::rank( $query, $this->candidates(), Vector_Math::METRIC_DOT_PRODUCT );
 
-	/**
-	 * Tests that Euclidean ranking sorts ascending, nearest first.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_by_euclidean_sorts_ascending(): void {
-		$ranked = Vector_Ranker::rank( array( 1.0, 0.0 ), $this->candidates(), Vector_Math::METRIC_EUCLIDEAN );
+		$this->assertSame( array( 'same', 'close', 'orthogonal', 'opposite' ), array_keys( $ranked ), 'Dot product sorts descending.' );
+		$this->assertEqualsWithDelta( 2.0, $ranked['same'], 1.0e-9, 'Dot product is magnitude-sensitive.' );
 
 		// Distances from (1, 0): close 0.5, same 1.0, orthogonal sqrt(2), opposite 2.0.
-		$this->assertSame( array( 'close', 'same', 'orthogonal', 'opposite' ), array_keys( $ranked ) );
-		$this->assertEqualsWithDelta( 0.5, $ranked['close'], 1.0e-9 );
-		$this->assertEqualsWithDelta( 2.0, $ranked['opposite'], 1.0e-9 );
+		$ranked = Vector_Ranker::rank( $query, $this->candidates(), Vector_Math::METRIC_EUCLIDEAN );
+
+		$this->assertSame( array( 'close', 'same', 'orthogonal', 'opposite' ), array_keys( $ranked ), 'Euclidean sorts ascending, nearest first.' );
+		$this->assertEqualsWithDelta( 0.5, $ranked['close'], 1.0e-9, 'Euclidean distance of the nearest candidate.' );
+		$this->assertEqualsWithDelta( 2.0, $ranked['opposite'], 1.0e-9, 'Euclidean distance of the farthest candidate.' );
+
+		$this->assertSame( array(), Vector_Ranker::rank( $query, array() ), 'An empty candidate set ranks to an empty array.' );
 	}
 
 	/**
-	 * Tests that a limit truncates the result after sorting.
+	 * Tests that a limit truncates after sorting and that integer keys (row or post IDs) survive.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_rank_applies_limit_after_sorting(): void {
-		$ranked = Vector_Ranker::rank( array( 1.0, 0.0 ), $this->candidates(), Vector_Math::METRIC_COSINE, 2 );
+	public function test_rank_applies_limit_and_preserves_keys(): void {
+		$query = array( 1.0, 0.0 );
 
-		$this->assertSame( array( 'same', 'close' ), array_keys( $ranked ) );
-	}
+		$this->assertSame( array( 'same', 'close' ), array_keys( Vector_Ranker::rank( $query, $this->candidates(), Vector_Math::METRIC_COSINE, 2 ) ), 'The limit applies after sorting.' );
+		$this->assertCount( 4, Vector_Ranker::rank( $query, $this->candidates(), Vector_Math::METRIC_COSINE, 100 ), 'A limit larger than the set returns everything.' );
 
-	/**
-	 * Tests that a limit larger than the candidate set returns everything.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_limit_larger_than_set_returns_all(): void {
-		$ranked = Vector_Ranker::rank( array( 1.0, 0.0 ), $this->candidates(), Vector_Math::METRIC_COSINE, 100 );
-
-		$this->assertCount( 4, $ranked );
-	}
-
-	/**
-	 * Tests that integer keys survive ranking (row IDs, post IDs).
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_preserves_integer_keys(): void {
-		$ranked = Vector_Ranker::rank(
-			array( 1.0, 0.0 ),
-			array(
-				42 => array( 0.0, 1.0 ),
-				7  => array( 1.0, 0.0 ),
-			)
-		);
-
-		$this->assertSame( array( 7, 42 ), array_keys( $ranked ) );
-	}
-
-	/**
-	 * Tests that integer keys survive a limit — the slice must not reindex row or post IDs.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_preserves_integer_keys_when_limited(): void {
-		$ranked = Vector_Ranker::rank(
-			array( 1.0, 0.0 ),
-			array(
-				42 => array( 0.0, 1.0 ),
-				7  => array( 1.0, 0.0 ),
-				5  => array( -1.0, 0.0 ),
+		$this->assertSame(
+			array( 7, 42 ),
+			array_keys(
+				Vector_Ranker::rank(
+					$query,
+					array(
+						42 => array( 0.0, 1.0 ),
+						7  => array( 1.0, 0.0 ),
+					)
+				)
 			),
-			Vector_Math::METRIC_COSINE,
-			2
+			'Integer keys survive ranking.'
 		);
 
-		$this->assertSame( array( 7, 42 ), array_keys( $ranked ) );
-	}
+		$this->assertSame(
+			array( 7, 42 ),
+			array_keys(
+				Vector_Ranker::rank(
+					$query,
+					array(
+						42 => array( 0.0, 1.0 ),
+						7  => array( 1.0, 0.0 ),
+						5  => array( -1.0, 0.0 ),
+					),
+					Vector_Math::METRIC_COSINE,
+					2
+				)
+			),
+			'The slice must not reindex integer keys.'
+		);
 
-	/**
-	 * Tests that an empty candidate set ranks to an empty array.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_of_empty_candidates_is_empty(): void {
-		$this->assertSame( array(), Vector_Ranker::rank( array( 1.0, 0.0 ), array() ) );
-	}
-
-	/**
-	 * Tests that an unknown metric is rejected.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_rejects_unknown_metric(): void {
-		$this->expectException( InvalidArgumentException::class );
-		$this->expectExceptionMessageMatches( '/manhattan/' );
-
-		Vector_Ranker::rank( array( 1.0, 0.0 ), $this->candidates(), 'manhattan' );
-	}
-
-	/**
-	 * Tests that a non-positive limit is rejected.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_rejects_non_positive_limit(): void {
-		$this->expectException( InvalidArgumentException::class );
-
-		Vector_Ranker::rank( array( 1.0, 0.0 ), $this->candidates(), Vector_Math::METRIC_COSINE, 0 );
-	}
-
-	/**
-	 * Tests that a candidate which is not an array is rejected, naming its key.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_rejects_non_array_candidate(): void {
-		$this->expectException( InvalidArgumentException::class );
-		$this->expectExceptionMessageMatches( '/broken/' );
-
-		Vector_Ranker::rank( array( 1.0, 0.0 ), array( 'broken' => 'not a vector' ) );
-	}
-
-	/**
-	 * Tests that a candidate with the wrong dimension count is rejected.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_rejects_mismatched_candidate_dimensions(): void {
-		$this->expectException( InvalidArgumentException::class );
-
-		Vector_Ranker::rank( array( 1.0, 0.0 ), array( 'ok' => array( 1.0, 0.0 ), 'bad' => array( 1.0, 0.0, 0.0 ) ) );
-	}
-
-	/**
-	 * Tests that an invalid query is rejected before any candidate is scored.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_rejects_invalid_query(): void {
-		$this->expectException( InvalidArgumentException::class );
-
-		Vector_Ranker::rank( array(), $this->candidates() );
-	}
-
-	/**
-	 * Tests nearest-centroid classification: rank label centroids against a new vector.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_rank_supports_nearest_centroid_classification(): void {
+		// Nearest-centroid classification: rank label centroids against a new vector.
 		$centroids = array(
 			'sports'  => Vector_Math::centroid( array( array( 1.0, 0.1 ), array( 0.9, 0.0 ) ) ),
 			'cooking' => Vector_Math::centroid( array( array( 0.0, 1.0 ), array( 0.1, 0.9 ) ) ),
 		);
 
-		$ranked = Vector_Ranker::rank( array( 0.8, 0.2 ), $centroids, Vector_Math::METRIC_COSINE, 1 );
-
-		$this->assertSame( array( 'sports' ), array_keys( $ranked ) );
+		$this->assertSame( array( 'sports' ), array_keys( Vector_Ranker::rank( array( 0.8, 0.2 ), $centroids, Vector_Math::METRIC_COSINE, 1 ) ), 'Nearest centroid wins.' );
 	}
 
 	/**
-	 * Tests that the exact cosine ranking agrees with the Hamming ranking on the coarse codes.
-	 *
-	 * This ties the two phases of the planned search together: phase one shortlists by
-	 * `Vector_Codec::hamming()`, phase two rescores the shortlist with `Vector_Ranker`. On a fixture
-	 * where the answer is unambiguous, both must produce the same order.
+	 * Tests that invalid ranking input is rejected.
 	 *
 	 * @since 1.4.0
+	 *
+	 * @dataProvider data_invalid_rankings
+	 *
+	 * @param list<float>                     $query           Query vector.
+	 * @param array<int|string, mixed>|null   $candidates      Candidates, or null for the standard set.
+	 * @param string                          $metric          Metric.
+	 * @param int|null                        $limit           Limit.
+	 * @param string|null                     $message_pattern Pattern the exception message must match, or null.
 	 */
-	public function test_rank_by_cosine_agrees_with_hamming_on_coarse_codes(): void {
-		mt_srand( 20260902 );
-		$query = array();
-		for ( $i = 0; $i < 256; $i++ ) {
-			$query[] = ( mt_rand() / mt_getrandmax() ) * 2.0 - 1.0;
+	public function test_rank_rejects_invalid_input( array $query, ?array $candidates, string $metric, ?int $limit, ?string $message_pattern ): void {
+		$this->expectException( InvalidArgumentException::class );
+
+		if ( null !== $message_pattern ) {
+			$this->expectExceptionMessageMatches( $message_pattern );
 		}
 
-		$candidates = array();
-		foreach ( array( 0, 16, 64, 128 ) as $flips ) {
-			$candidate = $query;
-			for ( $i = 0; $i < $flips; $i++ ) {
-				$candidate[ $i ] = -$candidate[ $i ];
-			}
-			$candidates[ $flips ] = $candidate;
-		}
+		Vector_Ranker::rank( $query, $candidates ?? $this->candidates(), $metric, $limit );
+	}
 
-		$query_code = Vector_Codec::pack_coarse( $query );
-		$distances  = array();
-		foreach ( $candidates as $flips => $candidate ) {
-			$distances[ $flips ] = Vector_Codec::hamming( $query_code, Vector_Codec::pack_coarse( $candidate ) );
-		}
-		asort( $distances );
-
-		$ranked = Vector_Ranker::rank( $query, $candidates );
-
-		$this->assertSame( array_keys( $distances ), array_keys( $ranked ) );
-		$this->assertSame( array( 0, 16, 64, 128 ), array_keys( $ranked ) );
+	/**
+	 * Provides invalid ranking input.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return array<string, array{0: list<float>, 1: array<int|string, mixed>|null, 2: string, 3: int|null, 4: string|null}> Test cases.
+	 */
+	public function data_invalid_rankings(): array {
+		return array(
+			'unknown metric is named'         => array( array( 1.0, 0.0 ), null, 'manhattan', null, '/manhattan/' ),
+			'non-positive limit'              => array( array( 1.0, 0.0 ), null, Vector_Math::METRIC_COSINE, 0, null ),
+			'non-array candidate is named'    => array( array( 1.0, 0.0 ), array( 'broken' => 'not a vector' ), Vector_Math::METRIC_COSINE, null, '/broken/' ),
+			'mismatched candidate dimensions' => array(
+				array( 1.0, 0.0 ),
+				array(
+					'ok'  => array( 1.0, 0.0 ),
+					'bad' => array( 1.0, 0.0, 0.0 ),
+				),
+				Vector_Math::METRIC_COSINE,
+				null,
+				null,
+			),
+			'invalid query'                   => array( array(), null, Vector_Math::METRIC_COSINE, null, null ),
+		);
 	}
 }

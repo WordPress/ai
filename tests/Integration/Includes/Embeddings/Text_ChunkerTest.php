@@ -21,44 +21,28 @@ use WordPress\AI\Embeddings\Text_Chunker;
 class Text_ChunkerTest extends WP_UnitTestCase {
 
 	/**
-	 * Tests that empty or whitespace-only text yields no chunks.
+	 * Tests chunking: empty text, a single trimmed window, and multibyte text split on character boundaries.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_empty_text_yields_no_chunks(): void {
+	public function test_chunk(): void {
 		$chunker = new Text_Chunker();
 
-		$this->assertSame( array(), $chunker->chunk( '' ) );
-		$this->assertSame( array(), $chunker->chunk( "  \n\t " ) );
-	}
+		$this->assertSame( array(), $chunker->chunk( '' ), 'Empty text yields no chunks.' );
+		$this->assertSame( array(), $chunker->chunk( "  \n\t " ), 'Whitespace-only text yields no chunks.' );
+		$this->assertSame( array( 'Hello world.' ), $chunker->chunk( '  Hello world.  ' ), 'Text within one window is a single trimmed chunk.' );
 
-	/**
-	 * Tests that text within one window is returned trimmed as a single chunk.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_short_text_is_a_single_trimmed_chunk(): void {
-		$this->assertSame( array( 'Hello world.' ), ( new Text_Chunker() )->chunk( '  Hello world.  ' ) );
-	}
-
-	/**
-	 * Tests that multibyte text is chunked on character, not byte, boundaries.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_multibyte_text_chunks_on_character_boundaries(): void {
 		$text   = str_repeat( '日本語のテキスト🙂。', 300 );
-		$chunks = ( new Text_Chunker() )->chunk( $text );
+		$chunks = $chunker->chunk( $text );
 
-		$this->assertGreaterThan( 1, count( $chunks ) );
+		$this->assertGreaterThan( 1, count( $chunks ), 'Long multibyte text is split.' );
 
 		foreach ( $chunks as $chunk ) {
 			$this->assertTrue( mb_check_encoding( $chunk, 'UTF-8' ), 'Every chunk must be valid UTF-8.' );
-			$this->assertLessThanOrEqual( Text_Chunker::DEFAULT_SIZE, mb_strlen( $chunk ) );
+			$this->assertLessThanOrEqual( Text_Chunker::DEFAULT_SIZE, mb_strlen( $chunk ), 'Chunks fit the window in characters.' );
 		}
 
-		// Chunking is deterministic, which the content hash relies on.
-		$this->assertSame( $chunks, ( new Text_Chunker() )->chunk( $text ) );
+		$this->assertSame( $chunks, ( new Text_Chunker() )->chunk( $text ), 'Chunking is deterministic, which the content hash relies on.' );
 	}
 
 	/**
