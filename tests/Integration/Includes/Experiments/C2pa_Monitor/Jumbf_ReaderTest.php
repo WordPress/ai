@@ -119,7 +119,7 @@ class Jumbf_ReaderTest extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{0: string}>
 	 */
-	public function data_malformed(): array {
+	private function malformed_stores(): array {
 		$jumd = Fixtures::jumbf_box( 'jumd', str_repeat( "\x00", 16 ) . "\x03x\x00" );
 
 		$nested = Fixtures::jumbf_superbox( '63327061', 'leaf', array() );
@@ -146,12 +146,17 @@ class Jumbf_ReaderTest extends WP_UnitTestCase {
 	 * Malformed stores, excessive nesting and too many boxes raise
 	 * \UnexpectedValueException rather than a PHP error.
 	 *
-	 * @dataProvider data_malformed
-	 *
-	 * @param string $bytes Store bytes.
+	 * The reader is a pure function, so the cases run in one test, each
+	 * with its own assertion message.
 	 */
-	public function test_rejects_malformed_store( string $bytes ): void {
-		$this->expectException( \UnexpectedValueException::class );
-		( new Jumbf_Reader() )->parse( $bytes );
+	public function test_rejects_malformed_store(): void {
+		foreach ( $this->malformed_stores() as $name => [ $bytes ] ) {
+			try {
+				( new Jumbf_Reader() )->parse( $bytes );
+				$this->fail( "Malformed store '{$name}' should raise \\UnexpectedValueException." );
+			} catch ( \UnexpectedValueException $e ) {
+				$this->addToAssertionCount( 1 );
+			}
+		}
 	}
 }

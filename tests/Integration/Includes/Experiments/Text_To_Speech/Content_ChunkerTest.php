@@ -91,38 +91,38 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	/**
 	 * Test that sentence ends of other scripts are chunk boundaries.
 	 *
-	 * @dataProvider data_non_latin_sentences
+	 * The chunker is a pure function, so the scripts run in one test, each
+	 * with its own assertion messages.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @param string $sentence  A sentence that ends with the script's own sentence mark.
-	 * @param string $separator The text between two sentences in that script.
 	 */
-	public function test_non_latin_sentence_ends_are_chunk_boundaries( string $sentence, string $separator ): void {
-		$content = implode( $separator, array_fill( 0, 12, $sentence ) );
-		$mark    = mb_substr( $sentence, -1 );
+	public function test_non_latin_sentence_ends_are_chunk_boundaries(): void {
+		foreach ( $this->non_latin_sentences() as $name => [ $sentence, $separator ] ) {
+			$content = implode( $separator, array_fill( 0, 12, $sentence ) );
+			$mark    = mb_substr( $sentence, -1 );
 
-		$chunks = Content_Chunker::chunk( $content, 100 );
+			$chunks = Content_Chunker::chunk( $content, 100 );
 
-		$this->assertGreaterThan( 1, count( $chunks ) );
+			$this->assertGreaterThan( 1, count( $chunks ), "{$name}: content should be split." );
 
-		foreach ( $chunks as $chunk ) {
-			$this->assertLessThanOrEqual( 100, mb_strlen( $chunk ) );
-			$this->assertSame( $mark, mb_substr( $chunk, -1 ), 'Each chunk should end at a sentence mark.' );
+			foreach ( $chunks as $chunk ) {
+				$this->assertLessThanOrEqual( 100, mb_strlen( $chunk ), "{$name}: a chunk is over the limit." );
+				$this->assertSame( $mark, mb_substr( $chunk, -1 ), "{$name}: each chunk should end at a sentence mark." );
+			}
+
+			// No content lost, and no space added between sentences.
+			$this->assertSame( $content, implode( $separator, $chunks ), "{$name}: content was lost or changed." );
 		}
-
-		// No content lost, and no space added between sentences.
-		$this->assertSame( $content, implode( $separator, $chunks ) );
 	}
 
 	/**
-	 * Data provider for test_non_latin_sentence_ends_are_chunk_boundaries().
+	 * Cases for test_non_latin_sentence_ends_are_chunk_boundaries().
 	 *
 	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, string}>
 	 */
-	public function data_non_latin_sentences(): array {
+	private function non_latin_sentences(): array {
 		return array(
 			'Hindi danda'           => array( 'यह परीक्षण के लिए एक छोटा वाक्य है।', ' ' ),
 			'Hindi double danda'    => array( 'यह एक दोहा है॥', ' ' ),
@@ -139,36 +139,36 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	/**
 	 * Test that a closing quote or bracket stays with the full-width mark before it.
 	 *
-	 * @dataProvider data_full_width_quotes
+	 * The chunker is a pure function, so the quote styles run in one test,
+	 * each with its own assertion messages.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @param string $sentence   A sentence with a full-width mark inside a quote.
-	 * @param int    $max_length The maximum chunk length.
 	 */
-	public function test_closing_quote_stays_with_full_width_mark( string $sentence, int $max_length ): void {
-		$content = str_repeat( $sentence, 6 );
+	public function test_closing_quote_stays_with_full_width_mark(): void {
+		foreach ( $this->full_width_quotes() as $name => [ $sentence, $max_length ] ) {
+			$content = str_repeat( $sentence, 6 );
 
-		$chunks = Content_Chunker::chunk( $content, $max_length );
+			$chunks = Content_Chunker::chunk( $content, $max_length );
 
-		$this->assertGreaterThan( 1, count( $chunks ) );
+			$this->assertGreaterThan( 1, count( $chunks ), "{$name}: content should be split." );
 
-		foreach ( $chunks as $chunk ) {
-			$this->assertLessThanOrEqual( $max_length, mb_strlen( $chunk ) );
-			$this->assertDoesNotMatchRegularExpression( '/^[\p{Pe}\p{Pf}"\']/u', $chunk, 'A chunk starts with a closing quote.' );
+			foreach ( $chunks as $chunk ) {
+				$this->assertLessThanOrEqual( $max_length, mb_strlen( $chunk ), "{$name}: a chunk is over the limit." );
+				$this->assertDoesNotMatchRegularExpression( '/^[\p{Pe}\p{Pf}"\']/u', $chunk, "{$name}: a chunk starts with a closing quote." );
+			}
+
+			$this->assertSame( $content, implode( '', $chunks ), "{$name}: content was lost or changed." );
 		}
-
-		$this->assertSame( $content, implode( '', $chunks ) );
 	}
 
 	/**
-	 * Data provider for test_closing_quote_stays_with_full_width_mark().
+	 * Cases for test_closing_quote_stays_with_full_width_mark().
 	 *
 	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, int}>
 	 */
-	public function data_full_width_quotes(): array {
+	private function full_width_quotes(): array {
 		return array(
 			'corner brackets'            => array( 'これは「短い文。」次です。', 21 ),
 			'quote followed by particle' => array( '彼は「これは。次です。」と言った。', 11 ),

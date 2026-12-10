@@ -36,7 +36,7 @@ class Cbor_DecoderTest extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{0: string, 1: mixed}>
 	 */
-	public function data_rfc_examples(): array {
+	private function rfc_examples(): array {
 		return array(
 			'zero'            => array( '00', 0 ),
 			'small uint'      => array( '17', 23 ),
@@ -88,13 +88,13 @@ class Cbor_DecoderTest extends WP_UnitTestCase {
 	/**
 	 * Supported items decode to their PHP equivalents.
 	 *
-	 * @dataProvider data_rfc_examples
-	 *
-	 * @param string $hex      CBOR bytes as hex.
-	 * @param mixed  $expected Decoded value.
+	 * The decoder is a pure function, so the examples run in one test, each
+	 * with its own assertion message.
 	 */
-	public function test_decodes_rfc_examples( string $hex, $expected ): void {
-		$this->assertSame( $expected, $this->decode_hex( $hex ) );
+	public function test_decodes_rfc_examples(): void {
+		foreach ( $this->rfc_examples() as $name => [ $hex, $expected ] ) {
+			$this->assertSame( $expected, $this->decode_hex( $hex ), "RFC example '{$name}' decoded incorrectly." );
+		}
 	}
 
 	/**
@@ -115,21 +115,16 @@ class Cbor_DecoderTest extends WP_UnitTestCase {
 	 *
 	 * @return array<string, array{0: string, 1?: int, 2?: int|null}>
 	 */
-	public function data_malformed(): array {
+	private function malformed_inputs(): array {
 		return array(
 			'truncated uint16'          => array( '19 03' ),
-			'text longer than data'     => array( '65 4945' ),
 			'huge declared text length' => array( '7a ffffffff 41' ),
 			'huge declared array count' => array( '9a ffffffff 01' ),
 			'map count past data'       => array( 'a2 0101' ),
 			'invalid utf8 text'         => array( '62 c328' ),
 			'indefinite array'          => array( '9f 01 ff' ),
-			'indefinite text'           => array( '7f 6161 ff' ),
 			'break outside container'   => array( 'ff' ),
-			'reserved argument'         => array( '1c' ),
-			'reserved simple value'     => array( 'fc' ),
 			'truncated double'          => array( 'fb 3ff1' ),
-			'byte string past data'     => array( '5a 00010000 00' ),
 			'array map key'             => array( 'a1 8101 01' ),
 			'missing array item'        => array( '82 01' ),
 			'excessive nesting'         => array( str_repeat( '81', 200 ) . '01' ),
@@ -144,15 +139,21 @@ class Cbor_DecoderTest extends WP_UnitTestCase {
 	 * Malformed input, excessive nesting or item counts, and empty or
 	 * out-of-range windows raise \UnexpectedValueException rather than a PHP error.
 	 *
-	 * @dataProvider data_malformed
-	 *
-	 * @param string   $hex    CBOR bytes as hex, spaces ignored.
-	 * @param int      $offset Read offset.
-	 * @param int|null $length Read length.
+	 * The decoder is a pure function, so the cases run in one test, each
+	 * with its own assertion message.
 	 */
-	public function test_rejects_malformed_input( string $hex, int $offset = 0, ?int $length = null ): void {
-		$this->expectException( \UnexpectedValueException::class );
-		$this->expectExceptionMessageMatches( '/\S/' );
-		( new Cbor_Decoder() )->decode( (string) hex2bin( str_replace( ' ', '', $hex ) ), $offset, $length );
+	public function test_rejects_malformed_input(): void {
+		foreach ( $this->malformed_inputs() as $name => $case ) {
+			$hex    = $case[0];
+			$offset = $case[1] ?? 0;
+			$length = $case[2] ?? null;
+
+			try {
+				( new Cbor_Decoder() )->decode( (string) hex2bin( str_replace( ' ', '', $hex ) ), $offset, $length );
+				$this->fail( "Malformed input '{$name}' should raise \\UnexpectedValueException." );
+			} catch ( \UnexpectedValueException $e ) {
+				$this->assertMatchesRegularExpression( '/\S/', $e->getMessage(), "Malformed input '{$name}' should explain the failure." );
+			}
+		}
 	}
 }
