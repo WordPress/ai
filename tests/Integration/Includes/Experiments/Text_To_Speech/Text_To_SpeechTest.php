@@ -134,7 +134,11 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 		$this->assertTrue( wp_style_is( 'ai_text_to_speech', 'enqueued' ) );
 
 		// Test that the front end loads the stylesheet on a post that renders
-		// the player.
+		// the player. The editor step above already enqueued the stylesheet, so
+		// dequeue it to keep this assertion meaningful.
+		wp_dequeue_style( 'ai_text_to_speech' );
+		$this->assertFalse( wp_style_is( 'ai_text_to_speech', 'enqueued' ) );
+
 		[ $post_id ] = $this->create_post_with_audio();
 
 		$this->go_to( get_permalink( $post_id ) );

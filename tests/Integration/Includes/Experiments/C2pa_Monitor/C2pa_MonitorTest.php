@@ -166,6 +166,24 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertContains( 'https://schema.org/', $record['@context'] );
 		$this->assertContains( C2pa_Monitor::CONTEXT_URL, $record['@context'] );
 
+		// Captures complete in well under 500 ms on a synthetic image. Checked
+		// before PNG/WebP so a skip on those formats cannot drop it.
+		$payload = Fixtures::synthetic_manifest_payload( 1024 );
+		$path    = $this->tmp_dir . '/perf.jpg';
+		Fixtures::write_jpeg_with_c2pa( $path, $payload );
+
+		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
+		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
+			$this->markTestSkipped( 'Could not create attachment for perf assertion.' );
+		}
+
+		$this->feature->capture_for_attachment( (int) $attachment_id );
+
+		$record = Record::load( (int) $attachment_id );
+		$this->assertIsArray( $record );
+		$this->assertGreaterThanOrEqual( 0, $record['duration_ms'] );
+		$this->assertLessThan( 500, $record['duration_ms'], 'capture should complete in under 500ms for a small fixture.' );
+
 		// End-to-end PNG: capture for a synthetic PNG with caBX must record
 		// present=true with PNG/caBX container and a sidecar that round-trips
 		// the bytes.
@@ -219,23 +237,6 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$absolute = trailingslashit( (string) $uploads['basedir'] ) . $record['c2pa']['sidecar_path_relative'];
 		$this->assertFileExists( $absolute );
 		$this->assertSame( $payload, file_get_contents( $absolute ) );
-
-		// Captures complete in well under 500 ms on a synthetic image.
-		$payload = Fixtures::synthetic_manifest_payload( 1024 );
-		$path    = $this->tmp_dir . '/perf.jpg';
-		Fixtures::write_jpeg_with_c2pa( $path, $payload );
-
-		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
-		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
-			$this->markTestSkipped( 'Could not create attachment for perf assertion.' );
-		}
-
-		$this->feature->capture_for_attachment( (int) $attachment_id );
-
-		$record = Record::load( (int) $attachment_id );
-		$this->assertIsArray( $record );
-		$this->assertGreaterThanOrEqual( 0, $record['duration_ms'] );
-		$this->assertLessThan( 500, $record['duration_ms'], 'capture should complete in under 500ms for a small fixture.' );
 	}
 
 	/**
