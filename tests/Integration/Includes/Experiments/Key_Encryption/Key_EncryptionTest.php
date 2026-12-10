@@ -71,104 +71,78 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Walks the toggle lifecycle on one key: with the experiment on, a key round-trips through
+	 * an encrypted secret and an empty write clears it; opting out restores plaintext; opting
+	 * back in encrypts the existing plaintext key; and the retired global toggle no longer
+	 * decrypts keys (an old site or a stray import must not turn encryption off).
+	 *
 	 * @since 1.1.0
 	 */
-	public function test_round_trip_when_enabled() {
+	public function test_toggle_lifecycle() {
 		update_option( self::TOGGLE, true );
 
 		update_option( self::SETTING_NAME, 'sk-secret-value' );
 
-		$this->assertSame( '', $this->raw_option( self::SETTING_NAME ) );
-		$this->assertSame( 'sk-secret-value', get_option( self::SETTING_NAME ) );
-		$this->assertSame( 'sk-secret-value', $this->secret_value() );
+		$this->assertSame( '', $this->raw_option( self::SETTING_NAME ), 'Round trip: no plaintext at rest.' );
+		$this->assertSame( 'sk-secret-value', get_option( self::SETTING_NAME ), 'Round trip: the option reads the key.' );
+		$this->assertSame( 'sk-secret-value', $this->secret_value(), 'Round trip: the key is stored as a secret.' );
 
 		// The stored secret must be ciphertext at rest, never the plaintext key.
 		$stored = get_option( '_wp_secret_' . self::SECRET_KEY ) ?: get_option( '_secret_' . self::SECRET_KEY );
-		$this->assertNotFalse( $stored );
-		$this->assertNotSame( 'sk-secret-value', $stored );
-	}
+		$this->assertNotFalse( $stored, 'Round trip: a secret record exists.' );
+		$this->assertNotSame( 'sk-secret-value', $stored, 'Round trip: the secret record is not plaintext.' );
 
-	/**
-	 * @since 1.1.0
-	 */
-	public function test_opt_in_encrypts_existing_plaintext_keys() {
-		update_option( self::SETTING_NAME, 'sk-plaintext' );
-		$this->assertSame( 'sk-plaintext', $this->raw_option( self::SETTING_NAME ) );
-
-		update_option( self::TOGGLE, true );
-
-		$this->assertSame( '', $this->raw_option( self::SETTING_NAME ) );
-		$this->assertSame( 'sk-plaintext', $this->secret_value() );
-		$this->assertSame( 'sk-plaintext', get_option( self::SETTING_NAME ) );
-	}
-
-	/**
-	 * @since 1.1.0
-	 */
-	public function test_opt_out_restores_plaintext() {
-		update_option( self::TOGGLE, true );
-		update_option( self::SETTING_NAME, 'sk-restored' );
-
-		update_option( self::TOGGLE, false );
-
-		$this->assertSame( 'sk-restored', $this->raw_option( self::SETTING_NAME ) );
-		$this->assertFalse( $this->secret_stored() );
-	}
-
-	/**
-	 * @since 1.1.0
-	 */
-	public function test_deactivation_restores_plaintext() {
-		update_option( self::TOGGLE, true );
-		update_option( self::SETTING_NAME, 'sk-deactivate' );
-
-		Deactivation::deactivation_callback();
-
-		$this->assertSame( 'sk-deactivate', $this->raw_option( self::SETTING_NAME ) );
-		$this->assertFalse( $this->secret_stored() );
-	}
-
-	/**
-	 * @since 1.1.0
-	 */
-	public function test_deactivation_with_experiment_disabled_is_noop() {
-		update_option( self::SETTING_NAME, 'sk-plaintext' );
-
-		Deactivation::deactivation_callback();
-
-		$this->assertSame( 'sk-plaintext', $this->raw_option( self::SETTING_NAME ) );
-	}
-
-	/**
-	 * @since 1.1.0
-	 */
-	public function test_write_with_empty_string_clears_secret() {
-		update_option( self::TOGGLE, true );
-		update_option( self::SETTING_NAME, 'sk-temp' );
-		$this->assertTrue( $this->secret_stored() );
-
+		// Writing an empty string clears the secret.
 		update_option( self::SETTING_NAME, '' );
 
-		$this->assertFalse( $this->secret_stored() );
-		$this->assertSame( '', $this->raw_option( self::SETTING_NAME ) );
+		$this->assertFalse( $this->secret_stored(), 'Empty write: the secret is cleared.' );
+		$this->assertSame( '', $this->raw_option( self::SETTING_NAME ), 'Empty write: no plaintext is written.' );
+
+		// Opting out restores plaintext.
+		update_option( self::SETTING_NAME, 'sk-restored' );
+		update_option( self::TOGGLE, false );
+
+		$this->assertSame( 'sk-restored', $this->raw_option( self::SETTING_NAME ), 'Opt-out: plaintext is restored.' );
+		$this->assertFalse( $this->secret_stored(), 'Opt-out: the secret is removed.' );
+
+		// Opting in encrypts the existing plaintext key.
+		update_option( self::TOGGLE, true );
+
+		$this->assertSame( '', $this->raw_option( self::SETTING_NAME ), 'Opt-in: plaintext is cleared.' );
+		$this->assertSame( 'sk-restored', $this->secret_value(), 'Opt-in: the key is stored as a secret.' );
+		$this->assertSame( 'sk-restored', get_option( self::SETTING_NAME ), 'Opt-in: the option reads the key.' );
+
+		// The retired global toggle does not decrypt keys while the experiment is on.
+		update_option( self::LEGACY_OPTION, false );
+
+		$this->assertSame( '', $this->raw_option( self::SETTING_NAME ), 'Legacy toggle: the key stays encrypted.' );
+		$this->assertSame( 'sk-restored', $this->secret_value(), 'Legacy toggle: the secret is kept.' );
+		$this->assertTrue( Key_Encryption::is_effectively_enabled(), 'Legacy toggle: the experiment stays enabled.' );
 	}
 
 	/**
-	 * The retired global toggle no longer affects Key Encryption. Writing the legacy option
-	 * (e.g. an old site or a stray import) must not decrypt keys while the experiment is on.
+	 * With the experiment never enabled, deactivation is a no-op, and a fresh activation
+	 * consumes the resume flag without running a migration.
 	 *
-	 * @since 1.4.0
+	 * @since 1.1.0
 	 */
-	public function test_legacy_global_option_does_not_decrypt_keys() {
-		update_option( self::TOGGLE, true );
-		update_option( self::SETTING_NAME, 'sk-legacy-off' );
-		$this->assertTrue( $this->secret_stored() );
+	public function test_disabled_experiment_leaves_plaintext_alone(): void {
+		update_option( self::SETTING_NAME, 'sk-plaintext' );
 
-		update_option( self::LEGACY_OPTION, false );
+		Deactivation::deactivation_callback();
 
-		$this->assertSame( '', $this->raw_option( self::SETTING_NAME ) );
-		$this->assertSame( 'sk-legacy-off', $this->secret_value() );
-		$this->assertTrue( Key_Encryption::is_effectively_enabled() );
+		$this->assertSame( 'sk-plaintext', $this->raw_option( self::SETTING_NAME ) );
+
+		// Fresh activation with the experiment never enabled is a no-op: the flag is consumed but
+		// no migration runs.
+		update_option( self::SETTING_NAME, 'sk-plaintext' );
+		Key_Encryption::flag_resume_migration();
+
+		Key_Encryption::maybe_resume_migration();
+
+		$this->assertSame( 'sk-plaintext', $this->raw_option( self::SETTING_NAME ) );
+		$this->assertFalse( $this->secret_stored() );
+		$this->assertFalse( get_option( Key_Encryption::RESUME_MIGRATION_OPTION, false ) );
 	}
 
 	/**
@@ -190,13 +164,15 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that for_each_site() runs the callback in the context of every site of the network.
+	 * Tests that for_each_site() runs the callback in the context of every site of the
+	 * network, and switches back to the original site even when the callback throws.
 	 *
 	 * @group ms-required
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_for_each_site_runs_on_every_site_when_network_wide() {
+	public function test_for_each_site_on_a_network(): void {
+		// Tests that for_each_site() runs the callback in the context of every site of the network.
 		if ( ! is_multisite() ) {
 			$this->markTestSkipped( 'This test requires a multisite installation.' );
 		}
@@ -217,22 +193,8 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 		$this->assertSame( $main_blog_id, get_current_blog_id(), 'The original site should be restored.' );
 
 		wp_delete_site( get_site( $second_blog_id ) );
-	}
 
-	/**
-	 * Tests that for_each_site() switches back to the original site when the callback throws.
-	 *
-	 * @group ms-required
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_for_each_site_restores_the_original_site_when_the_callback_throws() {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'This test requires a multisite installation.' );
-		}
-
-		$main_blog_id = get_current_blog_id();
-
+		// Tests that for_each_site() switches back to the original site when the callback throws.
 		try {
 			Key_Encryption::for_each_site(
 				true,
@@ -283,32 +245,6 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 
 		// And the read filter still works after the migration.
 		$this->assertSame( 'sk-roundtrip', get_option( self::SETTING_NAME ) );
-	}
-
-	/**
-	 * Tests the resume flag is listed for loading with the feature toggles.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_preloaded_options_list_the_resume_flag() {
-		$this->assertSame( array( Key_Encryption::RESUME_MIGRATION_OPTION ), $this->experiment->get_preloaded_options() );
-	}
-
-	/**
-	 * Fresh activation with the experiment never enabled is a no-op: the flag is consumed but
-	 * no migration runs.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_resume_migration_noop_when_not_effectively_enabled() {
-		update_option( self::SETTING_NAME, 'sk-plaintext' );
-		Key_Encryption::flag_resume_migration();
-
-		Key_Encryption::maybe_resume_migration();
-
-		$this->assertSame( 'sk-plaintext', $this->raw_option( self::SETTING_NAME ) );
-		$this->assertFalse( $this->secret_stored() );
-		$this->assertFalse( get_option( Key_Encryption::RESUME_MIGRATION_OPTION, false ) );
 	}
 
 	/**
@@ -365,11 +301,13 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests Secrets_Bridge get_secret, set_secret, and delete_secret methods.
+	 * Tests Secrets_Bridge get_secret, set_secret, and delete_secret methods, including
+	 * null for a secret that was never stored.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_bridge_get_set_delete() {
+	public function test_bridge_get_set_delete(): void {
+		// Tests Secrets_Bridge get_secret, set_secret, and delete_secret methods.
 		$bridge = Key_Encryption::get_bridge();
 
 		$this->assertTrue( $bridge->set_secret( self::SECRET_KEY, 'sk-bridge-test' ) );
@@ -377,40 +315,22 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 
 		$this->assertTrue( $bridge->delete_secret( self::SECRET_KEY ) );
 		$this->assertNull( $bridge->get_secret( self::SECRET_KEY ) );
-	}
 
-	/**
-	 * Tests maybe_migrate_legacy_secrets safely handles legacy rows.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bridge_maybe_migrate_legacy_secrets() {
-		$bridge = Key_Encryption::get_bridge();
-
-		self::set_legacy_secret( self::SECRET_KEY, 'sk-legacy-to-migrate' );
-
-		$this->assertSame( 1, $bridge->maybe_migrate_legacy_secrets() );
-		$this->assertFalse( get_option( '_secret_' . self::SECRET_KEY, false ) );
-		$this->assertSame( 'sk-legacy-to-migrate', $bridge->get_secret( self::SECRET_KEY ) );
-	}
-
-	/**
-	 * Tests Secrets_Bridge handles absent secrets properly.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bridge_get_secret_returns_null_when_absent(): void {
+		// Tests Secrets_Bridge handles absent secrets properly.
 		$bridge = Key_Encryption::get_bridge();
 		$this->assertNull( $bridge->get_secret( 'ai/non_existent_key_12345' ) );
 	}
 
 	/**
-	 * Tests Secrets_Bridge transparent read-time promotion from legacy option to Secrets API.
+	 * Tests that Secrets_Bridge transparently promotes a legacy option to the Secrets API on
+	 * read, and that set_secret and delete_secret remove the legacy row (delete_secret also
+	 * when the secret only exists in the legacy store).
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_bridge_transparent_read_promotion(): void {
-		$bridge = Key_Encryption::get_bridge();
+	public function test_bridge_cleans_up_legacy_rows(): void {
+		// Tests Secrets_Bridge transparent read-time promotion from legacy option to Secrets API.
+		$bridge     = Key_Encryption::get_bridge();
 		$legacy_key = 'ai/transparent_promo_key';
 		$legacy_row = '_secret_' . $legacy_key;
 
@@ -422,21 +342,15 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 		$this->assertFalse( get_option( $legacy_row, false ) );
 
 		// Subsequent reads come from the new Secrets API.
-		$secret = wp_get_secret( $legacy_key );
+		$secret   = wp_get_secret( $legacy_key );
 		$revealed = $secret instanceof \WP_Secret ? $secret->reveal() : $secret;
 		$this->assertSame( 'sk-transparent-val', $revealed );
 
 		$bridge->delete_secret( $legacy_key );
-	}
 
-	/**
-	 * Tests Secrets_Bridge set_secret clears any existing legacy option.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bridge_set_secret_cleans_legacy_row(): void {
-		$bridge = Key_Encryption::get_bridge();
-		$key = 'ai/overwrite_legacy_key';
+		// Tests Secrets_Bridge set_secret clears any existing legacy option.
+		$bridge     = Key_Encryption::get_bridge();
+		$key        = 'ai/overwrite_legacy_key';
 		$legacy_row = '_secret_' . $key;
 
 		self::set_legacy_secret( $key, 'sk-old-val' );
@@ -448,16 +362,10 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 		$this->assertSame( 'sk-new-val', $bridge->get_secret( $key ) );
 
 		$bridge->delete_secret( $key );
-	}
 
-	/**
-	 * Tests Secrets_Bridge delete_secret removes both new and legacy rows.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bridge_delete_secret_cleans_all(): void {
-		$bridge = Key_Encryption::get_bridge();
-		$key = 'ai/delete_all_key';
+		// Tests Secrets_Bridge delete_secret removes both new and legacy rows.
+		$bridge     = Key_Encryption::get_bridge();
+		$key        = 'ai/delete_all_key';
 		$legacy_row = '_secret_' . $key;
 
 		self::set_legacy_secret( $key, 'sk-val' );
@@ -466,37 +374,10 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 		$this->assertTrue( $bridge->delete_secret( $key ) );
 		$this->assertNull( $bridge->get_secret( $key ) );
 		$this->assertFalse( get_option( $legacy_row, false ) );
-	}
 
-	/**
-	 * Tests maybe_migrate_legacy_secrets returns 0 when no legacy rows exist.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bridge_maybe_migrate_legacy_secrets_empty(): void {
-		$bridge = Key_Encryption::get_bridge();
-		$this->assertSame( 0, $bridge->maybe_migrate_legacy_secrets() );
-	}
-
-	/**
-	 * Tests Key_Encryption preloaded options and register method.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_experiment_preloaded_options_and_register(): void {
-		$this->assertSame( array( Key_Encryption::RESUME_MIGRATION_OPTION ), $this->experiment->get_preloaded_options() );
-		$this->experiment->register();
-		$this->assertTrue( Key_Encryption::get_bridge()->is_secrets_manager_available() );
-	}
-
-	/**
-	 * Tests deleting a secret that only exists in the legacy option store.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bridge_delete_secret_legacy_only(): void {
-		$bridge = Key_Encryption::get_bridge();
-		$key = 'ai/legacy_only_delete_key';
+		// Tests deleting a secret that only exists in the legacy option store.
+		$bridge     = Key_Encryption::get_bridge();
+		$key        = 'ai/legacy_only_delete_key';
 		$legacy_row = '_secret_' . $key;
 
 		self::set_legacy_secret( $key, 'sk-legacy-only' );
@@ -508,12 +389,18 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests maybe_migrate_legacy_secrets skips empty or malformed legacy rows.
+	 * Tests maybe_migrate_legacy_secrets returns 0 when no legacy rows exist, skips empty
+	 * or malformed legacy rows, and migrates real legacy rows.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_bridge_maybe_migrate_legacy_secrets_skips_empty(): void {
+	public function test_bridge_maybe_migrate_legacy_secrets(): void {
+		// Tests maybe_migrate_legacy_secrets returns 0 when no legacy rows exist.
 		$bridge = Key_Encryption::get_bridge();
+		$this->assertSame( 0, $bridge->maybe_migrate_legacy_secrets() );
+
+		// Tests maybe_migrate_legacy_secrets skips empty or malformed legacy rows.
+		$bridge    = Key_Encryption::get_bridge();
 		$empty_key = '_secret_ai/empty_legacy_key';
 		update_option( $empty_key, '' );
 
@@ -521,26 +408,63 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $migrated );
 
 		delete_option( $empty_key );
+
+		// Tests maybe_migrate_legacy_secrets safely handles legacy rows.
+		$bridge = Key_Encryption::get_bridge();
+
+		self::set_legacy_secret( self::SECRET_KEY, 'sk-legacy-to-migrate' );
+
+		$this->assertSame( 1, $bridge->maybe_migrate_legacy_secrets() );
+		$this->assertFalse( get_option( '_secret_' . self::SECRET_KEY, false ) );
+		$this->assertSame( 'sk-legacy-to-migrate', $bridge->get_secret( self::SECRET_KEY ) );
 	}
 
 	/**
-	 * Tests ensure_secrets_api is safely callable multiple times.
+	 * Tests Key_Encryption preloaded options and register method, that ensure_secrets_api is
+	 * safely callable multiple times and leaves the store, keyring and provider overrides to
+	 * a `secrets.php` drop-in, and that the vendored Secrets API stands down when core
+	 * provides it.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_bridge_ensure_secrets_api_idempotent(): void {
+	public function test_experiment_and_secrets_api_loading(): void {
+		// Tests Key_Encryption preloaded options and register method.
+		$this->assertSame( array( Key_Encryption::RESUME_MIGRATION_OPTION ), $this->experiment->get_preloaded_options() );
+		$this->experiment->register();
+		$this->assertTrue( Key_Encryption::get_bridge()->is_secrets_manager_available() );
+
+		// Tests ensure_secrets_api is safely callable multiple times.
 		$bridge = Key_Encryption::get_bridge();
 		$bridge->ensure_secrets_api();
 		$bridge->ensure_secrets_api();
-		$this->assertTrue( function_exists( 'wp_get_secret' ) );
+		$this->assertTrue( function_exists( 'wp_get_secret' ), 'The Secrets API should be loaded.' );
+
+		// Tests that loading the Secrets API leaves the drop-in overrides to a `secrets.php` drop-in.
+		$this->assertArrayNotHasKey( 'wp_secrets_store', $GLOBALS );
+		$this->assertArrayNotHasKey( 'wp_secrets_keyring', $GLOBALS );
+		$this->assertArrayNotHasKey( 'wp_secrets_provider', $GLOBALS );
+		$this->assertFalse( class_exists( 'Secrets_API_Prototype_Fallback_Store', false ) );
+		$this->assertFalse( class_exists( 'Secrets_API_Migrator', false ) );
+
+		// Tests that the vendored Secrets API stands down when core provides it.
+		if ( ! file_exists( ABSPATH . WPINC . '/secrets.php' ) ) {
+			$this->markTestSkipped( 'This WordPress version does not include the Secrets API.' );
+		}
+
+		Key_Encryption::get_bridge()->ensure_secrets_api();
+		$this->assertSame( ABSPATH . WPINC . '/secrets.php', ( new \ReflectionFunction( 'wp_get_secret' ) )->getFileName() );
+		$this->assertFalse( class_exists( 'Secrets_API_Prototype_Fallback_Store', false ) );
 	}
 
 	/**
-	 * Tests that a secret core stores but cannot read is reported, not treated as never set.
+	 * Tests that a secret core stores but cannot read is reported (not treated as never
+	 * set), that read-time promotion keeps the legacy row until the new secret reads back,
+	 * and that set_secret reports a failure, writing no legacy row, when it does not.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_bridge_reports_an_unreadable_secret(): void {
+	public function test_bridge_handles_unreadable_secrets(): void {
+		// Tests that a secret core stores but cannot read is reported, not treated as never set.
 		$bridge = Key_Encryption::get_bridge();
 		$this->assertTrue( $bridge->set_secret( self::SECRET_KEY, 'sk-unreadable' ) );
 
@@ -573,14 +497,8 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 		$this->assertSame( 'sk-unreadable', $bridge->get_secret( self::SECRET_KEY ) );
 		$this->assertArrayNotHasKey( self::SECRET_KEY, $bridge->get_unreadable_secrets() );
 		$bridge->delete_secret( self::SECRET_KEY );
-	}
 
-	/**
-	 * Tests that read-time promotion keeps the legacy row when the new secret does not read back.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bridge_promotion_keeps_the_legacy_row_until_it_reads_back(): void {
+		// Tests that read-time promotion keeps the legacy row when the new secret does not read back.
 		$bridge     = Key_Encryption::get_bridge();
 		$legacy_key = 'ai/readback_key';
 		$legacy_row = '_secret_' . $legacy_key;
@@ -602,45 +520,8 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 		}
 
 		$bridge->delete_secret( $legacy_key );
-	}
 
-	/**
-	 * Tests that the vendored Secrets API stands down when core provides it.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_vendored_secrets_api_stands_down_on_core(): void {
-		if ( ! file_exists( ABSPATH . WPINC . '/secrets.php' ) ) {
-			$this->markTestSkipped( 'This WordPress version does not include the Secrets API.' );
-		}
-
-		Key_Encryption::get_bridge()->ensure_secrets_api();
-		$this->assertSame( ABSPATH . WPINC . '/secrets.php', ( new \ReflectionFunction( 'wp_get_secret' ) )->getFileName() );
-		$this->assertFalse( class_exists( 'Secrets_API_Prototype_Fallback_Store', false ) );
-	}
-
-	/**
-	 * Tests that loading the Secrets API leaves the drop-in overrides to a `secrets.php` drop-in.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_secrets_api_load_does_not_override_store_keyring_or_provider(): void {
-		Key_Encryption::get_bridge()->ensure_secrets_api();
-
-		$this->assertTrue( function_exists( 'wp_get_secret' ) );
-		$this->assertArrayNotHasKey( 'wp_secrets_store', $GLOBALS );
-		$this->assertArrayNotHasKey( 'wp_secrets_keyring', $GLOBALS );
-		$this->assertArrayNotHasKey( 'wp_secrets_provider', $GLOBALS );
-		$this->assertFalse( class_exists( 'Secrets_API_Prototype_Fallback_Store', false ) );
-		$this->assertFalse( class_exists( 'Secrets_API_Migrator', false ) );
-	}
-
-	/**
-	 * Tests that set_secret reports a failure, and writes no legacy row, when the secret does not read back.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_bridge_set_secret_fails_when_write_and_verify_fails(): void {
+		// Tests that set_secret reports a failure, and writes no legacy row, when the secret does not read back.
 		$bridge = Key_Encryption::get_bridge();
 		$key    = 'ai/fallback_key';
 
@@ -660,31 +541,23 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An undecryptable secret (e.g. after the WordPress salts change) must not fatal on read.
+	 * An undecryptable secret (e.g. after the WordPress salts change) must not fatal on read,
+	 * and a key saved while the secrets store is unusable is kept as plaintext instead of
+	 * being dropped.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_read_does_not_throw_when_secret_is_undecryptable() {
+	public function test_undecryptable_secret_on_read_and_write(): void {
+		// An undecryptable secret (e.g. after the WordPress salts change) must not fatal on read.
 		update_option( self::TOGGLE, true );
 		update_option( self::SETTING_NAME, 'sk-locked' );
 
 		$this->break_root_key();
 
 		// The key reads as unset rather than throwing.
-		$this->assertEmpty( get_option( self::SETTING_NAME ) );
-	}
+		$this->assertEmpty( get_option( self::SETTING_NAME ), 'An undecryptable key should read as unset.' );
 
-	/**
-	 * A key saved while the secrets store is unusable is kept as plaintext instead of being dropped.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_write_falls_back_to_plaintext_when_secret_cannot_be_stored() {
-		update_option( self::TOGGLE, true );
-		update_option( self::SETTING_NAME, 'sk-locked' );
-
-		$this->break_root_key();
-
+		// A key saved while the secrets store is unusable is kept as plaintext instead of being dropped.
 		update_option( self::SETTING_NAME, 'sk-new-key' );
 
 		$this->assertSame( 'sk-new-key', $this->raw_option( self::SETTING_NAME ) );

@@ -53,9 +53,11 @@ class WebMCPTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the metadata.
+	 * Tests the metadata, registration through the plugin's loader, and that the experiment is
+	 * on when its option is set and off otherwise.
 	 */
-	public function test_experiment_metadata(): void {
+	public function test_experiment_metadata_and_enablement(): void {
+		// Tests the metadata.
 		$experiment = new WebMCP();
 
 		$this->assertSame( 'webmcp', $experiment->get_id() );
@@ -63,28 +65,8 @@ class WebMCPTest extends WP_UnitTestCase {
 		$this->assertSame( Experiment_Category::EDITOR, $experiment->get_category() );
 		$this->assertSame( 'experimental', $experiment->get_stability() );
 		$this->assertSame( 'none', $experiment->get_capability() );
-	}
 
-	/**
-	 * Tests that the experiment is off unless its option is set.
-	 */
-	public function test_experiment_is_disabled_by_default(): void {
-		delete_option( 'wpai_feature_webmcp_enabled' );
-
-		$this->assertFalse( ( new WebMCP() )->is_enabled() );
-	}
-
-	/**
-	 * Tests that the experiment is on when its option is set.
-	 */
-	public function test_experiment_is_enabled_when_option_set(): void {
-		$this->assertTrue( ( new WebMCP() )->is_enabled() );
-	}
-
-	/**
-	 * Tests registration through the plugin's loader.
-	 */
-	public function test_experiment_registers_through_loader(): void {
+		// Tests registration through the plugin's loader.
 		$registry = new Registry();
 		$loader   = new Loader( $registry );
 
@@ -98,12 +80,31 @@ class WebMCPTest extends WP_UnitTestCase {
 		$loader->init();
 
 		$this->assertInstanceOf( WebMCP::class, $registry->get_feature( 'webmcp' ) );
+
+		// Tests that the experiment is on when its option is set.
+		$this->assertTrue( ( new WebMCP() )->is_enabled() );
+
+		// Tests that the experiment is off unless its option is set.
+		delete_option( 'wpai_feature_webmcp_enabled' );
+
+		$this->assertFalse( ( new WebMCP() )->is_enabled() );
 	}
 
 	/**
-	 * Tests the default screens and the filter.
+	 * Tests that a screens filter returning a non-array keeps the default screens, the default
+	 * screens and the filter, and the tool cap and its filter.
 	 */
-	public function test_screens_default_to_the_post_editor_and_are_filterable(): void {
+	public function test_screens_and_max_tools(): void {
+		// Tests that a filter returning a non-array keeps the default screens.
+		$experiment = new WebMCP();
+
+		add_filter( 'wpai_webmcp_screens', static fn() => 'post.php' );
+
+		$this->assertSame( array( 'post.php', 'post-new.php' ), $experiment->get_screens() );
+
+		remove_all_filters( 'wpai_webmcp_screens' );
+
+		// Tests the default screens and the filter.
 		$experiment = new WebMCP();
 
 		$this->assertSame( array( 'post.php', 'post-new.php' ), $experiment->get_screens() );
@@ -118,23 +119,10 @@ class WebMCPTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array( 'post.php', 'post-new.php', 'site-editor.php' ), $experiment->get_screens() );
-	}
 
-	/**
-	 * Tests that a filter returning a non-array keeps the default screens.
-	 */
-	public function test_screens_fall_back_to_the_default_when_a_filter_returns_a_non_array(): void {
-		$experiment = new WebMCP();
+		remove_all_filters( 'wpai_webmcp_screens' );
 
-		add_filter( 'wpai_webmcp_screens', static fn() => 'post.php' );
-
-		$this->assertSame( array( 'post.php', 'post-new.php' ), $experiment->get_screens() );
-	}
-
-	/**
-	 * Tests the cap and its filter.
-	 */
-	public function test_max_tools_default_and_filter(): void {
+		// Tests the cap and its filter.
 		$experiment = new WebMCP();
 
 		$this->assertSame( 30, $experiment->get_max_tools() );
@@ -144,22 +132,21 @@ class WebMCPTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the bridge is not loaded on screens without an editor.
+	 * Tests that the bridge is not loaded on screens without an editor, that the editor screen
+	 * gets the bridge and its data, and that the built bridge declares the editor stores it
+	 * dispatches into.
+	 *
+	 * CI builds the scripts before the PHP tests run, so the asset file exists there.
 	 */
-	public function test_bridge_not_enqueued_on_other_screens(): void {
+	public function test_bridge_enqueueing(): void {
+		// Tests that the bridge is not loaded on screens without an editor.
 		$experiment = new WebMCP();
 		$experiment->register();
 		$experiment->enqueue_assets( 'index.php' );
 
 		$this->assertFalse( wp_script_is( 'ai_webmcp', 'enqueued' ) );
-	}
 
-	/**
-	 * Tests that the editor screen gets the bridge and its data.
-	 *
-	 * CI builds the scripts before the PHP tests run, so the asset file exists there.
-	 */
-	public function test_bridge_enqueued_on_the_editor_with_data(): void {
+		// Tests that the editor screen gets the bridge and its data.
 		$this->require_built_script();
 
 		$experiment = new WebMCP();
@@ -174,14 +161,8 @@ class WebMCPTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'var aiWebMCP = ', $printed );
 		$this->assertStringContainsString( '"screen":"post.php"', $printed );
 		$this->assertStringContainsString( '"maxTools":"30"', $printed );
-	}
 
-	/**
-	 * Tests that the built bridge declares the editor stores it dispatches into.
-	 */
-	public function test_built_bridge_depends_on_the_editor_stores(): void {
-		$this->require_built_script();
-
+		// Tests that the built bridge declares the editor stores it dispatches into.
 		$asset = include WPAI_PLUGIN_DIR . 'build-scripts/experiments/webmcp.asset.php';
 
 		$this->assertContains( 'wp-data', $asset['dependencies'] );

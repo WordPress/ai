@@ -18,32 +18,31 @@ use WordPress\AI\Experiments\Text_To_Speech\Content_Chunker;
 class Content_ChunkerTest extends WP_UnitTestCase {
 
 	/**
-	 * Test that short content returns a single chunk.
+	 * Test that short content returns a single chunk and empty content
+	 * returns no chunks.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_short_content_returns_single_chunk(): void {
+	public function test_short_and_empty_content(): void {
+		// Test that short content returns a single chunk.
 		$content = 'This is a short sentence.';
 
 		$this->assertSame( array( $content ), Content_Chunker::chunk( $content, 100 ) );
-	}
 
-	/**
-	 * Test that empty content returns no chunks.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_empty_content_returns_no_chunks(): void {
+		// Test that empty content returns no chunks.
 		$this->assertSame( array(), Content_Chunker::chunk( '', 100 ) );
 		$this->assertSame( array(), Content_Chunker::chunk( '   ', 100 ) );
 	}
 
 	/**
-	 * Test that long content splits on sentence boundaries under the limit.
+	 * Test that long content splits on sentence boundaries under the limit,
+	 * an over-long sentence without spaces is hard-split at the limit, and an
+	 * over-long sentence with spaces is split between words, not inside one.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_long_content_splits_on_sentence_boundaries(): void {
+	public function test_long_content_is_split_under_the_limit(): void {
+		// Test that long content splits on sentence boundaries under the limit.
 		$sentence = 'The quick brown fox jumps over the lazy dog.';
 		$content  = trim( str_repeat( $sentence . ' ', 10 ) );
 
@@ -62,19 +61,31 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 			preg_replace( '/\s+/', ' ', $content ),
 			preg_replace( '/\s+/', ' ', implode( ' ', $chunks ) )
 		);
-	}
 
-	/**
-	 * Test that a single over-long sentence is hard-split at the limit.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_overlong_sentence_is_hard_split(): void {
+		// Test that a single over-long sentence is hard-split at the limit.
 		$content = str_repeat( 'a', 250 );
 
 		$chunks = Content_Chunker::chunk( $content, 100 );
 
 		$this->assertSame( array( str_repeat( 'a', 100 ), str_repeat( 'a', 100 ), str_repeat( 'a', 50 ) ), $chunks );
+
+		// Test that an over-long sentence is split between words, not inside one.
+		$content = trim( str_repeat( 'alpha beta gamma delta epsilon ', 10 ) ); // 309 chars, no sentence end.
+		$words   = explode( ' ', $content );
+
+		$chunks = Content_Chunker::chunk( $content, 100 );
+
+		$this->assertGreaterThan( 1, count( $chunks ) );
+
+		foreach ( $chunks as $chunk ) {
+			$this->assertLessThanOrEqual( 100, mb_strlen( $chunk ) );
+
+			foreach ( explode( ' ', $chunk ) as $word ) {
+				$this->assertContains( $word, $words, 'A word was cut in two.' );
+			}
+		}
+
+		$this->assertSame( $content, implode( ' ', $chunks ) );
 	}
 
 	/**
@@ -126,27 +137,6 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that whitespace after a full-width mark is kept in mixed text.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_whitespace_after_full_width_marks_is_kept(): void {
-		$content = trim( str_repeat( 'これは「日本語の文。」です。 This is an English sentence. ', 8 ) );
-
-		$chunks = Content_Chunker::chunk( $content, 100 );
-
-		$this->assertGreaterThan( 1, count( $chunks ) );
-
-		foreach ( $chunks as $chunk ) {
-			$this->assertLessThanOrEqual( 100, mb_strlen( $chunk ) );
-			$this->assertStringNotContainsString( '。This', $chunk );
-			$this->assertDoesNotMatchRegularExpression( '/^[\p{Pe}\p{Pf}"\']/u', $chunk, 'A chunk starts with a closing quote.' );
-		}
-
-		$this->assertSame( $content, implode( ' ', $chunks ) );
-	}
-
-	/**
 	 * Test that a closing quote or bracket stays with the full-width mark before it.
 	 *
 	 * @dataProvider data_full_width_quotes
@@ -190,13 +180,28 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that an over-long sentence is split between words, not inside one.
+	 * Test that multibyte content is split without corrupting characters,
+	 * whitespace after a full-width mark is kept in mixed text, and chunk
+	 * edges are trimmed of Unicode whitespace such as the ideographic space.
 	 *
-	 * @since 1.6.0
+	 * @since 1.5.0
 	 */
-	public function test_overlong_sentence_is_split_between_words(): void {
-		$content = trim( str_repeat( 'alpha beta gamma delta epsilon ', 10 ) ); // 309 chars, no sentence end.
-		$words   = explode( ' ', $content );
+	public function test_multibyte_content_is_split_cleanly(): void {
+		// Test that multibyte content is split without corrupting characters.
+		$content = str_repeat( 'こんにちは世界', 30 ); // 210 chars, no sentence punctuation.
+
+		$chunks = Content_Chunker::chunk( $content, 100 );
+
+		$this->assertSame( $content, implode( '', $chunks ) );
+
+		foreach ( $chunks as $chunk ) {
+			$this->assertLessThanOrEqual( 100, mb_strlen( $chunk ) );
+			// Valid UTF-8 (no split mid-character).
+			$this->assertTrue( (bool) preg_match( '//u', $chunk ) );
+		}
+
+		// Test that whitespace after a full-width mark is kept in mixed text.
+		$content = trim( str_repeat( 'これは「日本語の文。」です。 This is an English sentence. ', 8 ) );
 
 		$chunks = Content_Chunker::chunk( $content, 100 );
 
@@ -204,21 +209,13 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 
 		foreach ( $chunks as $chunk ) {
 			$this->assertLessThanOrEqual( 100, mb_strlen( $chunk ) );
-
-			foreach ( explode( ' ', $chunk ) as $word ) {
-				$this->assertContains( $word, $words, 'A word was cut in two.' );
-			}
+			$this->assertStringNotContainsString( '。This', $chunk );
+			$this->assertDoesNotMatchRegularExpression( '/^[\p{Pe}\p{Pf}"\']/u', $chunk, 'A chunk starts with a closing quote.' );
 		}
 
 		$this->assertSame( $content, implode( ' ', $chunks ) );
-	}
 
-	/**
-	 * Test that chunk edges are trimmed of Unicode whitespace, such as the ideographic space.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_chunk_edges_are_trimmed_of_unicode_whitespace(): void {
+		// Test that chunk edges are trimmed of Unicode whitespace, such as the ideographic space.
 		$space    = "\u{3000}";
 		$contents = array(
 			str_repeat( 'これは長い説明文' . $space, 20 ), // No sentence marks, split at the spaces.
@@ -234,25 +231,6 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 				$this->assertLessThanOrEqual( 40, mb_strlen( $chunk ) );
 				$this->assertDoesNotMatchRegularExpression( '/^\s|\s$/u', $chunk );
 			}
-		}
-	}
-
-	/**
-	 * Test that multibyte content is split without corrupting characters.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_multibyte_content_is_not_corrupted(): void {
-		$content = str_repeat( 'こんにちは世界', 30 ); // 210 chars, no sentence punctuation.
-
-		$chunks = Content_Chunker::chunk( $content, 100 );
-
-		$this->assertSame( $content, implode( '', $chunks ) );
-
-		foreach ( $chunks as $chunk ) {
-			$this->assertLessThanOrEqual( 100, mb_strlen( $chunk ) );
-			// Valid UTF-8 (no split mid-character).
-			$this->assertTrue( (bool) preg_match( '//u', $chunk ) );
 		}
 	}
 }

@@ -41,9 +41,12 @@ class RecordTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Storing a fully populated record and loading it returns the same shape.
+	 * store() persists records that load back with the same shape (an empty
+	 * array is default-filled), as a JSON string rather than a serialize()
+	 * blob, and writes the lightweight sort meta key alongside.
 	 */
-	public function test_store_then_load_roundtrip(): void {
+	public function test_store_persists_records(): void {
+		// Storing a fully populated record and loading it returns the same shape.
 		$id     = $this->make_attachment_id();
 		$record = array(
 			'schema_version' => C2pa_Monitor::SCHEMA_VERSION,
@@ -61,12 +64,12 @@ class RecordTest extends WP_UnitTestCase {
 				'xmp'  => array(),
 			),
 			'c2pa'           => array(
-				'present'         => true,
-				'format'          => 'jpeg',
-				'container'       => 'APP11/JUMBF',
-				'sha256'          => str_repeat( 'a', 64 ),
-				'bytes_length'    => 1024,
-				'sidecar_path'    => 'ai-c2pa/' . $id . '.jpeg.c2pa',
+				'present'      => true,
+				'format'       => 'jpeg',
+				'container'    => 'APP11/JUMBF',
+				'sha256'       => str_repeat( 'a', 64 ),
+				'bytes_length' => 1024,
+				'sidecar_path' => 'ai-c2pa/' . $id . '.jpeg.c2pa',
 			),
 			'errors'         => array(),
 		);
@@ -87,13 +90,9 @@ class RecordTest extends WP_UnitTestCase {
 		$this->assertIsArray( $loaded['@context'] );
 		$this->assertContains( 'https://schema.org/', $loaded['@context'] );
 		$this->assertContains( C2pa_Monitor::CONTEXT_URL, $loaded['@context'] );
-	}
 
-	/**
-	 * Storing an empty array fills every required key with its documented
-	 * default.
-	 */
-	public function test_store_with_empty_array_fills_defaults(): void {
+		// Storing an empty array fills every required key with its documented
+		// default.
 		$id = $this->make_attachment_id();
 
 		$this->assertTrue( Record::store( $id, array() ) );
@@ -126,13 +125,9 @@ class RecordTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( '@context', $loaded, 'Default-filled record must embed @context.' );
 		$this->assertIsArray( $loaded['@context'] );
 		$this->assertContains( C2pa_Monitor::CONTEXT_URL, $loaded['@context'] );
-	}
 
-	/**
-	 * The persisted postmeta value is a JSON string, not a serialize() blob.
-	 * REST APIs and downstream tooling rely on JSON shape.
-	 */
-	public function test_stored_value_is_json_not_serialized(): void {
+		// The persisted postmeta value is a JSON string, not a serialize() blob.
+		// REST APIs and downstream tooling rely on JSON shape.
 		$id = $this->make_attachment_id();
 
 		Record::store(
@@ -156,47 +151,47 @@ class RecordTest extends WP_UnitTestCase {
 		$this->assertIsArray( $decoded );
 		$this->assertSame( 7, $decoded['duration_ms'] );
 		$this->assertSame( 'image/png', $decoded['source']['mime'] );
-	}
 
-	/**
-	 * Loading a corrupt postmeta value (not a JSON object) returns null
-	 * instead of throwing or returning a partial array.
-	 */
-	public function test_load_returns_null_for_corrupt_json(): void {
-		$id = $this->make_attachment_id();
-
-		update_post_meta( $id, C2pa_Monitor::POSTMETA_KEY, wp_slash( 'not json at all' ) );
-
-		$this->assertNull( Record::load( $id ) );
-	}
-
-	/**
-	 * Loading from an attachment with no record returns null.
-	 */
-	public function test_load_returns_null_when_no_record(): void {
-		$id = $this->make_attachment_id();
-
-		$this->assertNull( Record::load( $id ) );
-	}
-
-	/**
-	 * store() writes the lightweight sort meta key alongside the full record.
-	 */
-	public function test_store_writes_sort_meta_key(): void {
+		// store() writes the lightweight sort meta key alongside the full record.
 		$id = $this->make_attachment_id();
 
 		// present = true -> sort key 1.
 		$record_present = array(
-			'c2pa' => array( 'present' => true, 'format' => 'jpeg' ),
+			'c2pa' => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
 		);
 		Record::store( $id, $record_present );
 		$this->assertSame( '1', get_post_meta( $id, C2pa_Monitor::SORT_META_KEY, true ) );
 
 		// present = false -> sort key 0.
 		$record_absent = array(
-			'c2pa' => array( 'present' => false, 'format' => 'jpeg' ),
+			'c2pa' => array(
+				'present' => false,
+				'format'  => 'jpeg',
+			),
 		);
 		Record::store( $id, $record_absent );
 		$this->assertSame( '0', get_post_meta( $id, C2pa_Monitor::SORT_META_KEY, true ) );
+	}
+
+	/**
+	 * Loading a corrupt postmeta value or an attachment without a record
+	 * returns null instead of throwing or returning a partial array.
+	 */
+	public function test_load_returns_null_for_missing_or_corrupt_record(): void {
+		// Loading a corrupt postmeta value (not a JSON object) returns null
+		// instead of throwing or returning a partial array.
+		$id = $this->make_attachment_id();
+
+		update_post_meta( $id, C2pa_Monitor::POSTMETA_KEY, wp_slash( 'not json at all' ) );
+
+		$this->assertNull( Record::load( $id ) );
+
+		// Loading from an attachment with no record returns null.
+		$id = $this->make_attachment_id();
+
+		$this->assertNull( Record::load( $id ) );
 	}
 }

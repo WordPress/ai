@@ -21,7 +21,7 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 	/**
 	 * The experiment under test.
 	 *
-	 * @var Text_To_Speech
+	 * @var \WordPress\AI\Experiments\Text_To_Speech\Text_To_Speech
 	 */
 	private $experiment;
 
@@ -37,24 +37,20 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test the experiment ID and metadata.
+	 * Test the experiment ID and metadata, and that the experiment is
+	 * registered in the default experiment list.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_experiment_metadata(): void {
+	public function test_experiment_metadata_and_default_registration(): void {
+		// Test the experiment ID and metadata.
 		$this->assertSame( 'text-to-speech', Text_To_Speech::get_id() );
 		$this->assertSame( 'experimental', $this->experiment->get_stability() );
 		$this->assertSame( 'text_to_speech_conversion', $this->experiment->get_capability() );
 		$this->assertNotEmpty( $this->experiment->get_label() );
 		$this->assertNotEmpty( $this->experiment->get_description() );
-	}
 
-	/**
-	 * Test that the experiment is registered in the default experiment list.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_experiment_is_registered_as_default(): void {
+		// Test that the experiment is registered in the default experiment list.
 		$classes = apply_filters( 'wpai_default_feature_classes', array() );
 
 		$this->assertArrayHasKey( 'text-to-speech', $classes );
@@ -62,11 +58,15 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that register() registers the post meta keys.
+	 * Test that register() registers the post meta keys (the display toggle
+	 * defaulting to true), wires the cron hook, REST routes, abilities and the
+	 * content filter, and keeps a post's audio visibility in sync with its
+	 * password.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_register_registers_post_meta(): void {
+	public function test_register(): void {
+		// Test that register() registers the post meta keys.
 		$this->experiment->register();
 
 		$this->assertTrue( registered_meta_key_exists( 'post', Job_Manager::META_DISPLAY ) );
@@ -74,28 +74,16 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 		$this->assertTrue( registered_meta_key_exists( 'post', Job_Manager::META_STATUS ) );
 		$this->assertTrue( registered_meta_key_exists( 'post', Job_Manager::META_ERROR ) );
 		$this->assertTrue( registered_meta_key_exists( 'post', Job_Manager::META_UPDATED ) );
-	}
 
-	/**
-	 * Test that the display toggle defaults to true.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_display_meta_defaults_to_true(): void {
+		// Test that the display toggle defaults to true.
 		$this->experiment->register();
 
 		$post_id = self::factory()->post->create();
 
 		$this->assertTrue( (bool) get_post_meta( $post_id, Job_Manager::META_DISPLAY, true ) );
-	}
 
-	/**
-	 * Test that register() wires the cron hook, REST routes, abilities, and
-	 * the content filter.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_register_wires_hooks(): void {
+		// Test that register() wires the cron hook, REST routes, abilities, and
+		// the content filter.
 		$this->experiment->register();
 
 		$this->assertNotFalse( has_action( Job_Manager::CRON_HOOK, array( $this->experiment, 'process_chunk' ) ) );
@@ -104,14 +92,39 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 		$this->assertNotFalse( has_action( 'rest_api_init', array( $this->experiment, 'register_rest_routes' ) ) );
 		$this->assertNotFalse( has_action( 'wp_enqueue_scripts', array( $this->experiment, 'enqueue_frontend_assets' ) ) );
 		$this->assertFalse( has_action( 'enqueue_block_assets', array( $this->experiment, 'enqueue_block_assets' ) ) );
+
+		// Test that adding or removing a post's password hides or restores its
+		// audio for visitors.
+		[ $post_id, $attachment_id ] = $this->create_post_with_audio();
+
+		$this->experiment->register();
+
+		wp_update_post(
+			array(
+				'ID'            => $post_id,
+				'post_password' => 'secret',
+			)
+		);
+		$this->assertSame( 'private', get_post( $attachment_id )->post_status );
+
+		wp_update_post(
+			array(
+				'ID'            => $post_id,
+				'post_password' => '',
+			)
+		);
+		$this->assertSame( 'inherit', get_post( $attachment_id )->post_status );
 	}
 
 	/**
-	 * Test that the editor gets the stylesheet alongside the panel script.
+	 * Test that the editor gets the stylesheet alongside the panel script,
+	 * and the front end loads it on a post that renders the player but skips
+	 * it wherever no player renders.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_editor_assets_include_styles(): void {
+	public function test_stylesheet_enqueueing(): void {
+		// Test that the editor gets the stylesheet alongside the panel script.
 		set_current_screen( 'post' );
 
 		$this->experiment->enqueue_assets();
@@ -119,33 +132,21 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 		set_current_screen( 'front' );
 
 		$this->assertTrue( wp_style_is( 'ai_text_to_speech', 'enqueued' ) );
-	}
 
-	/**
-	 * Test that the front end loads the stylesheet on a post that renders
-	 * the player.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_frontend_styles_enqueued_when_player_renders(): void {
-		list( $post_id ) = $this->create_post_with_audio();
+		// Test that the front end loads the stylesheet on a post that renders
+		// the player.
+		[ $post_id ] = $this->create_post_with_audio();
 
 		$this->go_to( get_permalink( $post_id ) );
 		$this->experiment->enqueue_frontend_assets();
 
 		$this->assertTrue( wp_style_is( 'ai_text_to_speech', 'enqueued' ) );
-	}
 
-	/**
-	 * Test that the front end skips the stylesheet wherever no player renders.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_frontend_styles_skipped_without_player(): void {
-		list( $hidden_id ) = $this->create_post_with_audio();
+		// Test that the front end skips the stylesheet wherever no player renders.
+		[ $hidden_id ] = $this->create_post_with_audio();
 		update_post_meta( $hidden_id, Job_Manager::META_DISPLAY, false );
 
-		list( $protected_id ) = $this->create_post_with_audio( array( 'post_password' => 'secret' ) );
+		[ $protected_id ] = $this->create_post_with_audio( array( 'post_password' => 'secret' ) );
 
 		$cases = array(
 			'post without audio'  => get_permalink( self::factory()->post->create() ),
@@ -165,11 +166,13 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the voice settings field is exposed.
+	 * Test that the voice settings field is free text with help when no voices
+	 * are declared, and a select without help text when they are.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_settings_fields_include_voice(): void {
+	public function test_settings_fields_voice(): void {
+		// Test that the voice settings field is exposed.
 		$fields = $this->experiment->get_settings_fields();
 
 		$this->assertCount( 1, $fields );
@@ -179,14 +182,8 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 		// No provider declares its voices, so the field is free text with help.
 		$this->assertArrayNotHasKey( 'elements', $fields[0] );
 		$this->assertNotEmpty( $fields[0]['description'] );
-	}
 
-	/**
-	 * Test that the voice field becomes a select without help text when voices are declared.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_settings_fields_voice_select_when_voices_declared(): void {
+		// Test that the voice field becomes a select without help text when voices are declared.
 		$filter = static function (): array {
 			return array( 'alloy', 'nova' );
 		};
@@ -239,12 +236,15 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the player is prepended on the singular view when enabled.
+	 * Test that the player is prepended on the singular view, left out of
+	 * the excerpt generated from the content, shown on drafts to users who can
+	 * edit them, and that its markup is filterable.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_player_renders_on_singular_view(): void {
-		list( $post_id ) = $this->create_post_with_audio();
+	public function test_player_renders(): void {
+		// Test that the player is prepended on the singular view when enabled.
+		[ $post_id ] = $this->create_post_with_audio();
 
 		$this->experiment->register();
 		$this->enter_singular_loop( $post_id );
@@ -255,16 +255,10 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<audio controls', $output );
 		// Player comes before the content.
 		$this->assertLessThan( strpos( $output, 'CONTENT' ), strpos( $output, 'wpai-tts-player' ) );
-	}
 
-	/**
-	 * Test that the excerpt generated from the content on the singular view
-	 * leaves out the player, while the content keeps it.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_player_left_out_of_generated_excerpt(): void {
-		list( $post_id ) = $this->create_post_with_audio(
+		// Test that the excerpt generated from the content on the singular view
+		// leaves out the player, while the content keeps it.
+		[ $post_id ] = $this->create_post_with_audio(
 			array(
 				'post_content' => 'Tomatoes are ripe today.',
 				'post_excerpt' => '',
@@ -276,94 +270,83 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'Tomatoes are ripe today.', get_the_excerpt() );
 		$this->assertStringContainsString( 'wpai-tts-player', apply_filters( 'the_content', 'CONTENT' ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+		// Test that users who can edit an unpublished post see its player, so
+		// they can check it before publishing.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		[ $post_id ] = $this->create_post_with_audio( array( 'post_status' => 'draft' ) );
+
+		$this->experiment->register();
+		$this->enter_singular_loop( $post_id );
+
+		$this->assertStringContainsString( 'wpai-tts-player', $this->experiment->render_audio_player( 'CONTENT' ) );
+
+		// Test that the wpai_tts_player_markup filter can replace the markup.
+		[ $post_id ] = $this->create_post_with_audio();
+
+		add_filter(
+			'wpai_tts_player_markup',
+			static function () {
+				return '<p>CUSTOM PLAYER</p>';
+			}
+		);
+
+		$this->experiment->register();
+		$this->enter_singular_loop( $post_id );
+
+		$this->assertSame( '<p>CUSTOM PLAYER</p>CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
 	}
 
 	/**
-	 * Test that the player is suppressed when the display toggle is off.
+	 * Test that the player is not rendered outside the main loop (so REST
+	 * responses and AI context never contain it), when the display toggle is
+	 * off, without an audio attachment, when a post password is required, or
+	 * for readers who cannot edit a private post (editors still see it).
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_player_hidden_when_display_toggle_off(): void {
-		list( $post_id ) = $this->create_post_with_audio();
+	public function test_player_hidden(): void {
+		// Test that the player is not rendered outside the main loop, so REST
+		// responses and server-side AI context never contain player markup.
+		[ $post_id ] = $this->create_post_with_audio();
+
+		$this->experiment->register();
+		// No go_to()/the_post(): not a singular main-query loop.
+
+		$this->assertSame( 'CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
+
+		// Test that the player is suppressed when the display toggle is off.
+		[ $post_id ] = $this->create_post_with_audio();
 		update_post_meta( $post_id, Job_Manager::META_DISPLAY, false );
 
 		$this->experiment->register();
 		$this->enter_singular_loop( $post_id );
 
 		$this->assertSame( 'CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
-	}
 
-	/**
-	 * Test that the player is not rendered without an audio attachment.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_player_hidden_without_audio(): void {
+		// Test that the player is not rendered without an audio attachment.
 		$post_id = self::factory()->post->create();
 
 		$this->experiment->register();
 		$this->enter_singular_loop( $post_id );
 
 		$this->assertSame( 'CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
-	}
 
-	/**
-	 * Test that the player is not rendered outside the main loop, so REST
-	 * responses and server-side AI context never contain player markup.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_player_hidden_outside_the_loop(): void {
-		list( $post_id ) = $this->create_post_with_audio();
-
-		$this->experiment->register();
-		// No go_to()/the_post(): not a singular main-query loop.
-
-		$this->assertSame( 'CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
-	}
-
-	/**
-	 * Test that the player is not rendered for a password-protected post
-	 * whose password has not been entered.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_player_hidden_when_password_required(): void {
-		list( $post_id ) = $this->create_post_with_audio( array( 'post_password' => 'secret' ) );
+		// Test that the player is not rendered for a password-protected post
+		// whose password has not been entered.
+		[ $post_id ] = $this->create_post_with_audio( array( 'post_password' => 'secret' ) );
 
 		$this->experiment->register();
 		$this->enter_singular_loop( $post_id );
 
 		$this->assertSame( 'CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
-	}
 
-	/**
-	 * Test that users who can edit an unpublished post see its player, so
-	 * they can check it before publishing.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_player_renders_on_draft_for_editor(): void {
+		// Test that a private post's player is shown to users who can edit it,
+		// but not to other readers, since the audio file itself is public.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
-		list( $post_id ) = $this->create_post_with_audio( array( 'post_status' => 'draft' ) );
-
-		$this->experiment->register();
-		$this->enter_singular_loop( $post_id );
-
-		$this->assertStringContainsString( 'wpai-tts-player', $this->experiment->render_audio_player( 'CONTENT' ) );
-	}
-
-	/**
-	 * Test that a private post's player is shown to users who can edit it,
-	 * but not to other readers, since the audio file itself is public.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_private_post_player_only_for_editors(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		list( $post_id ) = $this->create_post_with_audio( array( 'post_status' => 'private' ) );
+		[ $post_id ] = $this->create_post_with_audio( array( 'post_status' => 'private' ) );
 
 		$this->experiment->register();
 		$this->enter_singular_loop( $post_id );
@@ -379,54 +362,5 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 
 		$this->assertSame( $post_id, get_the_ID() );
 		$this->assertSame( 'CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
-	}
-
-	/**
-	 * Test that adding or removing a post's password hides or restores its
-	 * audio for visitors.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_password_change_syncs_audio_visibility(): void {
-		list( $post_id, $attachment_id ) = $this->create_post_with_audio();
-
-		$this->experiment->register();
-
-		wp_update_post(
-			array(
-				'ID'            => $post_id,
-				'post_password' => 'secret',
-			)
-		);
-		$this->assertSame( 'private', get_post( $attachment_id )->post_status );
-
-		wp_update_post(
-			array(
-				'ID'            => $post_id,
-				'post_password' => '',
-			)
-		);
-		$this->assertSame( 'inherit', get_post( $attachment_id )->post_status );
-	}
-
-	/**
-	 * Test that the wpai_tts_player_markup filter can replace the markup.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_player_markup_is_filterable(): void {
-		list( $post_id ) = $this->create_post_with_audio();
-
-		add_filter(
-			'wpai_tts_player_markup',
-			static function () {
-				return '<p>CUSTOM PLAYER</p>';
-			}
-		);
-
-		$this->experiment->register();
-		$this->enter_singular_loop( $post_id );
-
-		$this->assertSame( '<p>CUSTOM PLAYER</p>CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
 	}
 }

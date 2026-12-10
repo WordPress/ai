@@ -43,6 +43,14 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Clears the enable-cycle state and attempt filters between scenarios in one test.
+	 */
+	private function reset_attempts(): void {
+		delete_option( Plugin_Installer::HANDLED_OPTION );
+		remove_all_filters( 'wpai_pre_mcp_adapter_autoinstall' );
+	}
+
+	/**
 	 * Counts attempts by short-circuiting the actual install.
 	 *
 	 * @param mixed $result The result each attempt should report.
@@ -64,20 +72,36 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the plugin state reports a missing plugin.
+	 * Tests that the plugin state reports a missing plugin, reports an in-flight claim as
+	 * running (not done or failed) but a stale crashed claim as not running, and detects a
+	 * single-file plugin matching the slug.
 	 */
-	public function test_get_state_reports_missing_plugin() {
+	public function test_get_state(): void {
+		// Tests that the plugin state reports a missing plugin.
 		$state = Plugin_Installer::get_state();
 
 		$this->assertSame( 'mcp-adapter', $state['slug'] );
 		$this->assertSame( 'missing', $state['status'] );
 		$this->assertNull( $state['file'] );
-	}
 
-	/**
-	 * Tests that a single-file plugin matching the slug is detected.
-	 */
-	public function test_get_state_matches_single_file_plugin() {
+		// Tests that an in-flight claim is reported as running, not as done or failed.
+		update_option( Plugin_Installer::HANDLED_OPTION, 'running:' . time(), true );
+
+		$state = Plugin_Installer::get_state();
+
+		$this->assertTrue( $state['autoinstall_running'] );
+		$this->assertTrue( $state['autoinstall_handled'] );
+		$this->assertNull( $state['autoinstall_error'] );
+
+		// Tests that a stale crashed claim is not reported as running.
+		update_option( Plugin_Installer::HANDLED_OPTION, 'running:' . ( time() - HOUR_IN_SECONDS ), true );
+
+		$state = Plugin_Installer::get_state();
+
+		$this->assertFalse( $state['autoinstall_running'], 'A claim old enough to assume a crash is not in progress.' );
+		$this->assertNull( $state['autoinstall_error'] );
+
+		// Tests that a single-file plugin matching the slug is detected.
 		if ( ! file_exists( WP_PLUGIN_DIR . '/hello.php' ) ) {
 			$this->markTestSkipped( 'Requires the bundled hello.php single-file plugin.' );
 		}
@@ -96,9 +120,12 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that users without install capability never trigger or consume an attempt.
+	 * Tests that users without install capability, AJAX requests and the network admin never
+	 * trigger or consume an attempt, and that a site-wide install lockdown stops the
+	 * per-request checks.
 	 */
-	public function test_no_attempt_without_capability() {
+	public function test_no_attempt_in_unsuitable_requests(): void {
+		// Tests that users without install capability never trigger or consume an attempt.
 		$installer_id = $this->create_installer_user();
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 		$attempts = $this->count_attempts( true );
@@ -112,85 +139,10 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 		wp_set_current_user( $installer_id );
 		( new Plugin_Installer() )->maybe_install_and_activate();
 		$this->assertSame( 1, $attempts() );
-	}
 
-	/**
-	 * Tests that only one attempt happens per enable cycle, even after failure.
-	 */
-	public function test_single_attempt_per_enable_cycle() {
-		wp_set_current_user( $this->create_installer_user() );
-		$attempts = $this->count_attempts( new \WP_Error( 'install_failed', 'Simulated failure.' ) );
+		$this->reset_attempts();
 
-		$installer = new Plugin_Installer();
-		$installer->maybe_install_and_activate();
-		$installer->maybe_install_and_activate();
-
-		$this->assertSame( 1, $attempts(), 'The attempt must run once per enable cycle, not per admin_init.' );
-		$this->assertSame( 'Simulated failure.', get_option( Plugin_Installer::HANDLED_OPTION ) );
-		$this->assertSame( 'Simulated failure.', Plugin_Installer::get_state()['autoinstall_error'] );
-	}
-
-	/**
-	 * Tests that a successful attempt marks the cycle handled with no error.
-	 */
-	public function test_successful_attempt_marks_handled() {
-		wp_set_current_user( $this->create_installer_user() );
-		$attempts = $this->count_attempts( true );
-
-		$installer = new Plugin_Installer();
-		$installer->maybe_install_and_activate();
-		$installer->maybe_install_and_activate();
-
-		$this->assertSame( 1, $attempts() );
-		$this->assertSame( '1', get_option( Plugin_Installer::HANDLED_OPTION ) );
-		$this->assertNull( Plugin_Installer::get_state()['autoinstall_error'] );
-	}
-
-	/**
-	 * Tests that a stale in-flight claim does not block the attempt forever.
-	 */
-	public function test_stale_running_claim_is_retried() {
-		wp_set_current_user( $this->create_installer_user() );
-		update_option( Plugin_Installer::HANDLED_OPTION, 'running:' . ( time() - HOUR_IN_SECONDS ), false );
-		$attempts = $this->count_attempts( true );
-
-		( new Plugin_Installer() )->maybe_install_and_activate();
-
-		$this->assertSame( 1, $attempts(), 'A claim left behind by a crashed attempt must not disable the installer forever.' );
-		$this->assertSame( '1', get_option( Plugin_Installer::HANDLED_OPTION ) );
-	}
-
-	/**
-	 * Tests that a fresh in-flight claim blocks concurrent attempts.
-	 */
-	public function test_fresh_running_claim_blocks() {
-		wp_set_current_user( $this->create_installer_user() );
-		update_option( Plugin_Installer::HANDLED_OPTION, 'running:' . time(), false );
-		$attempts = $this->count_attempts( true );
-
-		( new Plugin_Installer() )->maybe_install_and_activate();
-
-		$this->assertSame( 0, $attempts(), 'A fresh claim means another request is installing right now.' );
-	}
-
-	/**
-	 * Tests that a filter blocking the install is recorded as a failure, not success.
-	 */
-	public function test_filter_false_records_failure() {
-		wp_set_current_user( $this->create_installer_user() );
-		add_filter( 'wpai_pre_mcp_adapter_autoinstall', '__return_false' );
-
-		( new Plugin_Installer() )->maybe_install_and_activate();
-
-		$state = Plugin_Installer::get_state();
-		$this->assertTrue( $state['autoinstall_handled'] );
-		$this->assertNotNull( $state['autoinstall_error'], 'A blocked install must not be presented as success.' );
-	}
-
-	/**
-	 * Tests that no attempt runs during AJAX requests.
-	 */
-	public function test_no_attempt_during_ajax() {
+		// Tests that no attempt runs during AJAX requests.
 		wp_set_current_user( $this->create_installer_user() );
 		add_filter( 'wp_doing_ajax', '__return_true' );
 		$attempts = $this->count_attempts( true );
@@ -201,12 +153,24 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $attempts(), 'Blocking installs must not run inside AJAX/heartbeat requests.' );
 		$this->assertFalse( get_option( Plugin_Installer::HANDLED_OPTION ), 'An AJAX request must not consume the attempt.' );
-	}
 
-	/**
-	 * Tests that a site-wide install lockdown stops the per-request checks.
-	 */
-	public function test_sitewide_install_lockdown_marks_handled() {
+		$this->reset_attempts();
+
+		// Tests that no attempt runs in the network admin.
+		wp_set_current_user( $this->create_installer_user() );
+		set_current_screen( 'plugins-network' );
+		$attempts = $this->count_attempts( true );
+
+		( new Plugin_Installer() )->maybe_install_and_activate();
+
+		set_current_screen( 'front' );
+
+		$this->assertSame( 0, $attempts(), 'Network admin requests must not trigger a site-level install.' );
+		$this->assertFalse( get_option( Plugin_Installer::HANDLED_OPTION ) );
+
+		$this->reset_attempts();
+
+		// Tests that a site-wide install lockdown stops the per-request checks.
 		wp_set_current_user( $this->create_installer_user() );
 		add_filter( 'file_mod_allowed', '__return_false' );
 		$attempts = $this->count_attempts( true );
@@ -222,19 +186,87 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that no attempt runs in the network admin.
+	 * Tests that only one attempt happens per enable cycle, recording a failure; that a
+	 * successful attempt marks the cycle handled with no error; and that a filter blocking the
+	 * install, or a failure without a message, is recorded as a failure rather than success.
 	 */
-	public function test_no_attempt_in_network_admin() {
+	public function test_attempt_outcomes(): void {
+		// Tests that only one attempt happens per enable cycle, even after failure.
 		wp_set_current_user( $this->create_installer_user() );
-		set_current_screen( 'plugins-network' );
+		$attempts = $this->count_attempts( new \WP_Error( 'install_failed', 'Simulated failure.' ) );
+
+		$installer = new Plugin_Installer();
+		$installer->maybe_install_and_activate();
+		$installer->maybe_install_and_activate();
+
+		$this->assertSame( 1, $attempts(), 'The attempt must run once per enable cycle, not per admin_init.' );
+		$this->assertSame( 'Simulated failure.', get_option( Plugin_Installer::HANDLED_OPTION ) );
+		$this->assertSame( 'Simulated failure.', Plugin_Installer::get_state()['autoinstall_error'] );
+
+		$this->reset_attempts();
+
+		// Tests that a successful attempt marks the cycle handled with no error.
+		wp_set_current_user( $this->create_installer_user() );
+		$attempts = $this->count_attempts( true );
+
+		$installer = new Plugin_Installer();
+		$installer->maybe_install_and_activate();
+		$installer->maybe_install_and_activate();
+
+		$this->assertSame( 1, $attempts() );
+		$this->assertSame( '1', get_option( Plugin_Installer::HANDLED_OPTION ) );
+		$this->assertNull( Plugin_Installer::get_state()['autoinstall_error'] );
+
+		$this->reset_attempts();
+
+		// Tests that a filter blocking the install is recorded as a failure, not success.
+		wp_set_current_user( $this->create_installer_user() );
+		add_filter( 'wpai_pre_mcp_adapter_autoinstall', '__return_false' );
+
+		( new Plugin_Installer() )->maybe_install_and_activate();
+
+		$state = Plugin_Installer::get_state();
+		$this->assertTrue( $state['autoinstall_handled'] );
+		$this->assertNotNull( $state['autoinstall_error'], 'A blocked install must not be presented as success.' );
+
+		$this->reset_attempts();
+
+		// Tests that a failure without a message still reads as a failure.
+		wp_set_current_user( $this->create_installer_user() );
+		$this->count_attempts( new \WP_Error( 'install_failed' ) );
+
+		( new Plugin_Installer() )->maybe_install_and_activate();
+
+		$state = Plugin_Installer::get_state();
+		$this->assertTrue( $state['autoinstall_handled'] );
+		$this->assertNotNull( $state['autoinstall_error'], 'A failure with an empty message must not be presented as success.' );
+	}
+
+	/**
+	 * Tests that a stale in-flight claim does not block the attempt forever, while a fresh
+	 * claim blocks concurrent attempts.
+	 */
+	public function test_running_claims(): void {
+		// Tests that a stale in-flight claim does not block the attempt forever.
+		wp_set_current_user( $this->create_installer_user() );
+		update_option( Plugin_Installer::HANDLED_OPTION, 'running:' . ( time() - HOUR_IN_SECONDS ), false );
 		$attempts = $this->count_attempts( true );
 
 		( new Plugin_Installer() )->maybe_install_and_activate();
 
-		set_current_screen( 'front' );
+		$this->assertSame( 1, $attempts(), 'A claim left behind by a crashed attempt must not disable the installer forever.' );
+		$this->assertSame( '1', get_option( Plugin_Installer::HANDLED_OPTION ) );
 
-		$this->assertSame( 0, $attempts(), 'Network admin requests must not trigger a site-level install.' );
-		$this->assertFalse( get_option( Plugin_Installer::HANDLED_OPTION ) );
+		$this->reset_attempts();
+
+		// Tests that a fresh in-flight claim blocks concurrent attempts.
+		wp_set_current_user( $this->create_installer_user() );
+		update_option( Plugin_Installer::HANDLED_OPTION, 'running:' . time(), false );
+		$attempts = $this->count_attempts( true );
+
+		( new Plugin_Installer() )->maybe_install_and_activate();
+
+		$this->assertSame( 0, $attempts(), 'A fresh claim means another request is installing right now.' );
 	}
 
 	/**
@@ -254,31 +286,6 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 0, $attempts(), 'A site administrator\'s enable must not install in a super admin\'s session.' );
 		$this->assertNotNull( Plugin_Installer::get_state()['autoinstall_error'], 'The screen should explain why nothing was installed.' );
-	}
-
-	/**
-	 * Tests that an in-flight claim is reported as running, not as done or failed.
-	 */
-	public function test_in_flight_claim_reports_running() {
-		update_option( Plugin_Installer::HANDLED_OPTION, 'running:' . time(), true );
-
-		$state = Plugin_Installer::get_state();
-
-		$this->assertTrue( $state['autoinstall_running'] );
-		$this->assertTrue( $state['autoinstall_handled'] );
-		$this->assertNull( $state['autoinstall_error'] );
-	}
-
-	/**
-	 * Tests that a stale crashed claim is not reported as running.
-	 */
-	public function test_stale_claim_not_reported_as_running() {
-		update_option( Plugin_Installer::HANDLED_OPTION, 'running:' . ( time() - HOUR_IN_SECONDS ), true );
-
-		$state = Plugin_Installer::get_state();
-
-		$this->assertFalse( $state['autoinstall_running'], 'A claim old enough to assume a crash is not in progress.' );
-		$this->assertNull( $state['autoinstall_error'] );
 	}
 
 	/**
@@ -302,23 +309,11 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a failure without a message still reads as a failure.
+	 * Tests that disabling the experiment re-arms the attempt, while a truthy re-save of the
+	 * experiment option keeps the cycle handled.
 	 */
-	public function test_empty_error_message_still_reports_failure() {
-		wp_set_current_user( $this->create_installer_user() );
-		$this->count_attempts( new \WP_Error( 'install_failed' ) );
-
-		( new Plugin_Installer() )->maybe_install_and_activate();
-
-		$state = Plugin_Installer::get_state();
-		$this->assertTrue( $state['autoinstall_handled'] );
-		$this->assertNotNull( $state['autoinstall_error'], 'A failure with an empty message must not be presented as success.' );
-	}
-
-	/**
-	 * Tests that disabling the experiment re-arms the attempt.
-	 */
-	public function test_disabling_experiment_resets_handled() {
+	public function test_experiment_toggle_rearms_attempt(): void {
+		// Tests that disabling the experiment re-arms the attempt.
 		wp_set_current_user( $this->create_installer_user() );
 		$attempts = $this->count_attempts( true );
 
@@ -330,12 +325,10 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 		$installer->maybe_install_and_activate();
 
 		$this->assertSame( 2, $attempts(), 'Toggling the experiment off must re-arm the attempt for the next enable.' );
-	}
 
-	/**
-	 * Tests that a truthy re-save of the experiment option keeps the cycle handled.
-	 */
-	public function test_enabled_resave_keeps_handled() {
+		$this->reset_attempts();
+
+		// Tests that a truthy re-save of the experiment option keeps the cycle handled.
 		wp_set_current_user( $this->create_installer_user() );
 		$attempts = $this->count_attempts( true );
 
