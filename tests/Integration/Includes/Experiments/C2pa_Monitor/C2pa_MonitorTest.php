@@ -272,30 +272,13 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Capture records present=false (without a sidecar) for images without
-	 * C2PA or truncated JPEGs, writes nothing for unsupported MIME types,
-	 * never throws for a non-existent attachment, and logs a resolve_path
-	 * error when the original file is missing on disk.
+	 * Capture writes nothing for unsupported MIME types and never throws for a
+	 * non-existent attachment.
+	 *
+	 * Kept apart from test_capture_records_absent_or_skips(), whose upload
+	 * fixtures can skip: a skipped test's assertions and coverage are dropped.
 	 */
-	public function test_capture_records_absent_or_skips(): void {
-		// Capture for an image with no C2PA segments records present=false and
-		// does not write a sidecar.
-		$path = $this->tmp_dir . '/without.jpg';
-		Fixtures::write_jpeg_without_c2pa( $path );
-
-		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
-		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
-			$this->markTestSkipped( 'Could not create attachment from fixture.' );
-		}
-
-		$this->feature->capture_for_attachment( (int) $attachment_id );
-
-		$record = Record::load( (int) $attachment_id );
-		$this->assertIsArray( $record );
-		$this->assertFalse( $record['c2pa']['present'] );
-		$this->assertSame( 'jpeg', $record['c2pa']['format'] );
-		$this->assertArrayNotHasKey( 'sidecar_path_relative', $record['c2pa'] );
-
+	public function test_capture_skips_unsupported_mime_and_is_fail_open(): void {
 		// Capture for unsupported MIME types is a no-op (no postmeta written).
 		$attachment_id = $this->factory->attachment->create_object(
 			'fake.txt',
@@ -319,6 +302,31 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			$exception = $e;
 		}
 		$this->assertNull( $exception, 'capture_for_attachment must never throw.' );
+	}
+
+	/**
+	 * Capture records present=false (without a sidecar) for images without
+	 * C2PA or truncated JPEGs, and logs a resolve_path error when the original
+	 * file is missing on disk.
+	 */
+	public function test_capture_records_absent_or_skips(): void {
+		// Capture for an image with no C2PA segments records present=false and
+		// does not write a sidecar.
+		$path = $this->tmp_dir . '/without.jpg';
+		Fixtures::write_jpeg_without_c2pa( $path );
+
+		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
+		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
+			$this->markTestSkipped( 'Could not create attachment from fixture.' );
+		}
+
+		$this->feature->capture_for_attachment( (int) $attachment_id );
+
+		$record = Record::load( (int) $attachment_id );
+		$this->assertIsArray( $record );
+		$this->assertFalse( $record['c2pa']['present'] );
+		$this->assertSame( 'jpeg', $record['c2pa']['format'] );
+		$this->assertArrayNotHasKey( 'sidecar_path_relative', $record['c2pa'] );
 
 		// Truncated JPEG produces a record with present=false and does not throw.
 		$path = $this->tmp_dir . '/trunc.jpg';
@@ -368,10 +376,12 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Feature metadata is well-formed, and register() wires capture to
-	 * add_attachment (so a real upload produces a record), the grid assets to
-	 * wp_enqueue_media, and the detection state to
-	 * wp_prepare_attachment_for_js.
+	 * Feature metadata is well-formed, and register() wires the grid assets to
+	 * wp_enqueue_media and the detection state to wp_prepare_attachment_for_js.
+	 *
+	 * The add_attachment wiring lives in test_register_captures_on_upload(),
+	 * whose upload fixture can skip: a skipped test's assertions and coverage
+	 * are dropped.
 	 */
 	public function test_register_wires_hooks(): void {
 		// Feature metadata is well-formed.
@@ -379,28 +389,6 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertNotEmpty( $this->feature->get_label() );
 		$this->assertNotEmpty( $this->feature->get_description() );
 		$this->assertSame( 'none', $this->feature->get_capability() );
-
-		// register() wires capture_for_attachment to the add_attachment hook so
-		// a real upload (not a direct method call) produces the postmeta record.
-		$this->feature->register();
-
-		try {
-			$payload = Fixtures::synthetic_manifest_payload( 256 );
-			$path    = $this->tmp_dir . '/hook.jpg';
-			Fixtures::write_jpeg_with_c2pa( $path, $payload );
-
-			$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
-			if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
-				$this->markTestSkipped( 'Could not create attachment to test hook firing.' );
-			}
-
-			$record = Record::load( (int) $attachment_id );
-			$this->assertIsArray( $record, 'Expected add_attachment to fire and produce a record.' );
-			$this->assertTrue( $record['c2pa']['present'] );
-			$this->assertSame( hash( 'sha256', Fixtures::build_c2pa_jumbf_store( $payload ) ), $record['c2pa']['manifest_sha256'] );
-		} finally {
-			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
-		}
 
 		// enqueue_media_assets() enqueues the grid indicator script and styles,
 		// and register() wires it to wp_enqueue_media.
@@ -437,6 +425,32 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		} finally {
 			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
 			remove_filter( 'wp_prepare_attachment_for_js', array( $this->feature, 'add_attachment_js_data' ), 10 );
+		}
+	}
+
+	/**
+	 * register() wires capture_for_attachment to the add_attachment hook so a
+	 * real upload (not a direct method call) produces the postmeta record.
+	 */
+	public function test_register_captures_on_upload(): void {
+		$this->feature->register();
+
+		try {
+			$payload = Fixtures::synthetic_manifest_payload( 256 );
+			$path    = $this->tmp_dir . '/hook.jpg';
+			Fixtures::write_jpeg_with_c2pa( $path, $payload );
+
+			$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
+			if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
+				$this->markTestSkipped( 'Could not create attachment to test hook firing.' );
+			}
+
+			$record = Record::load( (int) $attachment_id );
+			$this->assertIsArray( $record, 'Expected add_attachment to fire and produce a record.' );
+			$this->assertTrue( $record['c2pa']['present'] );
+			$this->assertSame( hash( 'sha256', Fixtures::build_c2pa_jumbf_store( $payload ) ), $record['c2pa']['manifest_sha256'] );
+		} finally {
+			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
 		}
 	}
 

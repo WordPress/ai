@@ -72,9 +72,11 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the plugin state reports a missing plugin, reports an in-flight claim as
-	 * running (not done or failed) but a stale crashed claim as not running, and detects a
-	 * single-file plugin matching the slug.
+	 * Tests that the plugin state reports a missing plugin, and reports an in-flight claim
+	 * as running (not done or failed) but a stale crashed claim as not running.
+	 *
+	 * The single-file plugin case lives in test_get_state_matches_single_file_plugin(),
+	 * which skips without hello.php: a skipped test's assertions and coverage are dropped.
 	 */
 	public function test_get_state(): void {
 		// Tests that the plugin state reports a missing plugin.
@@ -100,8 +102,12 @@ class Plugin_InstallerTest extends WP_UnitTestCase {
 
 		$this->assertFalse( $state['autoinstall_running'], 'A claim old enough to assume a crash is not in progress.' );
 		$this->assertNull( $state['autoinstall_error'] );
+	}
 
-		// Tests that a single-file plugin matching the slug is detected.
+	/**
+	 * Tests that a single-file plugin matching the slug is detected.
+	 */
+	public function test_get_state_matches_single_file_plugin(): void {
 		if ( ! file_exists( WP_PLUGIN_DIR . '/hello.php' ) ) {
 			$this->markTestSkipped( 'Requires the bundled hello.php single-file plugin.' );
 		}
