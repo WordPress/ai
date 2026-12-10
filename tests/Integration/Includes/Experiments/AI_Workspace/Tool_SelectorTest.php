@@ -457,9 +457,24 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The surface falls back to exactly the curated floor when nothing declares, when filtered discovery is
-	 * unavailable, and when the kill switch is thrown; and a surface the owner emptied says so rather than
-	 * blaming the registry.
+	 * With nothing declared, the 7.1 surface is exactly the curated floor.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_surface_is_the_curated_floor_when_nothing_declares(): void {
+		$this->require_filtered_discovery();
+		$this->use_curated_surface_only();
+
+		$this->assertSame(
+			self::CURATED_SURFACE,
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
+			'On a WordPress that supports filtered discovery, a site where nothing declares must still get exactly the curated abilities.'
+		);
+	}
+
+	/**
+	 * The surface falls back to exactly the curated floor when filtered discovery is unavailable and when the
+	 * kill switch is thrown; and a surface the owner emptied says so rather than blaming the registry.
 	 *
 	 * @since 1.6.0
 	 */
@@ -467,14 +482,6 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 		$this->use_curated_surface_only();
 
 		$supports_filtered_discovery = ( new Tool_Policy() )->supports_filtered_discovery();
-
-		if ( $supports_filtered_discovery ) {
-			$this->assertSame(
-				self::CURATED_SURFACE,
-				( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
-				'On a WordPress that supports filtered discovery, a site where nothing declares must still get exactly the curated abilities.'
-			);
-		}
 
 		$this->register_fixture(
 			'wpai-test/declared-reader',
