@@ -125,6 +125,7 @@ class Cbor_DecoderTest extends WP_UnitTestCase {
 			'indefinite array'          => array( '9f 01 ff' ),
 			'break outside container'   => array( 'ff' ),
 			'truncated double'          => array( 'fb 3ff1' ),
+			'byte string past data'     => array( '5a 00010000 00' ),
 			'array map key'             => array( 'a1 8101 01' ),
 			'missing array item'        => array( '82 01' ),
 			'excessive nesting'         => array( str_repeat( '81', 200 ) . '01' ),
