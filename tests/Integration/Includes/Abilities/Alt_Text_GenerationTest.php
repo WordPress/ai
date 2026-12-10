@@ -344,6 +344,24 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		$this->assertInstanceOf( WP_Error::class, $result, 'A missing attachment should return a WP_Error' );
 		$this->assertEquals( 'invalid_attachment', $result->get_error_code(), 'Error code should be invalid_attachment' );
 
+		// An external URL with context is sanitized, skips the uploads mapping and resolves its host before failing.
+		$block_http = static function () {
+			return new WP_Error( 'http_request_failed', 'Blocked in tests.' );
+		};
+		add_filter( 'pre_http_request', $block_http );
+		$result = $this->call_method(
+			'execute_callback',
+			array(
+				array(
+					'image_url' => ' https://example.com/nonexistent.jpg ',
+					'context'   => 'This image appears in the hero section.',
+				),
+			)
+		);
+		remove_filter( 'pre_http_request', $block_http );
+		$this->assertInstanceOf( WP_Error::class, $result, 'An unreachable external image should return a WP_Error' );
+		$this->assertEquals( 'invalid_image_url', $result->get_error_code(), 'Error code should be invalid_image_url' );
+
 		// Create an attachment post with non-image mime type (no file needed).
 		$attachment_id = wp_insert_post(
 			array(
