@@ -116,15 +116,12 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the wpai_featured_connectors filter: it can remove all featured
-	 * connectors, add a connector while invalid entries are skipped, and a
-	 * non-array result features nothing.
+	 * Tests that the wpai_featured_connectors filter can remove all featured
+	 * connectors without triggering an incorrect usage notice.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_featured_connectors_filter() {
-		$this->setExpectedIncorrectUsage( Featured_Connectors::class . '::get_featured_connectors' );
-
+	public function test_filter_can_remove_all_connectors() {
 		add_filter( 'wpai_featured_connectors', '__return_empty_array' );
 
 		$registry = new WP_Connector_Registry();
@@ -132,8 +129,17 @@ class Featured_ConnectorsTest extends WP_UnitTestCase {
 
 		$this->assertFalse( $registry->is_registered( 'ai_gateway' ), 'Filter can remove all connectors.' );
 		$this->assertFalse( $registry->is_registered( 'mistral' ), 'Filter can remove all connectors.' );
+	}
 
-		remove_all_filters( 'wpai_featured_connectors' );
+	/**
+	 * Tests the wpai_featured_connectors filter: it can add a connector while
+	 * invalid entries are skipped, and a non-array result features nothing.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_featured_connectors_filter() {
+		$this->setExpectedIncorrectUsage( Featured_Connectors::class . '::get_featured_connectors' );
+
 		add_filter(
 			'wpai_featured_connectors',
 			static function ( array $connectors ): array {

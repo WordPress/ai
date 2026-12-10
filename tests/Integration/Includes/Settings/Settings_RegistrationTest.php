@@ -186,6 +186,7 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 			'mixed-case settings write'  => array( 'POST', '/wp/v2/Settings', true ),
 			'route with settings prefix' => array( 'POST', '/wp/v2/settings-extra', false ),
 			'settings read'              => array( 'GET', '/wp/v2/settings', false ),
+			'non-settings route'         => array( 'POST', '/wp/v2/posts', false ),
 		);
 	}
 }

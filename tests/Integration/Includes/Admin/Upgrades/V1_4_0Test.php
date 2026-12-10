@@ -107,18 +107,37 @@ class V1_4_0Test extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Data provider for test_run_disables_features_when_not_globally_enabled.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @return array<string, array{0: bool}>
+	 */
+	public function data_not_globally_enabled(): array {
+		return array(
+			'global option saved as false' => array( true ),
+			'global option never saved'    => array( false ),
+		);
+	}
+
+	/**
 	 * Tests that individually enabled features are turned off when AI was
 	 * globally disabled or the global option was never saved (the toggle
 	 * defaulted to off), while options that are not feature toggles are left
 	 * alone.
 	 *
-	 * Both states reach the same falsy `get_option()` check; the saved state is
-	 * used so the deletion assertion has a row to remove.
+	 * @dataProvider data_not_globally_enabled
 	 *
 	 * @since 1.4.0
+	 *
+	 * @param bool $save_global Whether the global option is saved as false, rather than never saved.
 	 */
-	public function test_run_disables_features_when_not_globally_enabled(): void {
-		update_option( self::GLOBAL_OPTION, false );
+	public function test_run_disables_features_when_not_globally_enabled( bool $save_global ): void {
+		if ( $save_global ) {
+			update_option( self::GLOBAL_OPTION, false );
+		} else {
+			delete_option( self::GLOBAL_OPTION );
+		}
 		update_option( self::TITLE_OPTION, true );
 		update_option( self::EXCERPT_OPTION, true );
 		update_option( 'wpai_feature_title-generation_custom', '1' );

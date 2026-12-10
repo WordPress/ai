@@ -67,6 +67,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 			'long digit run dropped'                 => array( array( $term( 'order status 483920123', 10 ) ), array(), array() ),
 			'formatted phone number dropped'         => array( array( $term( 'call 123-123-1234', 10 ) ), array(), array() ),
 			'ssn dropped'                            => array( array( $term( 'ssn 123-45-6789', 10 ) ), array(), array() ),
+			'hyphenated card number dropped'         => array( array( $term( 'card 4111-1111-1111-1111', 10 ) ), array(), array() ),
 			'spaced card number dropped'             => array( array( $term( 'card 4111 1111 1111 1111', 10 ) ), array(), array() ),
 			'parenthesized phone number dropped'     => array( array( $term( '(123) 123.1234', 10 ) ), array(), array() ),
 			'short numbers kept'                     => array( array( $term( 'top 10 houseplants 2026', 10 ) ), array(), array( $pattern( 'top 10 houseplants 2026', 10 ) ) ),
