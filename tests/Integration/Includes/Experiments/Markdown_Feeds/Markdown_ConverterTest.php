@@ -33,9 +33,10 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that inline and block HTML converts to the expected Markdown syntax.
+	 * Tests that inline and block HTML converts to the expected Markdown syntax, that empty input
+	 * produces empty output, and that malformed HTML falls back to stripped text.
 	 */
-	public function test_converts_inline_and_block_html(): void {
+	public function test_converts_html_and_handles_empty_and_malformed_input(): void {
 		$this->assertStringContainsString( '## Section Title', $this->converter->convert( '<h2>Section Title</h2>' ), 'Headings convert to ATX headings.' );
 
 		// Bold and emphasis syntax verified against upstream spec fixtures.
@@ -65,17 +66,11 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 			$this->converter->convert( "<pre><code class=\"language-php\">echo 'hi';</code></pre>" ),
 			'Code blocks survive conversion.'
 		);
-	}
 
-	/**
-	 * Tests that empty input produces empty output, and that malformed HTML falls back to stripped text.
-	 *
-	 * The renderer aborts on incomplete HTML and returns '', so the converter must fall back to stripped text.
-	 */
-	public function test_empty_and_malformed_input(): void {
 		$this->assertSame( '', $this->converter->convert( '' ), 'Empty input returns an empty string.' );
 		$this->assertSame( '', $this->converter->convert( "   \n  " ), 'Whitespace-only input returns an empty string.' );
 
+		// The renderer aborts on incomplete HTML and returns '', so the converter must fall back to stripped text.
 		$markdown = $this->converter->convert( '<p>Hello world</p><div class="unterminated' );
 
 		$this->assertNotSame( '', $markdown, 'Malformed HTML does not produce empty output.' );

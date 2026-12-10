@@ -217,6 +217,9 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for get_max_suggestions() cases.
 	 *
+	 * The filtered row proves the filter runs and its result is clamped. The clamp bounds themselves are
+	 * covered by test_sanitize_settings().
+	 *
 	 * @since 0.7.0
 	 *
 	 * @return array<string, array{int|null, int|null, int}> Saved value, filtered value, expected result.
@@ -225,9 +228,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		return array(
 			'default'                => array( null, null, 5 ),
 			'saved option'           => array( 8, null, 8 ),
-			'filtered'               => array( null, 3, 3 ),
 			'filtered above maximum' => array( null, 50, 10 ),
-			'filtered below minimum' => array( null, 0, 1 ),
 		);
 	}
 

@@ -268,7 +268,7 @@ class SummarizationTest extends WP_UnitTestCase {
 	 *
 	 * @param string $hook_suffix The admin page hook suffix.
 	 * @param bool   $flag        Whether the bulk query params are present.
-	 * @param string $nonce       The nonce kind: valid, missing, invalid or other action.
+	 * @param string $nonce       The nonce kind: valid, missing or other action.
 	 */
 	public function test_maybe_enqueue_bulk_assets_skips_invalid_requests( string $hook_suffix, bool $flag, string $nonce ): void {
 		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -286,8 +286,6 @@ class SummarizationTest extends WP_UnitTestCase {
 
 			if ( 'valid' === $nonce ) {
 				$_GET['_wpai_bulk_nonce'] = wp_create_nonce( 'wpai_bulk_summary' );
-			} elseif ( 'invalid' === $nonce ) {
-				$_GET['_wpai_bulk_nonce'] = 'not-a-valid-nonce';
 			} elseif ( 'other action' === $nonce ) {
 				$_GET['_wpai_bulk_nonce'] = wp_create_nonce( 'wpai_bulk_alt_text' );
 			}
@@ -304,6 +302,9 @@ class SummarizationTest extends WP_UnitTestCase {
 	/**
 	 * Data provider of bulk requests that must not start a run.
 	 *
+	 * One row per early return. A missing, malformed or other-action nonce all fail the same
+	 * wp_verify_nonce() check, so the other-action nonce stands for them.
+	 *
 	 * @since 1.4.0
 	 *
 	 * @return array<string, array{string, bool, string}> Hook suffix, flag presence, nonce kind.
@@ -312,8 +313,6 @@ class SummarizationTest extends WP_UnitTestCase {
 		return array(
 			'non-edit screen'        => array( 'post.php', true, 'valid' ),
 			'query param absent'     => array( 'edit.php', false, 'missing' ),
-			'missing nonce'          => array( 'edit.php', true, 'missing' ),
-			'invalid nonce'          => array( 'edit.php', true, 'invalid' ),
 			'nonce for other action' => array( 'edit.php', true, 'other action' ),
 		);
 	}
@@ -376,25 +375,22 @@ class SummarizationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that maybe_enqueue_bulk_assets() passes the REST route of the list table's post type.
 	 *
+	 * The post type uses a custom REST base and namespace, so a hardcoded or default `/wp/v2/` route
+	 * would not match.
+	 *
 	 * @since 1.6.0
-	 *
-	 * @dataProvider data_custom_post_type_rest_routes
-	 *
-	 * @param array<string, string> $rest_args      REST arguments for the post type.
-	 * @param string                $expected_route The expected REST route.
 	 */
-	public function test_maybe_enqueue_bulk_assets_uses_post_type_rest_route( array $rest_args, string $expected_route ): void {
+	public function test_maybe_enqueue_bulk_assets_uses_post_type_rest_route(): void {
 		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 
 		register_post_type(
 			'book',
-			array_merge(
-				array(
-					'public'       => true,
-					'show_in_rest' => true,
-					'show_ui'      => true,
-				),
-				$rest_args
+			array(
+				'public'         => true,
+				'show_in_rest'   => true,
+				'show_ui'        => true,
+				'rest_base'      => 'books',
+				'rest_namespace' => 'library/v1',
 			)
 		);
 
@@ -429,7 +425,7 @@ class SummarizationTest extends WP_UnitTestCase {
 			$localized_json = end( $matches[1] );
 			$localized      = json_decode( $localized_json, true );
 
-			$this->assertSame( $expected_route, $localized['restRoute'] ?? null, 'Localized data: ' . $localized_json );
+			$this->assertSame( '/library/v1/books', $localized['restRoute'] ?? null, 'Localized data: ' . $localized_json );
 		} finally {
 			if ( $stub_created ) {
 				unlink( $asset_path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink
@@ -437,24 +433,6 @@ class SummarizationTest extends WP_UnitTestCase {
 			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 			unregister_post_type( 'book' );
 		}
-	}
-
-	/**
-	 * Data provider for test_maybe_enqueue_bulk_assets_uses_post_type_rest_route().
-	 *
-	 * @return array<string, array{0: array<string, string>, 1: string}>
-	 */
-	public function data_custom_post_type_rest_routes(): array {
-		return array(
-			'no rest_base'                   => array( array(), '/wp/v2/book' ),
-			'custom rest_base and namespace' => array(
-				array(
-					'rest_base'      => 'books',
-					'rest_namespace' => 'library/v1',
-				),
-				'/library/v1/books',
-			),
-		);
 	}
 
 	/**

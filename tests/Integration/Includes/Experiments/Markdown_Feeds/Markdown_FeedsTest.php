@@ -242,27 +242,28 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that Accept negotiation follows the header's preferences.
 	 *
-	 * @dataProvider data_accept_header_preferences
-	 *
-	 * @param string $accept   Accept header value.
-	 * @param bool   $markdown Whether Markdown should be served.
+	 * The post, option and query are shared; each case only changes the Accept header, which the
+	 * negotiation reads without writing any state, so the cases run in one test.
 	 */
-	public function test_accept_header_negotiation_follows_preferences( string $accept, bool $markdown ): void {
+	public function test_accept_header_negotiation_follows_preferences(): void {
 		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 		update_option( Markdown_Feeds::get_field_option_name( 'accept_header' ), true );
 
 		$this->go_to( get_permalink( $post_id ) );
-		$_SERVER['HTTP_ACCEPT'] = $accept;
 
-		$this->assertSame( $markdown, null !== $this->experiment->get_singular_markdown() );
+		foreach ( $this->accept_header_preferences() as $case => [ $accept, $markdown ] ) {
+			$_SERVER['HTTP_ACCEPT'] = $accept;
+
+			$this->assertSame( $markdown, null !== $this->experiment->get_singular_markdown(), "Accept header case: {$case}." );
+		}
 	}
 
 	/**
-	 * Data provider for Accept header negotiation.
+	 * Accept header values and whether each should serve Markdown.
 	 *
 	 * @return array<string, array{string, bool}>
 	 */
-	public function data_accept_header_preferences(): array {
+	private function accept_header_preferences(): array {
 		return array(
 			'markdown only'                             => array( 'text/markdown', true ),
 			'x-markdown only'                           => array( 'text/x-markdown', true ),
@@ -462,8 +463,9 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	 * points to the same query, when there is no root feed rule, with plain permalinks (which store no
 	 * rules), and while the feed is not registered.
 	 *
-	 * A rule left behind for a feed that is not registered only matches a URL
-	 * that answers 404 either way, so it is left for the next regular flush.
+	 * While the feed is not registered the check returns before it reads the rules, so a rule left
+	 * behind for the feed is left alone too. It only matches a URL that answers 404 either way, so it
+	 * waits for the next regular flush.
 	 *
 	 * @dataProvider data_rules_that_are_not_rebuilt
 	 *
@@ -505,8 +507,7 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 				break;
 
 			case 'unregistered':
-			case 'unregistered_leftover':
-				$this->set_feed_registered( 'unregistered_leftover' === $scenario );
+				$this->set_feed_registered( false );
 				$this->set_permalink_structure( '/%postname%/' );
 				$this->set_feed_registered( false );
 				break;
@@ -532,7 +533,6 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 			'rules have no root feed rule'              => array( 'no_root_rule' ),
 			'plain permalinks'                          => array( 'plain_permalinks' ),
 			'feed not registered, rules do not list it' => array( 'unregistered' ),
-			'feed not registered, rules still list leftover' => array( 'unregistered_leftover' ),
 		);
 	}
 

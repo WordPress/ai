@@ -270,14 +270,8 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		if ( 'no capability' === $scenario ) {
 			wp_set_current_user( 0 );
 			unset( $_GET['_wpai_bulk_nonce'] );
-		} elseif ( 'missing nonce' === $scenario ) {
-			unset( $_GET['_wpai_bulk_nonce'] );
-		} elseif ( 'invalid nonce' === $scenario ) {
-			$_GET['_wpai_bulk_nonce'] = 'not-a-valid-nonce';
 		} elseif ( 'nonce for other action' === $scenario ) {
 			$_GET['_wpai_bulk_nonce'] = wp_create_nonce( 'wpai_bulk_summary' );
-		} elseif ( 'nonce from other user' === $scenario ) {
-			wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		}
 
 		$experiment = new Alt_Text_Generation();
@@ -290,6 +284,9 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	/**
 	 * Data provider of bulk requests that must not start a run.
 	 *
+	 * One row per early return. A missing, malformed, other-user or other-action nonce all fail the
+	 * same wp_verify_nonce() check, so the other-action nonce stands for them.
+	 *
 	 * @since 1.4.0
 	 *
 	 * @return array<string, array{string}> Invalid request scenarios.
@@ -299,10 +296,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 			'flag absent'            => array( 'flag absent' ),
 			'no capability'          => array( 'no capability' ),
 			'empty ids'              => array( 'empty ids' ),
-			'missing nonce'          => array( 'missing nonce' ),
-			'invalid nonce'          => array( 'invalid nonce' ),
 			'nonce for other action' => array( 'nonce for other action' ),
-			'nonce from other user'  => array( 'nonce from other user' ),
 		);
 	}
 

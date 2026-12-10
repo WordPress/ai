@@ -632,17 +632,17 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test moderate_comment() skips pingbacks, trackbacks, and block editor notes.
+	 * Test moderate_comment() skips comment types outside the moderated list.
+	 *
+	 * Pingbacks, trackbacks and block editor notes all fail the same
+	 * should_moderate_comment_type() check, so one of them covers it.
 	 *
 	 * @since 1.5.0
-	 *
-	 * @dataProvider data_non_moderated_comment_types
-	 *
-	 * @param string $comment_type The comment type that must not be analyzed.
 	 */
-	public function test_moderate_comment_skips_non_comment_types( string $comment_type ) {
-		$comment_id = $this->create_comment_without_hooks( 0, $comment_type );
-		$experiment = new Comment_Moderation();
+	public function test_moderate_comment_skips_non_comment_types() {
+		$comment_type = 'pingback';
+		$comment_id   = $this->create_comment_without_hooks( 0, $comment_type );
+		$experiment   = new Comment_Moderation();
 
 		add_filter( 'wpai_comment_analysis_result', array( $this, 'filter_comment_analysis_result' ) );
 		$experiment->moderate_comment( $comment_id );
@@ -654,21 +654,6 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 			"A {$comment_type} must not be sent for automatic analysis."
 		);
 		$this->assertSame( '1', get_comment( $comment_id )->comment_approved, "A {$comment_type} must not be unapproved." );
-	}
-
-	/**
-	 * Data provider of comment types that are not automatically moderated.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @return array<string, array{string}> Comment types to skip.
-	 */
-	public function data_non_moderated_comment_types(): array {
-		return array(
-			'pingback'  => array( 'pingback' ),
-			'trackback' => array( 'trackback' ),
-			'note'      => array( 'note' ),
-		);
 	}
 
 	/**

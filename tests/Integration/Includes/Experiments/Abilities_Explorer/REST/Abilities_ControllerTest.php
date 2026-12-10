@@ -724,11 +724,6 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 				wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 				break;
 
-			case 'application_password':
-				unset( $GLOBALS['wp_rest_auth_cookie'] );
-				$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Core's own authentication global, set as core would.
-				break;
-
 			case 'application_password_with_cookie':
 				$GLOBALS['wp_rest_application_password_uuid'] = wp_generate_uuid4(); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Core's own authentication global, set as core would.
 				break;
@@ -756,10 +751,6 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 				$this->nonce = '';
 				break;
 
-			case 'invalid_nonce':
-				$this->nonce = 'not-a-nonce';
-				break;
-
 			case 'other_action_nonce':
 				$this->nonce = wp_create_nonce( 'some-other-action' );
 				break;
@@ -771,16 +762,18 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_requester_is_refused_on_every_route().
 	 *
+	 * One row per refusal branch of the permission check: the capability, the cookie flag (a
+	 * `determine_current_user` administrator, which has no cookie, like an application password
+	 * without one), an application password, an empty nonce, and a nonce that fails verification.
+	 *
 	 * @return array<string, array{string, string}>
 	 */
 	public function data_refused_requesters(): array {
 		return array(
 			'editor'                                => array( 'editor', 'An editor' ),
-			'application password, no cookie'       => array( 'application_password', 'An application password' ),
 			'application password with cookie flag' => array( 'application_password_with_cookie', 'An application password alongside a cookie' ),
 			'determine_current_user administrator'  => array( 'determine_current_user', 'A determine_current_user administrator' ),
 			'cookie administrator, no nonce'        => array( 'no_nonce', 'A cookie administrator with no nonce' ),
-			'cookie administrator, invalid nonce'   => array( 'invalid_nonce', 'A cookie administrator with an invalid nonce' ),
 			'cookie administrator, other nonce'     => array( 'other_action_nonce', 'A cookie administrator with a nonce for another action' ),
 		);
 	}

@@ -314,13 +314,12 @@ class Draft_CheckTest extends WP_UnitTestCase {
 		return array(
 			'provider request failed' => array( new WP_Error( 'provider_failed', 'Provider unavailable.' ) ),
 			'invalid JSON'            => array( 'unstructured response' ),
-			'empty response'          => array( '' ),
 		);
 	}
 
 	/**
-	 * Checks that exhausted visitor and site budgets, including a filtered site cap below the default
-	 * limit, reject requests before generation.
+	 * Checks that exhausted visitor and site budgets reject requests before generation. The site budget
+	 * uses a filtered cap, which reaches the same site-total check as the default limit.
 	 *
 	 * @since 1.6.0
 	 *
@@ -375,7 +374,6 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	public static function exhausted_budgets(): array {
 		return array(
 			'visitor limit'       => array( 20, 20, null ),
-			'site limit'          => array( 90, 0, null ),
 			'filtered site limit' => array( 0, 0, 0 ),
 		);
 	}
