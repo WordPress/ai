@@ -94,10 +94,13 @@ test.describe( 'Settings import/export', () => {
 		page,
 	} ) => {
 		await visitSettingsPage( admin );
-		await openSettingsMenu( page );
+		const settingsMenu = await openSettingsMenu( page );
 
 		const downloadPromise = page.waitForEvent( 'download' );
-		await page.getByRole( 'menuitem', { name: 'Export settings' } ).click();
+		// Clicking also checks the item is visible and enabled in the Settings group.
+		await settingsMenu
+			.getByRole( 'menuitem', { name: 'Export settings' } )
+			.click();
 		const download = await downloadPromise;
 
 		expect( download.suggestedFilename() ).toBe(
