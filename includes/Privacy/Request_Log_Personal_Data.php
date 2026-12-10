@@ -39,7 +39,7 @@ class Request_Log_Personal_Data {
 	public const EXPORT_PER_PAGE = 100;
 
 	/**
-	 * Rows erased per page.
+	 * Rows anonymized per page.
 	 *
 	 * @since x.x.x
 	 */
@@ -178,12 +178,12 @@ class Request_Log_Personal_Data {
 	}
 
 	/**
-	 * Erases the request logs recorded for the user with the given email address.
+	 * Anonymizes the request logs recorded for the user with the given email address.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param string $email_address The email address of the data subject.
-	 * @param int    $page          The page of the erasure, starting at 1. Unused, since erased rows no longer match.
+	 * @param int    $page          The page of the erasure, starting at 1. Unused, since anonymized rows no longer match.
 	 * @return array{items_removed: bool, items_retained: bool, messages: list<string>, done: bool}|\WP_Error Erasure result, or an error if the logs could not be changed.
 	 */
 	public function erase( $email_address, $page = 1 ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
@@ -201,10 +201,10 @@ class Request_Log_Personal_Data {
 		}
 
 		// A failed query is returned as an error, so core reports the request as failed instead of done.
-		$deleted = $this->repository->delete_by_user( $user_id, self::ERASE_PER_PAGE );
+		$anonymized = $this->repository->anonymize_by_user( $user_id, self::ERASE_PER_PAGE );
 
-		if ( is_wp_error( $deleted ) ) {
-			return $deleted;
+		if ( is_wp_error( $anonymized ) ) {
+			return $anonymized;
 		}
 
 		$remaining = $this->repository->count_by_user( $user_id );
@@ -213,7 +213,7 @@ class Request_Log_Personal_Data {
 			return $remaining;
 		}
 
-		$result['items_removed'] = $deleted > 0;
+		$result['items_removed'] = $anonymized > 0;
 		$result['done']          = 0 === $remaining;
 
 		return $result;

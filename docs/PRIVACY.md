@@ -47,7 +47,7 @@ When the AI Request Logging experiment is enabled, each AI request is stored in 
 
 - the date, operation, provider, model, status, duration and token counts;
 - any error message, and a JSON `context` with technical details of the request;
-- `user_id`, the logged-in user who made the request (`0` when no user was logged in);
+- `user_id`, the logged-in user who made the request (`0` when no user was logged in, `NULL` once the row has been anonymized by the eraser);
 - `request_preview` and `response_preview`, up to 1,200 characters each of the prompt and the response.
 
 Because prompts can contain comments, post content and author names, the previews can contain personal data about people other than the user who made the request.
@@ -63,13 +63,14 @@ The plugin registers an exporter and an eraser named "AI Request Logs" for Tools
 - Both are registered whenever the log table exists, even if the logging experiment is now disabled, because rows recorded earlier may still be there.
 - The email address in the request is matched to a user account, and rows are found by that account's `user_id`.
 - The exporter returns 100 rows per page, oldest first. Each item has the date (UTC), operation, provider, model, status, token counts, error message (if any), and the request and response previews.
-- The eraser deletes the matching rows in batches of up to 1,000 per page and clears the log caches. It reports `items_removed`, `items_retained`, `messages` and `done` as core expects.
+- The eraser anonymizes the matching rows rather than deleting them, in batches of up to 1,000 per page. It sets `user_id` to `NULL` and clears `context`, `request_preview` and `response_preview`. The date, operation, provider, model, status, duration, token counts and any error message are kept, so site-wide usage and token totals stay accurate. It reports `items_removed`, `items_retained`, `messages` and `done` as core expects.
+- This follows core, which treats posts and other content a user created as owned by the site and anonymizes comments on erasure instead of deleting them. Administrators who want the rows gone can still delete logs from Tools → AI Request Logs.
 - If a database query fails, the exporter or eraser returns a `WP_Error`, so core reports the request as failed instead of marking it done.
 - An email address that matches no account returns no data, and nothing is removed.
 
 ### Rows that cannot be matched
 
-Rows recorded with no logged-in user have `user_id` `0` and cannot be matched to an email address. The most common case is Comment Moderation checking a guest comment. These rows are not exported or erased by the privacy tools. They are removed when an administrator deletes them from Tools → AI Request Logs, or when they reach the retention period; both need the logging experiment to be enabled. A guest's name and comment text can still appear in the previews of rows like these, and in rows linked to a moderator who used Suggest Reply on that comment.
+Rows recorded with no logged-in user have `user_id` `0` and cannot be matched to an email address. The most common case is Comment Moderation checking a guest comment. These rows are not exported or anonymized by the privacy tools. They are removed when an administrator deletes them from Tools → AI Request Logs, or when they reach the retention period; both need the logging experiment to be enabled. A guest's name and comment text can still appear in the previews of rows like these, and in rows linked to a moderator who used Suggest Reply on that comment.
 
 ## Data stored with posts and comments
 

@@ -488,52 +488,54 @@ class AI_Request_Log_Repository {
 	}
 
 	/**
-	 * Deletes the log rows recorded for a user, in batches.
+	 * Anonymizes the log rows recorded for a user, in batches.
+	 *
+	 * Clears the user ID, context and previews, and keeps token usage and the other aggregate fields.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param int $user_id  The user ID.
-	 * @param int $max_rows Maximum number of rows to delete, or 0 for no limit.
-	 * @return int|\WP_Error Number of rows deleted, or an error if a query failed.
+	 * @param int $max_rows Maximum number of rows to anonymize, or 0 for no limit.
+	 * @return int|\WP_Error Number of rows anonymized, or an error if a query failed.
 	 */
-	public function delete_by_user( int $user_id, int $max_rows = 0 ) {
+	public function anonymize_by_user( int $user_id, int $max_rows = 0 ) {
 		if ( $user_id <= 0 ) {
 			return 0;
 		}
 
 		global $wpdb;
 
-		$table_name    = $this->schema->get_table_name();
-		$total_deleted = 0;
-		$error         = null;
+		$table_name       = $this->schema->get_table_name();
+		$total_anonymized = 0;
+		$error            = null;
 
 		do {
 			$batch_size = self::DELETE_BATCH_SIZE;
 			if ( $max_rows > 0 ) {
-				$batch_size = min( $batch_size, $max_rows - $total_deleted );
+				$batch_size = min( $batch_size, $max_rows - $total_anonymized );
 			}
 
-			$deleted = $wpdb->query(
+			$anonymized = $wpdb->query(
 				$wpdb->prepare(
-					"DELETE FROM {$table_name} WHERE user_id = %d LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					"UPDATE {$table_name} SET user_id = NULL, context = NULL, request_preview = NULL, response_preview = NULL WHERE user_id = %d LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 					$user_id,
 					$batch_size
 				)
 			);
 
-			if ( false === $deleted ) {
+			if ( false === $anonymized ) {
 				$error = $this->get_query_error();
 				break;
 			}
 
-			$total_deleted += (int) $deleted;
-		} while ( (int) $deleted >= $batch_size && ( $max_rows <= 0 || $total_deleted < $max_rows ) );
+			$total_anonymized += (int) $anonymized;
+		} while ( (int) $anonymized >= $batch_size && ( $max_rows <= 0 || $total_anonymized < $max_rows ) );
 
-		if ( $total_deleted > 0 ) {
-			$this->invalidate_caches();
+		if ( $total_anonymized > 0 ) {
+			$this->invalidate_filter_cache();
 		}
 
-		return $error ?? $total_deleted;
+		return $error ?? $total_anonymized;
 	}
 
 	/**

@@ -20,7 +20,7 @@ use WordPress\AI\Privacy\Request_Log_Personal_Data;
  * @covers \WordPress\AI\Privacy\Request_Log_Personal_Data
  * @covers \WordPress\AI\Logging\AI_Request_Log_Repository::get_by_user
  * @covers \WordPress\AI\Logging\AI_Request_Log_Repository::count_by_user
- * @covers \WordPress\AI\Logging\AI_Request_Log_Repository::delete_by_user
+ * @covers \WordPress\AI\Logging\AI_Request_Log_Repository::anonymize_by_user
  */
 class Request_Log_Personal_DataTest extends WP_UnitTestCase {
 
@@ -249,11 +249,11 @@ class Request_Log_Personal_DataTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the eraser removes only the requesting user's rows.
+	 * Tests that the eraser anonymizes only the requesting user's rows and keeps them.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_erase_removes_only_requesting_users_rows(): void {
+	public function test_erase_anonymizes_only_requesting_users_rows(): void {
 		$user_a = self::factory()->user->create( array( 'user_email' => 'a@example.com' ) );
 		$user_b = self::factory()->user->create( array( 'user_email' => 'b@example.com' ) );
 
@@ -277,14 +277,65 @@ class Request_Log_Personal_DataTest extends WP_UnitTestCase {
 		$this->assertSame( 3, $this->repository->count_by_user( $user_b ) );
 
 		global $wpdb;
-		$table  = $this->schema->get_table_name();
-		$guests = (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE user_id = 0" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$this->assertSame( 2, $guests, 'Rows without a user should be left alone.' );
+		$table = $this->schema->get_table_name();
 
-		// A second pass finds nothing left to remove.
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$this->assertSame( 9, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ), 'Rows should be kept.' );
+		$this->assertSame( 2, (int) $wpdb->get_var( "SELECT COUNT(*) FROM {$table} WHERE user_id = 0" ), 'Rows without a user should be left alone.' );
+
+		$anonymized = $wpdb->get_results( "SELECT * FROM {$table} WHERE user_id IS NULL", ARRAY_A );
+		$untouched  = $wpdb->get_col( "SELECT request_preview FROM {$table} WHERE user_id IS NOT NULL" );
+		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$this->assertCount( 4, $anonymized );
+
+		foreach ( $anonymized as $row ) {
+			$this->assertNull( $row['context'] );
+			$this->assertNull( $row['request_preview'] );
+			$this->assertNull( $row['response_preview'] );
+			$this->assertSame( '10', $row['tokens_input'] );
+			$this->assertSame( '5', $row['tokens_output'] );
+			$this->assertSame( '15', $row['tokens_total'] );
+			$this->assertSame( 'openai:completions', $row['operation'] );
+			$this->assertSame( 'openai', $row['provider'] );
+			$this->assertSame( 'gpt-4o', $row['model'] );
+			$this->assertSame( 'success', $row['status'] );
+			$this->assertNotEmpty( $row['timestamp'] );
+		}
+
+		$this->assertCount( 5, $untouched );
+		foreach ( $untouched as $preview ) {
+			$this->assertStringStartsNotWith( 'user-a', (string) $preview );
+			$this->assertNotEmpty( $preview );
+		}
+
+		// A second pass finds nothing left to anonymize.
 		$again = $this->personal_data->erase( 'a@example.com', 1 );
 		$this->assertFalse( $again['items_removed'] );
 		$this->assertTrue( $again['done'] );
+	}
+
+	/**
+	 * Tests that erasure keeps the site-wide request and token totals.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_erase_keeps_usage_totals(): void {
+		$user_a = self::factory()->user->create( array( 'user_email' => 'a@example.com' ) );
+		$user_b = self::factory()->user->create( array( 'user_email' => 'b@example.com' ) );
+
+		$this->insert_logs( $user_a, 4, 'user-a' );
+		$this->insert_logs( $user_b, 3, 'user-b' );
+
+		$before = $this->repository->get_summary( 'all', true );
+
+		$this->personal_data->erase( 'a@example.com', 1 );
+
+		$after = $this->repository->get_summary( 'all', true );
+
+		$this->assertSame( 7, $before['total_requests'] );
+		$this->assertSame( 105, $before['total_tokens'] );
+		$this->assertSame( $before, $after );
 	}
 
 	/**
@@ -350,17 +401,17 @@ class Request_Log_Personal_DataTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that delete_by_user respects the row limit.
+	 * Tests that anonymize_by_user respects the row limit.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_delete_by_user_respects_max_rows(): void {
+	public function test_anonymize_by_user_respects_max_rows(): void {
 		$user_a = self::factory()->user->create();
 		$this->insert_logs( $user_a, 5, 'user-a' );
 
-		$this->assertSame( 3, $this->repository->delete_by_user( $user_a, 3 ) );
+		$this->assertSame( 3, $this->repository->anonymize_by_user( $user_a, 3 ) );
 		$this->assertSame( 2, $this->repository->count_by_user( $user_a ) );
-		$this->assertSame( 2, $this->repository->delete_by_user( $user_a ) );
+		$this->assertSame( 2, $this->repository->anonymize_by_user( $user_a ) );
 		$this->assertSame( 0, $this->repository->count_by_user( $user_a ) );
 	}
 
@@ -382,15 +433,15 @@ class Request_Log_Personal_DataTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a failed delete makes the erasure fail and leaves the rows in place.
+	 * Tests that a failed update makes the erasure fail and leaves the rows unchanged.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_erase_returns_error_when_delete_fails(): void {
+	public function test_erase_returns_error_when_update_fails(): void {
 		$user_a = self::factory()->user->create( array( 'user_email' => 'a@example.com' ) );
 		$this->insert_logs( $user_a, 2, 'user-a' );
 
-		$this->fail_queries_matching( '/^DELETE FROM \\S*wpai_request_logs WHERE user_id/' );
+		$this->fail_queries_matching( '/^UPDATE \\S*wpai_request_logs SET user_id = NULL/' );
 
 		$erase = $this->personal_data->erase( 'a@example.com', 1 );
 
