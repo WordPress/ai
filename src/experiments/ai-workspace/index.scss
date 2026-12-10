@@ -482,10 +482,6 @@ body.ai-workspace-frame {
 	> * + * {
 		margin-block-start: var(--wpds-dimension-gap-md);
 	}
-
-	> p + p {
-		margin-block-start: var(--wpds-dimension-gap-sm);
-	}
 }
 
 // One line of code; the collapsed height is a whole number of these.
