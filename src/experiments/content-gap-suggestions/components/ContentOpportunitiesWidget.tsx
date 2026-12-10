@@ -202,7 +202,7 @@ export default function ContentOpportunitiesWidget(): JSX.Element {
 						: __(
 								'No content opportunities found right now. Check back after more traffic data is available.',
 								'ai'
-						  ) }
+							) }
 				</p>
 			) }
 

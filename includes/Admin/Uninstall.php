@@ -13,12 +13,15 @@ namespace WordPress\AI\Admin;
 use WordPress\AI\Embeddings\Embedding_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Queue_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Worker;
+use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
+use WordPress\AI\Experiments\AI_Workspace\Proposal_Writer;
 use WordPress\AI\Experiments\C2pa_Monitor\C2pa_Monitor;
 use WordPress\AI\Experiments\C2pa_Monitor\Sidecar_Writer;
 use WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation;
 use WordPress\AI\Experiments\Key_Encryption\Secrets_Bridge;
 use WordPress\AI\Experiments\Text_To_Speech\Job_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
+use WordPress\AI\Onboarding\Onboarding;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -130,6 +133,7 @@ final class Uninstall {
 		self::delete_c2pa_sidecars();
 		self::delete_tts_temp_files();
 		self::delete_transients();
+		self::delete_workspace_chats();
 		self::clear_scheduled_events();
 
 		return true;
@@ -273,17 +277,25 @@ final class Uninstall {
 	private static function delete_meta(): void {
 		global $wpdb;
 
-		// User meta: connector approval notice dismissal flag.
-		$user_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-			$wpdb->prepare(
-				"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s",
-				self::CONNECTOR_APPROVAL_NOTICE_META
-			)
+		// User meta: connector approval notice dismissal flag, and the Get
+		// started guide's hidden flag, which is kept under this site's own key.
+		$user_meta_keys = array(
+			self::CONNECTOR_APPROVAL_NOTICE_META,
+			Onboarding::get_hidden_meta_key(),
 		);
 
-		/** @var list<string> $user_ids */
-		foreach ( $user_ids as $user_id ) {
-			delete_user_meta( (int) $user_id, self::CONNECTOR_APPROVAL_NOTICE_META );
+		foreach ( $user_meta_keys as $user_meta_key ) {
+			$user_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+				$wpdb->prepare(
+					"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s",
+					$user_meta_key
+				)
+			);
+
+			/** @var list<string> $user_ids */
+			foreach ( $user_ids as $user_id ) {
+				delete_user_meta( (int) $user_id, $user_meta_key );
+			}
 		}
 
 		// Post meta: the C2PA Monitor scan record and the sort helper key it
@@ -296,6 +308,10 @@ final class Uninstall {
 		foreach ( Job_Manager::META_KEYS as $meta_key ) {
 			delete_post_meta_by_key( $meta_key );
 		}
+
+		// Post meta: the AI Workspace token marking a draft or template created by an approved
+		// proposal, which only stops that approval writing twice. The posts themselves stay.
+		delete_post_meta_by_key( Proposal_Writer::IDEMPOTENCY_META );
 
 		// Comment Moderation analysis results and status.
 		$comment_meta_keys = array(
@@ -409,6 +425,7 @@ final class Uninstall {
 	 * @since 1.3.0
 	 */
 	private static function delete_transients(): void {
+		// Includes AI Workspace proposals, which can hold unwritten draft bodies.
 		$prefix = '_transient_';
 
 		foreach ( self::get_option_names_by_prefix( $prefix . 'wpai_' ) as $option_name ) {
@@ -427,6 +444,15 @@ final class Uninstall {
 		foreach ( self::get_option_names_by_prefix( $site_prefix . 'wpai_' ) as $option_name ) {
 			delete_site_transient( substr( $option_name, strlen( $site_prefix ) ) );
 		}
+	}
+
+	/**
+	 * Deletes every AI Workspace chat on the current site.
+	 *
+	 * @since 1.6.0
+	 */
+	private static function delete_workspace_chats(): void {
+		Conversation_Store::delete_all_chats();
 	}
 
 	/**

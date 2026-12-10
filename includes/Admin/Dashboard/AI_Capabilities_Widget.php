@@ -143,7 +143,6 @@ class AI_Capabilities_Widget {
 			try {
 				$provider_class = $registry->getProviderClassName( $provider_id );
 
-				/** @var \WordPress\AiClient\Providers\Contracts\ProviderInterface $provider_class */
 				$metadata     = $provider_class::metadata();
 				$model_dir    = $provider_class::modelMetadataDirectory();
 				$models       = $model_dir->listModelMetadata();

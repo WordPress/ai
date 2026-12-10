@@ -43,7 +43,7 @@ const EDIT_SCREEN_ALT_TEXT_SELECTOR = '#attachment_alt';
  * Closed media modals can stay in the DOM, so the lookup is limited to the
  * button's own modal.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @param button The Generate button.
  * @return The alt text field, or null if none is found.
@@ -57,7 +57,7 @@ function getAltTextField(
 		? modal.querySelector< HTMLTextAreaElement >( MODAL_ALT_TEXT_SELECTOR )
 		: document.querySelector< HTMLTextAreaElement >(
 				EDIT_SCREEN_ALT_TEXT_SELECTOR
-		  );
+			);
 }
 
 /**
@@ -159,7 +159,7 @@ class AltTextMediaControls {
 				? __(
 						'Image identified as decorative. Alt text cleared.',
 						'ai'
-				  )
+					)
 				: __( 'Alt text generated and applied.', 'ai' );
 
 			this.setStatus( message );
@@ -227,7 +227,7 @@ if ( window.aiAltTextGenerationMediaData?.enabled ) {
 			event.target instanceof Element
 				? event.target.closest< HTMLButtonElement >(
 						GENERATE_BUTTON_SELECTOR
-				  )
+					)
 				: null;
 
 		if ( button ) {

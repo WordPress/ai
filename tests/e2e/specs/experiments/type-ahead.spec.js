@@ -9,6 +9,7 @@ const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
 const {
 	disableExperiment,
 	enableExperiment,
+	openListView,
 } = require( '../../utils/helpers' );
 
 test.describe( 'Type-ahead Text Experiment', () => {
@@ -107,6 +108,33 @@ test.describe( 'Type-ahead Text Experiment', () => {
 				.getByRole( 'dialog', { name: 'Keyboard shortcuts' } )
 				.getByText( 'Ask for a type-ahead suggestion.' )
 		).toBeVisible();
+	} );
+
+	test( 'Can request a suggestion while List View is open', async ( {
+		admin,
+		editor,
+		page,
+		pageUtils,
+	} ) => {
+		await enableExperiment( admin, page, 'Type-ahead Text' );
+		await admin.createNewPost();
+		await editor.insertBlock( {
+			name: 'core/paragraph',
+			attributes: { content: 'This paragraph needs more text.' },
+		} );
+
+		// List View rows have the same `data-block` attribute as the blocks.
+		await openListView( page );
+
+		await editor.canvas
+			.getByRole( 'document', { name: 'Block: Paragraph' } )
+			.click( { position: { x: 5, y: 5 } } );
+
+		await pageUtils.pressKeys( 'access+g' );
+
+		await expect( editor.canvas.getByRole( 'status' ) ).toHaveText(
+			/This is a test suggestion\./
+		);
 	} );
 
 	test( 'Sends one request for a paragraph nested in other blocks', async ( {

@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Content boxes are returned as offsets into the original buffer, not copied.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @phpstan-type Jumbf_Box array{type: string, offset: int, length: int}
  * @phpstan-type Jumbf_Superbox array{uuid: string, label: string|null, boxes: list<Jumbf_Box>, children: list<mixed>}
@@ -62,7 +62,7 @@ class Jumbf_Reader {
 	/**
 	 * Parses $bytes, which must start with the root `jumb` superbox.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $bytes Raw JUMBF manifest store bytes.
 	 * @return array<string, mixed> Root superbox node.
@@ -85,7 +85,7 @@ class Jumbf_Reader {
 	/**
 	 * Parses the payload of a `jumb` superbox spanning [$start, $end).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $start Offset of the first child box.
 	 * @param int $end   Offset just past the superbox.
@@ -130,7 +130,7 @@ class Jumbf_Reader {
 	/**
 	 * Parses the type UUID and label of a `jumd` description box payload.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $start Offset of the description payload.
 	 * @param int $end   Offset just past the description box.
@@ -170,7 +170,7 @@ class Jumbf_Reader {
 	/**
 	 * Reads the box header at $offset, bounded by its parent's $end.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $offset Offset of the box header.
 	 * @param int $end    Offset just past the parent box.
@@ -221,7 +221,7 @@ class Jumbf_Reader {
 	/**
 	 * Reads a big-endian unsigned 32-bit integer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $bytes  Buffer.
 	 * @param int    $offset Offset of the integer.

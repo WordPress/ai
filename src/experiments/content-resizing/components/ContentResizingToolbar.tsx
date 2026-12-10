@@ -162,7 +162,7 @@ export default function ContentResizingToolbar( {
 						: __(
 								'An error occurred while resizing content.',
 								'ai'
-						  );
+							);
 				noticesDispatch.createErrorNotice( message, {
 					id: NOTICE_ID,
 					isDismissible: true,

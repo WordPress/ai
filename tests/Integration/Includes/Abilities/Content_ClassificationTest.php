@@ -91,7 +91,6 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
-		remove_all_filters( 'wpai_content_classification_content' );
 		remove_all_filters( 'wpai_content_classification_suggestions' );
 		remove_all_filters( 'wpai_content_classification_min_confidence' );
 		remove_all_filters( 'wpai_content_classification_available_terms' );
@@ -774,7 +773,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Test that parse_suggestions() matches existing terms and drops case variants under both strategies.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_strategies
 	 *
@@ -806,7 +805,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Test that parse_suggestions() drops case variants of a new term.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_parse_suggestions_dedupes_case_variants_of_new_term() {
 		$reflection = new \ReflectionClass( $this->ability );

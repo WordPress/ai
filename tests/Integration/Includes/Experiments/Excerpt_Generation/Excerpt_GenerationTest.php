@@ -134,7 +134,7 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	 * the excerpt with the Entity Fields API (WordPress 7.2+), and enqueues
 	 * the stylesheet of the excerpt field's summary only then.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_enqueue_assets_localizes_entity_fields_api(): void {
 		set_current_screen( 'post' );
@@ -155,7 +155,7 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	 * types supporting excerpts to the plugin's script module, and keeps the
 	 * field's summary in charge of empty excerpts (WordPress 7.2+).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_update_excerpt_field_hands_the_excerpt_field_to_the_script_module(): void {
 		if ( ! function_exists( 'wp_update_entity_fields' ) ) {
@@ -189,5 +189,37 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( 'panel', $excerpt_layout['type'] ?? null );
 		$this->assertFalse( $excerpt_layout['showPlaceholderIfEmpty'] ?? null );
+	}
+
+	/**
+	 * Tests that the excerpt summary stays in charge of empty excerpts when
+	 * the view configuration is read before the entity fields, as the REST
+	 * API does (WordPress 7.2+).
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_view_config_keeps_the_excerpt_summary_before_the_entity_fields_are_read(): void {
+		if ( ! function_exists( 'wp_update_entity_fields' ) ) {
+			$this->markTestSkipped( 'The Entity Fields API needs WordPress 7.2.' );
+		}
+
+		// Starts from entity fields nothing has read yet.
+		$instance = new \ReflectionProperty( \WP_Entity_Fields_Registry::class, 'instance' );
+		$instance->setAccessible( true );
+		$instance->setValue( null, null );
+
+		$layouts = array();
+		foreach ( array( 'post', 'wp_template' ) as $post_type ) {
+			foreach ( wp_get_entity_view_config( 'postType', $post_type )['form']['fields'] as $field ) {
+				if ( ! is_array( $field ) || 'excerpt' !== ( $field['id'] ?? null ) ) {
+					continue;
+				}
+				$layouts[ $post_type ] = $field['layout'] ?? array();
+			}
+		}
+
+		$this->assertFalse( $layouts['post']['showPlaceholderIfEmpty'] ?? null );
+		// Templates have no excerpt field for the script module to render.
+		$this->assertArrayNotHasKey( 'showPlaceholderIfEmpty', $layouts['wp_template'] ?? array() );
 	}
 }

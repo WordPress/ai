@@ -127,7 +127,8 @@ class Comment_AnalysisTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'properties', $schema );
 		$this->assertArrayHasKey( 'comment_id', $schema['properties'] );
 		$this->assertSame( 'integer', $schema['properties']['comment_id']['type'] );
-		$this->assertContains( 'comment_id', $schema['required'] );
+		$this->assertArrayHasKey( 'comment_text', $schema['properties'] );
+		$this->assertSame( 'string', $schema['properties']['comment_text']['type'] );
 	}
 
 	/**
@@ -177,6 +178,49 @@ class Comment_AnalysisTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'missing_comment_id', $result->get_error_code() );
+		$this->assertSame( array( 'status' => 400 ), $result->get_error_data() );
+	}
+
+	/**
+	 * Tests that execute_callback() succeeds with valid comment_text.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_execute_callback_with_comment_text() {
+		add_filter(
+			'wpai_comment_analysis_result',
+			static function () {
+				return array(
+					'toxicity_score' => 0.1,
+					'sentiment'      => 'positive',
+					'value_score'    => 0.8,
+				);
+			}
+		);
+
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$result = $method->invoke( $this->ability, array( 'comment_text' => 'Great post!' ) );
+
+		$this->assertIsArray( $result );
+		$this->assertNull( $result['comment_id'] );
+		$this->assertSame( 0.1, $result['toxicity_score'] );
+		$this->assertSame( 'positive', $result['sentiment'] );
+		$this->assertSame( 0.8, $result['value_score'] );
+	}
+
+	/**
+	 * Tests that analyze_comment_text() returns error when text is empty.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_analyze_comment_text_with_empty_text() {
+		$result = $this->ability->analyze_comment_text( '   ' );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'missing_comment_text', $result->get_error_code() );
 	}
 
 	/**
@@ -683,6 +727,52 @@ class Comment_AnalysisTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 1.0, $result['value_score'] );
+	}
+
+	/**
+	 * Test that get_prompt_builder() reads the developer-mode provider/model override
+	 * saved for the Comment Moderation feature.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_prompt_builder_reads_feature_developer_model_config() {
+		$option_name = 'wpai_feature_' . Comment_Moderation::get_id() . '_field_developer';
+		$was_read    = false;
+
+		$track_read = static function ( $pre ) use ( &$was_read ) {
+			$was_read = true;
+			return $pre;
+		};
+		add_filter( "pre_option_{$option_name}", $track_read );
+
+		$this->invoke_ability_method( 'get_prompt_builder', array( 'Some comment content.' ) );
+
+		remove_filter( "pre_option_{$option_name}", $track_read );
+
+		$this->assertTrue( $was_read, 'Comment analysis must honor the per-feature provider/model override.' );
+	}
+
+	/**
+	 * Test that get_prompt_builder() returns a WP_Error instead of a fatal error
+	 * when the saved provider is no longer registered.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_prompt_builder_returns_wp_error_when_saved_provider_is_unavailable() {
+		$option_name = 'wpai_feature_' . Comment_Moderation::get_id() . '_field_developer';
+		update_option(
+			$option_name,
+			array(
+				'provider' => 'deactivated-provider',
+				'model'    => 'some-model',
+			)
+		);
+
+		$result = $this->invoke_ability_method( 'get_prompt_builder', array( 'Some comment content.' ) );
+
+		delete_option( $option_name );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
 	}
 
 	/**

@@ -31,7 +31,7 @@ defined( 'ABSPATH' ) || exit;
  * not a literal "zero-result on-site search" report. See WordPress/ai#338
  * discussion: an on-site search log fallback was deliberately scoped out of v1.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 
@@ -54,7 +54,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 		 * Useful for tests and for sites that want to force-disable this
 		 * provider without deactivating Jetpack Stats entirely.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool $available Whether the provider is available.
 		 */
@@ -77,7 +77,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 			)
 		);
 
-		$response = $this->get_stats_client()->get_search_terms(
+		$response = $this->request_search_terms(
 			array(
 				'period'    => 'day',
 				'num'       => max( 1, absint( $args['days'] ) ),
@@ -96,65 +96,41 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	/**
 	 * Whether Jetpack is installed, connected, and has the Stats module active.
 	 *
-	 * @since x.x.x
+	 * @internal Protected so it can be stubbed by tests.
+	 *
+	 * @since 1.6.0
 	 *
 	 * @return bool True if Jetpack Stats can be queried.
 	 */
-	private function is_jetpack_stats_ready(): bool {
-		return $this->is_jetpack_loaded() && $this->is_jetpack_connected() && $this->is_stats_module_active();
+	protected function is_jetpack_stats_ready(): bool {
+		return class_exists( WPCOM_Stats::class )
+			&& class_exists( '\Jetpack' )
+			&& \Jetpack::is_connection_ready()
+			&& \Jetpack::is_module_active( 'stats' );
 	}
 
 	/**
-	 * Whether Jetpack and its Stats package are loaded.
+	 * Requests search terms from Jetpack Stats.
 	 *
-	 * Protected so tests can replace the Jetpack-dependent checks without
-	 * defining fake Jetpack classes, which PHP can't unload for later tests.
+	 * @internal Protected so it can be stubbed by tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
-	 * @return bool True if the Jetpack classes this provider uses exist.
+	 * @param array<string, mixed> $args Request args.
+	 * @return array<string, mixed>|\WP_Error Decoded response, or WP_Error if the request fails or Jetpack Stats isn't loaded.
 	 */
-	protected function is_jetpack_loaded(): bool {
-		return class_exists( WPCOM_Stats::class ) && class_exists( '\Jetpack' );
-	}
+	protected function request_search_terms( array $args ) {
+		if ( ! class_exists( WPCOM_Stats::class ) ) {
+			return $this->unavailable_error();
+		}
 
-	/**
-	 * Whether Jetpack is connected to WordPress.com.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return bool True if the connection is ready.
-	 */
-	protected function is_jetpack_connected(): bool {
-		return \Jetpack::is_connection_ready();
-	}
-
-	/**
-	 * Whether the Jetpack Stats module is active.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return bool True if the Stats module is active.
-	 */
-	protected function is_stats_module_active(): bool {
-		return \Jetpack::is_module_active( 'stats' );
-	}
-
-	/**
-	 * Returns the Jetpack Stats client.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return \Automattic\Jetpack\Stats\WPCOM_Stats The client. Declared `object` natively so tests can substitute a fake.
-	 */
-	protected function get_stats_client(): object {
-		return new WPCOM_Stats();
+		return ( new WPCOM_Stats() )->get_search_terms( $args );
 	}
 
 	/**
 	 * Builds the error returned when Jetpack Stats can't be queried.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WP_Error The error.
 	 */
@@ -173,7 +149,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	 * repeated terms.
 	 * Split out so the parsing can be tested with fixture data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $response Raw response from WPCOM_Stats.
 	 * @return array<int, array{term: string, count: int}> Normalized query terms.
@@ -230,7 +206,7 @@ class Jetpack_Stats_Provider implements Stats_Provider_Interface {
 	/**
 	 * Normalizes an API response (array or object) to a nested array.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $response Raw response.
 	 * @return array<mixed> The response as an array, or an empty array if it isn't structured data.

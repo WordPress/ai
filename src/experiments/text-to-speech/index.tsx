@@ -18,8 +18,7 @@ import './index.scss';
 import type { TextToSpeechData } from './types';
 
 const localized = ( window as any ).aiTextToSpeechData as
-	| TextToSpeechData
-	| undefined;
+	TextToSpeechData | undefined;
 
 /**
  * Plugin component that renders the Text to Speech panel in the editor sidebar.

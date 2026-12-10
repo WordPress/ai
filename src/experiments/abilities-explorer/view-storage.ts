@@ -288,7 +288,7 @@ export function restoreView(
 			? {
 					type: saved.type,
 					layout: mergeLayout( defaultLayout, saved.layout ),
-			  }
+				}
 			: {} ),
 		...( saved.sort ? { sort: saved.sort } : {} ),
 		...( saved.perPage > 0 ? { perPage: saved.perPage } : {} ),

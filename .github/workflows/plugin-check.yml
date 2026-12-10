@@ -46,6 +46,8 @@ jobs:
 
       - name: Install Composer dependencies
         uses: ramsey/composer-install@65e4f84970763564f46a70b8a54b90d033b3bdda # v4.0.0
+        with:
+          composer-options: '--no-dev'
 
       - name: Setup Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -59,18 +61,19 @@ jobs:
       - name: Build assets
         run: npm run build
 
+      # Run our checks on the built plugin, not the dev version.
+      - name: Build plugin package
+        run: |
+          npm run plugin-zip
+          unzip -q ai.zip -d "$RUNNER_TEMP/plugin-package"
+
       - name: Run plugin check
         uses: wordpress/plugin-check-action@10857da14b6c2246d15402b3e69f777edcf8c12e # v1.1.9
         with:
+          build-dir: ${{ runner.temp }}/plugin-package/ai
           wp-version: 'latest'
-          # Exclude file_type because of the dev files present in the repository.
-          exclude-checks: |
-            file_type
           ignore-codes: |
             plugin_header_unsupported_plugin_name
           exclude-directories: |
-            .github
             build
-            docs
-            tests
           ignore-warnings: true

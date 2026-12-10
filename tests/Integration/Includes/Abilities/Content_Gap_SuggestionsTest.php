@@ -16,7 +16,7 @@ use WordPress\AI\Stats\Stats_Provider_Interface;
 /**
  * Test experiment for Content_Gap_Suggestions Ability tests.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Test_Content_Gap_Suggestions_Experiment extends Abstract_Feature {
 	/**
@@ -39,7 +39,7 @@ class Test_Content_Gap_Suggestions_Experiment extends Abstract_Feature {
 	/**
 	 * Registers the experiment.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register(): void {
 		// No-op for testing.
@@ -47,9 +47,102 @@ class Test_Content_Gap_Suggestions_Experiment extends Abstract_Feature {
 }
 
 /**
+ * Stats provider whose only term is dropped by the Search_Term_Filter.
+ *
+ * @since 1.6.0
+ */
+class Test_Single_Term_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'test-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		// A single-occurrence term is dropped by the Search_Term_Filter.
+		return array(
+			array(
+				'term'  => 'one off query',
+				'count' => 1,
+			),
+		);
+	}
+}
+
+/**
+ * Stats provider that reports no terms.
+ *
+ * @since 1.6.0
+ */
+class Test_Empty_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'empty-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return array();
+	}
+}
+
+/**
+ * Stats provider whose queries fail.
+ *
+ * @since 1.6.0
+ */
+class Test_Failing_Stats_Provider implements Stats_Provider_Interface {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_id(): string {
+		return 'failing-provider';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function is_available(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function get_search_queries( array $args = array() ) {
+		return new WP_Error( 'upstream_failure', 'Upstream API failed.' );
+	}
+}
+
+/**
  * Content_Gap_Suggestions Ability test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
@@ -63,7 +156,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -81,7 +174,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
@@ -93,7 +186,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that guideline_categories() returns site and copy.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_guideline_categories_returns_site_and_copy(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -106,7 +199,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that input_schema() returns the expected structure.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_input_schema_returns_expected_structure(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -122,7 +215,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that output_schema() returns the expected structure.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_output_schema_returns_expected_structure(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -138,7 +231,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that meta() reports show_in_rest.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_meta_returns_expected_structure(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -156,7 +249,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	 * "Cannot find field" error at the `generation_config.response_schema`
 	 * level. This guards against reintroducing it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_suggestions_schema_omits_additional_properties(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -175,7 +268,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that suggestions_schema() returns the expected structure.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_suggestions_schema_returns_expected_structure(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -196,7 +289,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that permission_callback() denies users without manage_options.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_permission_callback_denies_without_manage_options(): void {
 		$subscriber = self::factory()->user->create( array( 'role' => 'subscriber' ) );
@@ -215,7 +308,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that permission_callback() allows users with manage_options.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_permission_callback_allows_with_manage_options(): void {
 		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
@@ -234,7 +327,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	 * No analytics plugin is installed in the test environment, so the
 	 * default registry state (no available provider) is exercised here.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_errors_without_stats_provider(): void {
 		add_filter( 'wpai_jetpack_stats_provider_available', '__return_false' );
@@ -253,32 +346,14 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	 * Test that execute_callback() returns an empty list when the available
 	 * provider has no query data that survives filtering.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_returns_empty_suggestions_when_no_patterns_survive(): void {
 		add_filter(
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'test-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							// A single-occurrence term is dropped by the Search_Term_Filter.
-							return array(
-								array(
-									'term'  => 'one off query',
-									'count' => 1,
-								),
-							);
-						}
-					},
+					Test_Single_Term_Stats_Provider::class,
 				);
 			}
 		);
@@ -296,26 +371,14 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() explains an empty result when the provider reports no terms.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_explains_when_provider_has_no_terms(): void {
 		add_filter(
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'empty-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							return array();
-						}
-					},
+					Test_Empty_Stats_Provider::class,
 				);
 			}
 		);
@@ -333,26 +396,14 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() surfaces a Stats_Provider_Interface error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_surfaces_stats_provider_error(): void {
 		add_filter(
 			'wpai_stats_providers',
 			static function () {
 				return array(
-					new class() implements Stats_Provider_Interface {
-						public function get_id(): string {
-							return 'failing-provider';
-						}
-
-						public function is_available(): bool {
-							return true;
-						}
-
-						public function get_search_queries( array $args = array() ) {
-							return new WP_Error( 'upstream_failure', 'Upstream API failed.' );
-						}
-					},
+					Test_Failing_Stats_Provider::class,
 				);
 			}
 		);
@@ -370,7 +421,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that parse_suggestions() parses valid JSON and sanitizes fields.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_parse_suggestions_with_valid_json(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -389,7 +440,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that parse_suggestions() returns a WP_Error for invalid JSON.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_parse_suggestions_with_invalid_json(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -405,7 +456,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that parse_suggestions() limits results.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_parse_suggestions_limits_results(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -439,7 +490,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that parse_suggestions() skips entries missing required fields.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_parse_suggestions_skips_incomplete_entries(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -467,7 +518,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that parse_suggestions() keeps percentages such as "%100" in the outline.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_parse_suggestions_keeps_percent_signs_in_outline(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -494,7 +545,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that parse_suggestions() skips entries whose title or outline is not a string.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_parse_suggestions_skips_non_string_fields(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -536,7 +587,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that generate_suggestions() returns a WP_Error without a configured AI provider.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_generate_suggestions_returns_error_without_ai(): void {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -560,7 +611,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that the prompt filter receives the aggregated patterns.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_generate_suggestions_passes_patterns_to_prompt_filter(): void {
 		$captured = null;
@@ -596,7 +647,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Test that the system instruction loads.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_system_instruction_is_loaded(): void {
 		$this->assertStringContainsString( 'editorial strategist', $this->ability->get_system_instruction() );

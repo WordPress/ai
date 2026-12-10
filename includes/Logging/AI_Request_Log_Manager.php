@@ -196,6 +196,17 @@ class AI_Request_Log_Manager {
 			}
 		}
 
+		/**
+		 * Filters whether request logs may include prompt and response content.
+		 *
+		 * @since 1.6.0
+		 *
+		 * @param bool $include_content Whether to include content. Default true.
+		 */
+		if ( ! apply_filters( 'wpai_request_log_include_content', true ) ) {
+			unset( $data['context']['input_preview'], $data['context']['output_preview'] );
+		}
+
 		return $this->repository->insert( $data );
 	}
 
@@ -204,14 +215,15 @@ class AI_Request_Log_Manager {
 	 *
 	 * `ai_client` covers generations made through the AI Client SDK. `mcp_tool`
 	 * and `ability` are for consumers that surface abilities themselves, such as
-	 * an MCP server or a direct ability invocation.
+	 * an MCP server or a direct ability invocation. `agent` is the AI Workspace agent.
 	 *
 	 * @since 1.3.0
+	 * @since 1.6.0 Added the `agent` type.
 	 *
 	 * @return list<string> Supported log types.
 	 */
 	public static function get_types(): array {
-		return array( 'ai_client', 'mcp_tool', 'ability' );
+		return array( 'ai_client', 'mcp_tool', 'ability', 'agent' );
 	}
 
 	/**
