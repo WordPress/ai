@@ -60,7 +60,7 @@ class Type_AheadTest extends WP_UnitTestCase {
 	 *
 	 * @since 1.1.0
 	 *
-	 * @var Type_Ahead
+	 * @var \WordPress\AI\Abilities\Type_Ahead\Type_Ahead
 	 */
 	private $ability;
 
@@ -72,7 +72,7 @@ class Type_AheadTest extends WP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
-		$experiment   = new Test_Type_Ahead_Experiment();
+		$experiment    = new Test_Type_Ahead_Experiment();
 		$this->ability = new Type_Ahead(
 			'ai/type-ahead',
 			array(
@@ -108,105 +108,54 @@ class Type_AheadTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that guideline_categories() returns site and copy.
+	 * Test the ability definition: guideline categories, schemas, suggestion schema, meta and system instruction.
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_guideline_categories_returns_site_and_copy(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'guideline_categories' );
-		$method->setAccessible( true );
+	public function test_ability_definition() {
+		$this->assertSame( array( 'site', 'copy' ), $this->get_method( 'guideline_categories' )->invoke( $this->ability ), 'Guideline categories should be site and copy' );
 
-		$this->assertSame(
-			array( 'site', 'copy' ),
-			$method->invoke( $this->ability )
-		);
-	}
-
-	/**
-	 * Tests input schema structure.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_input_schema_returns_expected_structure() {
 		$schema = $this->get_method( 'input_schema' )->invoke( $this->ability );
+		$this->assertIsArray( $schema, 'Input schema should be an array' );
+		$this->assertSame( 'object', $schema['type'], 'Input schema type should be object' );
+		$this->assertArrayHasKey( 'properties', $schema, 'Input schema should have properties' );
+		foreach ( array( 'block_content', 'preceding_text', 'following_text', 'surrounding_context', 'cursor_position', 'mode', 'max_words', 'manual_trigger' ) as $property ) {
+			$this->assertArrayHasKey( $property, $schema['properties'], "Input schema should have {$property}" );
+		}
+		$this->assertContains( 'block_content', $schema['required'], 'block_content should be required' );
 
-		$this->assertIsArray( $schema );
-		$this->assertSame( 'object', $schema['type'] );
-		$this->assertArrayHasKey( 'properties', $schema );
-		$this->assertArrayHasKey( 'block_content', $schema['properties'] );
-		$this->assertArrayHasKey( 'preceding_text', $schema['properties'] );
-		$this->assertArrayHasKey( 'following_text', $schema['properties'] );
-		$this->assertArrayHasKey( 'surrounding_context', $schema['properties'] );
-		$this->assertArrayHasKey( 'cursor_position', $schema['properties'] );
-		$this->assertArrayHasKey( 'mode', $schema['properties'] );
-		$this->assertArrayHasKey( 'max_words', $schema['properties'] );
-		$this->assertArrayHasKey( 'manual_trigger', $schema['properties'] );
-		$this->assertContains( 'block_content', $schema['required'] );
-	}
-
-	/**
-	 * Tests output schema structure.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_output_schema_returns_expected_structure() {
 		$schema = $this->get_method( 'output_schema' )->invoke( $this->ability );
+		$this->assertIsArray( $schema, 'Output schema should be an array' );
+		$this->assertSame( 'object', $schema['type'], 'Output schema type should be object' );
+		$this->assertArrayHasKey( 'properties', $schema, 'Output schema should have properties' );
+		foreach ( array( 'suggestion', 'confidence', 'cursor_position' ) as $property ) {
+			$this->assertArrayHasKey( $property, $schema['properties'], "Output schema should have {$property}" );
+		}
 
-		$this->assertIsArray( $schema );
-		$this->assertSame( 'object', $schema['type'] );
-		$this->assertArrayHasKey( 'properties', $schema );
-		$this->assertArrayHasKey( 'suggestion', $schema['properties'] );
-		$this->assertArrayHasKey( 'confidence', $schema['properties'] );
-		$this->assertArrayHasKey( 'cursor_position', $schema['properties'] );
-	}
-
-	/**
-	 * Tests meta schema.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_meta_returns_expected_structure() {
-		$meta = $this->get_method( 'meta' )->invoke( $this->ability );
-
-		$this->assertIsArray( $meta );
-		$this->assertArrayHasKey( 'show_in_rest', $meta );
-		$this->assertTrue( $meta['show_in_rest'] );
-	}
-
-	/**
-	 * Tests system instruction loading.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_get_system_instruction_returns_string() {
-		$instruction = $this->ability->get_system_instruction();
-		$this->assertIsString( $instruction );
-		$this->assertNotEmpty( $instruction );
-	}
-
-	/**
-	 * Tests private suggestion schema.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_suggestion_schema_returns_expected_structure() {
 		$schema = $this->get_method( 'suggestion_schema' )->invoke( $this->ability );
+		$this->assertSame( 'object', $schema['type'], 'Suggestion schema type should be object' );
+		$this->assertArrayHasKey( 'properties', $schema, 'Suggestion schema should have properties' );
+		$this->assertArrayHasKey( 'suggestion', $schema['properties'], 'Suggestion schema should have suggestion' );
+		$this->assertArrayHasKey( 'confidence', $schema['properties'], 'Suggestion schema should have confidence' );
+		$this->assertContains( 'suggestion', $schema['required'], 'suggestion should be required' );
+		$this->assertContains( 'confidence', $schema['required'], 'confidence should be required' );
 
-		$this->assertSame( 'object', $schema['type'] );
-		$this->assertArrayHasKey( 'properties', $schema );
-		$this->assertArrayHasKey( 'suggestion', $schema['properties'] );
-		$this->assertArrayHasKey( 'confidence', $schema['properties'] );
-		$this->assertContains( 'suggestion', $schema['required'] );
-		$this->assertContains( 'confidence', $schema['required'] );
+		$meta = $this->get_method( 'meta' )->invoke( $this->ability );
+		$this->assertIsArray( $meta, 'Meta should be an array' );
+		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
+		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
+
+		$instruction = $this->ability->get_system_instruction();
+		$this->assertIsString( $instruction, 'System instruction should be a string' );
+		$this->assertNotEmpty( $instruction, 'System instruction should not be empty' );
 	}
 
 	/**
-	 * Tests prompt context composition.
+	 * Test the prompt helpers: prepare_prompt_context(), truncate_text() and build_cache_key().
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_prepare_prompt_context_returns_expected_payload() {
+	public function test_prompt_helpers() {
 		$context = $this->get_method( 'prepare_prompt_context' )->invoke(
 			$this->ability,
 			'Block text',
@@ -219,107 +168,48 @@ class Type_AheadTest extends WP_UnitTestCase {
 			true
 		);
 
-		$this->assertSame( 'smart', $context['mode'] );
-		$this->assertSame( 20, $context['max_words'] );
-		$this->assertSame( 6, $context['cursor_position'] );
-		$this->assertSame( 'Block text', $context['block_content'] );
-		$this->assertTrue( $context['manual_trigger'] );
-	}
+		$this->assertSame( 'smart', $context['mode'], 'Context should carry the mode' );
+		$this->assertSame( 20, $context['max_words'], 'Context should carry max_words' );
+		$this->assertSame( 6, $context['cursor_position'], 'Context should carry the cursor position' );
+		$this->assertSame( 'Block text', $context['block_content'], 'Context should carry the block content' );
+		$this->assertTrue( $context['manual_trigger'], 'Context should carry manual_trigger' );
 
-	/**
-	 * Tests text truncation behavior.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_truncate_text_respects_context_limit() {
 		$long_text = str_repeat( 'a', 5500 );
 		$result    = $this->get_method( 'truncate_text' )->invoke( $this->ability, $long_text );
+		$this->assertSame( 5000, mb_strlen( $result ), 'truncate_text() should respect the context limit' );
+		$this->assertSame( mb_substr( $long_text, -5000 ), $result, 'truncate_text() should keep the end of the text' );
 
-		$this->assertSame( 5000, mb_strlen( $result ) );
-		$this->assertSame( mb_substr( $long_text, -5000 ), $result );
-	}
-
-	/**
-	 * Tests cache key generation changes by mode.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_build_cache_key_changes_when_mode_changes() {
 		$method = $this->get_method( 'build_cache_key' );
-
-		$key_a = $method->invoke( $this->ability, 'Text', 'Before', 'word', 20 );
-		$key_b = $method->invoke( $this->ability, 'Text', 'Before', 'smart', 20 );
-
-		$this->assertIsString( $key_a );
-		$this->assertIsString( $key_b );
-		$this->assertNotSame( $key_a, $key_b );
+		$key_a  = $method->invoke( $this->ability, 'Text', 'Before', 'word', 20 );
+		$key_b  = $method->invoke( $this->ability, 'Text', 'Before', 'smart', 20 );
+		$this->assertIsString( $key_a, 'Cache key should be a string' );
+		$this->assertIsString( $key_b, 'Cache key should be a string' );
+		$this->assertNotSame( $key_a, $key_b, 'Cache key should change when the mode changes' );
 	}
 
 	/**
-	 * Tests permission callback for edit_posts users.
+	 * Test permission_callback(): edit_posts without a post; with a post, edit_post, missing post and non-REST type.
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_permission_callback_with_edit_posts_capability() {
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
+	public function test_permission_callback() {
+		$method = $this->get_method( 'permission_callback' );
 
-		$result = $this->get_method( 'permission_callback' )->invoke( $this->ability, array() );
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
+		$result = $method->invoke( $this->ability, array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Subscriber should get WP_Error' );
+		$this->assertSame( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
 
-		$this->assertTrue( $result );
-	}
-
-	/**
-	 * Tests permission callback for users without edit_posts.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_permission_callback_without_edit_posts_capability() {
-		$user_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $this->get_method( 'permission_callback' )->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'insufficient_capabilities', $result->get_error_code() );
-	}
-
-	/**
-	 * Tests permission callback for valid post_id.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_permission_callback_returns_true_for_editor_with_valid_post() {
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertTrue( $method->invoke( $this->ability, array() ), 'Editor should be allowed without a post' );
 
 		$post_id = $this->factory->post->create( array( 'post_status' => 'publish' ) );
-		$result  = $this->get_method( 'permission_callback' )->invoke( $this->ability, array( 'post_id' => $post_id ) );
+		$this->assertTrue( $method->invoke( $this->ability, array( 'post_id' => $post_id ) ), 'Editor should be allowed for a valid post' );
 
-		$this->assertTrue( $result );
-	}
+		$result = $method->invoke( $this->ability, array( 'post_id' => 999999 ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Missing post should return WP_Error' );
+		$this->assertSame( 'post_not_found', $result->get_error_code(), 'Error code should be post_not_found' );
 
-	/**
-	 * Tests permission callback for missing post_id.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_permission_callback_returns_error_for_missing_post() {
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $this->get_method( 'permission_callback' )->invoke( $this->ability, array( 'post_id' => 999999 ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'post_not_found', $result->get_error_code() );
-	}
-
-	/**
-	 * Tests permission callback for non-REST post types.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_permission_callback_returns_false_for_non_rest_post_type() {
 		register_post_type(
 			'ai_tahead_private',
 			array(
@@ -327,83 +217,68 @@ class Type_AheadTest extends WP_UnitTestCase {
 				'show_in_rest' => false,
 			)
 		);
-
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
 		$post_id = $this->factory->post->create(
 			array(
 				'post_type'   => 'ai_tahead_private',
 				'post_status' => 'publish',
 			)
 		);
-
-		$result = $this->get_method( 'permission_callback' )->invoke( $this->ability, array( 'post_id' => $post_id ) );
-
+		$result  = $method->invoke( $this->ability, array( 'post_id' => $post_id ) );
 		unregister_post_type( 'ai_tahead_private' );
-
-		$this->assertFalse( $result );
+		$this->assertFalse( $result, 'Non-REST post type should be denied' );
 	}
 
 	/**
-	 * Tests execute_callback() returns cached value when present.
+	 * Test that execute_callback() returns a cached suggestion, including for empty block content.
+	 *
+	 * @dataProvider data_cached_suggestions
 	 *
 	 * @since 1.1.0
+	 *
+	 * @param string               $block_content Block content.
+	 * @param array<string, mixed> $cached        Cached suggestion.
 	 */
-	public function test_execute_callback_returns_cached_result() {
-		$key_method     = $this->get_method( 'build_cache_key' );
-		$execute_method = $this->get_method( 'execute_callback' );
-
-		$cache_key = $key_method->invoke( $this->ability, 'Hello world', '', 'smart', 20 );
-		$cached    = array(
-			'suggestion'      => ' next',
-			'confidence'      => 0.9,
-			'cursor_position' => 11,
-		);
+	public function test_execute_callback_returns_cached_result( string $block_content, array $cached ) {
+		$cache_key = $this->get_method( 'build_cache_key' )->invoke( $this->ability, $block_content, '', 'smart', 20 );
 
 		wp_cache_set( $cache_key, $cached, 'ai-type-ahead', 45 );
 
-		$result = $execute_method->invoke(
+		$result = $this->get_method( 'execute_callback' )->invoke(
 			$this->ability,
 			array(
-				'block_content' => 'Hello world',
+				'block_content' => $block_content,
 			)
 		);
 
 		wp_cache_delete( $cache_key, 'ai-type-ahead' );
 
-		$this->assertSame( $cached, $result );
+		$this->assertSame( $cached, $result, 'Cached suggestion should be returned' );
 	}
 
 	/**
-	 * Tests empty block content can still execute through cached path.
+	 * Data provider for test_execute_callback_returns_cached_result().
 	 *
-	 * @since 1.1.0
+	 * @return array<string, array{0: string, 1: array<string, mixed>}>
 	 */
-	public function test_execute_callback_allows_empty_block_content() {
-		$key_method     = $this->get_method( 'build_cache_key' );
-		$execute_method = $this->get_method( 'execute_callback' );
-
-		$cache_key = $key_method->invoke( $this->ability, '', '', 'smart', 20 );
-		$cached    = array(
-			'suggestion'      => 'Start here',
-			'confidence'      => 0.7,
-			'cursor_position' => 0,
+	public function data_cached_suggestions(): array {
+		return array(
+			'block content'       => array(
+				'Hello world',
+				array(
+					'suggestion'      => ' next',
+					'confidence'      => 0.9,
+					'cursor_position' => 11,
+				),
+			),
+			'empty block content' => array(
+				'',
+				array(
+					'suggestion'      => 'Start here',
+					'confidence'      => 0.7,
+					'cursor_position' => 0,
+				),
+			),
 		);
-
-		wp_cache_set( $cache_key, $cached, 'ai-type-ahead', 45 );
-
-		$result = $execute_method->invoke(
-			$this->ability,
-			array(
-				'block_content' => '',
-			)
-		);
-
-		wp_cache_delete( $cache_key, 'ai-type-ahead' );
-
-		$this->assertIsArray( $result );
-		$this->assertSame( $cached, $result );
 	}
 
 	/**

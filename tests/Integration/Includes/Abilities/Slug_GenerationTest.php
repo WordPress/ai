@@ -130,680 +130,26 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that input_schema() returns the expected schema structure.
-	 */
-	public function test_input_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'input_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
-		$this->assertIsArray( $schema, 'Input schema should be an array' );
-		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
-		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
-		$this->assertArrayHasKey( 'title', $schema['properties'], 'Schema should have title property' );
-		$this->assertArrayHasKey( 'content', $schema['properties'], 'Schema should have content property' );
-		$this->assertArrayHasKey( 'context', $schema['properties'], 'Schema should have context property' );
-		$this->assertArrayHasKey( 'number_of_suggestions', $schema['properties'], 'Schema should have number_of_suggestions property' );
-	}
-
-	/**
-	 * Test that output_schema() returns the expected schema structure.
-	 */
-	public function test_output_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'output_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
-		$this->assertIsArray( $schema, 'Output schema should be an array' );
-		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
-		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
-		$this->assertArrayHasKey( 'slugs', $schema['properties'], 'Schema should have slugs property' );
-		$this->assertEquals( 'array', $schema['properties']['slugs']['type'], 'slugs should be array type' );
-	}
-
-	/**
-	 * Test that meta() returns show_in_rest set to true.
-	 */
-	public function test_meta_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'meta' );
-		$method->setAccessible( true );
-
-		$meta = $method->invoke( $this->ability );
-
-		$this->assertIsArray( $meta, 'Meta should be an array' );
-		$this->assertTrue( $meta['show_in_rest'] ?? false, 'show_in_rest should be true' );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for logged out user.
-	 */
-	public function test_permission_callback_for_logged_out_user() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		wp_set_current_user( 0 );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that permission_callback() returns true for user with edit_posts capability.
-	 */
-	public function test_permission_callback_with_edit_posts_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertTrue( $result );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for user without edit_posts capability.
-	 */
-	public function test_permission_callback_without_edit_posts_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$user_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that permission_callback() returns true for valid post ID and edit_post capability.
-	 */
-	public function test_permission_callback_with_post_id_and_edit_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create(
-			array(
-				'post_content' => 'Test content',
-				'post_status'  => 'publish',
-			)
-		);
-
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array( 'context' => (string) $post_id ) );
-
-		$this->assertTrue( $result );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for invalid post ID.
-	 */
-	public function test_permission_callback_with_nonexistent_post_id() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array( 'context' => '99999' ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'post_not_found', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that execute_callback() returns error when neither title nor content is provided.
-	 */
-	public function test_execute_callback_without_title_or_content() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'insufficient_data', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that execute_callback() returns error when post ID context points to non-existent post.
-	 */
-	public function test_execute_callback_with_invalid_post_id() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability, array( 'context' => '99999' ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'post_not_found', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that execute_callback() sanitizes the model's suggestions into valid slugs.
-	 */
-	public function test_execute_callback_sanitizes_suggestions_into_slugs() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$this->testable_ability->mock_response = array( '  my-first-slug  ', '"My Second Slug!"', 'third_slug', 'fourth-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'title'                 => 'How to create WordPress plugins',
-				'content'               => 'Detailed guide about plugin creation.',
-				'number_of_suggestions' => 3,
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertArrayHasKey( 'slugs', $result );
-		$this->assertCount( 3, $result['slugs'] );
-		$this->assertSame(
-			array( 'my-first-slug', 'my-second-slug', 'third-slug' ),
-			$result['slugs']
-		);
-	}
-
-	/**
-	 * Test that execute_callback() returns no_results WP_Error when prompt output is empty or invalid.
-	 */
-	public function test_execute_callback_handles_empty_or_error_results() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Case 1: generate_slugs returns no suggestions.
-		$this->testable_ability->mock_response = array();
-		$result                                = $method->invoke(
-			$this->testable_ability,
-			array( 'title' => 'Test title' )
-		);
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'no_results', $result->get_error_code() );
-
-		// Case 2: generate_slugs returns a WP_Error instance directly.
-		$expected_error                        = new WP_Error( 'test_error', 'Test error message' );
-		$this->testable_ability->mock_response = $expected_error;
-		$result                                = $method->invoke(
-			$this->testable_ability,
-			array( 'title' => 'Test title' )
-		);
-		$this->assertSame( $expected_error, $result );
-	}
-
-	/**
-	 * Test that execute_callback() uses post content and title when a valid post ID is passed.
-	 */
-	public function test_execute_callback_with_valid_post_id() {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create(
-			array(
-				'post_title'   => 'Sample Article',
-				'post_content' => 'Sample content body text.',
-			)
-		);
-
-		$this->testable_ability->mock_response = array( 'sample-article' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'context' => (string) $post_id,
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( array( 'sample-article' ), $result['slugs'] );
-		$this->assertStringContainsString( 'Sample Article', $this->testable_ability->last_prompt );
-	}
-
-	/**
-	 * Test that get_system_instruction() returns the system instruction with default 3 suggestions count.
-	 */
-	public function test_get_system_instruction_defaults_to_3_suggestions(): void {
-		$system_instruction = $this->ability->get_system_instruction();
-
-		$this->assertIsString( $system_instruction );
-		$this->assertStringContainsString( 'Return exactly 3 suggestions in the "slugs" array', $system_instruction );
-	}
-
-	/**
-	 * Test that get_system_instruction() formats custom number_of_suggestions correctly.
-	 */
-	public function test_get_system_instruction_with_custom_number_of_suggestions(): void {
-		$system_instruction = $this->ability->get_system_instruction( null, array( 'number_of_suggestions' => 5 ) );
-
-		$this->assertIsString( $system_instruction );
-		$this->assertStringContainsString( 'Return exactly 5 suggestions in the "slugs" array', $system_instruction );
-	}
-
-	/**
-	 * Test that system-instruction.php exits when accessed directly without ABSPATH defined.
-	 */
-	public function test_system_instruction_direct_access_exits(): void {
-		$file   = TESTS_REPO_ROOT_DIR . '/includes/Abilities/Slug_Generation/system-instruction.php';
-		$output = shell_exec( sprintf( '%s %s 2>&1', escapeshellarg( PHP_BINARY ), escapeshellarg( $file ) ) );
-
-		$this->assertEmpty( trim( (string) $output ) );
-	}
-
-	/**
-	 * Test that execute_callback() overrides post title when explicit title is passed with numeric context post ID.
-	 */
-	public function test_execute_callback_overrides_title_with_valid_post_id(): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create(
-			array(
-				'post_title'   => 'Original Article Title',
-				'post_content' => 'Original article content body.',
-			)
-		);
-
-		$this->testable_ability->mock_response = array( 'overridden-title-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'context' => (string) $post_id,
-				'title'   => 'Custom Overridden Title',
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( array( 'overridden-title-slug' ), $result['slugs'] );
-		$this->assertStringContainsString( '<title>Custom Overridden Title</title>', $this->testable_ability->last_prompt );
-		$this->assertStringNotContainsString( 'Original Article Title', $this->testable_ability->last_prompt );
-	}
-
-	/**
-	 * Test that execute_callback() overrides post content when explicit content is passed with numeric context post ID.
-	 */
-	public function test_execute_callback_overrides_content_with_valid_post_id(): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create(
-			array(
-				'post_title'   => 'Original Article Title',
-				'post_content' => 'Original article content body.',
-			)
-		);
-
-		$this->testable_ability->mock_response = array( 'overridden-content-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'context' => (string) $post_id,
-				'content' => 'Custom Overridden Content Body',
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( array( 'overridden-content-slug' ), $result['slugs'] );
-		$this->assertStringContainsString( '<content>Custom Overridden Content Body</content>', $this->testable_ability->last_prompt );
-		$this->assertStringNotContainsString( 'Original article content body.', $this->testable_ability->last_prompt );
-	}
-
-	/**
-	 * Test that execute_callback() formats array context with newlines into additional-context tag.
-	 */
-	public function test_execute_callback_with_array_context(): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$this->testable_ability->mock_response = array( 'array-context-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'title'   => 'Array Context Article',
-				'context' => array( 'Context line 1', 'Context line 2' ),
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( array( 'array-context-slug' ), $result['slugs'] );
-		$this->assertStringContainsString( "<additional-context>Context line 1\nContext line 2</additional-context>", $this->testable_ability->last_prompt );
-	}
-
-	/**
-	 * Test that execute_callback() formats associative array context as Key: Value lines.
-	 */
-	public function test_execute_callback_with_associative_array_context(): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$this->testable_ability->mock_response = array( 'assoc-context-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'title'   => 'Assoc Context Article',
-				'context' => array(
-					'post_type'  => 'post',
-					'categories' => array( 'Tech', 'AI' ),
-				),
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( array( 'assoc-context-slug' ), $result['slugs'] );
-		$this->assertStringContainsString( "<additional-context>post_type: post\ncategories: Tech, AI</additional-context>", $this->testable_ability->last_prompt );
-	}
-
-	/**
-	 * Test that execute_callback() uses wp_unique_post_slug to avoid collisions with existing posts.
-	 */
-	public function test_execute_callback_generates_unique_slug_avoiding_collisions(): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create an existing post with the slug 'existing-slug'.
-		$this->factory->post->create(
-			array(
-				'post_name'   => 'existing-slug',
-				'post_status' => 'publish',
-			)
-		);
-
-		// Create a second post to generate a slug for.
-		$target_post_id = $this->factory->post->create(
-			array(
-				'post_name'   => 'new-post',
-				'post_status' => 'publish',
-			)
-		);
-
-		$this->testable_ability->mock_response = array( 'existing-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'context' => (string) $target_post_id,
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( array( 'existing-slug-2' ), $result['slugs'] );
-	}
-
-	/**
-	 * Test that execute_callback() avoids collisions for draft posts.
+	 * Invokes a protected or private method on an ability instance.
 	 *
-	 * `wp_unique_post_slug()` short-circuits for draft, pending, and auto-draft posts, which is
-	 * the state a post is in while it is being edited in the block editor. The ability maps those
-	 * statuses to `publish` so suggestions are still checked against existing content.
+	 * @param object $ability Ability instance.
+	 * @param string $name    Method name.
+	 * @param mixed  ...$args Method arguments.
+	 * @return mixed Method return value.
+	 */
+	private function invoke_on( $ability, string $name, ...$args ) {
+		$method = ( new \ReflectionClass( $ability ) )->getMethod( $name );
+		$method->setAccessible( true );
+
+		return $method->invoke( $ability, ...$args );
+	}
+
+	/**
+	 * Hooks a mocked prompt builder that returns the given text.
 	 *
-	 * @dataProvider data_unpublished_post_statuses
-	 *
-	 * @param string $post_status The unpublished post status to test.
+	 * @param string $response Raw model response.
 	 */
-	public function test_execute_callback_generates_unique_slug_for_unpublished_posts( string $post_status ): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create an existing published post occupying the slug.
-		$this->factory->post->create(
-			array(
-				'post_name'   => 'existing-slug',
-				'post_status' => 'publish',
-			)
-		);
-
-		// The post being edited is not published yet.
-		$target_post_id = $this->factory->post->create(
-			array(
-				'post_name'   => 'new-post',
-				'post_status' => $post_status,
-			)
-		);
-
-		$this->testable_ability->mock_response = array( 'existing-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'context' => (string) $target_post_id,
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame(
-			array( 'existing-slug-2' ),
-			$result['slugs'],
-			sprintf( 'Slug collisions should be resolved for %s posts.', $post_status )
-		);
-	}
-
-	/**
-	 * Data provider of unpublished post statuses that wp_unique_post_slug() short-circuits on.
-	 *
-	 * @return array<string, array{string}> The post statuses to test.
-	 */
-	public function data_unpublished_post_statuses(): array {
-		return array(
-			'draft'      => array( 'draft' ),
-			'pending'    => array( 'pending' ),
-			'auto-draft' => array( 'auto-draft' ),
-		);
-	}
-
-	/**
-	 * Test that execute_callback() does not uniquify slugs when no post is in context.
-	 *
-	 * Without a post there is no post type or parent to resolve uniqueness against, so the
-	 * sanitized suggestion is returned as-is rather than being checked against the `post` type.
-	 */
-	public function test_execute_callback_does_not_uniquify_without_a_post(): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$this->factory->post->create(
-			array(
-				'post_name'   => 'existing-slug',
-				'post_status' => 'publish',
-			)
-		);
-
-		$this->testable_ability->mock_response = array( 'existing-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array( 'title' => 'Some standalone title' )
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame( array( 'existing-slug' ), $result['slugs'] );
-	}
-
-	/**
-	 * Test that repeated suggestions from the model do not reduce the number of results.
-	 */
-	public function test_execute_callback_dedupes_repeated_model_output(): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// The model repeats the first suggestion, in two different but equivalent forms.
-		$this->testable_ability->mock_response = array( 'first-slug', 'First Slug', 'second-slug', 'third-slug' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'title'                 => 'Duplicate output test',
-				'number_of_suggestions' => 3,
-			)
-		);
-
-		$this->assertIsArray( $result );
-		$this->assertSame(
-			array( 'first-slug', 'second-slug', 'third-slug' ),
-			$result['slugs'],
-			'Repeated model output should be collapsed without shrinking the result set.'
-		);
-	}
-
-	/**
-	 * Test that execute_callback() returns no_results WP_Error when generated response produces no valid slugs after sanitization.
-	 */
-	public function test_execute_callback_returns_no_results_when_sanitization_yields_empty_slugs(): void {
-		$reflection = new \ReflectionClass( $this->testable_ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$this->testable_ability->mock_response = array( '   ', '""', '!@#$%^&*()' );
-
-		$result = $method->invoke(
-			$this->testable_ability,
-			array(
-				'title' => 'Unsanitizable Output Test',
-			)
-		);
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'no_results', $result->get_error_code() );
-		$this->assertEquals( 'No slug suggestion was generated.', $result->get_error_message() );
-	}
-
-	/**
-	 * Test that permission_callback() returns error when post ID is provided but current user cannot edit the post.
-	 */
-	public function test_permission_callback_with_post_id_without_edit_capability(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create(
-			array(
-				'post_title'  => 'Protected Post',
-				'post_status' => 'publish',
-			)
-		);
-
-		$user_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array( 'context' => (string) $post_id ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
-		$this->assertEquals( 'You do not have permission to generate slugs for this post.', $result->get_error_message() );
-	}
-
-	/**
-	 * Test that permission_callback() returns false when get_post_type() returns false or empty.
-	 */
-	public function test_permission_callback_returns_false_when_post_type_is_false(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create();
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$this->setExpectedIncorrectUsage( 'map_meta_cap' );
-
-		global $wpdb;
-		$wpdb->update( $wpdb->posts, array( 'post_type' => '' ), array( 'ID' => $post_id ) );
-		clean_post_cache( $post_id );
-
-		$result = $method->invoke( $this->ability, array( 'context' => (string) $post_id ) );
-
-		$this->assertFalse( $result );
-	}
-
-	/**
-	 * Test that permission_callback() returns false when post type has show_in_rest set to false.
-	 */
-	public function test_permission_callback_with_post_type_without_show_in_rest(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		register_post_type(
-			'test_no_rest_slug',
-			array(
-				'public'       => true,
-				'show_in_rest' => false,
-			)
-		);
-
-		$post_id = $this->factory->post->create(
-			array(
-				'post_type'   => 'test_no_rest_slug',
-				'post_status' => 'publish',
-			)
-		);
-
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array( 'context' => (string) $post_id ) );
-
-		unregister_post_type( 'test_no_rest_slug' );
-
-		$this->assertFalse( $result );
-	}
-
-	/**
-	 * Test that generate_slugs() returns WP_Error when prompt builder or provider validation fails.
-	 */
-	public function test_generate_slugs_returns_error_when_prompt_builder_fails(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_slugs' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability, '<title>Test Prompt</title>', 'context', 3 );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals(
-			'Slug generation failed. Please ensure you have a connected provider that supports text generation.',
-			$result->get_error_message()
-		);
-	}
-
-	/**
-	 * Test that generate_slugs() decodes the structured JSON response into a list of slugs.
-	 */
-	public function test_generate_slugs_and_get_prompt_builder_success(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_slugs' );
-		$method->setAccessible( true );
-
+	private function mock_prompt_builder( string $response ): void {
 		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
 			->disableOriginalConstructor()
 			->addMethods( array( 'is_supported_for_text_generation', 'generate_text' ) )
@@ -814,43 +160,6 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 
 		$mock_builder->expects( $this->once() )
 			->method( 'generate_text' )
-			->willReturn( '{"slugs":["generated-slug-1","generated-slug-2"]}' );
-
-		add_filter(
-			'wpai_slug_generation_prompt_builder',
-			static function () use ( $mock_builder ) {
-				return $mock_builder;
-			}
-		);
-
-		$result = $method->invoke( $this->ability, '<title>Test Prompt</title>', '', 2 );
-
-		remove_all_filters( 'wpai_slug_generation_prompt_builder' );
-
-		$this->assertSame( array( 'generated-slug-1', 'generated-slug-2' ), $result );
-	}
-
-	/**
-	 * Test that generate_slugs() returns an error when the model response is not valid JSON.
-	 *
-	 * @dataProvider data_unparseable_responses
-	 *
-	 * @param string $response The raw model response.
-	 */
-	public function test_generate_slugs_returns_error_for_unparseable_response( string $response ): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_slugs' );
-		$method->setAccessible( true );
-
-		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
-			->disableOriginalConstructor()
-			->addMethods( array( 'is_supported_for_text_generation', 'generate_text' ) )
-			->getMock();
-
-		$mock_builder->method( 'is_supported_for_text_generation' )
-			->willReturn( true );
-
-		$mock_builder->method( 'generate_text' )
 			->willReturn( $response );
 
 		add_filter(
@@ -859,76 +168,402 @@ class Slug_GenerationTest extends WP_UnitTestCase {
 				return $mock_builder;
 			}
 		);
-
-		$result = $method->invoke( $this->ability, '<title>Test Prompt</title>', '', 3 );
-
-		remove_all_filters( 'wpai_slug_generation_prompt_builder' );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'invalid_response', $result->get_error_code() );
 	}
 
 	/**
-	 * Data provider of model responses that cannot be parsed as slug suggestions.
+	 * Test the ability definition: schemas, meta, system instruction, the JSON slugs schema, and the guarded instruction file.
+	 */
+	public function test_ability_definition() {
+		$schema = $this->invoke_on( $this->ability, 'input_schema' );
+		$this->assertIsArray( $schema, 'Input schema should be an array' );
+		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
+		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
+		foreach ( array( 'title', 'content', 'context', 'number_of_suggestions' ) as $property ) {
+			$this->assertArrayHasKey( $property, $schema['properties'], "Schema should have {$property} property" );
+		}
+
+		$schema = $this->invoke_on( $this->ability, 'output_schema' );
+		$this->assertIsArray( $schema, 'Output schema should be an array' );
+		$this->assertEquals( 'object', $schema['type'], 'Output schema type should be object' );
+		$this->assertArrayHasKey( 'properties', $schema, 'Output schema should have properties' );
+		$this->assertArrayHasKey( 'slugs', $schema['properties'], 'Output schema should have slugs property' );
+		$this->assertEquals( 'array', $schema['properties']['slugs']['type'], 'slugs should be array type' );
+
+		$meta = $this->invoke_on( $this->ability, 'meta' );
+		$this->assertIsArray( $meta, 'Meta should be an array' );
+		$this->assertTrue( $meta['show_in_rest'] ?? false, 'show_in_rest should be true' );
+
+		$system_instruction = $this->ability->get_system_instruction();
+		$this->assertIsString( $system_instruction, 'System instruction should be a string' );
+		$this->assertStringContainsString( 'Return exactly 3 suggestions in the "slugs" array', $system_instruction, 'System instruction should default to 3 suggestions' );
+
+		$system_instruction = $this->ability->get_system_instruction( null, array( 'number_of_suggestions' => 5 ) );
+		$this->assertIsString( $system_instruction, 'Custom system instruction should be a string' );
+		$this->assertStringContainsString( 'Return exactly 5 suggestions in the "slugs" array', $system_instruction, 'System instruction should use the custom number of suggestions' );
+
+		$schema = $this->invoke_on( $this->ability, 'slugs_schema' );
+		$this->assertSame( 'object', $schema['type'], 'Slugs schema should be an object' );
+		$this->assertSame( array( 'slugs' ), $schema['required'], 'Slugs schema should require slugs' );
+		$this->assertFalse( $schema['additionalProperties'], 'Slugs schema should not allow additional properties' );
+		$this->assertSame( 'array', $schema['properties']['slugs']['type'], 'slugs should be an array' );
+		$this->assertSame( 'string', $schema['properties']['slugs']['items']['type'], 'slugs items should be strings' );
+
+		$file   = TESTS_REPO_ROOT_DIR . '/includes/Abilities/Slug_Generation/system-instruction.php';
+		$output = shell_exec( sprintf( '%s %s 2>&1', escapeshellarg( PHP_BINARY ), escapeshellarg( $file ) ) );
+		$this->assertEmpty( trim( (string) $output ), 'Direct access to the system instruction file should exit silently' );
+	}
+
+	/**
+	 * Test permission_callback() without a post: editors pass, subscribers and logged out users fail.
+	 */
+	public function test_permission_callback_without_post() {
+		wp_set_current_user( 0 );
+		$result = $this->invoke_on( $this->ability, 'permission_callback', array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Logged out user should get WP_Error' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Logged out error code should be insufficient_capabilities' );
+
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
+		$result = $this->invoke_on( $this->ability, 'permission_callback', array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Subscriber should get WP_Error' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Subscriber error code should be insufficient_capabilities' );
+
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertTrue( $this->invoke_on( $this->ability, 'permission_callback', array() ), 'Editor should be allowed' );
+	}
+
+	/**
+	 * Test permission_callback() with a post context: edit_post, missing post, empty post type, non-REST type, and no edit capability.
+	 */
+	public function test_permission_callback_with_post() {
+		$post_id = $this->factory->post->create(
+			array(
+				'post_title'   => 'Protected Post',
+				'post_content' => 'Test content',
+				'post_status'  => 'publish',
+			)
+		);
+
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertTrue( $this->invoke_on( $this->ability, 'permission_callback', array( 'context' => (string) $post_id ) ), 'Editor should be allowed for a post' );
+
+		$result = $this->invoke_on( $this->ability, 'permission_callback', array( 'context' => '99999' ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Missing post should return WP_Error' );
+		$this->assertEquals( 'post_not_found', $result->get_error_code(), 'Error code should be post_not_found' );
+
+		register_post_type(
+			'test_no_rest_slug',
+			array(
+				'public'       => true,
+				'show_in_rest' => false,
+			)
+		);
+		$no_rest_post_id = $this->factory->post->create(
+			array(
+				'post_type'   => 'test_no_rest_slug',
+				'post_status' => 'publish',
+			)
+		);
+		$result          = $this->invoke_on( $this->ability, 'permission_callback', array( 'context' => (string) $no_rest_post_id ) );
+		unregister_post_type( 'test_no_rest_slug' );
+		$this->assertFalse( $result, 'Non-REST post type should be denied' );
+
+		// get_post_type() returns an empty value.
+		$this->setExpectedIncorrectUsage( 'map_meta_cap' );
+		$empty_type_post_id = $this->factory->post->create();
+		global $wpdb;
+		$wpdb->update( $wpdb->posts, array( 'post_type' => '' ), array( 'ID' => $empty_type_post_id ) );
+		clean_post_cache( $empty_type_post_id );
+		$this->assertFalse( $this->invoke_on( $this->ability, 'permission_callback', array( 'context' => (string) $empty_type_post_id ) ), 'Empty post type should be denied' );
+
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
+		$result = $this->invoke_on( $this->ability, 'permission_callback', array( 'context' => (string) $post_id ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Subscriber should get WP_Error for a post' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
+		$this->assertEquals( 'You do not have permission to generate slugs for this post.', $result->get_error_message(), 'Error message should mention the post' );
+	}
+
+	/**
+	 * Test that execute_callback() returns an error with no title or content, or a missing post.
 	 *
-	 * @return array<string, array{string}> The responses to test.
+	 * @dataProvider data_execute_callback_errors
+	 *
+	 * @param array<string, mixed> $input         Ability input.
+	 * @param string               $expected_code Expected error code.
 	 */
-	public function data_unparseable_responses(): array {
+	public function test_execute_callback_returns_error( array $input, string $expected_code ) {
+		$result = $this->invoke_on( $this->ability, 'execute_callback', $input );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertEquals( $expected_code, $result->get_error_code(), 'Unexpected error code' );
+	}
+
+	/**
+	 * Data provider for test_execute_callback_returns_error().
+	 *
+	 * @return array<string, array{0: array<string, mixed>, 1: string}>
+	 */
+	public function data_execute_callback_errors(): array {
 		return array(
-			'plain text'      => array( "my-slug\nanother-slug" ),
-			'empty string'    => array( '' ),
-			'wrong shape'     => array( '{"suggestions":["my-slug"]}' ),
-			'slugs not array' => array( '{"slugs":"my-slug"}' ),
+			'no title or content' => array( array(), 'insufficient_data' ),
+			'non-existent post'   => array( array( 'context' => '99999' ), 'post_not_found' ),
 		);
 	}
 
 	/**
-	 * Test that non-string entries in the structured response are discarded.
+	 * Test that execute_callback() builds the prompt and sanitizes the model's suggestions into slugs.
+	 *
+	 * A published post already uses `existing-slug`; without a post in context the suggestion is not uniquified.
+	 *
+	 * @dataProvider data_mocked_suggestions
+	 *
+	 * @param array<string, string>|null $post         Post to use as context, if any.
+	 * @param array<string, mixed>       $input        Ability input.
+	 * @param string[]                   $mock         Mocked model suggestions.
+	 * @param string[]                   $expected     Expected slugs.
+	 * @param string[]                   $contains     Strings expected in the prompt.
+	 * @param string[]                   $not_contains Strings not expected in the prompt.
 	 */
-	public function test_generate_slugs_discards_non_string_entries(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_slugs' );
-		$method->setAccessible( true );
-
-		$mock_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
-			->disableOriginalConstructor()
-			->addMethods( array( 'is_supported_for_text_generation', 'generate_text' ) )
-			->getMock();
-
-		$mock_builder->method( 'is_supported_for_text_generation' )
-			->willReturn( true );
-
-		$mock_builder->method( 'generate_text' )
-			->willReturn( '{"slugs":["good-slug",42,null,{"nested":"object"},"another-slug"]}' );
-
-		add_filter(
-			'wpai_slug_generation_prompt_builder',
-			static function () use ( $mock_builder ) {
-				return $mock_builder;
-			}
+	public function test_execute_callback_with_mocked_suggestions( ?array $post, array $input, array $mock, array $expected, array $contains = array(), array $not_contains = array() ): void {
+		$this->factory->post->create(
+			array(
+				'post_name'   => 'existing-slug',
+				'post_status' => 'publish',
+			)
 		);
 
-		$result = $method->invoke( $this->ability, '<title>Test Prompt</title>', '', 3 );
+		if ( null !== $post ) {
+			$input['context'] = (string) $this->factory->post->create( $post );
+		}
+
+		$this->testable_ability->mock_response = $mock;
+
+		$result = $this->invoke_on( $this->testable_ability, 'execute_callback', $input );
+
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertArrayHasKey( 'slugs', $result, 'Result should have slugs' );
+		$this->assertSame( $expected, $result['slugs'], 'Unexpected slugs' );
+		foreach ( $contains as $needle ) {
+			$this->assertStringContainsString( $needle, $this->testable_ability->last_prompt, 'Prompt should contain ' . $needle );
+		}
+		foreach ( $not_contains as $needle ) {
+			$this->assertStringNotContainsString( $needle, $this->testable_ability->last_prompt, 'Prompt should not contain ' . $needle );
+		}
+	}
+
+	/**
+	 * Data provider for test_execute_callback_with_mocked_suggestions().
+	 *
+	 * @return array<string, array<int, mixed>>
+	 */
+	public function data_mocked_suggestions(): array {
+		$original_post = array(
+			'post_title'   => 'Original Article Title',
+			'post_content' => 'Original article content body.',
+		);
+
+		return array(
+			'sanitizes and limits suggestions' => array(
+				null,
+				array(
+					'title'                 => 'How to create WordPress plugins',
+					'content'               => 'Detailed guide about plugin creation.',
+					'number_of_suggestions' => 3,
+				),
+				array( '  my-first-slug  ', '"My Second Slug!"', 'third_slug', 'fourth-slug' ),
+				array( 'my-first-slug', 'my-second-slug', 'third-slug' ),
+			),
+			'dedupes repeated model output'    => array(
+				null,
+				array(
+					'title'                 => 'Duplicate output test',
+					'number_of_suggestions' => 3,
+				),
+				array( 'first-slug', 'First Slug', 'second-slug', 'third-slug' ),
+				array( 'first-slug', 'second-slug', 'third-slug' ),
+			),
+			'no uniquify without a post'       => array(
+				null,
+				array( 'title' => 'Some standalone title' ),
+				array( 'existing-slug' ),
+				array( 'existing-slug' ),
+			),
+			'post context'                     => array(
+				array(
+					'post_title'   => 'Sample Article',
+					'post_content' => 'Sample content body text.',
+				),
+				array(),
+				array( 'sample-article' ),
+				array( 'sample-article' ),
+				array( 'Sample Article' ),
+			),
+			'title overrides post title'       => array(
+				$original_post,
+				array( 'title' => 'Custom Overridden Title' ),
+				array( 'overridden-title-slug' ),
+				array( 'overridden-title-slug' ),
+				array( '<title>Custom Overridden Title</title>' ),
+				array( 'Original Article Title' ),
+			),
+			'content overrides post content'   => array(
+				$original_post,
+				array( 'content' => 'Custom Overridden Content Body' ),
+				array( 'overridden-content-slug' ),
+				array( 'overridden-content-slug' ),
+				array( '<content>Custom Overridden Content Body</content>' ),
+				array( 'Original article content body.' ),
+			),
+			'list context'                     => array(
+				null,
+				array(
+					'title'   => 'Array Context Article',
+					'context' => array( 'Context line 1', 'Context line 2' ),
+				),
+				array( 'array-context-slug' ),
+				array( 'array-context-slug' ),
+				array( "<additional-context>Context line 1\nContext line 2</additional-context>" ),
+			),
+			'associative context'              => array(
+				null,
+				array(
+					'title'   => 'Assoc Context Article',
+					'context' => array(
+						'post_type'  => 'post',
+						'categories' => array( 'Tech', 'AI' ),
+					),
+				),
+				array( 'assoc-context-slug' ),
+				array( 'assoc-context-slug' ),
+				array( "<additional-context>post_type: post\ncategories: Tech, AI</additional-context>" ),
+			),
+		);
+	}
+
+	/**
+	 * Test that execute_callback() uses wp_unique_post_slug() to avoid collisions, including for unpublished posts.
+	 *
+	 * `wp_unique_post_slug()` short-circuits for draft, pending, and auto-draft posts, which is
+	 * the state a post is in while it is being edited in the block editor. The ability maps those
+	 * statuses to `publish` so suggestions are still checked against existing content.
+	 *
+	 * @dataProvider data_post_statuses
+	 *
+	 * @param string $post_status The status of the post being edited.
+	 */
+	public function test_execute_callback_generates_unique_slug( string $post_status ): void {
+		$this->factory->post->create(
+			array(
+				'post_name'   => 'existing-slug',
+				'post_status' => 'publish',
+			)
+		);
+
+		$target_post_id = $this->factory->post->create(
+			array(
+				'post_name'   => 'new-post',
+				'post_status' => $post_status,
+			)
+		);
+
+		$this->testable_ability->mock_response = array( 'existing-slug' );
+
+		$result = $this->invoke_on( $this->testable_ability, 'execute_callback', array( 'context' => (string) $target_post_id ) );
+
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertSame(
+			array( 'existing-slug-2' ),
+			$result['slugs'],
+			sprintf( 'Slug collisions should be resolved for %s posts.', $post_status )
+		);
+	}
+
+	/**
+	 * Data provider of post statuses, including those wp_unique_post_slug() short-circuits on.
+	 *
+	 * @return array<string, array{string}> The post statuses to test.
+	 */
+	public function data_post_statuses(): array {
+		return array(
+			'publish'    => array( 'publish' ),
+			'draft'      => array( 'draft' ),
+			'pending'    => array( 'pending' ),
+			'auto-draft' => array( 'auto-draft' ),
+		);
+	}
+
+	/**
+	 * Test that execute_callback() returns no_results for empty or unsanitizable output, and passes WP_Error through.
+	 */
+	public function test_execute_callback_handles_empty_or_error_results() {
+		$this->testable_ability->mock_response = array();
+		$result                                = $this->invoke_on( $this->testable_ability, 'execute_callback', array( 'title' => 'Test title' ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Empty suggestions should return WP_Error' );
+		$this->assertEquals( 'no_results', $result->get_error_code(), 'Empty suggestions should return no_results' );
+
+		$this->testable_ability->mock_response = array( '   ', '""', '!@#$%^&*()' );
+		$result                                = $this->invoke_on( $this->testable_ability, 'execute_callback', array( 'title' => 'Unsanitizable Output Test' ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Unsanitizable suggestions should return WP_Error' );
+		$this->assertEquals( 'no_results', $result->get_error_code(), 'Unsanitizable suggestions should return no_results' );
+		$this->assertEquals( 'No slug suggestion was generated.', $result->get_error_message(), 'Unexpected no_results message' );
+
+		$expected_error                        = new WP_Error( 'test_error', 'Test error message' );
+		$this->testable_ability->mock_response = $expected_error;
+		$result                                = $this->invoke_on( $this->testable_ability, 'execute_callback', array( 'title' => 'Test title' ) );
+		$this->assertSame( $expected_error, $result, 'WP_Error from generate_slugs() should be returned as-is' );
+	}
+
+	/**
+	 * Test that generate_slugs() returns WP_Error when prompt builder or provider validation fails.
+	 */
+	public function test_generate_slugs_returns_error_when_prompt_builder_fails(): void {
+		$result = $this->invoke_on( $this->ability, 'generate_slugs', '<title>Test Prompt</title>', 'context', 3 );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertEquals(
+			'Slug generation failed. Please ensure you have a connected provider that supports text generation.',
+			$result->get_error_message(),
+			'Unexpected error message'
+		);
+	}
+
+	/**
+	 * Test that generate_slugs() decodes the structured JSON response, discarding non-string entries,
+	 * and returns invalid_response when the response cannot be parsed.
+	 *
+	 * @dataProvider data_model_responses
+	 *
+	 * @param string        $response The raw model response.
+	 * @param string[]|null $expected Expected slugs, or null when an invalid_response error is expected.
+	 */
+	public function test_generate_slugs_parses_response( string $response, ?array $expected ): void {
+		$this->mock_prompt_builder( $response );
+
+		$result = $this->invoke_on( $this->ability, 'generate_slugs', '<title>Test Prompt</title>', '', 3 );
 
 		remove_all_filters( 'wpai_slug_generation_prompt_builder' );
 
-		$this->assertSame( array( 'good-slug', 'another-slug' ), $result );
+		if ( null === $expected ) {
+			$this->assertInstanceOf( WP_Error::class, $result, 'Unparseable response should return WP_Error' );
+			$this->assertEquals( 'invalid_response', $result->get_error_code(), 'Error code should be invalid_response' );
+			return;
+		}
+
+		$this->assertSame( $expected, $result, 'Unexpected slugs' );
 	}
 
 	/**
-	 * Test that get_prompt_builder() requests a structured JSON response.
+	 * Data provider of model responses for test_generate_slugs_parses_response().
+	 *
+	 * @return array<string, array{0: string, 1: string[]|null}>
 	 */
-	public function test_get_prompt_builder_requests_json_response(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'slugs_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
-		$this->assertSame( 'object', $schema['type'] );
-		$this->assertSame( array( 'slugs' ), $schema['required'] );
-		$this->assertFalse( $schema['additionalProperties'] );
-		$this->assertSame( 'array', $schema['properties']['slugs']['type'] );
-		$this->assertSame( 'string', $schema['properties']['slugs']['items']['type'] );
+	public function data_model_responses(): array {
+		return array(
+			'valid JSON'         => array( '{"slugs":["generated-slug-1","generated-slug-2"]}', array( 'generated-slug-1', 'generated-slug-2' ) ),
+			'non-string entries' => array( '{"slugs":["good-slug",42,null,{"nested":"object"},"another-slug"]}', array( 'good-slug', 'another-slug' ) ),
+			'plain text'         => array( "my-slug\nanother-slug", null ),
+			'empty string'       => array( '', null ),
+			'wrong shape'        => array( '{"suggestions":["my-slug"]}', null ),
+			'slugs not array'    => array( '{"slugs":"my-slug"}', null ),
+		);
 	}
 }
