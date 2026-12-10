@@ -375,7 +375,16 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		remove_filter( 'pre_http_request', $block_http );
 		$this->assertInstanceOf( WP_Error::class, $result, 'An unreachable external image should return a WP_Error' );
 		$this->assertEquals( 'invalid_image_url', $result->get_error_code(), 'Error code should be invalid_image_url' );
+	}
 
+	/**
+	 * Test that execute_callback() returns error when attachment is not an image.
+	 *
+	 * Kept separate from test_execute_callback_error_paths() because it can skip.
+	 *
+	 * @since 0.3.0
+	 */
+	public function test_execute_callback_returns_not_an_image() {
 		// Create an attachment post with non-image mime type (no file needed).
 		$attachment_id = wp_insert_post(
 			array(

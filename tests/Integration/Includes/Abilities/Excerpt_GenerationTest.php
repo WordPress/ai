@@ -293,6 +293,45 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that execute_callback() handles context parameter with post ID correctly.
+	 *
+	 * @since 0.1.0
+	 */
+	public function test_execute_callback_with_post_id() {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		// Create a test post.
+		$post_id = $this->factory->post->create(
+			array(
+				'post_content' => 'This is post content.',
+				'post_title'   => 'Test Post',
+			)
+		);
+
+		$input = array(
+			'context' => (string) $post_id,
+		);
+
+		try {
+			$result = $method->invoke( $this->ability, $input );
+		} catch ( \Throwable $e ) {
+			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
+			return;
+		}
+
+		// Result may be string (success) or WP_Error (if AI client unavailable).
+		if ( is_wp_error( $result ) ) {
+			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
+			return;
+		}
+
+		$this->assertIsString( $result, 'Result should be a string' );
+		$this->assertNotEmpty( $result, 'Excerpt should not be empty' );
+	}
+
+	/**
 	 * Test that execute_callback() prioritizes context (post ID) over content.
 	 *
 	 * @since 0.1.0
