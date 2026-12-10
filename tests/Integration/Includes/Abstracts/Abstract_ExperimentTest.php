@@ -436,6 +436,17 @@ class Abstract_FeatureTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the category constants keep their stored string values.
+	 *
+	 * @since 0.4.0
+	 */
+	public function test_category_constant_values(): void {
+		$this->assertSame( 'editor', Experiment_Category::EDITOR, 'EDITOR should be "editor".' );
+		$this->assertSame( 'admin', Experiment_Category::ADMIN, 'ADMIN should be "admin".' );
+		$this->assertSame( 'other', Feature_Category::OTHER, 'OTHER should be "other".' );
+	}
+
+	/**
 	 * Tests that the deprecated is_globally_enabled() always returns true.
 	 *
 	 * @since 1.4.0

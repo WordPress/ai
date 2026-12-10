@@ -1448,13 +1448,14 @@ class HelpersTest extends WP_UnitTestCase {
 
 	/**
 	 * A deprecated alias copies the target ability, marks itself as deprecated, and forwards
-	 * execution and permission checks to the target.
+	 * the permission check to the target.
+	 *
+	 * No deprecation notice is expected here: neither registering the alias nor a call the
+	 * target denies may trigger one.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_register_deprecated_ability_alias_copies_and_forwards_to_target(): void {
-		$this->setExpectedDeprecated( 'ai/alias-old' );
-
+	public function test_register_deprecated_ability_alias_copies_target_and_forwards_permissions(): void {
 		$this->register_alias_fixture();
 
 		$alias  = wp_get_ability( 'ai/alias-old' );
@@ -1476,12 +1477,25 @@ class HelpersTest extends WP_UnitTestCase {
 			'The alias meta should describe the deprecation.'
 		);
 
-		$this->assertSame( array( 'echo' => 'hello' ), $alias->execute( array( 'value' => 'hello' ) ), 'The alias should return the target result.' );
-
 		$result = $alias->execute( array( 'value' => 'forbidden' ) );
 
 		$this->assertWPError( $result, 'The alias should fail when the target denies permission.' );
 		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), 'The alias should report the permission error.' );
+	}
+
+	/**
+	 * Executing a deprecated alias forwards to the target and triggers a notice.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_register_deprecated_ability_alias_forwards_execution(): void {
+		$this->setExpectedDeprecated( 'ai/alias-old' );
+
+		$this->register_alias_fixture();
+
+		$result = wp_get_ability( 'ai/alias-old' )->execute( array( 'value' => 'hello' ) );
+
+		$this->assertSame( array( 'echo' => 'hello' ), $result, 'The alias should return the target result.' );
 	}
 
 	/**

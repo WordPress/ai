@@ -376,58 +376,73 @@ PHP
 	 * Test that the ensure_*_generation_supported() helpers return a WP_Error when unsupported,
 	 * and the builder when supported.
 	 *
+	 * The stub builder reports the opposite support for the other capability, so a helper that
+	 * checks the wrong capability fails both assertions.
+	 *
 	 * @since 0.7.0
 	 *
 	 * @dataProvider data_ensure_generation_supported
 	 *
 	 * @param string $method_name The protected helper to call.
+	 * @param bool   $is_text     Whether the helper checks text (true) or image (false) support.
 	 */
-	public function test_ensure_generation_supported( string $method_name ): void {
+	public function test_ensure_generation_supported( string $method_name, bool $is_text ): void {
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( $method_name );
 		$method->setAccessible( true );
 
-		$make_builder = static function ( bool $supported ) {
-			return new class( $supported ) {
+		$make_builder = static function ( bool $text_supported, bool $image_supported ) {
+			return new class( $text_supported, $image_supported ) {
 				/**
-				 * Whether generation is supported.
+				 * Whether text generation is supported.
 				 *
 				 * @var bool
 				 */
-				private bool $supported;
+				private bool $text_supported;
+
+				/**
+				 * Whether image generation is supported.
+				 *
+				 * @var bool
+				 */
+				private bool $image_supported;
 
 				/**
 				 * Constructor.
 				 *
-				 * @param bool $supported Whether generation is supported.
+				 * @param bool $text_supported  Whether text generation is supported.
+				 * @param bool $image_supported Whether image generation is supported.
 				 */
-				public function __construct( bool $supported ) {
-					$this->supported = $supported;
+				public function __construct( bool $text_supported, bool $image_supported ) {
+					$this->text_supported  = $text_supported;
+					$this->image_supported = $image_supported;
 				}
 
 				/**
 				 * @return bool
 				 */
 				public function is_supported_for_text_generation(): bool {
-					return $this->supported;
+					return $this->text_supported;
 				}
 
 				/**
 				 * @return bool
 				 */
 				public function is_supported_for_image_generation(): bool {
-					return $this->supported;
+					return $this->image_supported;
 				}
 			};
 		};
 
-		$result = $method->invoke( $this->ability, $make_builder( false ), 'Capability missing.' );
+		// The checked capability is unsupported; the other one is supported.
+		$result = $method->invoke( $this->ability, $make_builder( ! $is_text, $is_text ), 'Capability missing.' );
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Should return WP_Error when unsupported' );
 		$this->assertSame( 'unsupported_model', $result->get_error_code(), 'Error code should be unsupported_model' );
 		$this->assertSame( 'Capability missing.', $result->get_error_message(), 'Message should be passed through' );
 
-		$prompt_builder = $make_builder( true );
+		// The checked capability is supported; the other one is unsupported.
+		$prompt_builder = $make_builder( $is_text, ! $is_text );
 
 		$this->assertSame( $prompt_builder, $method->invoke( $this->ability, $prompt_builder, 'unused' ), 'Should return the same builder instance when supported' );
 	}
@@ -437,12 +452,12 @@ PHP
 	 *
 	 * @since 1.6.0
 	 *
-	 * @return array<string, array{string}> Test cases.
+	 * @return array<string, array{string, bool}> Test cases.
 	 */
 	public function data_ensure_generation_supported(): array {
 		return array(
-			'text generation'  => array( 'ensure_text_generation_supported' ),
-			'image generation' => array( 'ensure_image_generation_supported' ),
+			'text generation'  => array( 'ensure_text_generation_supported', true ),
+			'image generation' => array( 'ensure_image_generation_supported', false ),
 		);
 	}
 }
