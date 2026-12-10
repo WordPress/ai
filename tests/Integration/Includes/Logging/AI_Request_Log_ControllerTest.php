@@ -61,7 +61,6 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 		global $wpdb;
 		$table = $wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME;
 		$wpdb->query( "DELETE FROM {$table} WHERE 1=1" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared
-
 	}
 
 	/**
@@ -126,343 +125,32 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_logs returns items with pagination headers.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_logs_returns_items_with_headers(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log();
-		$this->insert_log();
-
-		$request  = new WP_REST_Request( 'GET', '/ai/v1/logs' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( '2', $response->get_headers()['X-WP-Total'] );
-		$this->assertSame( '1', $response->get_headers()['X-WP-TotalPages'] );
-	}
-
-	/**
-	 * Tests that get_logs returns cursor headers when items exist.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_logs_includes_cursor_headers(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log();
-
-		$request  = new WP_REST_Request( 'GET', '/ai/v1/logs' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$headers = $response->get_headers();
-		$this->assertArrayHasKey( 'X-WP-NextCursorId', $headers );
-		$this->assertArrayHasKey( 'X-WP-NextCursorTimestamp', $headers );
-	}
-
-	/**
-	 * Tests that get_logs applies filters from query parameters.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_logs_filters_by_provider(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log( array( 'provider' => 'openai' ) );
-		$this->insert_log( array( 'provider' => 'anthropic' ) );
-
-		$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
-		$request->set_param( 'provider', 'anthropic' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( '1', $response->get_headers()['X-WP-Total'] );
-	}
-
-	/**
-	 * Tests that get_log returns a single entry.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_log_returns_entry(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$log_id = $this->insert_log();
-
-		$request = new WP_REST_Request( 'GET', '/ai/v1/logs/' . $log_id );
-		$request->set_param( 'id', $log_id );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-
-		$data = $response->get_data();
-		$this->assertSame( $log_id, $data['id'] );
-	}
-
-	/**
-	 * Tests that get_log returns 404 for a nonexistent entry.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_log_returns_404_for_nonexistent(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$request = new WP_REST_Request( 'GET', '/ai/v1/logs/00000000-0000-0000-0000-000000000000' );
-		$request->set_param( 'id', '00000000-0000-0000-0000-000000000000' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 404, $response->get_status() );
-	}
-
-	/**
-	 * Tests that get_summary returns expected structure.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_summary_returns_stats(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log();
-
-		$request = new WP_REST_Request( 'GET', '/ai/v1/logs/summary' );
-		$request->set_param( 'period', 'all' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-
-		$data = $response->get_data();
-		$this->assertArrayHasKey( 'total_requests', $data );
-		$this->assertSame( 1, $data['total_requests'] );
-	}
-
-	/**
-	 * Tests that get_filters returns filter options.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_filters_returns_options(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log();
-
-		$request  = new WP_REST_Request( 'GET', '/ai/v1/logs/filters' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-
-		$data = $response->get_data();
-		$this->assertArrayHasKey( 'types', $data );
-		$this->assertArrayHasKey( 'providers', $data );
-		$this->assertContains( 'openai', $data['providers'] );
-	}
-
-	/**
-	 * Tests that purge_logs without before_days deletes all logs.
-	 *
-	 * This test uses TRUNCATE internally via purge_all(), so it must
-	 * run last in the class to avoid breaking the transaction.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_purge_logs_returns_success(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log();
-		$this->insert_log_days_ago( 400 );
-
-		$request  = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-
-		$data = $response->get_data();
-		$this->assertTrue( $data['success'] );
-		$this->assertSame( 2, $data['deleted'] );
-		$this->assertSame( 'Successfully deleted 2 log entries.', $data['message'] );
-		$this->assertSame( 0, $this->manager->get_logs()['total'] );
-	}
-
-	/**
-	 * Tests that before_days=0 deletes all logs.
-	 *
-	 * This test uses TRUNCATE internally via purge_all(), so it can break
-	 * the transaction; setUp() recreates the table state for later tests.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_purge_logs_with_zero_before_days_deletes_all(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log();
-		$this->insert_log_days_ago( 400 );
-
-		$request = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
-		$request->set_param( 'before_days', 0 );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( 2, $response->get_data()['deleted'] );
-		$this->assertSame( 0, $this->manager->get_logs()['total'] );
-	}
-
-	/**
-	 * Tests that before_days only deletes logs older than that many days.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_purge_logs_with_before_days_deletes_only_older_entries(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log_days_ago( 100 );
-		$this->insert_log_days_ago( 60 );
-		$this->insert_log();
-
-		$request = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
-		$request->set_param( 'before_days', 90 );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-
-		$data = $response->get_data();
-		$this->assertTrue( $data['success'] );
-		$this->assertSame( 1, $data['deleted'] );
-		$this->assertSame( 'Successfully deleted 1 log entry.', $data['message'] );
-		$this->assertSame( 2, $this->manager->get_logs()['total'] );
-	}
-
-	/**
-	 * Tests that a negative before_days value is rejected without deleting anything.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_purge_logs_rejects_negative_before_days(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log_days_ago( 100 );
-		$this->insert_log();
-
-		$request = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
-		$request->set_param( 'before_days', -1 );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'rest_invalid_param', $response->get_data()['code'] );
-		$this->assertSame( 2, $this->manager->get_logs()['total'] );
-	}
-
-	/**
-	 * Tests that subscribers cannot purge logs.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_purge_logs_requires_manage_options(): void {
-		$subscriber_id = $this->factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $subscriber_id );
-
-		$request  = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 403, $response->get_status() );
-	}
-
-	/**
-	 * Tests that get_collection_params returns all expected parameter definitions.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_collection_params_returns_expected_keys(): void {
-		$params = $this->controller->get_collection_params();
-
-		$expected_keys = array(
-			'type',
-			'status',
-			'provider',
-			'operation',
-			'user_id',
-			'date_from',
-			'date_to',
-			'search',
-			'tokens_filter',
-			'page',
-			'per_page',
-			'orderby',
-			'order',
-			'cursor_id',
-			'cursor_timestamp',
-		);
-
-		foreach ( $expected_keys as $key ) {
-			$this->assertArrayHasKey( $key, $params );
-		}
-	}
-
-	/**
-	 * Tests that the operation filter returns only matching logs.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_get_logs_filters_by_operation(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log( array( 'operation' => 'openai:completions' ) );
-		$this->insert_log( array( 'operation' => 'google:generateContent' ) );
-
-		$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
-		$request->set_param( 'operation', 'google:generateContent' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 200, $response->get_status() );
-		$data = $response->get_data();
-		$this->assertCount( 1, $data );
-		$this->assertSame( 'google:generateContent', $data[0]['operation'] );
-	}
-
-	/**
-	 * Tests that a non-string operation parameter is handled without a fatal error.
+	 * Tests that get_logs returns items with pagination and cursor headers, applies
+	 * filters, and rejects a non-string operation.
 	 *
 	 * The operation filter is parsed server-side with explode(), which requires a
 	 * string. Registering the parameter lets the REST framework reject non-string
 	 * input instead of letting it reach explode() and raise a TypeError.
 	 *
-	 * @since 1.3.0
+	 * @since 1.0.0
 	 */
-	public function test_get_logs_rejects_non_string_operation(): void {
+	public function test_get_logs_returns_filtered_items_with_headers(): void {
+		$params = $this->controller->get_collection_params();
+
+		foreach ( array( 'type', 'status', 'provider', 'operation', 'user_id', 'date_from', 'date_to', 'search', 'tokens_filter', 'page', 'per_page', 'orderby', 'order', 'cursor_id', 'cursor_timestamp' ) as $key ) {
+			$this->assertArrayHasKey( $key, $params, "The {$key} collection param should be defined." );
+		}
+
 		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin_id );
 
 		$this->insert_log();
-
-		$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
-		$request->set_param( 'operation', array( 'openai:completions', 'google:generateContent' ) );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 400, $response->get_status() );
-	}
-
-	/**
-	 * Tests that agent rows can be filtered by type and by the `denied` status.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_get_logs_filters_agent_rows_by_type_and_denied_status(): void {
-		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->insert_log();
+		$this->insert_log(
+			array(
+				'provider'  => 'anthropic',
+				'operation' => 'google:generateContent',
+			)
+		);
 		$this->insert_log(
 			array(
 				'type'      => 'agent',
@@ -478,20 +166,188 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$by_type = new WP_REST_Request( 'GET', '/ai/v1/logs' );
-		$by_type->set_param( 'type', 'agent' );
-		$response = rest_get_server()->dispatch( $by_type );
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/logs' ) );
+		$headers  = $response->get_headers();
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( '2', $response->get_headers()['X-WP-Total'] );
+		$this->assertSame( 200, $response->get_status(), 'Listing logs should succeed.' );
+		$this->assertSame( '4', $headers['X-WP-Total'], 'The total header should count all logs.' );
+		$this->assertSame( '1', $headers['X-WP-TotalPages'], 'The total pages header should be set.' );
+		$this->assertArrayHasKey( 'X-WP-NextCursorId', $headers, 'The next cursor ID header should be set.' );
+		$this->assertArrayHasKey( 'X-WP-NextCursorTimestamp', $headers, 'The next cursor timestamp header should be set.' );
 
-		$denied = new WP_REST_Request( 'GET', '/ai/v1/logs' );
-		$denied->set_param( 'type', 'agent' );
-		$denied->set_param( 'status', 'denied' );
-		$response = rest_get_server()->dispatch( $denied );
+		$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
+		$request->set_param( 'provider', 'anthropic' );
+		$response = rest_get_server()->dispatch( $request );
 
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertSame( '1', $response->get_headers()['X-WP-Total'] );
-		$this->assertSame( 'core/get-site-info', $response->get_data()[0]['operation'] );
+		$this->assertSame( 200, $response->get_status(), 'Filtering by provider should succeed.' );
+		$this->assertSame( '1', $response->get_headers()['X-WP-Total'], 'Filtering by provider should return matching logs.' );
+
+		$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
+		$request->set_param( 'operation', 'google:generateContent' );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'Filtering by operation should succeed.' );
+		$this->assertCount( 1, $data, 'Filtering by operation should return matching logs.' );
+		$this->assertSame( 'google:generateContent', $data[0]['operation'], 'Filtering by operation should return the matching operation.' );
+
+		$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
+		$request->set_param( 'operation', array( 'openai:completions', 'google:generateContent' ) );
+
+		$this->assertSame( 400, rest_get_server()->dispatch( $request )->get_status(), 'A non-string operation should be rejected.' );
+
+		$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
+		$request->set_param( 'type', 'agent' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Filtering by agent type should succeed.' );
+		$this->assertSame( '2', $response->get_headers()['X-WP-Total'], 'Filtering by agent type should return agent rows.' );
+
+		$request = new WP_REST_Request( 'GET', '/ai/v1/logs' );
+		$request->set_param( 'type', 'agent' );
+		$request->set_param( 'status', 'denied' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Filtering by denied status should succeed.' );
+		$this->assertSame( '1', $response->get_headers()['X-WP-Total'], 'Filtering by denied status should return denied rows.' );
+		$this->assertSame( 'core/get-site-info', $response->get_data()[0]['operation'], 'Filtering by denied status should return the denied row.' );
+	}
+
+	/**
+	 * Tests that get_log returns a single entry, or a 404 for a nonexistent entry.
+	 *
+	 * @since 1.0.0
+	 */
+	public function test_get_log_returns_entry_or_404(): void {
+		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		$log_id = $this->insert_log();
+
+		$request = new WP_REST_Request( 'GET', '/ai/v1/logs/' . $log_id );
+		$request->set_param( 'id', $log_id );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'An existing log should be returned.' );
+		$this->assertSame( $log_id, $response->get_data()['id'], 'The returned log should match the ID.' );
+
+		$request = new WP_REST_Request( 'GET', '/ai/v1/logs/00000000-0000-0000-0000-000000000000' );
+		$request->set_param( 'id', '00000000-0000-0000-0000-000000000000' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 404, $response->get_status(), 'A nonexistent log should return a 404.' );
+	}
+
+	/**
+	 * Tests that the summary and filters endpoints return their data.
+	 *
+	 * @since 1.0.0
+	 */
+	public function test_get_summary_and_filters(): void {
+		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		$this->insert_log();
+
+		$request = new WP_REST_Request( 'GET', '/ai/v1/logs/summary' );
+		$request->set_param( 'period', 'all' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'The summary endpoint should succeed.' );
+		$this->assertSame( 1, $response->get_data()['total_requests'], 'The summary should count the logs.' );
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/logs/filters' ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'The filters endpoint should succeed.' );
+		$this->assertArrayHasKey( 'types', $data, 'The filters should include types.' );
+		$this->assertContains( 'openai', $data['providers'], 'The filters should include logged providers.' );
+	}
+
+	/**
+	 * Tests that purging requires manage_options, rejects a negative before_days without
+	 * deleting anything, and with before_days only deletes logs older than that many days.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_purge_logs_with_before_days(): void {
+		$this->insert_log_days_ago( 100 );
+		$this->insert_log_days_ago( 60 );
+		$this->insert_log();
+
+		$subscriber_id = $this->factory()->user->create( array( 'role' => 'subscriber' ) );
+		wp_set_current_user( $subscriber_id );
+
+		$this->assertSame( 403, rest_get_server()->dispatch( new WP_REST_Request( 'DELETE', '/ai/v1/logs' ) )->get_status(), 'Subscribers should not be able to purge logs.' );
+
+		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		$request = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
+		$request->set_param( 'before_days', -1 );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 400, $response->get_status(), 'A negative before_days should be rejected.' );
+		$this->assertSame( 'rest_invalid_param', $response->get_data()['code'], 'A negative before_days should be an invalid param.' );
+		$this->assertSame( 3, $this->manager->get_logs()['total'], 'Nothing should be deleted for a rejected request.' );
+
+		$request = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
+		$request->set_param( 'before_days', 90 );
+		$response = rest_get_server()->dispatch( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status(), 'Purging with before_days should succeed.' );
+		$this->assertTrue( $data['success'], 'The response should report success.' );
+		$this->assertSame( 1, $data['deleted'], 'Only logs older than before_days should be deleted.' );
+		$this->assertSame( 'Successfully deleted 1 log entry.', $data['message'], 'The message should use the singular form.' );
+		$this->assertSame( 2, $this->manager->get_logs()['total'], 'Newer logs should remain.' );
+	}
+
+	/**
+	 * Tests that purging without before_days, or with before_days=0, deletes all logs.
+	 *
+	 * This test uses TRUNCATE internally via purge_all(), so it can break
+	 * the transaction; setUp() recreates the table state for later tests.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @dataProvider data_purge_all_before_days
+	 *
+	 * @param int|null $before_days The before_days parameter, or null to omit it.
+	 */
+	public function test_purge_logs_deletes_all( ?int $before_days ): void {
+		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		$this->insert_log();
+		$this->insert_log_days_ago( 400 );
+
+		$request = new WP_REST_Request( 'DELETE', '/ai/v1/logs' );
+		if ( null !== $before_days ) {
+			$request->set_param( 'before_days', $before_days );
+		}
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status(), 'Purging should succeed.' );
+
+		$data = $response->get_data();
+		$this->assertTrue( $data['success'], 'The response should report success.' );
+		$this->assertSame( 2, $data['deleted'], 'All logs should be deleted.' );
+		$this->assertSame( 'Successfully deleted 2 log entries.', $data['message'], 'The message should use the plural form.' );
+		$this->assertSame( 0, $this->manager->get_logs()['total'], 'No logs should remain.' );
+	}
+
+	/**
+	 * Data provider for test_purge_logs_deletes_all().
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return array<string, array{int|null}> Test cases.
+	 */
+	public function data_purge_all_before_days(): array {
+		return array(
+			'without before_days' => array( null ),
+			'zero before_days'    => array( 0 ),
+		);
 	}
 }

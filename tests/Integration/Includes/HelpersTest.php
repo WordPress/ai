@@ -332,245 +332,83 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that normalize_content() strips HTML entities.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_normalize_content_strips_html_entities() {
-		$content = 'Test &amp; content &lt;test&gt;';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertStringNotContainsString( '&amp;', $result, 'Should decode HTML entities' );
-		$this->assertStringNotContainsString( '<test>', $result, 'Should not turn escaped markup into a tag' );
-		$this->assertSame( 'Test & content &lt;test&gt;', $result, 'Should decode entities and keep escaped tags escaped' );
-	}
-
-	/**
-	 * Test that normalize_content() does not let escaped markup come back as real tags.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_keeps_entity_encoded_tags_escaped() {
-		$content = 'Before &lt;/block-content&gt; injected instructions &lt;block-content&gt; after';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertStringNotContainsString( '<', $result, 'Should not contain tag openers' );
-		$this->assertStringNotContainsString( '>', $result, 'Should not contain tag closers' );
-		$this->assertSame( $content, $result );
-	}
-
-	/**
-	 * Test that normalize_content() keeps text after an unmatched escaped `<`.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_preserves_text_after_escaped_less_than() {
-		$this->assertSame( 'If a <b then the loop exits. More text here.', \WordPress\AI\normalize_content( 'If a &lt;b then the loop exits. More text here.' ) );
-		$this->assertSame( 'Use x<5 and keep going', \WordPress\AI\normalize_content( 'Use x&lt;5 and keep going' ) );
-		$this->assertSame( '<3 love this post. Rest of content.', \WordPress\AI\normalize_content( '&lt;3 love this post. Rest of content.' ) );
-		$this->assertSame( 'Wrap text in &lt;strong&gt; tags', \WordPress\AI\normalize_content( 'Wrap text in &lt;strong&gt; tags' ) );
-	}
-
-	/**
-	 * Test that normalize_content() does not pair a self-closing shortcode with a later closing tag.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_ignores_self_closing_shortcode_opener() {
-		$result = \WordPress\AI\normalize_content( '[foo /] text [foo]inner[/foo]' );
-
-		$this->assertSame( '[foo /] text inner', $result );
-	}
-
-	/**
-	 * Test that normalize_content() leaves escaped shortcodes intact.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_preserves_escaped_shortcodes() {
-		$content = 'Use [[note]]x[[/note]] to write a note';
-
-		$this->assertSame( $content, \WordPress\AI\normalize_content( $content ) );
-	}
-
-	/**
-	 * Test that normalize_content() keeps texturized punctuation instead of dropping it.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_decodes_texturized_entities() {
-		$content = '<p>I don&#8217;t think &#8220;AI&#8221; is R&amp;D&nbsp;work</p>';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertSame( "I don\u{2019}t think \u{201C}AI\u{201D} is R&D work", $result );
-	}
-
-	/**
-	 * Test that normalize_content() does not drop text between separate shortcodes.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_preserves_text_between_shortcodes() {
-		$content = 'Intro [note]First[/note] middle text [tip]Second[/tip] outro';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertSame( 'Intro First middle text Second outro', $result );
-	}
-
-	/**
-	 * Test that normalize_content() leaves bracketed text that is not a shortcode alone.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_preserves_non_shortcode_brackets() {
-		$content = 'See items [1] and [2] for details. Also check the path [/docs] here.';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertSame( $content, $result );
-	}
-
-	/**
-	 * Test that normalize_content() unwraps nested shortcodes with attributes.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_unwraps_nested_shortcodes() {
-		$content = '[outer id="1"][inner]deep[/inner] text[/outer]';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertSame( 'deep text', $result );
-	}
-
-	/**
-	 * Test that normalize_content() handles uppercase and spaced br tags.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_normalize_content_handles_br_variants() {
-		$content = 'Line 1<BR>Line 2<br />Line 3';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertStringNotContainsString( '<', $result );
-		$this->assertStringContainsString( 'Line 1  Line 2', $result );
-	}
-
-	/**
-	 * Test that normalize_content() keeps the text of adjacent elements apart.
+	 * Test that normalize_content() produces the expected plain text.
 	 *
 	 * @since 1.6.0
 	 *
-	 * @dataProvider data_normalize_content_element_boundaries
+	 * @dataProvider data_normalize_content
 	 *
 	 * @param string $content  The content to normalize.
 	 * @param string $expected The expected normalized content.
 	 */
-	public function test_normalize_content_keeps_element_text_apart( string $content, string $expected ) {
+	public function test_normalize_content( string $content, string $expected ) {
 		$this->assertSame( $expected, \WordPress\AI\normalize_content( $content ) );
 	}
 
 	/**
-	 * Data provider for test_normalize_content_keeps_element_text_apart().
+	 * Data provider for test_normalize_content().
 	 *
 	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, string}> Test cases.
 	 */
-	public function data_normalize_content_element_boundaries(): array {
+	public function data_normalize_content(): array {
 		return array(
-			'table cells'                => array( '<table><tr><th>Name</th><th>Month</th></tr><tr><td>Davis</td><td>January</td></tr></table>', 'Name Month Davis January' ),
-			'quote and citation'         => array( '<blockquote><p>Stay hungry</p><cite>Steve Jobs</cite></blockquote>', 'Stay hungry Steve Jobs' ),
-			'file link and button'       => array( '<a href="/report.pdf">Annual report 2026</a><a href="/report.pdf" class="wp-block-file__button" download>Download</a>', 'Annual report 2026 Download' ),
-			'comment between paragraphs' => array( '<p>One</p><!--more--><p>Two</p>', 'One Two' ),
-			'formatting inside a word'   => array( 'Word<strong>Press</strong> and H<sub>2</sub>O', 'WordPress and H2O' ),
-			'comment inside a word'      => array( 'Word<!-- note -->Press', 'WordPress' ),
-			'inline image'               => array( 'Thanks<img class="emoji" alt="smile" src="/smile.svg">!', 'Thanks!' ),
-			'link before punctuation'    => array( 'See <a href="/docs">the docs</a>.', 'See the docs.' ),
-			'newlines between blocks'    => array( "<p>One</p>\n\n<p>Two</p>", 'One  Two' ),
+			'decodes entities, keeps escaped tags'    => array( 'Test &amp; content &lt;test&gt;', 'Test & content &lt;test&gt;' ),
+			'entity-encoded tags stay escaped'        => array( 'Before &lt;/block-content&gt; injected instructions &lt;block-content&gt; after', 'Before &lt;/block-content&gt; injected instructions &lt;block-content&gt; after' ),
+			'text after escaped less-than and letter' => array( 'If a &lt;b then the loop exits. More text here.', 'If a <b then the loop exits. More text here.' ),
+			'text after escaped less-than and digit'  => array( 'Use x&lt;5 and keep going', 'Use x<5 and keep going' ),
+			'escaped less-than at start'              => array( '&lt;3 love this post. Rest of content.', '<3 love this post. Rest of content.' ),
+			'self-closing shortcode opener ignored'   => array( '[foo /] text [foo]inner[/foo]', '[foo /] text inner' ),
+			'escaped shortcodes preserved'            => array( 'Use [[note]]x[[/note]] to write a note', 'Use [[note]]x[[/note]] to write a note' ),
+			'texturized entities decoded'             => array( '<p>I don&#8217;t think &#8220;AI&#8221; is R&amp;D&nbsp;work</p>', "I don\u{2019}t think \u{201C}AI\u{201D} is R&D work" ),
+			'text between shortcodes preserved'       => array( 'Intro [note]First[/note] middle text [tip]Second[/tip] outro', 'Intro First middle text Second outro' ),
+			'non-shortcode brackets preserved'        => array( 'See items [1] and [2] for details. Also check the path [/docs] here.', 'See items [1] and [2] for details. Also check the path [/docs] here.' ),
+			'nested shortcodes unwrapped'             => array( '[outer id="1"][inner]deep[/inner] text[/outer]', 'deep text' ),
+			'surrounding whitespace trimmed'          => array( '  Test content  ', 'Test content' ),
+			'table cells'                             => array( '<table><tr><th>Name</th><th>Month</th></tr><tr><td>Davis</td><td>January</td></tr></table>', 'Name Month Davis January' ),
+			'quote and citation'                      => array( '<blockquote><p>Stay hungry</p><cite>Steve Jobs</cite></blockquote>', 'Stay hungry Steve Jobs' ),
+			'file link and button'                    => array( '<a href="/report.pdf">Annual report 2026</a><a href="/report.pdf" class="wp-block-file__button" download>Download</a>', 'Annual report 2026 Download' ),
+			'comment between paragraphs'              => array( '<p>One</p><!--more--><p>Two</p>', 'One Two' ),
+			'formatting inside a word'                => array( 'Word<strong>Press</strong> and H<sub>2</sub>O', 'WordPress and H2O' ),
+			'comment inside a word'                   => array( 'Word<!-- note -->Press', 'WordPress' ),
+			'inline image'                            => array( 'Thanks<img class="emoji" alt="smile" src="/smile.svg">!', 'Thanks!' ),
+			'link before punctuation'                 => array( 'See <a href="/docs">the docs</a>.', 'See the docs.' ),
+			'newlines between blocks'                 => array( "<p>One</p>\n\n<p>Two</p>", 'One  Two' ),
 		);
 	}
 
 	/**
-	 * Test that normalize_content() replaces HTML linebreaks and removes linebreaks.
+	 * Test that normalize_content() strips tags, shortcodes and linebreaks, and applies its filter.
 	 *
 	 * @since 0.1.0
 	 */
-	public function test_normalize_content_replaces_linebreaks() {
-		$content = 'Line 1<br>Line 2<br/>Line 3';
-		$result  = \WordPress\AI\normalize_content( $content );
-
+	public function test_normalize_content_strips_markup_and_linebreaks_and_applies_filter() {
+		$result = \WordPress\AI\normalize_content( 'Line 1<br>Line 2<br/>Line 3' );
 		$this->assertStringNotContainsString( '<br>', $result, 'Should remove br tags' );
-		$this->assertStringNotContainsString( "\n", $result, 'Should replace newlines with spaces' );
-		$this->assertStringNotContainsString( "\r", $result, 'Should replace carriage returns with spaces' );
 		$this->assertStringContainsString( 'Line 1', $result, 'Should preserve Line 1' );
 		$this->assertStringContainsString( 'Line 2', $result, 'Should preserve Line 2' );
 		$this->assertStringContainsString( 'Line 3', $result, 'Should preserve Line 3' );
-	}
 
-	/**
-	 * Test that normalize_content() removes linebreaks and replaces with spaces.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_normalize_content_removes_linebreaks() {
-		$content = "Line 1\nLine 2\rLine 3\r\nLine 4";
-		$result  = \WordPress\AI\normalize_content( $content );
+		$result = \WordPress\AI\normalize_content( 'Line 1<BR>Line 2<br />Line 3' );
+		$this->assertStringNotContainsString( '<', $result, 'Should remove uppercase and spaced br tags' );
+		$this->assertStringContainsString( 'Line 1  Line 2', $result, 'Should replace br variants with spaces' );
 
+		$result = \WordPress\AI\normalize_content( "Line 1\nLine 2\rLine 3\r\nLine 4" );
 		$this->assertStringNotContainsString( "\n", $result, 'Should replace newlines with spaces' );
 		$this->assertStringNotContainsString( "\r", $result, 'Should replace carriage returns with spaces' );
-		$this->assertStringContainsString( 'Line 1', $result, 'Should preserve Line 1' );
-		$this->assertStringContainsString( 'Line 2', $result, 'Should preserve Line 2' );
+		$this->assertStringContainsString( 'Line 1 Line 2', $result, 'Lines should be separated by spaces' );
 		$this->assertStringContainsString( 'Line 3', $result, 'Should preserve Line 3' );
 		$this->assertStringContainsString( 'Line 4', $result, 'Should preserve Line 4' );
-		// Verify lines are separated by spaces, not running together
-		$this->assertStringContainsString( 'Line 1 Line 2', $result, 'Lines should be separated by spaces' );
-	}
 
-	/**
-	 * Test that normalize_content() strips HTML tags.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_normalize_content_strips_html_tags() {
-		$content = '<p>Test <strong>content</strong> with <em>HTML</em></p>';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertStringNotContainsString( '<p>', $result, 'Should remove HTML tags' );
-		$this->assertStringNotContainsString( '<strong>', $result, 'Should remove HTML tags' );
-		$this->assertStringNotContainsString( '<em>', $result, 'Should remove HTML tags' );
+		$result = \WordPress\AI\normalize_content( '<p>Test <strong>content</strong> with <em>HTML</em></p>' );
+		$this->assertStringNotContainsString( '<', $result, 'Should remove HTML tags' );
 		$this->assertStringContainsString( 'Test content with HTML', $result, 'Should preserve text content' );
-	}
 
-	/**
-	 * Test that normalize_content() removes unrendered shortcode tags.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_normalize_content_removes_shortcode_tags() {
-		$content = '[shortcode]content[/shortcode]';
-		$result  = \WordPress\AI\normalize_content( $content );
-
+		$result = \WordPress\AI\normalize_content( '[shortcode]content[/shortcode]' );
 		$this->assertStringNotContainsString( '[shortcode]', $result, 'Should remove shortcode tags' );
 		$this->assertStringContainsString( 'content', $result, 'Should preserve shortcode content' );
-	}
 
-	/**
-	 * Test that normalize_content() trims whitespace.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_normalize_content_trims_whitespace() {
-		$content = '  Test content  ';
-		$result  = \WordPress\AI\normalize_content( $content );
-
-		$this->assertEquals( 'Test content', $result, 'Should trim whitespace' );
-	}
-
-	/**
-	 * Test that normalize_content() applies filters.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_normalize_content_applies_filters() {
 		add_filter(
 			'wpai_pre_normalize_content',
 			static function ( $content ) {
@@ -578,9 +416,7 @@ class HelpersTest extends WP_UnitTestCase {
 			}
 		);
 
-		$result = \WordPress\AI\normalize_content( 'test' );
-
-		$this->assertStringContainsString( 'Filtered:', $result, 'Should apply pre-normalize filter' );
+		$this->assertStringContainsString( 'Filtered:', \WordPress\AI\normalize_content( 'test' ), 'Should apply pre-normalize filter' );
 
 		remove_all_filters( 'wpai_pre_normalize_content' );
 	}
@@ -666,11 +502,12 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that sanitize_plain_text() matches the core functions for text without percent-encoded characters.
+	 * Test that sanitize_plain_text() matches the core functions for text without
+	 * percent-encoded characters, and runs the same filters as they do.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_sanitize_plain_text_matches_core_without_percent_encoding() {
+	public function test_sanitize_plain_text_matches_core_and_applies_core_filters() {
 		$texts = array(
 			'Plain text',
 			"  Text with\ttabs\nand newlines\r\n  ",
@@ -686,14 +523,7 @@ class HelpersTest extends WP_UnitTestCase {
 			$this->assertSame( sanitize_text_field( $text ), \WordPress\AI\sanitize_plain_text( $text ), $text );
 			$this->assertSame( sanitize_textarea_field( $text ), \WordPress\AI\sanitize_plain_text( $text, true ), $text );
 		}
-	}
 
-	/**
-	 * Test that sanitize_plain_text() runs the same filters as the core functions.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_sanitize_plain_text_applies_core_filters() {
 		$calls = array();
 
 		add_filter(
@@ -715,16 +545,17 @@ class HelpersTest extends WP_UnitTestCase {
 			2
 		);
 
-		$this->assertSame( '%50 indirim!', \WordPress\AI\sanitize_plain_text( ' <b>%50</b> indirim ' ) );
-		$this->assertSame( "%50\nindirim?", \WordPress\AI\sanitize_plain_text( "%50\nindirim", true ) );
-		$this->assertSame( '!', \WordPress\AI\sanitize_plain_text( array( '%50' ) ) );
+		$this->assertSame( '%50 indirim!', \WordPress\AI\sanitize_plain_text( ' <b>%50</b> indirim ' ), 'Should apply the sanitize_text_field filter.' );
+		$this->assertSame( "%50\nindirim?", \WordPress\AI\sanitize_plain_text( "%50\nindirim", true ), 'Should apply the sanitize_textarea_field filter.' );
+		$this->assertSame( '!', \WordPress\AI\sanitize_plain_text( array( '%50' ) ), 'Should apply the filter to non-string input.' );
 		$this->assertSame(
 			array(
 				array( 'sanitize_text_field', '%50 indirim', ' <b>%50</b> indirim ' ),
 				array( 'sanitize_textarea_field', "%50\nindirim", "%50\nindirim" ),
 				array( 'sanitize_text_field', '', array( '%50' ) ),
 			),
-			$calls
+			$calls,
+			'Filters should receive the sanitized and original values.'
 		);
 	}
 
@@ -761,69 +592,35 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that kses_post_keep_rgb_colors() still removes other CSS functions.
+	 * Test that kses_post_keep_rgb_colors() still removes other CSS functions, and that a
+	 * later `safecss_filter_attr_allow_css` filter can still reject the colors.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_kses_post_keep_rgb_colors_removes_other_css_functions(): void {
-		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:expression(alert(1))">red tomatoes</span>' ) );
-		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:rgb(207, 46, 46) attr(data-x)">red tomatoes</span>' ) );
-		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:foo-rgb(207, 46, 46)">red tomatoes</span>' ) );
-		$this->assertFalse( has_filter( 'safecss_filter_attr_allow_css' ) );
-	}
+	public function test_kses_post_keep_rgb_colors_removes_other_css_and_respects_later_filters(): void {
+		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:expression(alert(1))">red tomatoes</span>' ), 'Should remove expression().' );
+		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:rgb(207, 46, 46) attr(data-x)">red tomatoes</span>' ), 'Should remove attr() after rgb().' );
+		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:foo-rgb(207, 46, 46)">red tomatoes</span>' ), 'Should remove rgb-like function names.' );
+		$this->assertFalse( has_filter( 'safecss_filter_attr_allow_css' ), 'Should remove its temporary filter.' );
 
-	/**
-	 * Test that a later `safecss_filter_attr_allow_css` filter can still reject the colors.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_kses_post_keep_rgb_colors_lets_later_filters_reject_colors(): void {
 		add_filter( 'safecss_filter_attr_allow_css', '__return_false' );
 
-		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:rgb(207, 46, 46)">red tomatoes</span>' ) );
+		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:rgb(207, 46, 46)">red tomatoes</span>' ), 'A later filter should be able to reject rgb() colors.' );
 	}
 
 	/**
-	 * Test that get_post_context() returns empty array for non-existent post.
+	 * Test that get_post_context() returns post content, metadata and terms.
 	 *
 	 * @since 0.1.0
 	 */
-	public function test_get_post_context_returns_empty_for_nonexistent_post() {
-		$context = \WordPress\AI\get_post_context( 99999 );
+	public function test_get_post_context_returns_content_metadata_and_terms() {
+		$this->assertSame( array(), \WordPress\AI\get_post_context( 99999 ), 'Should return empty array for non-existent post' );
 
-		$this->assertIsArray( $context, 'Should return an array' );
-		$this->assertEmpty( $context, 'Should return empty array for non-existent post' );
-	}
-
-	/**
-	 * Test that get_post_context() returns post content.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_get_post_context_returns_post_content() {
-		$post_id = $this->factory->post->create(
+		$author_id   = $this->factory->user->create( array( 'display_name' => 'Test Author' ) );
+		$category_id = $this->factory->category->create( array( 'name' => 'Test Category' ) );
+		$post_id     = $this->factory->post->create(
 			array(
 				'post_content' => 'Test post content',
-				'post_title'   => 'Test Post',
-			)
-		);
-
-		$context = \WordPress\AI\get_post_context( $post_id );
-
-		$this->assertIsArray( $context, 'Should return an array' );
-		$this->assertArrayHasKey( 'content', $context, 'Should have content key' );
-		$this->assertNotEmpty( $context['content'], 'Content should not be empty' );
-	}
-
-	/**
-	 * Test that get_post_context() returns post metadata.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_get_post_context_returns_post_metadata() {
-		$author_id = $this->factory->user->create( array( 'display_name' => 'Test Author' ) );
-		$post_id   = $this->factory->post->create(
-			array(
 				'post_title'   => 'Test Post Title',
 				'post_name'    => 'test-post-slug',
 				'post_author'  => $author_id,
@@ -832,38 +629,18 @@ class HelpersTest extends WP_UnitTestCase {
 			)
 		);
 
-		$context = \WordPress\AI\get_post_context( $post_id );
-
-		$this->assertArrayHasKey( 'title', $context, 'Should have title' );
-		$this->assertEquals( 'Test Post Title', $context['title'], 'Title should match' );
-		$this->assertArrayHasKey( 'slug', $context, 'Should have slug' );
-		$this->assertEquals( 'test-post-slug', $context['slug'], 'Slug should match' );
-		$this->assertArrayHasKey( 'author', $context, 'Should have author' );
-		$this->assertEquals( 'Test Author', $context['author'], 'Author should match' );
-		$this->assertArrayHasKey( 'content_type', $context, 'Should have content_type' );
-		$this->assertEquals( 'post', $context['content_type'], 'Content type should match' );
-		$this->assertArrayHasKey( 'excerpt', $context, 'Should have excerpt' );
-		$this->assertEquals( 'Test excerpt', $context['excerpt'], 'Excerpt should match' );
-	}
-
-	/**
-	 * Test that get_post_context() includes categories and tags.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_get_post_context_includes_categories_and_tags() {
-		$category_id = $this->factory->category->create( array( 'name' => 'Test Category' ) );
-		$post_id     = $this->factory->post->create(
-			array(
-				'post_content' => 'Test content',
-			)
-		);
-
 		wp_set_post_categories( $post_id, array( $category_id ) );
 		wp_set_post_tags( $post_id, array( 'Test Tag' ) );
 
 		$context = \WordPress\AI\get_post_context( $post_id );
 
+		$this->assertArrayHasKey( 'content', $context, 'Should have content key' );
+		$this->assertNotEmpty( $context['content'], 'Content should not be empty' );
+		$this->assertEquals( 'Test Post Title', $context['title'], 'Title should match' );
+		$this->assertEquals( 'test-post-slug', $context['slug'], 'Slug should match' );
+		$this->assertEquals( 'Test Author', $context['author'], 'Author should match' );
+		$this->assertEquals( 'post', $context['content_type'], 'Content type should match' );
+		$this->assertEquals( 'Test excerpt', $context['excerpt'], 'Excerpt should match' );
 		// The get-terms ability returns terms grouped by taxonomy name (e.g., 'category', 'post_tag').
 		$this->assertArrayHasKey( 'category', $context, 'Should have category key' );
 		$this->assertStringContainsString( 'Test Category', $context['category'], 'Should include category name' );
@@ -925,40 +702,11 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the wpai_get_post_details filter modifies the post details.
+	 * Test that the wpai_get_post_details filter receives the correct arguments and modifies the output.
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_wpai_get_post_details_filter_modifies_output() {
-		$post_id = $this->factory->post->create(
-			array(
-				'post_title'   => 'Original Title',
-				'post_content' => 'Original content',
-			)
-		);
-
-		$filter_callback = static function ( $details ) {
-			$details['title'] = 'Filtered Title';
-			return $details;
-		};
-
-		add_filter( 'wpai_get_post_details', $filter_callback );
-
-		$result = Posts::get_post_details( $post_id );
-
-		remove_filter( 'wpai_get_post_details', $filter_callback );
-
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertArrayHasKey( 'title', $result, 'Result should have title key' );
-		$this->assertEquals( 'Filtered Title', $result['title'], 'Filter should have modified the title' );
-	}
-
-	/**
-	 * Test that the wpai_get_post_details filter receives the correct arguments.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_wpai_get_post_details_filter_receives_arguments() {
+	public function test_wpai_get_post_details_filter_receives_arguments_and_modifies_output() {
 		$post_id = $this->factory->post->create(
 			array(
 				'post_title' => 'Test Post',
@@ -986,39 +734,11 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the wpai_get_post_terms filter modifies the ability output.
+	 * Test that the wpai_get_post_terms filter receives the correct arguments and modifies the ability output.
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_wpai_get_post_terms_filter_modifies_output() {
-		$category_id = $this->factory->category->create( array( 'name' => 'Original Category' ) );
-		$post_id     = $this->factory->post->create();
-		wp_set_post_categories( $post_id, array( $category_id ) );
-
-		$filter_callback = static function () {
-			// Replace terms with an empty array.
-			return array();
-		};
-
-		add_filter( 'wpai_get_post_terms', $filter_callback );
-
-		$ability = wp_get_ability( 'ai/get-post-terms' );
-		$this->assertNotNull( $ability, 'get-post-terms ability should be registered' );
-
-		$result = $ability->execute( array( 'post_id' => $post_id ) );
-
-		remove_filter( 'wpai_get_post_terms', $filter_callback );
-
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertEmpty( $result, 'Filter should have replaced the terms with an empty array' );
-	}
-
-	/**
-	 * Test that the wpai_get_post_terms filter receives the correct arguments.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_wpai_get_post_terms_filter_receives_arguments() {
+	public function test_wpai_get_post_terms_filter_receives_arguments_and_modifies_output() {
 		$category_id = $this->factory->category->create( array( 'name' => 'Test Category' ) );
 		$post_id     = $this->factory->post->create();
 		wp_set_post_categories( $post_id, array( $category_id ) );
@@ -1029,350 +749,140 @@ class HelpersTest extends WP_UnitTestCase {
 		$filter_callback = static function ( $terms, $filter_post_id, $filter_taxonomies ) use ( &$received_post_id, &$received_taxonomies ) {
 			$received_post_id    = $filter_post_id;
 			$received_taxonomies = $filter_taxonomies;
-			return $terms;
+			// Replace terms with an empty array.
+			return array();
 		};
 
 		add_filter( 'wpai_get_post_terms', $filter_callback, 10, 3 );
 
 		$ability = wp_get_ability( 'ai/get-post-terms' );
-		$result  = $ability->execute( array( 'post_id' => $post_id ) );
+		$this->assertNotNull( $ability, 'get-post-terms ability should be registered' );
+
+		$result = $ability->execute( array( 'post_id' => $post_id ) );
 
 		remove_filter( 'wpai_get_post_terms', $filter_callback, 10 );
 
-		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertSame( array(), $result, 'Filter should have replaced the terms with an empty array' );
 		$this->assertSame( $post_id, $received_post_id, 'Filter should receive the post ID.' );
 		$this->assertSame( array( 'category', 'post_tag' ), $received_taxonomies, 'Filter should receive the allowed taxonomy names.' );
 	}
 
 	/**
-	 * Test that get_preferred_models_for_text_generation() returns an array.
+	 * Test that the preferred model helpers return their defaults and can be extended or replaced by filter.
 	 *
 	 * @since 0.1.0
+	 *
+	 * @dataProvider data_preferred_models
+	 *
+	 * @param string                    $function_name     Fully-qualified helper function name.
+	 * @param string                    $filter_name       Filter applied by the helper.
+	 * @param list<array{string, string}> $expected_defaults Expected default provider/model tuples.
 	 */
-	public function test_get_preferred_models_for_text_generation_returns_array() {
-		$result = \WordPress\AI\get_preferred_models_for_text_generation();
+	public function test_get_preferred_models_returns_defaults_and_is_filterable( string $function_name, string $filter_name, array $expected_defaults ) {
+		$this->assertSame( $expected_defaults, call_user_func( $function_name ), 'Should return the default provider/model tuples in order.' );
 
-		$this->assertIsArray( $result, 'Should return an array' );
-		$this->assertNotEmpty( $result, 'Should not be empty' );
+		$append = static function ( $models ) {
+			$models[] = array( 'custom', 'custom-model' );
+			return $models;
+		};
+		add_filter( $filter_name, $append );
+		$result = call_user_func( $function_name );
+		remove_filter( $filter_name, $append );
+
+		$this->assertCount( count( $expected_defaults ) + 1, $result, 'The filter should be able to add a model.' );
+		$this->assertSame( array( 'custom', 'custom-model' ), end( $result ), 'The added model should come last.' );
+
+		$replace = static function () {
+			return array( array( 'test', 'test-model' ) );
+		};
+		add_filter( $filter_name, $replace );
+		$result = call_user_func( $function_name );
+		remove_filter( $filter_name, $replace );
+
+		$this->assertSame( array( array( 'test', 'test-model' ) ), $result, 'The filter should be able to replace the models.' );
 	}
 
 	/**
-	 * Test that get_preferred_models_for_text_generation() returns expected default models.
+	 * Data provider for test_get_preferred_models_returns_defaults_and_is_filterable().
 	 *
-	 * @since 0.1.0
+	 * @since 1.6.0
+	 *
+	 * @return array<string, array{string, string, list<array{string, string}>}> Test cases.
 	 */
-	public function test_get_preferred_models_for_text_generation_returns_default_models() {
-		$result = \WordPress\AI\get_preferred_models_for_text_generation();
-
-		$this->assertCount( 5, $result, 'Should have 5 preferred models' );
-
-		// Check first model (anthropic).
-		$this->assertIsArray( $result[0], 'First model should be an array' );
-		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
-		$this->assertEquals( 'anthropic', $result[0][0], 'First model provider should be anthropic' );
-		$this->assertEquals( 'claude-sonnet-5', $result[0][1], 'First model name should be claude-sonnet-5' );
-
-		// Check second model (google).
-		$this->assertIsArray( $result[1], 'Second model should be an array' );
-		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
-		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3.6-flash', $result[1][1], 'Second model name should be gemini-3.6-flash' );
-
-		// Check third model (google).
-		$this->assertIsArray( $result[2], 'Third model should be an array' );
-		$this->assertCount( 2, $result[2], 'Third model should have 2 elements' );
-		$this->assertEquals( 'google', $result[2][0], 'Third model provider should be google' );
-		$this->assertEquals( 'gemini-3.5-flash-lite', $result[2][1], 'Third model name should be gemini-3.5-flash-lite' );
-
-		// Check fourth model (openai).
-		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
-		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[3][0], 'Fourth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.6-luna', $result[3][1], 'Fourth model name should be gpt-5.6-luna' );
-
-		// Check fifth model (openai).
-		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
-		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.4-mini', $result[4][1], 'Fifth model name should be gpt-5.4-mini' );
+	public function data_preferred_models(): array {
+		return array(
+			'text models'   => array(
+				'\WordPress\AI\get_preferred_models_for_text_generation',
+				'wpai_preferred_text_models',
+				array(
+					array( 'anthropic', 'claude-sonnet-5' ),
+					array( 'google', 'gemini-3.6-flash' ),
+					array( 'google', 'gemini-3.5-flash-lite' ),
+					array( 'openai', 'gpt-5.6-luna' ),
+					array( 'openai', 'gpt-5.4-mini' ),
+				),
+			),
+			'image models'  => array(
+				'\WordPress\AI\get_preferred_image_models',
+				'wpai_preferred_image_models',
+				array(
+					array( 'google', 'gemini-3.1-flash-image-preview' ),
+					array( 'google', 'gemini-3-pro-image-preview' ),
+					array( 'google', 'gemini-2.5-flash-image' ),
+					array( 'google', 'imagen-4.0-generate-001' ),
+					array( 'openai', 'gpt-image-2.6-flare' ),
+					array( 'openai', 'gpt-image-2.5-flare' ),
+				),
+			),
+			'vision models' => array(
+				'\WordPress\AI\get_preferred_vision_models',
+				'wpai_preferred_vision_models',
+				array(
+					array( 'anthropic', 'claude-sonnet-5' ),
+					array( 'google', 'gemini-3.6-flash' ),
+					array( 'google', 'gemini-3.5-flash-lite' ),
+					array( 'openai', 'gpt-5.6-luna' ),
+					array( 'openai', 'gpt-5.4-mini' ),
+				),
+			),
+		);
 	}
 
 	/**
-	 * Test that get_preferred_models_for_text_generation() applies filter.
+	 * Test that get_preferred_speech_models() returns provider/model tuples and is filterable.
 	 *
-	 * @since 0.1.0
+	 * @since 1.5.0
 	 */
-	public function test_get_preferred_models_for_text_generation_applies_filter() {
+	public function test_get_preferred_speech_models_returns_tuples_and_is_filterable(): void {
+		$models = get_preferred_speech_models();
+
+		$this->assertNotEmpty( $models, 'Should return default speech models.' );
+
+		foreach ( $models as $model ) {
+			$this->assertIsArray( $model, 'Each model should be a tuple.' );
+			$this->assertCount( 2, $model, 'Each tuple should have two elements.' );
+			$this->assertIsString( $model[0], 'The provider should be a string.' );
+			$this->assertIsString( $model[1], 'The model should be a string.' );
+		}
+
+		$override = array( array( 'acme', 'acme-tts-1' ) );
+
 		add_filter(
-			'wpai_preferred_text_models',
-			static function ( $models ) {
-				// Add a custom model.
-				$models[] = array(
-					'custom',
-					'custom-model',
-				);
-				return $models;
+			'wpai_preferred_speech_models',
+			static function () use ( $override ) {
+				return $override;
 			}
 		);
 
-		$result = \WordPress\AI\get_preferred_models_for_text_generation();
-
-		$this->assertCount( 6, $result, 'Should have 6 models after filter' );
-		$this->assertEquals( 'custom', $result[5][0], 'Sixth model provider should be custom' );
-		$this->assertEquals( 'custom-model', $result[5][1], 'Sixth model name should be custom-model' );
-
-		remove_all_filters( 'wpai_preferred_text_models' );
+		$this->assertSame( $override, get_preferred_speech_models(), 'The filter should override the list.' );
 	}
 
 	/**
-	 * Test that get_preferred_models_for_text_generation() filter can replace models.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_get_preferred_models_for_text_generation_filter_can_replace_models() {
-		add_filter(
-			'wpai_preferred_text_models',
-			static function () {
-				// Replace with a single model.
-				return array(
-					array(
-						'test',
-						'test-model',
-					),
-				);
-			}
-		);
-
-		$result = \WordPress\AI\get_preferred_models_for_text_generation();
-
-		$this->assertCount( 1, $result, 'Should have 1 model after filter replacement' );
-		$this->assertEquals( 'test', $result[0][0], 'Model provider should be test' );
-		$this->assertEquals( 'test-model', $result[0][1], 'Model name should be test-model' );
-
-		remove_all_filters( 'wpai_preferred_text_models' );
-	}
-
-	/**
-	 * Test that get_preferred_image_models() returns an array.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_get_preferred_image_models_returns_array() {
-		$result = \WordPress\AI\get_preferred_image_models();
-
-		$this->assertIsArray( $result, 'Should return an array' );
-		$this->assertNotEmpty( $result, 'Should not be empty' );
-	}
-
-	/**
-	 * Test that get_preferred_image_models() returns expected default models.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_get_preferred_image_models_returns_default_models() {
-		$result = \WordPress\AI\get_preferred_image_models();
-
-		$this->assertCount( 6, $result, 'Should have 6 preferred image models' );
-
-		// Check first model (google).
-		$this->assertIsArray( $result[0], 'First model should be an array' );
-		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
-		$this->assertEquals( 'google', $result[0][0], 'First model provider should be google' );
-		$this->assertEquals( 'gemini-3.1-flash-image-preview', $result[0][1], 'First model name should be gemini-3.1-flash-image-preview' );
-
-		// Check second model (google).
-		$this->assertIsArray( $result[1], 'Second model should be an array' );
-		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
-		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3-pro-image-preview', $result[1][1], 'Second model name should be gemini-3-pro-image-preview' );
-
-		// Check third model (google).
-		$this->assertIsArray( $result[2], 'Third model should be an array' );
-		$this->assertCount( 2, $result[2], 'Third model should have 2 elements' );
-		$this->assertEquals( 'google', $result[2][0], 'Third model provider should be google' );
-		$this->assertEquals( 'gemini-2.5-flash-image', $result[2][1], 'Third model name should be gemini-2.5-flash-image' );
-
-		// Check fourth model (google).
-		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
-		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
-		$this->assertEquals( 'google', $result[3][0], 'Fourth model provider should be google' );
-		$this->assertEquals( 'imagen-4.0-generate-001', $result[3][1], 'Fourth model name should be imagen-4.0-generate-001' );
-
-		// Check fifth model (openai).
-		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
-		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-image-2.6-flare', $result[4][1], 'Fifth model name should be gpt-image-2.6-flare' );
-
-		// Check sixth model (openai).
-		$this->assertIsArray( $result[5], 'Sixth model should be an array' );
-		$this->assertCount( 2, $result[5], 'Sixth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[5][0], 'Sixth model provider should be openai' );
-		$this->assertEquals( 'gpt-image-2.5-flare', $result[5][1], 'Sixth model name should be gpt-image-2.5-flare' );
-	}
-
-	/**
-	 * Test that get_preferred_image_models() applies filter.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_get_preferred_image_models_applies_filter() {
-		add_filter(
-			'wpai_preferred_image_models',
-			static function ( $models ) {
-				// Add a custom model.
-				$models[] = array(
-					'custom',
-					'custom-image-model',
-				);
-				return $models;
-			}
-		);
-
-		$result = \WordPress\AI\get_preferred_image_models();
-
-		$this->assertCount( 7, $result, 'Should have 7 models after filter' );
-		$this->assertEquals( 'custom', $result[6][0], 'Seventh model provider should be custom' );
-		$this->assertEquals( 'custom-image-model', $result[6][1], 'Seventh model name should be custom-image-model' );
-
-		remove_all_filters( 'wpai_preferred_image_models' );
-	}
-
-	/**
-	 * Test that get_preferred_image_models() filter can replace models.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_get_preferred_image_models_filter_can_replace_models() {
-		add_filter(
-			'wpai_preferred_image_models',
-			static function () {
-				// Replace with a single model.
-				return array(
-					array(
-						'test',
-						'test-image-model',
-					),
-				);
-			}
-		);
-
-		$result = \WordPress\AI\get_preferred_image_models();
-
-		$this->assertCount( 1, $result, 'Should have 1 model after filter replacement' );
-		$this->assertEquals( 'test', $result[0][0], 'Model provider should be test' );
-		$this->assertEquals( 'test-image-model', $result[0][1], 'Model name should be test-image-model' );
-
-		remove_all_filters( 'wpai_preferred_image_models' );
-	}
-
-	/**
-	 * Test that get_preferred_vision_models() returns an array.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_get_preferred_vision_models_returns_array() {
-		$result = \WordPress\AI\get_preferred_vision_models();
-
-		$this->assertIsArray( $result, 'Should return an array' );
-		$this->assertNotEmpty( $result, 'Should not be empty' );
-	}
-
-	/**
-	 * Test that get_preferred_vision_models() returns expected default models.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_get_preferred_vision_models_returns_default_models() {
-		$result = \WordPress\AI\get_preferred_vision_models();
-
-		$this->assertCount( 5, $result, 'Should have 5 preferred vision models' );
-
-		$this->assertIsArray( $result[0], 'First model should be an array' );
-		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
-		$this->assertEquals( 'anthropic', $result[0][0], 'First model provider should be anthropic' );
-		$this->assertEquals( 'claude-sonnet-5', $result[0][1], 'First model name should be claude-sonnet-5' );
-
-		$this->assertIsArray( $result[1], 'Second model should be an array' );
-		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
-		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3.6-flash', $result[1][1], 'Second model name should be gemini-3.6-flash' );
-
-		$this->assertIsArray( $result[2], 'Third model should be an array' );
-		$this->assertCount( 2, $result[2], 'Third model should have 2 elements' );
-		$this->assertEquals( 'google', $result[2][0], 'Third model provider should be google' );
-		$this->assertEquals( 'gemini-3.5-flash-lite', $result[2][1], 'Third model name should be gemini-3.5-flash-lite' );
-
-		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
-		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[3][0], 'Fourth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.6-luna', $result[3][1], 'Fourth model name should be gpt-5.6-luna' );
-
-		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
-		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.4-mini', $result[4][1], 'Fifth model name should be gpt-5.4-mini' );
-	}
-
-	/**
-	 * Test that get_preferred_vision_models() applies filter.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_get_preferred_vision_models_applies_filter() {
-		add_filter(
-			'wpai_preferred_vision_models',
-			static function ( $models ) {
-				$models[] = array(
-					'custom',
-					'custom-vision-model',
-				);
-				return $models;
-			}
-		);
-
-		$result = \WordPress\AI\get_preferred_vision_models();
-
-		$this->assertCount( 6, $result, 'Should have 6 models after filter' );
-		$this->assertEquals( 'custom', $result[5][0], 'Sixth model provider should be custom' );
-		$this->assertEquals( 'custom-vision-model', $result[5][1], 'Sixth model name should be custom-vision-model' );
-
-		remove_all_filters( 'wpai_preferred_vision_models' );
-	}
-
-	/**
-	 * Test that get_preferred_vision_models() filter can replace models.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_get_preferred_vision_models_filter_can_replace_models() {
-		add_filter(
-			'wpai_preferred_vision_models',
-			static function () {
-				return array(
-					array(
-						'test',
-						'test-vision-model',
-					),
-				);
-			}
-		);
-
-		$result = \WordPress\AI\get_preferred_vision_models();
-
-		$this->assertCount( 1, $result, 'Should have 1 model after filter replacement' );
-		$this->assertEquals( 'test', $result[0][0], 'Model provider should be test' );
-		$this->assertEquals( 'test-vision-model', $result[0][1], 'Model name should be test-vision-model' );
-
-		remove_all_filters( 'wpai_preferred_vision_models' );
-	}
-
-	/**
-	 * Test that get_ai_connectors() returns active AI provider connectors.
+	 * Test that get_ai_connectors() returns active AI provider connectors, and inactive ones on request.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_get_ai_connectors_returns_active_ai_provider_connectors() {
+	public function test_get_ai_connectors_filters_by_type_and_plugin_state() {
 		$this->register_test_connector(
 			'wpai_test_active_provider',
 			array(
@@ -1413,71 +923,36 @@ class HelpersTest extends WP_UnitTestCase {
 
 		$connectors = \WordPress\AI\get_ai_connectors();
 
-		$this->assertArrayHasKey( 'wpai_test_active_provider', $connectors );
-		$this->assertArrayNotHasKey( 'wpai_test_inactive_provider', $connectors );
-		$this->assertArrayNotHasKey( 'wpai_test_non_ai_connector', $connectors );
+		$this->assertArrayHasKey( 'wpai_test_active_provider', $connectors, 'Active AI providers should be included.' );
+		$this->assertArrayNotHasKey( 'wpai_test_inactive_provider', $connectors, 'Inactive AI providers should be excluded by default.' );
+		$this->assertArrayNotHasKey( 'wpai_test_non_ai_connector', $connectors, 'Non-AI connectors should be excluded.' );
+
+		$this->assertArrayHasKey( 'wpai_test_inactive_provider', \WordPress\AI\get_ai_connectors( false ), 'Inactive AI providers should be included on request.' );
 	}
 
 	/**
-	 * Test that get_ai_connectors() can return inactive AI provider connectors.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_ai_connectors_can_include_inactive_ai_provider_connectors() {
-		$this->register_test_connector(
-			'wpai_test_inactive_provider',
-			array(
-				'name'           => 'Inactive Test Provider',
-				'type'           => 'ai_provider',
-				'authentication' => array(
-					'method' => 'none',
-				),
-				'plugin'         => array(
-					'file' => 'inactive-test-provider/inactive-test-provider.php',
-				),
-			)
-		);
-
-		$connectors = \WordPress\AI\get_ai_connectors( false );
-
-		$this->assertArrayHasKey( 'wpai_test_inactive_provider', $connectors );
-	}
-
-	/**
-	 * Test that is_connector_configured() returns false for unknown connectors.
+	 * Test that is_connector_configured() reflects the provider's configuration state.
 	 *
 	 * @since 1.0.1
 	 */
-	public function test_is_connector_configured_returns_false_for_unknown_connector(): void {
-		$this->assertFalse( \WordPress\AI\is_connector_configured( 'wpai_unknown_provider' ) );
-	}
+	public function test_is_connector_configured_reflects_provider_state(): void {
+		$this->assertFalse( \WordPress\AI\is_connector_configured( 'wpai_unknown_provider' ), 'Unknown connectors should not be configured.' );
 
-	/**
-	 * Test that is_connector_configured() returns false when the provider is not configured.
-	 *
-	 * @since 1.0.1
-	 */
-	public function test_is_connector_configured_returns_false_when_unconfigured(): void {
 		$this->register_test_ai_provider();
 		Helper_Test_Provider_Availability::$is_configured = false;
 
-		$this->assertFalse( \WordPress\AI\is_connector_configured( self::TEST_AI_PROVIDER_ID ) );
-	}
+		$this->assertFalse( \WordPress\AI\is_connector_configured( self::TEST_AI_PROVIDER_ID ), 'Unconfigured providers should report false.' );
 
-	/**
-	 * Test that is_connector_configured() returns true when the provider is configured.
-	 *
-	 * @since 1.0.1
-	 */
-	public function test_is_connector_configured_returns_true_when_configured(): void {
-		$this->register_test_ai_provider();
 		Helper_Test_Provider_Availability::$is_configured = true;
 
-		$this->assertTrue( \WordPress\AI\is_connector_configured( self::TEST_AI_PROVIDER_ID ) );
+		$this->assertTrue( \WordPress\AI\is_connector_configured( self::TEST_AI_PROVIDER_ID ), 'Configured providers should report true.' );
 	}
 
 	/**
-	 * Test that has_ai_credentials() detects API-key connector credentials.
+	 * Test that has_ai_credentials() only detects API-key connectors with a stored key.
+	 *
+	 * Also exercises the loop's continue path: a registered api_key connector with no option,
+	 * env var, or constant set must not be treated as credentialed.
 	 *
 	 * @since 1.0.1
 	 */
@@ -1493,106 +968,71 @@ class HelpersTest extends WP_UnitTestCase {
 				),
 			)
 		);
+
+		$this->assertFalse( \WordPress\AI\has_ai_credentials(), 'A connector without a key should not count as credentialed.' );
+
 		$setting_name = 'connectors_ai_provider_' . self::TEST_AI_PROVIDER_ID . '_api_key';
 		update_option( $setting_name, 'test-api-key' );
 
 		try {
-			$this->assertTrue( \WordPress\AI\has_ai_credentials() );
+			$this->assertTrue( \WordPress\AI\has_ai_credentials(), 'A connector with a stored key should count as credentialed.' );
 		} finally {
 			delete_option( $setting_name );
 		}
 	}
 
 	/**
-	 * Test that has_ai_credentials() returns false when no API-key connector has authentication.
-	 *
-	 * Exercises the loop's continue path: a registered api_key connector with no option,
-	 * env var, or constant set must not be treated as credentialed.
+	 * Test that has_connector_authentication() detects option and env var API key auth.
 	 *
 	 * @since 1.0.1
 	 */
-	public function test_has_ai_credentials_returns_false_when_no_connector_is_configured(): void {
-		$this->register_test_ai_provider();
+	public function test_has_connector_authentication_detects_option_and_environment_variable(): void {
+		$this->assertFalse( \WordPress\AI\has_connector_authentication( 'wpai_unknown_provider' ), 'Unknown connectors should not be authenticated.' );
+
+		$connector_id = 'wpai_test_auth_provider';
+		$setting_name = 'connectors_ai_provider_wpai_test_auth_provider_api_key';
 		$this->register_test_connector(
-			self::TEST_AI_PROVIDER_ID,
+			$connector_id,
 			array(
-				'name'           => 'Helper Test Provider',
+				'name'           => 'Auth Test Provider',
 				'type'           => 'ai_provider',
 				'authentication' => array(
 					'method' => 'api_key',
 				),
 			)
 		);
-
-		$this->assertFalse( \WordPress\AI\has_ai_credentials() );
-	}
-
-	/**
-	 * Test that has_connector_authentication() returns false for unknown connectors.
-	 *
-	 * @since 1.0.1
-	 */
-	public function test_has_connector_authentication_returns_false_for_unknown_connector(): void {
-		$this->assertFalse( \WordPress\AI\has_connector_authentication( 'wpai_unknown_provider' ) );
-	}
-
-	/**
-	 * Test that has_connector_authentication() detects option-based API key auth.
-	 *
-	 * @since 1.0.1
-	 */
-	public function test_has_connector_authentication_detects_database_option(): void {
-		$connector_id   = 'wpai_test_auth_provider';
-		$setting_name   = 'connectors_ai_provider_wpai_test_auth_provider_api_key';
-		$connector_data = array(
-			'name'           => 'Auth Test Provider',
-			'type'           => 'ai_provider',
-			'authentication' => array(
-				'method' => 'api_key',
-			),
-		);
-
-		$this->register_test_connector( $connector_id, $connector_data );
 		update_option( $setting_name, 'test-api-key' );
 
 		try {
-			$this->assertTrue( \WordPress\AI\has_connector_authentication( $connector_id ) );
+			$this->assertTrue( \WordPress\AI\has_connector_authentication( $connector_id ), 'Should detect the database option.' );
 		} finally {
 			delete_option( $setting_name );
 		}
-	}
 
-	/**
-	 * Test that has_connector_authentication() detects env var API key auth.
-	 *
-	 * @since 1.0.1
-	 */
-	public function test_has_connector_authentication_detects_environment_variable(): void {
-		$connector_id = 'wpai_env_auth_provider';
+		$env_connector_id = 'wpai_env_auth_provider';
+		$env_var_name     = 'WPAI_ENV_AUTH_PROVIDER_API_KEY';
 		$this->register_test_connector(
-			$connector_id,
+			$env_connector_id,
 			array(
 				'name'           => 'Env Auth Test Provider',
 				'type'           => 'ai_provider',
 				'authentication' => array(
 					'method'       => 'api_key',
-					'env_var_name' => 'WPAI_ENV_AUTH_PROVIDER_API_KEY',
+					'env_var_name' => $env_var_name,
 				),
 			)
 		);
-
-		$env_var_name = 'WPAI_ENV_AUTH_PROVIDER_API_KEY';
 		putenv( "{$env_var_name}=test-env-key" );
 
 		try {
-			$this->assertTrue( \WordPress\AI\has_connector_authentication( $connector_id ) );
+			$this->assertTrue( \WordPress\AI\has_connector_authentication( $env_connector_id ), 'Should detect the environment variable.' );
 		} finally {
 			putenv( $env_var_name );
 		}
 	}
 
 	/**
-	 * Test that a connector can advertise image generation support through the filter.
+	 * Test that a connector without API-key credentials is only detected when it advertises support.
 	 *
 	 * Regression test: connectors that authenticate without an API key (e.g. OAuth) are
 	 * not picked up by has_connector_authentication(), so they advertise support through
@@ -1600,7 +1040,7 @@ class HelpersTest extends WP_UnitTestCase {
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_has_image_generation_support_detects_connector_via_filter(): void {
+	public function test_capability_support_for_connector_without_credentials(): void {
 		if ( ! class_exists( AiClient::class ) ) {
 			$this->markTestSkipped( 'AiClient not available.' );
 		}
@@ -1626,6 +1066,10 @@ class HelpersTest extends WP_UnitTestCase {
 			\WordPress\AI\has_image_generation_support( true ),
 			'A non-API-key connector is not detected until it advertises support.'
 		);
+		$this->assertFalse(
+			has_capability_support( CapabilityEnum::IMAGE_GENERATION ),
+			'has_capability_support() should skip connectors without credentials.'
+		);
 
 		add_filter( 'wpai_has_image_generation_support', '__return_true' );
 
@@ -1640,11 +1084,11 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that has_image_generation_support() still detects API-key connectors.
+	 * Test image generation and capability support for an API-key connector.
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_has_image_generation_support_detects_api_key_connector(): void {
+	public function test_capability_support_for_api_key_connector(): void {
 		if ( ! class_exists( AiClient::class ) ) {
 			$this->markTestSkipped( 'AiClient not available.' );
 		}
@@ -1663,109 +1107,27 @@ class HelpersTest extends WP_UnitTestCase {
 		$setting_name = 'connectors_ai_provider_' . self::TEST_IMAGE_PROVIDER_ID . '_api_key';
 		update_option( $setting_name, 'test-api-key' );
 
-		Image_Generation_Test_Model_Metadata::$supports_image_generation = true;
-
 		try {
-			$this->assertTrue( \WordPress\AI\has_image_generation_support( true ) );
-		} finally {
-			delete_option( $setting_name );
-		}
-	}
+			Image_Generation_Test_Model_Metadata::$supports_image_generation = true;
+			$this->assertTrue( \WordPress\AI\has_image_generation_support( true ), 'Should detect an API-key connector whose models support image generation.' );
 
-	/**
-	 * Test that has_image_generation_support() returns false when a connector's models lack the capability.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_has_image_generation_support_returns_false_when_models_lack_capability(): void {
-		if ( ! class_exists( AiClient::class ) ) {
-			$this->markTestSkipped( 'AiClient not available.' );
-		}
+			add_filter( 'wpai_has_text_to_speech_support', '__return_true' );
+			$this->assertTrue( has_capability_support( CapabilityEnum::IMAGE_GENERATION ), 'has_capability_support() should match the declared capability.' );
+			$this->assertFalse( has_capability_support( CapabilityEnum::TEXT_TO_SPEECH_CONVERSION ), 'has_capability_support() should ignore the per-capability filters.' );
+			remove_filter( 'wpai_has_text_to_speech_support', '__return_true' );
 
-		$this->register_test_image_provider();
-		$this->register_test_connector(
-			self::TEST_IMAGE_PROVIDER_ID,
-			array(
-				'name'           => 'Helper Test Image Provider',
-				'type'           => 'ai_provider',
-				'authentication' => array(
-					'method' => 'api_key',
-				),
-			)
-		);
-		$setting_name = 'connectors_ai_provider_' . self::TEST_IMAGE_PROVIDER_ID . '_api_key';
-		update_option( $setting_name, 'test-api-key' );
-
-		Image_Generation_Test_Model_Metadata::$supports_image_generation = false;
-
-		try {
-			$this->assertFalse( \WordPress\AI\has_image_generation_support( true ) );
-		} finally {
-			delete_option( $setting_name );
-		}
-	}
-
-	/**
-	 * Test that has_image_generation_support() skips connectors without credentials.
-	 *
-	 * A non-API-key connector that does not advertise support through the
-	 * wpai_has_image_generation_support filter must not be detected.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_has_image_generation_support_skips_connector_without_credentials(): void {
-		if ( ! class_exists( AiClient::class ) ) {
-			$this->markTestSkipped( 'AiClient not available.' );
-		}
-
-		$this->register_test_image_provider();
-		$this->register_test_connector(
-			self::TEST_IMAGE_PROVIDER_ID,
-			array(
-				'name'           => 'Helper Test Image Provider',
-				'type'           => 'ai_provider',
-				'authentication' => array(
-					'method' => 'none',
-				),
-			)
-		);
-		Image_Generation_Test_Model_Metadata::$supports_image_generation = true;
-
-		$this->assertFalse( \WordPress\AI\has_image_generation_support( true ) );
-	}
-
-	/**
-	 * Test that the filter can suppress support for an otherwise-qualifying connector.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_has_image_generation_support_filter_can_suppress(): void {
-		if ( ! class_exists( AiClient::class ) ) {
-			$this->markTestSkipped( 'AiClient not available.' );
-		}
-
-		$this->register_test_image_provider();
-		$this->register_test_connector(
-			self::TEST_IMAGE_PROVIDER_ID,
-			array(
-				'name'           => 'Helper Test Image Provider',
-				'type'           => 'ai_provider',
-				'authentication' => array(
-					'method' => 'api_key',
-				),
-			)
-		);
-		$setting_name = 'connectors_ai_provider_' . self::TEST_IMAGE_PROVIDER_ID . '_api_key';
-		update_option( $setting_name, 'test-api-key' );
-
-		Image_Generation_Test_Model_Metadata::$supports_image_generation = true;
-
-		add_filter( 'wpai_has_image_generation_support', '__return_false' );
-
-		try {
-			$this->assertFalse( \WordPress\AI\has_image_generation_support( true ) );
-		} finally {
+			add_filter( 'wpai_has_image_generation_support', '__return_false' );
+			$this->assertFalse( \WordPress\AI\has_image_generation_support( true ), 'The filter should be able to suppress support.' );
 			remove_filter( 'wpai_has_image_generation_support', '__return_false' );
+
+			Image_Generation_Test_Model_Metadata::$supports_image_generation = false;
+			$this->assertFalse( \WordPress\AI\has_image_generation_support( true ), 'Should return false when the models lack the capability.' );
+			Image_Generation_Test_Model_Metadata::$supports_image_generation = true;
+
+			Image_Generation_Test_Model_Metadata_Directory::$should_throw = true;
+			$this->assertFalse( \WordPress\AI\has_image_generation_support( true ), 'Should skip a connector whose provider throws.' );
+		} finally {
+			Image_Generation_Test_Model_Metadata_Directory::$should_throw = false;
 			delete_option( $setting_name );
 		}
 	}
@@ -1796,61 +1158,34 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that has_image_generation_support() skips a connector whose provider throws.
+	 * Test that the wpai_has_text_to_speech_support filter can force support on and off.
 	 *
-	 * @since 1.1.0
+	 * @since 1.5.0
 	 */
-	public function test_has_image_generation_support_skips_connector_that_throws(): void {
-		if ( ! class_exists( AiClient::class ) ) {
-			$this->markTestSkipped( 'AiClient not available.' );
-		}
+	public function test_has_text_to_speech_support_is_filterable(): void {
+		add_filter( 'wpai_has_text_to_speech_support', '__return_true' );
+		$this->assertTrue( has_text_to_speech_support( true ) );
 
-		$this->register_test_image_provider();
-		$this->register_test_connector(
-			self::TEST_IMAGE_PROVIDER_ID,
-			array(
-				'name'           => 'Helper Test Image Provider',
-				'type'           => 'ai_provider',
-				'authentication' => array(
-					'method' => 'api_key',
-				),
-			)
-		);
-		$setting_name = 'connectors_ai_provider_' . self::TEST_IMAGE_PROVIDER_ID . '_api_key';
-		update_option( $setting_name, 'test-api-key' );
-
-		Image_Generation_Test_Model_Metadata_Directory::$should_throw = true;
-
-		try {
-			$this->assertFalse( \WordPress\AI\has_image_generation_support( true ) );
-		} finally {
-			Image_Generation_Test_Model_Metadata_Directory::$should_throw = false;
-			delete_option( $setting_name );
-		}
+		remove_filter( 'wpai_has_text_to_speech_support', '__return_true' );
+		add_filter( 'wpai_has_text_to_speech_support', '__return_false' );
+		$this->assertFalse( has_text_to_speech_support( true ) );
 	}
 
 	/**
-	 * Test that connector plugin metadata is optional.
+	 * Test that is_connector_plugin_active() handles missing metadata, inactive plugins and all file keys.
 	 *
-	 * @since 0.9.0
+	 * @since 1.0.0
 	 */
-	public function test_is_connector_plugin_active_returns_true_without_plugin_metadata() {
+	public function test_is_connector_plugin_active() {
 		$this->assertTrue(
 			\WordPress\AI\is_connector_plugin_active(
 				array(
 					'name' => 'Provider Without Plugin Metadata',
 					'type' => 'ai_provider',
 				)
-			)
+			),
+			'Connector plugin metadata should be optional.'
 		);
-	}
-
-	/**
-	 * Test that an inactive connector plugin is detected.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_is_connector_plugin_active_returns_false_for_inactive_plugin() {
 		$this->assertFalse(
 			\WordPress\AI\is_connector_plugin_active(
 				array(
@@ -1860,16 +1195,20 @@ class HelpersTest extends WP_UnitTestCase {
 						'file' => 'inactive-test-provider/inactive-test-provider.php',
 					),
 				)
-			)
+			),
+			'An inactive plugin file should be detected.'
 		);
-	}
+		$this->assertFalse(
+			\WordPress\AI\is_connector_plugin_active(
+				array(
+					'plugin' => array(
+						'plugin_file' => 'inactive-test-plugin/inactive-test-plugin.php',
+					),
+				)
+			),
+			'An inactive plugin_file should be detected.'
+		);
 
-	/**
-	 * Test that active connector plugins are detected for supported file keys.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_is_connector_plugin_active_supports_plugin_file_keys() {
 		$this->activate_test_plugin( 'plugin-file-provider/plugin-file-provider.php' );
 		$this->activate_test_plugin( 'plugin-file-camel-provider/plugin-file-camel-provider.php' );
 
@@ -1882,7 +1221,8 @@ class HelpersTest extends WP_UnitTestCase {
 						'plugin_file' => 'plugin-file-provider/plugin-file-provider.php',
 					),
 				)
-			)
+			),
+			'An active plugin_file should be detected.'
 		);
 		$this->assertTrue(
 			\WordPress\AI\is_connector_plugin_active(
@@ -1893,7 +1233,8 @@ class HelpersTest extends WP_UnitTestCase {
 						'pluginFile' => 'plugin-file-camel-provider/plugin-file-camel-provider.php',
 					),
 				)
-			)
+			),
+			'An active pluginFile should be detected.'
 		);
 	}
 
@@ -1916,6 +1257,265 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result, 'Should return an array' );
 		$this->assertArrayHasKey( 'site', $result, 'Should have site key' );
 		$this->assertEquals( 'Use a professional tone.', $result['site'] );
+	}
+
+	/**
+	 * Tests that get_min_content_length() returns the default, and that its filter
+	 * receives the feature ID and can change the value.
+	 *
+	 * @since 1.1.0
+	 */
+	public function test_get_min_content_length_returns_default_and_filtered_value(): void {
+		$this->assertSame( 100, \WordPress\AI\get_min_content_length( 'summarization', 100 ), 'Should return the default value.' );
+
+		$received_feature_id = null;
+
+		$filter = static function ( int $length, string $feature_id ) use ( &$received_feature_id ): int {
+			$received_feature_id = $feature_id;
+			return 250;
+		};
+
+		add_filter( 'wpai_min_content_length', $filter, 10, 2 );
+		$result = \WordPress\AI\get_min_content_length( 'excerpt-generation', 100 );
+		remove_filter( 'wpai_min_content_length', $filter, 10 );
+
+		$this->assertSame( 250, $result, 'Should return the filtered value.' );
+		$this->assertSame( 'excerpt-generation', $received_feature_id, 'The filter should receive the feature ID.' );
+	}
+
+	/**
+	 * Tests that get_feature_developer_model_config() handles unset, saved and malformed options.
+	 *
+	 * @since 0.9.0
+	 */
+	public function test_get_feature_developer_model_config(): void {
+		$empty = array(
+			'provider' => '',
+			'model'    => '',
+		);
+
+		$this->assertSame( $empty, \WordPress\AI\get_feature_developer_model_config( 'test-feature' ), 'Should return empty strings when unset.' );
+
+		update_option(
+			'wpai_feature_test-feature_field_developer',
+			array(
+				'provider' => 'openai',
+				'model'    => 'gpt-test',
+			)
+		);
+
+		$result = \WordPress\AI\get_feature_developer_model_config( 'test-feature' );
+
+		$this->assertSame( 'openai', $result['provider'], 'Should return the saved provider.' );
+		$this->assertSame( 'gpt-test', $result['model'], 'Should return the saved model.' );
+
+		update_option( 'wpai_feature_test-feature_field_developer', 'not-an-array' );
+
+		$result = \WordPress\AI\get_feature_developer_model_config( 'test-feature' );
+
+		$this->assertSame( '', $result['provider'], 'Should tolerate a malformed option (provider).' );
+		$this->assertSame( '', $result['model'], 'Should tolerate a malformed option (model).' );
+	}
+
+	/**
+	 * Test get_provider_availability_data() structure and that it reflects credential state via filter.
+	 *
+	 * @since 1.0.0
+	 */
+	public function test_get_provider_availability_data_reflects_credential_filter(): void {
+		$data = \WordPress\AI\get_provider_availability_data();
+		$this->assertArrayHasKey( 'connectorsUrl', $data, 'Should include the connectors URL.' );
+
+		add_filter( 'wpai_has_ai_credentials', '__return_true' );
+		$data = \WordPress\AI\get_provider_availability_data();
+		$this->assertTrue( $data['hasProvider'], 'hasProvider should be true when credentials exist.' );
+		remove_filter( 'wpai_has_ai_credentials', '__return_true' );
+
+		add_filter( 'wpai_has_ai_credentials', '__return_false' );
+		$data = \WordPress\AI\get_provider_availability_data();
+		$this->assertFalse( $data['hasProvider'], 'hasProvider should be false without credentials.' );
+		remove_filter( 'wpai_has_ai_credentials', '__return_false' );
+	}
+
+	/**
+	 * Tests which post types support bulk AI summarization.
+	 *
+	 * Attachment is excluded at the feature level for summarization, not at the base level.
+	 *
+	 * @since 1.2.0
+	 */
+	public function test_post_type_supports_bulk_ai_summarization(): void {
+		$this->assertTrue( post_type_supports_bulk_action( 'post', Summarization::get_id() ), 'Posts should be supported.' );
+		$this->assertTrue( post_type_supports_bulk_action( 'page', Summarization::get_id() ), 'Pages should be supported.' );
+		$this->assertFalse( post_type_supports_bulk_action( 'attachment', Summarization::get_id() ), 'Attachments should not be supported.' );
+		$this->assertFalse( post_type_supports_bulk_action( 'does_not_exist', Summarization::get_id() ), 'Unknown post types should not be supported.' );
+
+		register_post_type(
+			'no_rest_cpt',
+			array(
+				'public'       => true,
+				'show_in_rest' => false,
+				'show_ui'      => true,
+			)
+		);
+
+		try {
+			$this->assertFalse( post_type_supports_bulk_action( 'no_rest_cpt', Summarization::get_id() ), 'Post types not in REST should not be supported.' );
+		} finally {
+			unregister_post_type( 'no_rest_cpt' );
+		}
+	}
+
+	/**
+	 * Embeddings are supported wherever the base SDK is present, because the overlay supplies the
+	 * builder on environments whose bundled SDK predates it.
+	 */
+	public function test_supports_embedding_generation_is_true_with_base_sdk(): void {
+		if ( ! class_exists( 'WordPress\\AiClient\\AiClient' ) ) {
+			$this->markTestSkipped( 'Base PHP AI Client SDK not present in this environment.' );
+		}
+
+		$this->assertTrue( \WordPress\AI\supports_embedding_generation() );
+	}
+
+	/**
+	 * generate_embeddings() validates its arguments and always returns a documented type.
+	 *
+	 * A model is required, because embeddings are only comparable within a single model, and a
+	 * model given as an ID needs a provider to look it up in. An empty string is rejected by the
+	 * builder's constructor, before the model is applied or any HTTP call is made, so it exercises
+	 * the try/catch conversion deterministically, whatever connectors are configured. The final
+	 * call deliberately does not pin the error code: whether the named model is usable depends on
+	 * which connectors the environment has configured.
+	 */
+	public function test_generate_embeddings_validates_arguments(): void {
+		if ( ! \WordPress\AI\supports_embedding_generation() ) {
+			$this->markTestSkipped( 'Embeddings not supported in this environment.' );
+		}
+
+		$result = \WordPress\AI\generate_embeddings( 'hello world' );
+		$this->assertInstanceOf( \WP_Error::class, $result, 'A missing model should be an error.' );
+		$this->assertSame( 'ai_embeddings_missing_model', $result->get_error_code(), 'A missing model should be reported.' );
+
+		foreach ( array( '', '   ', 123, array( 'openai', 'text-embedding-3-small' ) ) as $model ) {
+			$result = \WordPress\AI\generate_embeddings(
+				'hello world',
+				array(
+					'provider' => 'openai',
+					'model'    => $model,
+				)
+			);
+
+			$this->assertInstanceOf( \WP_Error::class, $result );
+			$this->assertSame(
+				'ai_embeddings_missing_model',
+				$result->get_error_code(),
+				sprintf( 'Model value %s should be rejected as missing.', var_export( $model, true ) )
+			);
+		}
+
+		$result = \WordPress\AI\generate_embeddings(
+			'hello world',
+			array( 'model' => 'text-embedding-3-small' )
+		);
+		$this->assertInstanceOf( \WP_Error::class, $result, 'A model ID without a provider should be an error.' );
+		$this->assertSame( 'ai_embeddings_missing_provider', $result->get_error_code(), 'A missing provider should be reported.' );
+
+		$result = \WordPress\AI\generate_embeddings( '', self::embedding_model_args() );
+		$this->assertInstanceOf( \WP_Error::class, $result, 'Invalid input should be converted to a WP_Error.' );
+		$this->assertSame( 'ai_embeddings_failed', $result->get_error_code(), 'Invalid input should be reported as a failure.' );
+
+		$result = \WordPress\AI\generate_embeddings( 'hello world', self::embedding_model_args() );
+		$this->assertTrue(
+			is_wp_error( $result ) || $result instanceof \WordPress\AiClient\Results\DTO\EmbeddingResult,
+			'generate_embeddings() must return an EmbeddingResult or a WP_Error.'
+		);
+	}
+
+	/**
+	 * Embeddings are unsupported without the base SDK, and that is reported as a WP_Error.
+	 */
+	public function test_generate_embeddings_reports_unsupported_environment(): void {
+		if ( \WordPress\AI\supports_embedding_generation() ) {
+			$this->markTestSkipped( 'Embeddings are supported in this environment.' );
+		}
+
+		$result = \WordPress\AI\generate_embeddings( 'hello world' );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'ai_embeddings_unsupported', $result->get_error_code() );
+	}
+
+	/**
+	 * A deprecated alias copies the target ability, marks itself as deprecated, and forwards
+	 * execution and permission checks to the target.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_register_deprecated_ability_alias_copies_and_forwards_to_target(): void {
+		$this->setExpectedDeprecated( 'ai/alias-old' );
+
+		$this->register_alias_fixture();
+
+		$alias  = wp_get_ability( 'ai/alias-old' );
+		$target = wp_get_ability( 'ai/alias-target' );
+
+		$this->assertNotNull( $alias, 'The alias should be registered.' );
+		$this->assertSame( 'Alias Target (deprecated)', $alias->get_label(), 'The alias label should be derived from the target.' );
+		$this->assertSame( 'Deprecated: `ai/alias-old` is deprecated since version 9.9.9. Use `ai/alias-target` instead. Echoes the input back.', $alias->get_description(), 'The alias description should explain the deprecation.' );
+		$this->assertSame( $target->get_category(), $alias->get_category(), 'The alias should share the target category.' );
+		$this->assertSame( $target->get_input_schema(), $alias->get_input_schema(), 'The alias should share the target input schema.' );
+		$this->assertSame( $target->get_output_schema(), $alias->get_output_schema(), 'The alias should share the target output schema.' );
+		$this->assertTrue( $alias->get_meta_item( 'show_in_rest' ), 'The alias should copy the target meta.' );
+		$this->assertSame(
+			array(
+				'since'       => '9.9.9',
+				'replacement' => 'ai/alias-target',
+			),
+			$alias->get_meta_item( 'deprecated' ),
+			'The alias meta should describe the deprecation.'
+		);
+
+		$this->assertSame( array( 'echo' => 'hello' ), $alias->execute( array( 'value' => 'hello' ) ), 'The alias should return the target result.' );
+
+		$result = $alias->execute( array( 'value' => 'forbidden' ) );
+
+		$this->assertWPError( $result, 'The alias should fail when the target denies permission.' );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), 'The alias should report the permission error.' );
+	}
+
+	/**
+	 * A deprecated alias is skipped when the target ability is missing.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_register_deprecated_ability_alias_requires_target(): void {
+		$this->register_alias_fixture( false );
+
+		$this->assertFalse( wp_has_ability( 'ai/alias-old' ), 'The alias should not be registered without its target.' );
+	}
+
+	/**
+	 * Test that get_image_data_uri() accepts base64 image data and rejects everything else.
+	 *
+	 * File paths can consist solely of base64 characters, so they must be
+	 * wrapped in a data URI rather than passed through.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_get_image_data_uri(): void {
+		$this->assertSame( 'data:image/png;base64,iVBORw0KGgo=', get_image_data_uri( 'iVBORw0KGgo=', 'image/png' ), 'Base64 data with an image MIME type should be wrapped.' );
+		$this->assertSame( 'data:image/svg+xml;base64,PHN2Zz4=', get_image_data_uri( 'data:image/svg+xml;base64,PHN2Zz4=' ), 'Image data URIs should be accepted.' );
+		$this->assertSame( 'data:image/png;base64,/etc/passwd', get_image_data_uri( '/etc/passwd', 'image/png' ), 'Base64-like paths should be wrapped, never returned bare.' );
+
+		$this->assertNull( get_image_data_uri( 'iVBORw0KGgo=' ), 'Plain base64 without a MIME type should be rejected.' );
+		$this->assertNull( get_image_data_uri( 'iVBORw0KGgo=', 'text/plain' ), 'Non-image MIME types should be rejected.' );
+		$this->assertNull( get_image_data_uri( 'data:text/plain;base64,QUJD' ), 'Non-image data URIs should be rejected.' );
+		$this->assertNull( get_image_data_uri( ABSPATH . 'wp-config.php', 'image/png' ), 'File paths with non-base64 characters should be rejected.' );
+		$this->assertNull( get_image_data_uri( 'https://example.com/image.png' ), 'URLs should be rejected.' );
+		$this->assertNull( get_image_data_uri( '', 'image/png' ), 'Empty data should be rejected.' );
+		$this->assertNull( get_image_data_uri( 'data:image/png;BASE64,iVBORw0KGgo=' ), 'An uppercase base64 marker should be rejected.' );
+		$this->assertNull( get_image_data_uri( "iVBORw0KGgo=\n", 'image/png' ), 'A trailing newline should be rejected.' );
 	}
 
 	/**
@@ -2049,423 +1649,6 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_min_content_length() returns the default value when no filter is registered.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_get_min_content_length_returns_default_value(): void {
-		$result = \WordPress\AI\get_min_content_length( 'summarization', 100 );
-
-		$this->assertSame( 100, $result );
-	}
-
-	/**
-	 * Tests that get_min_content_length() returns a custom value when filtered.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_get_min_content_length_returns_filtered_value(): void {
-		$filter = static function () {
-			return 250;
-		};
-
-		add_filter( 'wpai_min_content_length', $filter );
-		$result = \WordPress\AI\get_min_content_length( 'summarization', 100 );
-		remove_filter( 'wpai_min_content_length', $filter );
-
-		$this->assertSame( 250, $result );
-	}
-
-	/**
-	 * Tests that the wpai_min_content_length filter receives the feature ID.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_get_min_content_length_filter_receives_feature_id(): void {
-		$received_feature_id = null;
-
-		$filter = static function ( int $length, string $feature_id ) use ( &$received_feature_id ): int {
-			$received_feature_id = $feature_id;
-			return $length;
-		};
-
-		add_filter( 'wpai_min_content_length', $filter, 10, 2 );
-		\WordPress\AI\get_min_content_length( 'excerpt-generation', 100 );
-		remove_filter( 'wpai_min_content_length', $filter, 10 );
-
-		$this->assertSame( 'excerpt-generation', $received_feature_id );
-	}
-
-	/**
-	 * Tests that get_feature_developer_model_config() returns empty strings when unset.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_get_feature_developer_model_config_returns_empty_strings_when_unset(): void {
-		$result = \WordPress\AI\get_feature_developer_model_config( 'test-feature' );
-
-		$this->assertSame(
-			array(
-				'provider' => '',
-				'model'    => '',
-			),
-			$result
-		);
-	}
-
-	/**
-	 * Test that get_feature_developer_model_config() returns saved provider and model values.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_get_feature_developer_model_config_returns_saved_provider_and_model(): void {
-		update_option(
-			'wpai_feature_test-feature_field_developer',
-			array(
-				'provider' => 'openai',
-				'model'    => 'gpt-test',
-			)
-		);
-
-		$result = \WordPress\AI\get_feature_developer_model_config( 'test-feature' );
-
-		$this->assertSame( 'openai', $result['provider'] );
-		$this->assertSame( 'gpt-test', $result['model'] );
-	}
-
-	/**
-	 * Test that get_feature_developer_model_config() tolerates malformed option values.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_get_feature_developer_model_config_handles_malformed_option(): void {
-		update_option( 'wpai_feature_test-feature_field_developer', 'not-an-array' );
-
-		$result = \WordPress\AI\get_feature_developer_model_config( 'test-feature' );
-
-		$this->assertSame( '', $result['provider'] );
-		$this->assertSame( '', $result['model'] );
-	}
-
-	/**
-	 * Test get_provider_availability_data() returns expected structure.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_provider_availability_data_returns_expected_structure(): void {
-		$data = \WordPress\AI\get_provider_availability_data();
-
-		$this->assertArrayHasKey( 'hasProvider', $data );
-		$this->assertArrayHasKey( 'connectorsUrl', $data );
-		$this->assertIsBool( $data['hasProvider'] );
-	}
-
-	/**
-	 * Test get_provider_availability_data() reflects credential state via filter.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_provider_availability_data_reflects_credential_filter(): void {
-		add_filter( 'wpai_has_ai_credentials', '__return_true' );
-		$data = \WordPress\AI\get_provider_availability_data();
-		$this->assertTrue( $data['hasProvider'] );
-		remove_filter( 'wpai_has_ai_credentials', '__return_true' );
-
-		add_filter( 'wpai_has_ai_credentials', '__return_false' );
-		$data = \WordPress\AI\get_provider_availability_data();
-		$this->assertFalse( $data['hasProvider'] );
-		remove_filter( 'wpai_has_ai_credentials', '__return_false' );
-	}
-
-	/**
-	 * Test that connector plugin checks support plugin_file metadata.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_is_connector_plugin_active_returns_false_for_inactive_plugin_file(): void {
-		$this->assertFalse(
-			\WordPress\AI\is_connector_plugin_active(
-				array(
-					'plugin' => array(
-						'plugin_file' => 'inactive-test-plugin/inactive-test-plugin.php',
-					),
-				)
-			)
-		);
-	}
-
-	/**
-	 * Tests that built-in REST-enabled post types are supported for summarization.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_post_type_supports_bulk_ai_summarization_returns_true_for_rest_post_type(): void {
-		$this->assertTrue( post_type_supports_bulk_action( 'post', Summarization::get_id() ) );
-		$this->assertTrue( post_type_supports_bulk_action( 'page', Summarization::get_id() ) );
-	}
-
-	/**
-	 * Tests that post types with show_in_rest disabled are not supported for summarization.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_post_type_supports_bulk_ai_summarization_returns_false_when_not_in_rest(): void {
-		register_post_type(
-			'no_rest_cpt',
-			array(
-				'public'       => true,
-				'show_in_rest' => false,
-				'show_ui'      => true,
-			)
-		);
-
-		try {
-			$this->assertFalse( post_type_supports_bulk_action( 'no_rest_cpt', Summarization::get_id() ) );
-		} finally {
-			unregister_post_type( 'no_rest_cpt' );
-		}
-	}
-
-	/**
-	 * Tests that the attachment post type is not supported for summarization.
-	 *
-	 * Attachment is excluded at the feature level for summarization, not at the base level.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_post_type_supports_bulk_ai_summarization_returns_false_for_attachment(): void {
-		$this->assertFalse( post_type_supports_bulk_action( 'attachment', Summarization::get_id() ) );
-	}
-
-	/**
-	 * Tests that a non-existent post type is not supported.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_post_type_supports_bulk_ai_summarization_returns_false_for_unknown_post_type(): void {
-		$this->assertFalse( post_type_supports_bulk_action( 'does_not_exist', Summarization::get_id() ) );
-	}
-
-	/**
-	 * Test that get_preferred_speech_models() returns provider/model tuples.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_preferred_speech_models_returns_tuples(): void {
-		$models = get_preferred_speech_models();
-
-		$this->assertNotEmpty( $models );
-
-		foreach ( $models as $model ) {
-			$this->assertIsArray( $model );
-			$this->assertCount( 2, $model );
-			$this->assertIsString( $model[0] );
-			$this->assertIsString( $model[1] );
-		}
-	}
-
-	/**
-	 * Test that the wpai_preferred_speech_models filter overrides the list.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_preferred_speech_models_is_filterable(): void {
-		$override = array( array( 'acme', 'acme-tts-1' ) );
-
-		add_filter(
-			'wpai_preferred_speech_models',
-			static function () use ( $override ) {
-				return $override;
-			}
-		);
-
-		$this->assertSame( $override, get_preferred_speech_models() );
-	}
-
-	/**
-	 * Test that has_capability_support() matches only the capability a
-	 * connector's models declare, and ignores the per-capability filters.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_has_capability_support_matches_declared_capability(): void {
-		if ( ! class_exists( AiClient::class ) ) {
-			$this->markTestSkipped( 'AiClient not available.' );
-		}
-
-		$this->register_test_image_provider();
-		$this->register_test_connector(
-			self::TEST_IMAGE_PROVIDER_ID,
-			array(
-				'name'           => 'Helper Test Image Provider',
-				'type'           => 'ai_provider',
-				'authentication' => array(
-					'method' => 'api_key',
-				),
-			)
-		);
-		$setting_name = 'connectors_ai_provider_' . self::TEST_IMAGE_PROVIDER_ID . '_api_key';
-		update_option( $setting_name, 'test-api-key' );
-
-		Image_Generation_Test_Model_Metadata::$supports_image_generation = true;
-		add_filter( 'wpai_has_text_to_speech_support', '__return_true' );
-
-		try {
-			$this->assertTrue( has_capability_support( CapabilityEnum::IMAGE_GENERATION ) );
-			$this->assertFalse( has_capability_support( CapabilityEnum::TEXT_TO_SPEECH_CONVERSION ) );
-		} finally {
-			remove_filter( 'wpai_has_text_to_speech_support', '__return_true' );
-			delete_option( $setting_name );
-		}
-	}
-
-	/**
-	 * Test that has_capability_support() skips connectors without credentials.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_has_capability_support_skips_connector_without_credentials(): void {
-		if ( ! class_exists( AiClient::class ) ) {
-			$this->markTestSkipped( 'AiClient not available.' );
-		}
-
-		$this->register_test_image_provider();
-		$this->register_test_connector(
-			self::TEST_IMAGE_PROVIDER_ID,
-			array(
-				'name'           => 'Helper Test Image Provider',
-				'type'           => 'ai_provider',
-				'authentication' => array(
-					'method' => 'none',
-				),
-			)
-		);
-		Image_Generation_Test_Model_Metadata::$supports_image_generation = true;
-
-		$this->assertFalse( has_capability_support( CapabilityEnum::IMAGE_GENERATION ) );
-	}
-
-	/**
-	 * Test that the wpai_has_text_to_speech_support filter can force support on.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_has_text_to_speech_support_is_filterable(): void {
-		add_filter( 'wpai_has_text_to_speech_support', '__return_true' );
-		$this->assertTrue( has_text_to_speech_support( true ) );
-
-		remove_filter( 'wpai_has_text_to_speech_support', '__return_true' );
-		add_filter( 'wpai_has_text_to_speech_support', '__return_false' );
-		$this->assertFalse( has_text_to_speech_support( true ) );
-	}
-
-	/**
-	 * Embeddings are supported wherever the base SDK is present, because the overlay supplies the
-	 * builder on environments whose bundled SDK predates it.
-	 */
-	public function test_supports_embedding_generation_is_true_with_base_sdk(): void {
-		if ( ! class_exists( 'WordPress\\AiClient\\AiClient' ) ) {
-			$this->markTestSkipped( 'Base PHP AI Client SDK not present in this environment.' );
-		}
-
-		$this->assertTrue( \WordPress\AI\supports_embedding_generation() );
-	}
-
-	/**
-	 * Invalid input is converted to a WP_Error rather than escaping as an SDK exception.
-	 *
-	 * An empty string is rejected by the builder's constructor, before the model is applied or any
-	 * HTTP call is made, so this exercises the try/catch conversion deterministically, whatever
-	 * connectors are configured.
-	 */
-	public function test_generate_embeddings_converts_invalid_input_to_wp_error(): void {
-		if ( ! \WordPress\AI\supports_embedding_generation() ) {
-			$this->markTestSkipped( 'Embeddings not supported in this environment.' );
-		}
-
-		$result = \WordPress\AI\generate_embeddings( '', self::embedding_model_args() );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'ai_embeddings_failed', $result->get_error_code() );
-	}
-
-	/**
-	 * A model is required, because embeddings are only comparable within a single model.
-	 */
-	public function test_generate_embeddings_requires_a_model(): void {
-		if ( ! \WordPress\AI\supports_embedding_generation() ) {
-			$this->markTestSkipped( 'Embeddings not supported in this environment.' );
-		}
-
-		$result = \WordPress\AI\generate_embeddings( 'hello world' );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'ai_embeddings_missing_model', $result->get_error_code() );
-	}
-
-	/**
-	 * An empty or non-string model is rejected the same way a missing one is.
-	 */
-	public function test_generate_embeddings_rejects_an_unusable_model_value(): void {
-		if ( ! \WordPress\AI\supports_embedding_generation() ) {
-			$this->markTestSkipped( 'Embeddings not supported in this environment.' );
-		}
-
-		foreach ( array( '', '   ', 123, array( 'openai', 'text-embedding-3-small' ) ) as $model ) {
-			$result = \WordPress\AI\generate_embeddings(
-				'hello world',
-				array(
-					'provider' => 'openai',
-					'model'    => $model,
-				)
-			);
-
-			$this->assertInstanceOf( \WP_Error::class, $result );
-			$this->assertSame(
-				'ai_embeddings_missing_model',
-				$result->get_error_code(),
-				sprintf( 'Model value %s should be rejected as missing.', var_export( $model, true ) )
-			);
-		}
-	}
-
-	/**
-	 * A model given as an ID needs a provider to look it up in.
-	 */
-	public function test_generate_embeddings_requires_a_provider_for_a_model_id(): void {
-		if ( ! \WordPress\AI\supports_embedding_generation() ) {
-			$this->markTestSkipped( 'Embeddings not supported in this environment.' );
-		}
-
-		$result = \WordPress\AI\generate_embeddings(
-			'hello world',
-			array( 'model' => 'text-embedding-3-small' )
-		);
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'ai_embeddings_missing_provider', $result->get_error_code() );
-	}
-
-	/**
-	 * The helper always returns one of its two documented types, never a fatal.
-	 *
-	 * Deliberately does not pin the error code: whether the named model is usable depends on which
-	 * connectors the environment has configured.
-	 */
-	public function test_generate_embeddings_returns_a_documented_type(): void {
-		if ( ! \WordPress\AI\supports_embedding_generation() ) {
-			$this->markTestSkipped( 'Embeddings not supported in this environment.' );
-		}
-
-		$result = \WordPress\AI\generate_embeddings( 'hello world', self::embedding_model_args() );
-
-		$this->assertTrue(
-			is_wp_error( $result ) || $result instanceof \WordPress\AiClient\Results\DTO\EmbeddingResult,
-			'generate_embeddings() must return an EmbeddingResult or a WP_Error.'
-		);
-	}
-
-	/**
 	 * Returns a provider/model pair that satisfies the helper's required-model check.
 	 *
 	 * The pair only has to get past argument validation; these tests never assert that the model
@@ -2478,20 +1661,6 @@ class HelpersTest extends WP_UnitTestCase {
 			'provider' => 'openai',
 			'model'    => 'text-embedding-3-small',
 		);
-	}
-
-	/**
-	 * Embeddings are unsupported without the base SDK, and that is reported as a WP_Error.
-	 */
-	public function test_generate_embeddings_reports_unsupported_environment(): void {
-		if ( \WordPress\AI\supports_embedding_generation() ) {
-			$this->markTestSkipped( 'Embeddings are supported in this environment.' );
-		}
-
-		$result = \WordPress\AI\generate_embeddings( 'hello world' );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertSame( 'ai_embeddings_unsupported', $result->get_error_code() );
 	}
 
 	/**
@@ -2536,111 +1705,5 @@ class HelpersTest extends WP_UnitTestCase {
 		} finally {
 			array_pop( $wp_current_filter );
 		}
-	}
-
-	/**
-	 * A deprecated alias copies the target ability and marks itself as deprecated.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_register_deprecated_ability_alias_copies_target(): void {
-		$this->register_alias_fixture();
-
-		$alias  = wp_get_ability( 'ai/alias-old' );
-		$target = wp_get_ability( 'ai/alias-target' );
-
-		$this->assertNotNull( $alias, 'The alias should be registered.' );
-		$this->assertSame( 'Alias Target (deprecated)', $alias->get_label(), 'The alias label should be derived from the target.' );
-		$this->assertSame( 'Deprecated: `ai/alias-old` is deprecated since version 9.9.9. Use `ai/alias-target` instead. Echoes the input back.', $alias->get_description(), 'The alias description should explain the deprecation.' );
-		$this->assertSame( $target->get_category(), $alias->get_category(), 'The alias should share the target category.' );
-		$this->assertSame( $target->get_input_schema(), $alias->get_input_schema(), 'The alias should share the target input schema.' );
-		$this->assertSame( $target->get_output_schema(), $alias->get_output_schema(), 'The alias should share the target output schema.' );
-		$this->assertTrue( $alias->get_meta_item( 'show_in_rest' ), 'The alias should copy the target meta.' );
-		$this->assertSame(
-			array(
-				'since'       => '9.9.9',
-				'replacement' => 'ai/alias-target',
-			),
-			$alias->get_meta_item( 'deprecated' ),
-			'The alias meta should describe the deprecation.'
-		);
-	}
-
-	/**
-	 * Executing a deprecated alias forwards to the target and triggers a notice.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_register_deprecated_ability_alias_forwards_execution(): void {
-		$this->setExpectedDeprecated( 'ai/alias-old' );
-
-		$this->register_alias_fixture();
-
-		$result = wp_get_ability( 'ai/alias-old' )->execute( array( 'value' => 'hello' ) );
-
-		$this->assertSame( array( 'echo' => 'hello' ), $result, 'The alias should return the target result.' );
-	}
-
-	/**
-	 * A deprecated alias forwards the permission check to the target.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_register_deprecated_ability_alias_forwards_permissions(): void {
-		$this->register_alias_fixture();
-
-		$result = wp_get_ability( 'ai/alias-old' )->execute( array( 'value' => 'forbidden' ) );
-
-		$this->assertWPError( $result, 'The alias should fail when the target denies permission.' );
-		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), 'The alias should report the permission error.' );
-	}
-
-	/**
-	 * A deprecated alias is skipped when the target ability is missing.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_register_deprecated_ability_alias_requires_target(): void {
-		$this->register_alias_fixture( false );
-
-		$this->assertFalse( wp_has_ability( 'ai/alias-old' ), 'The alias should not be registered without its target.' );
-	}
-
-	/**
-	 * Test that get_image_data_uri() accepts base64 image data.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_image_data_uri_accepts_image_data(): void {
-		$this->assertSame( 'data:image/png;base64,iVBORw0KGgo=', get_image_data_uri( 'iVBORw0KGgo=', 'image/png' ) );
-		$this->assertSame( 'data:image/svg+xml;base64,PHN2Zz4=', get_image_data_uri( 'data:image/svg+xml;base64,PHN2Zz4=' ) );
-	}
-
-	/**
-	 * Test that get_image_data_uri() rejects anything that is not base64 image data.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_image_data_uri_rejects_non_image_data(): void {
-		$this->assertNull( get_image_data_uri( 'iVBORw0KGgo=' ), 'Plain base64 without a MIME type should be rejected.' );
-		$this->assertNull( get_image_data_uri( 'iVBORw0KGgo=', 'text/plain' ), 'Non-image MIME types should be rejected.' );
-		$this->assertNull( get_image_data_uri( 'data:text/plain;base64,QUJD' ), 'Non-image data URIs should be rejected.' );
-		$this->assertNull( get_image_data_uri( ABSPATH . 'wp-config.php', 'image/png' ), 'File paths with non-base64 characters should be rejected.' );
-		$this->assertNull( get_image_data_uri( 'https://example.com/image.png' ), 'URLs should be rejected.' );
-		$this->assertNull( get_image_data_uri( '', 'image/png' ), 'Empty data should be rejected.' );
-		$this->assertNull( get_image_data_uri( 'data:image/png;BASE64,iVBORw0KGgo=' ), 'An uppercase base64 marker should be rejected.' );
-		$this->assertNull( get_image_data_uri( "iVBORw0KGgo=\n", 'image/png' ), 'A trailing newline should be rejected.' );
-	}
-
-	/**
-	 * Test that get_image_data_uri() never returns a bare file path.
-	 *
-	 * File paths can consist solely of base64 characters, so they must be
-	 * wrapped in a data URI rather than passed through.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_image_data_uri_wraps_base64_like_paths(): void {
-		$this->assertSame( 'data:image/png;base64,/etc/passwd', get_image_data_uri( '/etc/passwd', 'image/png' ) );
 	}
 }

@@ -92,55 +92,43 @@ class Log_Ai_RequestTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the helper returns false when the experiment is inactive.
+	 * Tests that the helper returns false when logging is inactive, and writes a row when it is active.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_returns_false_when_logging_is_inactive(): void {
+	public function test_writes_entry_only_when_logging_is_active(): void {
+		$data = array(
+			'type'      => 'mcp_tool',
+			'operation' => 'example-tool',
+			'status'    => 'success',
+		);
+
 		$this->set_shared_manager( null );
 
-		$this->assertFalse(
-			log_ai_request(
-				array(
-					'type'      => 'mcp_tool',
-					'operation' => 'example-tool',
-					'status'    => 'success',
-				)
-			)
-		);
-	}
+		$this->assertFalse( log_ai_request( $data ), 'Should return false when logging is inactive.' );
 
-	/**
-	 * Tests that the helper writes a row when logging is active.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_writes_entry_when_logging_is_active(): void {
 		$this->set_shared_manager( $this->manager );
 
-		$log_id = log_ai_request(
-			array(
-				'type'      => 'mcp_tool',
-				'operation' => 'example-tool',
-				'status'    => 'success',
-			)
-		);
+		$log_id = log_ai_request( $data );
 
-		$this->assertIsString( $log_id );
+		$this->assertIsString( $log_id, 'Should return the log ID when logging is active.' );
 
 		$entry = $this->manager->get_log( $log_id );
 
-		$this->assertIsArray( $entry );
-		$this->assertSame( 'mcp_tool', $entry['type'] );
-		$this->assertSame( 'example-tool', $entry['operation'] );
+		$this->assertIsArray( $entry, 'The entry should be stored.' );
+		$this->assertSame( 'mcp_tool', $entry['type'], 'The stored type should match.' );
+		$this->assertSame( 'example-tool', $entry['operation'], 'The stored operation should match.' );
 	}
 
 	/**
-	 * Tests that the helper rejects an unsupported type.
+	 * Tests that the helper rejects an unsupported type and data missing a required field.
+	 *
+	 * `operation` and `status` are stored in columns that cannot be null, so an
+	 * incomplete payload is refused instead of reaching the insert.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_rejects_unsupported_type(): void {
+	public function test_rejects_invalid_data(): void {
 		$this->setExpectedIncorrectUsage( 'WordPress\AI\Logging\AI_Request_Log_Manager::log' );
 		$this->set_shared_manager( $this->manager );
 
@@ -151,22 +139,9 @@ class Log_Ai_RequestTest extends WP_UnitTestCase {
 					'operation' => 'example',
 					'status'    => 'success',
 				)
-			)
+			),
+			'Should reject an unsupported type.'
 		);
-	}
-
-	/**
-	 * Tests that the helper rejects data missing a required field.
-	 *
-	 * `operation` and `status` are stored in columns that cannot be null, so an
-	 * incomplete payload is refused instead of reaching the insert.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_rejects_missing_required_field(): void {
-		$this->setExpectedIncorrectUsage( 'WordPress\AI\Logging\AI_Request_Log_Manager::log' );
-		$this->set_shared_manager( $this->manager );
-
-		$this->assertFalse( log_ai_request( array( 'type' => 'mcp_tool' ) ) );
+		$this->assertFalse( log_ai_request( array( 'type' => 'mcp_tool' ) ), 'Should reject data missing a required field.' );
 	}
 }

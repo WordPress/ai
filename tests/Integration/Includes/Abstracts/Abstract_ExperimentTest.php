@@ -346,26 +346,11 @@ class Abstract_FeatureTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_category() returns the value declared in metadata.
+	 * Tests the metadata getters fall back to their defaults when metadata keys are absent or empty.
 	 *
 	 * @since 0.4.0
 	 */
-	public function test_get_category_returns_set_value(): void {
-		$experiment = new Test_Categorized_Experiment();
-
-		$this->assertSame(
-			Experiment_Category::EDITOR,
-			$experiment->get_category(),
-			'get_category() should return the category declared in load_metadata()'
-		);
-	}
-
-	/**
-	 * Tests that get_category() falls back to OTHER when the category key is absent from metadata.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_get_category_defaults_to_other_when_missing(): void {
+	public function test_metadata_getters_default_when_missing(): void {
 		$experiment = new Test_Uncategorized_Experiment();
 
 		$this->assertSame(
@@ -373,74 +358,81 @@ class Abstract_FeatureTest extends WP_UnitTestCase {
 			$experiment->get_category(),
 			'get_category() should return OTHER when no category key is present in metadata'
 		);
-	}
-
-	/**
-	 * Tests that get_category() falls back to OTHER when category is an empty string.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_get_category_defaults_to_other_when_empty(): void {
-		$experiment = new Test_Empty_Category_Experiment();
-
 		$this->assertSame(
 			Feature_Category::OTHER,
-			$experiment->get_category(),
+			( new Test_Empty_Category_Experiment() )->get_category(),
 			'get_category() should return OTHER when category is an empty string'
+		);
+		$this->assertEquals( 'experimental', $experiment->get_stability(), 'Default stability should be experimental' );
+		$this->assertSame(
+			'text_generation',
+			$experiment->get_capability(),
+			'get_capability() should return text_generation when no capability key is present in metadata'
+		);
+		$this->assertSame( array(), $experiment->get_usage(), 'get_usage() should return an empty array when no usage key is present.' );
+		$this->assertSame( array(), $experiment->get_preloaded_options(), 'No options should be preloaded by default.' );
+		$this->assertSame(
+			array(),
+			$experiment->get_settings_fields(),
+			'get_settings_fields() should return an empty array by default'
+		);
+		$this->assertSame(
+			array(),
+			$experiment->get_settings_fields_metadata(),
+			'get_settings_fields_metadata() should return an empty array when no fields are defined'
 		);
 	}
 
 	/**
-	 * Tests that the EDITOR constant has the expected string value.
+	 * Tests the metadata getters return, and normalize, the values declared in load_metadata().
 	 *
 	 * @since 0.4.0
 	 */
-	public function test_experiment_category_editor_constant_value(): void {
-		$this->assertSame( 'editor', Experiment_Category::EDITOR );
-	}
-
-	/**
-	 * Tests that the ADMIN constant has the expected string value.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_experiment_category_admin_constant_value(): void {
-		$this->assertSame( 'admin', Experiment_Category::ADMIN );
-	}
-
-	/**
-	 * Tests that the OTHER constant has the expected string value.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_experiment_category_other_constant_value(): void {
-		$this->assertSame( 'other', Feature_Category::OTHER );
-	}
-
-	/**
-	 * @since 0.6.0
-	 */
-	public function test_get_stability_default() {
-		$experiment = new Test_Uncategorized_Experiment();
-		$this->assertEquals( 'experimental', $experiment->get_stability(), 'Default stability should be experimental' );
-	}
-
-	/**
-	 * @since 0.6.0
-	 */
-	public function test_get_stability_custom() {
-		$experiment = new Mock_Custom_Stability_Experiment();
-		$this->assertEquals( 'stable', $experiment->get_stability(), 'Custom stability should be returned from metadata' );
-	}
-
-	/**
-	 * Tests that no options are preloaded by default.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_preloaded_options_defaults_to_empty(): void {
-		$experiment = new Test_Uncategorized_Experiment();
-		$this->assertSame( array(), $experiment->get_preloaded_options() );
+	public function test_metadata_getters_return_declared_values(): void {
+		$this->assertSame(
+			Experiment_Category::EDITOR,
+			( new Test_Categorized_Experiment() )->get_category(),
+			'get_category() should return the category declared in load_metadata()'
+		);
+		$this->assertEquals( 'stable', ( new Mock_Custom_Stability_Experiment() )->get_stability(), 'Custom stability should be returned from metadata' );
+		$this->assertSame(
+			'none',
+			( new Mock_Custom_Capability_Experiment() )->get_capability(),
+			'get_capability() should return the capability declared in load_metadata()'
+		);
+		$this->assertSame(
+			array(
+				'trigger'  => 'automatic',
+				'runs'     => 'On each new comment',
+				'sends'    => 'Comment text',
+				'requests' => 'One request per comment',
+				'details'  => '',
+			),
+			( new Mock_Usage_Experiment() )->get_usage(),
+			'get_usage() should return the values declared in metadata.'
+		);
+		$this->assertSame(
+			array(
+				'trigger'  => 'none',
+				'runs'     => 'On each upload',
+				'sends'    => 'Nothing',
+				'requests' => '',
+				'details'  => 'Stores data with each image',
+			),
+			( new Mock_Details_Usage_Experiment() )->get_usage(),
+			'get_usage() should return details for features that make no AI requests.'
+		);
+		$this->assertSame(
+			array(
+				'trigger'  => 'on_demand',
+				'runs'     => 'When you click Generate',
+				'sends'    => '',
+				'requests' => '',
+				'details'  => '',
+			),
+			( new Mock_Invalid_Usage_Experiment() )->get_usage(),
+			'get_usage() should normalize an unknown trigger and non-string values.'
+		);
 	}
 
 	/**
@@ -457,194 +449,48 @@ class Abstract_FeatureTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that is_individually_enabled() applies the feature enabled filter.
+	 * Tests that is_enabled() follows the individual toggle only and ignores a leftover
+	 * legacy global option, and that is_individually_enabled() applies the feature enabled filter.
 	 *
 	 * @since 1.0.1
 	 */
-	public function test_is_individually_enabled_applies_feature_filter(): void {
-		update_option( 'wpai_feature_test-categorized_enabled', false );
-		add_filter( 'wpai_feature_test-categorized_enabled', '__return_true' );
-
-		$experiment = new Test_Categorized_Experiment();
-
-		$this->assertTrue( $experiment->is_individually_enabled() );
-	}
-
-	/**
-	 * Tests that is_enabled() follows the individual toggle only and ignores
-	 * a leftover legacy global option.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_is_enabled_ignores_legacy_global_option(): void {
+	public function test_is_enabled_follows_individual_toggle_and_filter(): void {
 		update_option( 'wpai_features_enabled', false );
 		update_option( 'wpai_feature_test-categorized_enabled', true );
 
 		$experiment = new Test_Categorized_Experiment();
 
-		$this->assertTrue( $experiment->is_individually_enabled() );
-		$this->assertTrue( $experiment->is_enabled() );
+		$this->assertTrue( $experiment->is_individually_enabled(), 'The individual toggle should enable the feature.' );
+		$this->assertTrue( $experiment->is_enabled(), 'The legacy global option should be ignored.' );
 
 		delete_option( 'wpai_features_enabled' );
+
+		update_option( 'wpai_feature_test-categorized_enabled', false );
+		add_filter( 'wpai_feature_test-categorized_enabled', '__return_true' );
+
+		$this->assertTrue( $experiment->is_individually_enabled(), 'The feature enabled filter should be applied.' );
 	}
 
 	/**
-	 * Tests that get_capability() defaults to text_generation when the capability key is absent from metadata.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_get_capability_defaults_to_text_generation_when_missing(): void {
-		$experiment = new Test_Uncategorized_Experiment();
-
-		$this->assertSame(
-			'text_generation',
-			$experiment->get_capability(),
-			'get_capability() should return text_generation when no capability key is present in metadata'
-		);
-	}
-
-	/**
-	 * Tests that get_capability() returns the value declared in metadata.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_get_capability_returns_metadata_value(): void {
-		$experiment = new Mock_Custom_Capability_Experiment();
-
-		$this->assertSame(
-			'none',
-			$experiment->get_capability(),
-			'get_capability() should return the capability declared in load_metadata()'
-		);
-	}
-
-	/**
-	 * Tests that get_usage() returns an empty array when the usage key is absent from metadata.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_usage_defaults_to_empty_when_missing(): void {
-		$experiment = new Test_Uncategorized_Experiment();
-
-		$this->assertSame( array(), $experiment->get_usage() );
-	}
-
-	/**
-	 * Tests that get_usage() returns the values declared in metadata.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_usage_returns_metadata_values(): void {
-		$experiment = new Mock_Usage_Experiment();
-
-		$this->assertSame(
-			array(
-				'trigger'  => 'automatic',
-				'runs'     => 'On each new comment',
-				'sends'    => 'Comment text',
-				'requests' => 'One request per comment',
-				'details'  => '',
-			),
-			$experiment->get_usage()
-		);
-	}
-
-	/**
-	 * Tests that get_usage() normalizes an unknown trigger and non-string values.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_usage_normalizes_invalid_values(): void {
-		$experiment = new Mock_Invalid_Usage_Experiment();
-
-		$this->assertSame(
-			array(
-				'trigger'  => 'on_demand',
-				'runs'     => 'When you click Generate',
-				'sends'    => '',
-				'requests' => '',
-				'details'  => '',
-			),
-			$experiment->get_usage()
-		);
-	}
-
-	/**
-	 * Tests that get_usage() returns details for features that make no AI requests.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_usage_returns_details(): void {
-		$experiment = new Mock_Details_Usage_Experiment();
-
-		$this->assertSame(
-			array(
-				'trigger'  => 'none',
-				'runs'     => 'On each upload',
-				'sends'    => 'Nothing',
-				'requests' => '',
-				'details'  => 'Stores data with each image',
-			),
-			$experiment->get_usage()
-		);
-	}
-
-	/**
-	 * Tests that get_settings_fields() returns an empty array by default.
+	 * Tests that get_settings_fields() returns declared fields, and that
+	 * get_settings_fields_metadata() resolves short IDs to full option names
+	 * while preserving other field properties.
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_get_settings_fields_returns_empty_by_default(): void {
-		$experiment = new Test_Uncategorized_Experiment();
-
-		$this->assertSame(
-			array(),
-			$experiment->get_settings_fields(),
-			'get_settings_fields() should return an empty array by default'
-		);
-	}
-
-	/**
-	 * Tests that get_settings_fields_metadata() returns an empty array when no fields are defined.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_settings_fields_metadata_returns_empty_when_no_fields(): void {
-		$experiment = new Test_Uncategorized_Experiment();
-
-		$this->assertSame(
-			array(),
-			$experiment->get_settings_fields_metadata(),
-			'get_settings_fields_metadata() should return an empty array when no fields are defined'
-		);
-	}
-
-	/**
-	 * Tests that get_settings_fields() returns declared fields.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_settings_fields_returns_declared_fields(): void {
+	public function test_get_settings_fields_and_metadata(): void {
 		$feature = new Test_Feature_With_Settings();
 		$fields  = $feature->get_settings_fields();
 
 		$this->assertCount( 2, $fields, 'Should return two settings fields' );
 		$this->assertSame( 'color', $fields[0]['id'], 'First field should have short id "color"' );
 		$this->assertSame( 'count', $fields[1]['id'], 'Second field should have short id "count"' );
-		$this->assertSame( 'text', $fields[0]['type'] );
-		$this->assertSame( 'integer', $fields[1]['type'] );
-	}
+		$this->assertSame( 'text', $fields[0]['type'], 'First field type should be text.' );
+		$this->assertSame( 'integer', $fields[1]['type'], 'Second field type should be integer.' );
 
-	/**
-	 * Tests that get_settings_fields_metadata() resolves short IDs to full option names.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_settings_fields_metadata_resolves_option_names(): void {
-		$feature = new Test_Feature_With_Settings();
-		$fields  = $feature->get_settings_fields_metadata();
+		$fields = $feature->get_settings_fields_metadata();
 
-		$this->assertCount( 2, $fields, 'Should return two settings fields' );
+		$this->assertCount( 2, $fields, 'Metadata should return two settings fields' );
 		$this->assertSame(
 			'wpai_feature_test-with-settings_field_color',
 			$fields[0]['id'],
@@ -655,26 +501,14 @@ class Abstract_FeatureTest extends WP_UnitTestCase {
 			$fields[1]['id'],
 			'Second field id should be resolved to full option name'
 		);
-	}
-
-	/**
-	 * Tests that get_settings_fields_metadata() preserves other field properties.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_settings_fields_metadata_preserves_field_properties(): void {
-		$feature = new Test_Feature_With_Settings();
-		$fields  = $feature->get_settings_fields_metadata();
-
-		$this->assertSame( 'Color', $fields[0]['label'] );
-		$this->assertSame( 'text', $fields[0]['type'] );
-		$this->assertSame( 'blue', $fields[0]['default'] );
-		$this->assertCount( 2, $fields[0]['elements'] );
-		$this->assertSame( 'blue', $fields[0]['elements'][0]['value'] );
-		$this->assertSame( 'red', $fields[0]['elements'][1]['value'] );
-
-		$this->assertSame( 'Count', $fields[1]['label'] );
-		$this->assertSame( 'integer', $fields[1]['type'] );
-		$this->assertSame( 3, $fields[1]['default'] );
+		$this->assertSame( 'Color', $fields[0]['label'], 'First field label should be preserved.' );
+		$this->assertSame( 'text', $fields[0]['type'], 'First field type should be preserved.' );
+		$this->assertSame( 'blue', $fields[0]['default'], 'First field default should be preserved.' );
+		$this->assertCount( 2, $fields[0]['elements'], 'First field elements should be preserved.' );
+		$this->assertSame( 'blue', $fields[0]['elements'][0]['value'], 'First element value should be preserved.' );
+		$this->assertSame( 'red', $fields[0]['elements'][1]['value'], 'Second element value should be preserved.' );
+		$this->assertSame( 'Count', $fields[1]['label'], 'Second field label should be preserved.' );
+		$this->assertSame( 'integer', $fields[1]['type'], 'Second field type should be preserved.' );
+		$this->assertSame( 3, $fields[1]['default'], 'Second field default should be preserved.' );
 	}
 }

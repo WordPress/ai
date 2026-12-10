@@ -97,50 +97,39 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that insert returns a UUID string.
+	 * Tests that insert stores a log, fires its action, and find() returns it formatted.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_insert_returns_uuid_string(): void {
-		$log_id = $this->insert_log();
+	public function test_insert_and_find(): void {
+		$hook_fired = false;
 
-		$this->assertMatchesRegularExpression(
-			'/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/',
-			$log_id
-		);
-	}
-
-	/**
-	 * Tests that insert calculates token totals.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_insert_calculates_tokens_total(): void {
-		$log_id = $this->insert_log(
-			array(
-				'tokens_input'  => 200,
-				'tokens_output' => 100,
-			)
+		add_action(
+			'wpai_request_logged',
+			static function () use ( &$hook_fired ): void {
+				$hook_fired = true;
+			}
 		);
 
-		$log = $this->repository->find( $log_id );
-
-		$this->assertSame( 300, $log['tokens_total'] );
-	}
-
-	/**
-	 * Tests that insert stores request and response previews from context.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_insert_stores_previews_from_context(): void {
 		$log_id = $this->insert_log(
 			array(
-				'context' => array(
+				'tokens_input'  => 500,
+				'tokens_output' => 500,
+				'duration_ms'   => 2000,
+				'context'       => array(
 					'input_preview'  => 'The request preview text',
 					'output_preview' => 'The response preview text',
 				),
 			)
+		);
+
+		remove_all_actions( 'wpai_request_logged' );
+
+		$this->assertTrue( $hook_fired, 'The wpai_request_logged action should fire after insert.' );
+		$this->assertMatchesRegularExpression(
+			'/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/',
+			$log_id,
+			'Insert should return a UUID string.'
 		);
 
 		global $wpdb;
@@ -153,233 +142,105 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 			ARRAY_A
 		);
 
-		$this->assertSame( 'The request preview text', $row['request_preview'] );
-		$this->assertSame( 'The response preview text', $row['response_preview'] );
-	}
-
-	/**
-	 * Tests that the wpai_request_logged action fires after insert.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_insert_fires_action_hook(): void {
-		$hook_fired = false;
-
-		add_action(
-			'wpai_request_logged',
-			static function () use ( &$hook_fired ): void {
-				$hook_fired = true;
-			}
-		);
-
-		$this->insert_log();
-
-		$this->assertTrue( $hook_fired );
-
-		remove_all_actions( 'wpai_request_logged' );
-	}
-
-	/**
-	 * Tests that find returns a formatted log entry.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_find_returns_formatted_log_entry(): void {
-		$log_id = $this->insert_log();
-		$log    = $this->repository->find( $log_id );
-
-		$this->assertIsArray( $log );
-		$this->assertSame( $log_id, $log['id'] );
-		$this->assertArrayHasKey( 'timestamp', $log );
-		$this->assertArrayHasKey( 'type', $log );
-		$this->assertArrayHasKey( 'operation', $log );
-		$this->assertArrayHasKey( 'provider', $log );
-		$this->assertArrayHasKey( 'tokens_per_second', $log );
-	}
-
-	/**
-	 * Tests that find returns null for a nonexistent ID.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_find_returns_null_for_nonexistent_id(): void {
-		$this->assertNull( $this->repository->find( '00000000-0000-0000-0000-000000000000' ) );
-	}
-
-	/**
-	 * Tests that find calculates tokens_per_second correctly.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_find_calculates_tokens_per_second(): void {
-		$log_id = $this->insert_log(
-			array(
-				'tokens_input'  => 500,
-				'tokens_output' => 500,
-				'duration_ms'   => 2000,
-			)
-		);
+		$this->assertSame( 'The request preview text', $row['request_preview'], 'Insert should store the request preview from context.' );
+		$this->assertSame( 'The response preview text', $row['response_preview'], 'Insert should store the response preview from context.' );
 
 		$log = $this->repository->find( $log_id );
 
+		$this->assertIsArray( $log, 'find() should return an array.' );
+		$this->assertSame( $log_id, $log['id'], 'find() should return the log ID.' );
+		$this->assertArrayHasKey( 'timestamp', $log, 'find() should include the timestamp.' );
+		$this->assertArrayHasKey( 'type', $log, 'find() should include the type.' );
+		$this->assertArrayHasKey( 'operation', $log, 'find() should include the operation.' );
+		$this->assertArrayHasKey( 'provider', $log, 'find() should include the provider.' );
+		$this->assertSame( 1000, $log['tokens_total'], 'Insert should calculate the token total.' );
 		// 1000 tokens / 2 seconds = 500 tokens/sec.
-		$this->assertNotNull( $log['tokens_per_second'] );
-		$this->assertEqualsWithDelta( 500.0, $log['tokens_per_second'], 0.1 );
+		$this->assertEqualsWithDelta( 500.0, $log['tokens_per_second'], 0.1, 'find() should calculate tokens per second.' );
+
+		$this->assertNull( $this->repository->find( '00000000-0000-0000-0000-000000000000' ), 'find() should return null for a nonexistent ID.' );
 	}
 
 	/**
-	 * Tests that query returns all logs when no filters are applied.
+	 * Tests the query filters, search and next cursor against a shared set of logs.
+	 *
+	 * Search uses the LIKE-based fallback because fulltext is disabled in transactions.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_query_returns_all_logs(): void {
-		$this->insert_log();
-		$this->insert_log();
-
-		$result = $this->repository->query();
-
-		$this->assertSame( 2, $result['total'] );
-		$this->assertCount( 2, $result['items'] );
-	}
-
-	/**
-	 * Tests filtering by type.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_type(): void {
-		$this->insert_log( array( 'type' => 'ai_client' ) );
-		$this->insert_log( array( 'type' => 'ability' ) );
-
-		$result = $this->repository->query( array( 'type' => 'ai_client' ) );
-
-		$this->assertSame( 1, $result['total'] );
-		$this->assertSame( 'ai_client', $result['items'][0]['type'] );
-	}
-
-	/**
-	 * Tests filtering by status.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_status(): void {
-		$this->insert_log( array( 'status' => 'success' ) );
-		$this->insert_log( array( 'status' => 'error', 'error_message' => 'timeout' ) );
-
-		$result = $this->repository->query( array( 'status' => 'error' ) );
-
-		$this->assertSame( 1, $result['total'] );
-		$this->assertSame( 'error', $result['items'][0]['status'] );
-	}
-
-	/**
-	 * Tests filtering by provider.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_provider(): void {
-		$this->insert_log( array( 'provider' => 'openai' ) );
-		$this->insert_log( array( 'provider' => 'anthropic' ) );
-
-		$result = $this->repository->query( array( 'provider' => 'anthropic' ) );
-
-		$this->assertSame( 1, $result['total'] );
-		$this->assertSame( 'anthropic', $result['items'][0]['provider'] );
-	}
-
-	/**
-	 * Tests filtering by a single operation.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_operation(): void {
-		$this->insert_log( array( 'operation' => 'openai:completions' ) );
-		$this->insert_log( array( 'operation' => 'openai:images/generations' ) );
-
-		$result = $this->repository->query( array( 'operation' => 'openai:completions' ) );
-
-		$this->assertSame( 1, $result['total'] );
-	}
-
-	/**
-	 * Tests filtering by multiple comma-separated operations.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_multiple_operations(): void {
-		$this->insert_log( array( 'operation' => 'openai:completions' ) );
-		$this->insert_log( array( 'operation' => 'openai:images/generations' ) );
-		$this->insert_log( array( 'operation' => 'anthropic:messages' ) );
-
-		$result = $this->repository->query( array( 'operation' => 'openai:completions,anthropic:messages' ) );
-
-		$this->assertSame( 2, $result['total'] );
-	}
-
-	/**
-	 * Tests filtering by a single operation when the comma-separated list has leading empty segments.
-	 */
-	public function test_query_filters_by_operation_with_leading_empty_segment(): void {
-		$this->insert_log( array( 'operation' => 'openai:completions' ) );
-		$this->insert_log( array( 'operation' => 'anthropic:messages' ) );
-
-		$result = $this->repository->query( array( 'operation' => ',openai:completions' ) );
-
-		$this->assertSame( 1, $result['total'] );
-		$this->assertSame( 'openai:completions', $result['items'][0]['operation'] );
-	}
-
-	/**
-	 * Tests filtering by user_id.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_user_id(): void {
+	public function test_query_filters(): void {
 		$user_id = $this->factory()->user->create( array( 'role' => 'editor' ) );
 
-		$this->insert_log( array( 'user_id' => $user_id ) );
-		$this->insert_log( array( 'user_id' => 0 ) );
+		$this->insert_log(
+			array(
+				'type'          => 'ai_client',
+				'status'        => 'success',
+				'provider'      => 'openai',
+				'operation'     => 'openai:completions',
+				'user_id'       => $user_id,
+				'tokens_input'  => 50,
+				'tokens_output' => 50,
+			)
+		);
+		$this->insert_log(
+			array(
+				'type'          => 'ability',
+				'status'        => 'error',
+				'error_message' => 'timeout',
+				'provider'      => 'anthropic',
+				'operation'     => 'anthropic:messages',
+				'user_id'       => 0,
+				'tokens_input'  => 0,
+				'tokens_output' => 0,
+			)
+		);
+		$this->insert_log(
+			array(
+				'type'          => 'ai_client',
+				'status'        => 'success',
+				'provider'      => 'openai',
+				'operation'     => 'openai:images/generations',
+				'user_id'       => 0,
+				'tokens_input'  => 1000,
+				'tokens_output' => 500,
+			)
+		);
+
+		$result = $this->repository->query();
+		$this->assertSame( 3, $result['total'], 'No filters should return all logs.' );
+		$this->assertCount( 3, $result['items'], 'No filters should return all items.' );
+		$this->assertArrayHasKey( 'id', $result['next_cursor'], 'The next cursor should include an ID.' );
+		$this->assertArrayHasKey( 'timestamp', $result['next_cursor'], 'The next cursor should include a timestamp.' );
+
+		$result = $this->repository->query( array( 'type' => 'ability' ) );
+		$this->assertSame( 1, $result['total'], 'Should filter by type.' );
+		$this->assertSame( 'ability', $result['items'][0]['type'], 'Type filter should return matching items.' );
+
+		$result = $this->repository->query( array( 'status' => 'error' ) );
+		$this->assertSame( 1, $result['total'], 'Should filter by status.' );
+		$this->assertSame( 'error', $result['items'][0]['status'], 'Status filter should return matching items.' );
+
+		$result = $this->repository->query( array( 'provider' => 'anthropic' ) );
+		$this->assertSame( 1, $result['total'], 'Should filter by provider.' );
+		$this->assertSame( 'anthropic', $result['items'][0]['provider'], 'Provider filter should return matching items.' );
+
+		$result = $this->repository->query( array( 'operation' => 'openai:completions' ) );
+		$this->assertSame( 1, $result['total'], 'Should filter by a single operation.' );
+
+		$result = $this->repository->query( array( 'operation' => 'openai:completions,anthropic:messages' ) );
+		$this->assertSame( 2, $result['total'], 'Should filter by multiple comma-separated operations.' );
+
+		$result = $this->repository->query( array( 'operation' => ',openai:completions' ) );
+		$this->assertSame( 1, $result['total'], 'Should ignore leading empty operation segments.' );
+		$this->assertSame( 'openai:completions', $result['items'][0]['operation'], 'Operation filter should return matching items.' );
 
 		$result = $this->repository->query( array( 'user_id' => $user_id ) );
-
-		$this->assertSame( 1, $result['total'] );
-	}
-
-	/**
-	 * Tests filtering by tokens_filter 'none' for entries without tokens.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_tokens_filter_none(): void {
-		$this->insert_log( array( 'tokens_input' => 100, 'tokens_output' => 50 ) );
-		$this->insert_log( array( 'tokens_input' => 0, 'tokens_output' => 0 ) );
+		$this->assertSame( 1, $result['total'], 'Should filter by user ID.' );
 
 		$result = $this->repository->query( array( 'tokens_filter' => 'none' ) );
-
-		$this->assertSame( 1, $result['total'] );
-	}
-
-	/**
-	 * Tests filtering by tokens_filter 'gt:N' format.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_tokens_filter_gt_prefix(): void {
-		$this->insert_log( array( 'tokens_input' => 50, 'tokens_output' => 50 ) );    // total=100
-		$this->insert_log( array( 'tokens_input' => 1000, 'tokens_output' => 500 ) ); // total=1500
+		$this->assertSame( 1, $result['total'], 'tokens_filter none should match entries without tokens.' );
 
 		$result = $this->repository->query( array( 'tokens_filter' => 'gt:500' ) );
-
-		$this->assertSame( 1, $result['total'] );
-	}
-
-	/**
-	 * Tests filtering by date range.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_filters_by_date_range(): void {
-		$this->insert_log();
+		$this->assertSame( 1, $result['total'], 'tokens_filter gt:N should match entries above N.' );
 
 		$result = $this->repository->query(
 			array(
@@ -387,32 +248,23 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 				'date_to'   => gmdate( 'Y-m-d 23:59:59' ),
 			)
 		);
-
-		$this->assertSame( 1, $result['total'] );
-	}
-
-	/**
-	 * Tests LIKE-based search fallback (fulltext is disabled in transactions).
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_search_matches_operation(): void {
-		$this->insert_log( array( 'operation' => 'openai:completions' ) );
-		$this->insert_log( array( 'operation' => 'anthropic:messages' ) );
+		$this->assertSame( 3, $result['total'], 'Should filter by date range.' );
 
 		$result = $this->repository->query( array( 'search' => 'completions' ) );
+		$this->assertSame( 1, $result['total'], 'Search should match the operation.' );
 
-		$this->assertSame( 1, $result['total'] );
+		$result = $this->repository->query( array( 'orderby' => 'invalid_column' ) );
+		$this->assertSame( 3, $result['total'], 'An invalid orderby column should fall back to timestamp.' );
 	}
 
 	/**
-	 * Tests offset-based pagination.
+	 * Tests offset-based pagination and ordering by a column.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_query_paginates_with_offset(): void {
-		for ( $i = 0; $i < 5; $i++ ) {
-			$this->insert_log();
+	public function test_query_paginates_and_orders(): void {
+		foreach ( array( 50, 200, 100, 150, 120 ) as $duration_ms ) {
+			$this->insert_log( array( 'duration_ms' => $duration_ms ) );
 		}
 
 		$result = $this->repository->query(
@@ -422,20 +274,9 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 5, $result['total'] );
-		$this->assertCount( 2, $result['items'] );
-		$this->assertSame( 3, $result['pages'] );
-	}
-
-	/**
-	 * Tests that ordering by a column works.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_orders_by_duration(): void {
-		$this->insert_log( array( 'duration_ms' => 50 ) );
-		$this->insert_log( array( 'duration_ms' => 200 ) );
-		$this->insert_log( array( 'duration_ms' => 100 ) );
+		$this->assertSame( 5, $result['total'], 'Pagination should report the full total.' );
+		$this->assertCount( 2, $result['items'], 'Pagination should limit the items per page.' );
+		$this->assertSame( 3, $result['pages'], 'Pagination should report the page count.' );
 
 		$result = $this->repository->query(
 			array(
@@ -444,44 +285,21 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 50, $result['items'][0]['duration_ms'] );
-		$this->assertSame( 200, $result['items'][2]['duration_ms'] );
+		$this->assertSame( 50, $result['items'][0]['duration_ms'], 'Ordering should put the shortest duration first.' );
+		$this->assertSame( 200, $result['items'][4]['duration_ms'], 'Ordering should put the longest duration last.' );
 	}
 
 	/**
-	 * Tests that the result includes a next_cursor when rows exist.
+	 * Tests that get_summary aggregates statistics, caches the result, and that the cache can be invalidated.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_query_includes_next_cursor(): void {
-		$this->insert_log();
+	public function test_get_summary_aggregates_and_caches(): void {
+		$summary = $this->repository->get_summary( 'all', true );
 
-		$result = $this->repository->query();
+		$this->assertSame( 0, $summary['total_requests'], 'An empty table should have no requests.' );
+		$this->assertSame( 0, $summary['total_tokens'], 'An empty table should have no tokens.' );
 
-		$this->assertArrayHasKey( 'next_cursor', $result );
-		$this->assertArrayHasKey( 'id', $result['next_cursor'] );
-		$this->assertArrayHasKey( 'timestamp', $result['next_cursor'] );
-	}
-
-	/**
-	 * Tests that an invalid orderby column falls back to timestamp.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_query_invalid_orderby_falls_back_to_timestamp(): void {
-		$this->insert_log();
-
-		$result = $this->repository->query( array( 'orderby' => 'invalid_column' ) );
-
-		$this->assertSame( 1, $result['total'] );
-	}
-
-	/**
-	 * Tests that get_summary returns aggregated statistics.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_summary_returns_aggregated_stats(): void {
 		$this->insert_log(
 			array(
 				'provider'      => 'openai',
@@ -502,86 +320,40 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 
 		$summary = $this->repository->get_summary( 'all', true );
 
-		$this->assertSame( 2, $summary['total_requests'] );
-		$this->assertGreaterThan( 0, $summary['total_tokens'] );
-		$this->assertArrayHasKey( 'by_type', $summary );
-		$this->assertArrayHasKey( 'by_provider', $summary );
-		$this->assertArrayHasKey( 'by_status', $summary );
-		$this->assertArrayHasKey( 'success', $summary['by_status'] );
-		$this->assertArrayHasKey( 'error', $summary['by_status'] );
-	}
-
-	/**
-	 * Tests that get_summary caches results in transients.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_summary_caches_result(): void {
-		$this->insert_log();
-
-		// First call populates the cache.
-		$first = $this->repository->get_summary( 'all', true );
+		$this->assertSame( 2, $summary['total_requests'], 'Summary should count all requests.' );
+		$this->assertGreaterThan( 0, $summary['total_tokens'], 'Summary should total the tokens.' );
+		$this->assertArrayHasKey( 'by_type', $summary, 'Summary should group by type.' );
+		$this->assertArrayHasKey( 'by_provider', $summary, 'Summary should group by provider.' );
+		$this->assertArrayHasKey( 'success', $summary['by_status'], 'Summary should count successes.' );
+		$this->assertArrayHasKey( 'error', $summary['by_status'], 'Summary should count errors.' );
 
 		// Manually set the transient to a known value to verify the cache is used.
-		$cached         = $first;
+		$cached         = $summary;
 		$cached['test'] = 'cached_marker';
 		set_transient( 'wpai_request_logs_summary_all', $cached, 300 );
 
-		// Second call should return the cached result.
-		$second = $this->repository->get_summary( 'all', false );
+		$this->assertSame( 'cached_marker', $this->repository->get_summary( 'all', false )['test'], 'Summary should be served from the cache.' );
 
-		$this->assertSame( 'cached_marker', $second['test'] );
+		$this->repository->invalidate_summary_cache();
+
+		$this->assertFalse( get_transient( 'wpai_request_logs_summary_all' ), 'invalidate_summary_cache() should clear the cached summary.' );
 	}
 
 	/**
-	 * Tests that get_summary returns zeroes for an empty table.
+	 * Tests that windowed summary periods use a fixed 30-day month and compare against UTC.
 	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_summary_empty_table(): void {
-		$summary = $this->repository->get_summary( 'all', true );
-
-		$this->assertSame( 0, $summary['total_requests'] );
-		$this->assertSame( 0, $summary['total_tokens'] );
-	}
-
-	/**
-	 * Tests that get_summary windowed periods compare against UTC, not the MySQL session time zone.
+	 * The dashboard labels the month period "Last 30 Days" and the logs table filters
+	 * it as a fixed 30-day window, so the summary cutoff must also be 30 days. A calendar
+	 * INTERVAL 1 MONTH spans 28–31 days depending on the month.
 	 *
 	 * Timestamps are written with current_time( 'mysql', true ) (UTC), so the period
 	 * cutoff in get_date_condition() must also be evaluated in UTC. Otherwise on a
 	 * MySQL session whose time zone is ahead of UTC, recent rows are excluded from
 	 * "Last Minute"/"Last Hour"/etc. summaries.
 	 *
-	 * @since 1.0.2
-	 */
-	public function test_get_summary_windowed_period_uses_utc_session_timezone(): void {
-		global $wpdb;
-
-		$this->insert_log();
-
-		$wpdb->query( "SET time_zone = '+13:00'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-
-		try {
-			$summary = $this->repository->get_summary( 'hour', true );
-
-			$this->assertSame( 1, $summary['total_requests'] );
-		} finally {
-			$wpdb->query( "SET time_zone = '+00:00'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		}
-	}
-
-	/**
-	 * Tests that the 'month' summary period spans a fixed 30-day window.
-	 *
-	 * The dashboard labels this period "Last 30 Days" and the logs table filters
-	 * it as a fixed 30-day window, so the summary cutoff must also be 30 days.
-	 * A calendar INTERVAL 1 MONTH spans 28–31 days depending on the month, which
-	 * makes the summary cards disagree with the table for the same selection.
-	 *
 	 * @since 1.1.0
 	 */
-	public function test_get_summary_month_period_uses_30_day_window(): void {
+	public function test_get_summary_windowed_periods(): void {
 		global $wpdb;
 		$table = $wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME;
 
@@ -611,115 +383,86 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 			array( '%s', '%s', '%s', '%s', '%s' )
 		);
 
-		$summary = $this->repository->get_summary( 'month', true );
-
-		$this->assertSame( 1, $summary['total_requests'] );
-	}
-
-	/**
-	 * Tests that get_filter_options returns distinct values from logs.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_filter_options_returns_distinct_values(): void {
-		$this->insert_log( array( 'provider' => 'openai', 'status' => 'success' ) );
-		$this->insert_log( array( 'provider' => 'anthropic', 'status' => 'error', 'error_message' => 'fail' ) );
-
-		$options = $this->repository->get_filter_options( true );
-
-		$this->assertContains( 'openai', $options['providers'] );
-		$this->assertContains( 'anthropic', $options['providers'] );
-		$this->assertContains( 'success', $options['statuses'] );
-		$this->assertContains( 'error', $options['statuses'] );
-	}
-
-	/**
-	 * Tests that filter options are sorted alphabetically.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_filter_options_sorted_alphabetically(): void {
-		$this->insert_log( array( 'provider' => 'openai' ) );
-		$this->insert_log( array( 'provider' => 'anthropic' ) );
-
-		$options = $this->repository->get_filter_options( true );
-
-		$this->assertSame( 'anthropic', $options['providers'][0] );
-		$this->assertSame( 'openai', $options['providers'][1] );
-	}
-
-	/**
-	 * Tests that cleanup_by_retention deletes old logs.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_cleanup_by_retention_deletes_old_logs(): void {
 		$this->insert_log();
 
-		// Insert an artificially old log directly.
-		global $wpdb;
-		$table = $wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME;
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-			$table,
-			array(
-				'log_id'    => wp_generate_uuid4(),
-				'timestamp' => gmdate( 'Y-m-d H:i:s', strtotime( '-60 days' ) ),
-				'type'      => 'ai_client',
-				'operation' => 'openai:completions',
-				'status'    => 'success',
-			),
-			array( '%s', '%s', '%s', '%s', '%s' )
-		);
+		$this->assertSame( 2, $this->repository->get_summary( 'month', true )['total_requests'], 'The month period should span a fixed 30-day window.' );
 
-		$deleted = $this->repository->cleanup_by_retention( 30 );
+		$wpdb->query( "SET time_zone = '+13:00'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
-		$this->assertSame( 1, $deleted );
-
-		// The recent log should still exist.
-		$remaining = $this->repository->query();
-		$this->assertSame( 1, $remaining['total'] );
+		try {
+			$this->assertSame( 1, $this->repository->get_summary( 'hour', true )['total_requests'], 'The hour period should be evaluated in UTC.' );
+		} finally {
+			$wpdb->query( "SET time_zone = '+00:00'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		}
 	}
 
 	/**
-	 * Tests that cleanup_by_retention measures the cutoff in UTC, not the MySQL session time zone.
+	 * Tests that get_filter_options returns sorted distinct values, and that its cache can be invalidated.
+	 *
+	 * @since 1.0.0
+	 */
+	public function test_get_filter_options_returns_sorted_distinct_values(): void {
+		$this->insert_log(
+			array(
+				'provider' => 'openai',
+				'status'   => 'success',
+			)
+		);
+		$this->insert_log(
+			array(
+				'provider'      => 'anthropic',
+				'status'        => 'error',
+				'error_message' => 'fail',
+			)
+		);
+
+		$options = $this->repository->get_filter_options( true );
+
+		$this->assertSame( 'anthropic', $options['providers'][0], 'Providers should be sorted alphabetically (first).' );
+		$this->assertSame( 'openai', $options['providers'][1], 'Providers should be sorted alphabetically (second).' );
+		$this->assertContains( 'success', $options['statuses'], 'Statuses should include success.' );
+		$this->assertContains( 'error', $options['statuses'], 'Statuses should include error.' );
+
+		$this->repository->invalidate_filter_cache();
+
+		$this->assertFalse( get_transient( 'wpai_request_logs_filter_options' ), 'invalidate_filter_cache() should clear the transient.' );
+	}
+
+	/**
+	 * Tests that cleanup_by_retention deletes old logs and measures the cutoff in UTC.
 	 *
 	 * A row whose UTC age is still inside the retention window must not be deleted
 	 * just because the session time zone shifts NOW() ahead. Using a +13:00 session
 	 * with a row 29 days 18 hours old triggers the bug when the cutoff is built
 	 * from NOW() but not from UTC_TIMESTAMP().
 	 *
-	 * @since 1.0.2
+	 * @since 1.0.0
 	 */
-	public function test_cleanup_by_retention_uses_utc_session_timezone(): void {
+	public function test_cleanup_by_retention_deletes_old_logs_in_utc(): void {
+		$this->insert_log();
+
 		global $wpdb;
 		$table = $wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME;
 
-		$stored_timestamp = gmdate(
-			'Y-m-d H:i:s',
-			time() - ( 29 * DAY_IN_SECONDS + 18 * HOUR_IN_SECONDS )
-		);
-
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-			$table,
-			array(
-				'log_id'    => wp_generate_uuid4(),
-				'timestamp' => $stored_timestamp,
-				'type'      => 'ai_client',
-				'operation' => 'openai:completions',
-				'status'    => 'success',
-			),
-			array( '%s', '%s', '%s', '%s', '%s' )
-		);
+		foreach ( array( strtotime( '-60 days' ), time() - ( 29 * DAY_IN_SECONDS + 18 * HOUR_IN_SECONDS ) ) as $time ) {
+			$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
+				$table,
+				array(
+					'log_id'    => wp_generate_uuid4(),
+					'timestamp' => gmdate( 'Y-m-d H:i:s', $time ),
+					'type'      => 'ai_client',
+					'operation' => 'openai:completions',
+					'status'    => 'success',
+				),
+				array( '%s', '%s', '%s', '%s', '%s' )
+			);
+		}
 
 		$wpdb->query( "SET time_zone = '+13:00'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
 		try {
-			$deleted = $this->repository->cleanup_by_retention( 30 );
-
-			$this->assertSame( 0, $deleted );
-
-			$remaining = $this->repository->query();
-			$this->assertSame( 1, $remaining['total'] );
+			$this->assertSame( 1, $this->repository->cleanup_by_retention( 30 ), 'Only the log outside the retention window should be deleted.' );
+			$this->assertSame( 2, $this->repository->query()['total'], 'Logs inside the retention window should remain.' );
 		} finally {
 			$wpdb->query( "SET time_zone = '+00:00'" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 		}
@@ -741,34 +484,5 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 		$deleted = $this->repository->purge_all();
 
 		$this->assertSame( 3, $deleted );
-	}
-
-	/**
-	 * Tests that invalidate_summary_cache clears cached summaries.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_invalidate_summary_cache_clears_transients(): void {
-		$this->insert_log();
-		$this->repository->get_summary( 'all', true );
-
-		$this->repository->invalidate_summary_cache();
-
-		// After invalidation, transient should be gone.
-		$this->assertFalse( get_transient( 'wpai_request_logs_summary_all' ) );
-	}
-
-	/**
-	 * Tests that invalidate_filter_cache clears the filter options transient.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_invalidate_filter_cache_clears_transient(): void {
-		$this->insert_log();
-		$this->repository->get_filter_options( true );
-
-		$this->repository->invalidate_filter_cache();
-
-		$this->assertFalse( get_transient( 'wpai_request_logs_filter_options' ) );
 	}
 }
