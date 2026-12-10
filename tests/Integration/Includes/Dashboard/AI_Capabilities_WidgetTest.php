@@ -251,22 +251,34 @@ class AI_Capabilities_WidgetTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'WordPress Abilities API not available.' );
 		}
 
-		$registry = new Registry();
-		$registry->register_feature( new Capabilities_Test_Feature() );
-
 		$this->assertStringNotContainsString(
 			'ai-abilities-explorer',
-			$this->render_widget( $registry ),
+			$this->render_widget( $this->make_abilities_explorer_registry() ),
 			'Should not link to Abilities Explorer when disabled'
 		);
 
 		update_option( 'wpai_feature_abilities-explorer_enabled', true );
 
+		// Abstract_Feature::is_enabled() caches per instance, so the enabled
+		// state needs a fresh feature rather than the one rendered above.
 		$this->assertStringContainsString(
 			'ai-abilities-explorer',
-			$this->render_widget( $registry ),
+			$this->render_widget( $this->make_abilities_explorer_registry() ),
 			'Should link to Abilities Explorer'
 		);
+	}
+
+	/**
+	 * Builds a registry holding a new Abilities Explorer stub feature.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @return \WordPress\AI\Features\Registry
+	 */
+	private function make_abilities_explorer_registry(): Registry {
+		$registry = new Registry();
+		$registry->register_feature( new Capabilities_Test_Feature() );
+		return $registry;
 	}
 
 	/**
