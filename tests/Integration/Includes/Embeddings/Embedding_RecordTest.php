@@ -85,6 +85,7 @@ class Embedding_RecordTest extends WP_UnitTestCase {
 			'empty object type'    => array( array( '', 1, 'ollama', 'model', $vector ) ),
 			'long object type'     => array( array( str_repeat( 'a', 33 ), 1, 'ollama', 'model', $vector ) ),
 			'zero object id'       => array( array( 'post', 0, 'ollama', 'model', $vector ) ),
+			'negative object id'   => array( array( 'post', -5, 'ollama', 'model', $vector ) ),
 			'empty provider'       => array( array( 'post', 1, ' ', 'model', $vector ) ),
 			'long provider'        => array( array( 'post', 1, str_repeat( 'p', 65 ), 'model', $vector ) ),
 			'empty model'          => array( array( 'post', 1, 'ollama', '', $vector ) ),
@@ -92,6 +93,7 @@ class Embedding_RecordTest extends WP_UnitTestCase {
 			'negative chunk index' => array( array( 'post', 1, 'ollama', 'model', $vector, -1 ) ),
 			'long content hash'    => array( array( 'post', 1, 'ollama', 'model', $vector, 0, str_repeat( 'h', 65 ) ) ),
 			'empty vector'         => array( array( 'post', 1, 'ollama', 'model', array() ) ),
+			'non-numeric vector'   => array( array( 'post', 1, 'ollama', 'model', array( 'a' ) ) ),
 		);
 	}
 }
