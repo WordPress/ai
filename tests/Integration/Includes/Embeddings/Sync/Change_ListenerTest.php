@@ -145,7 +145,7 @@ class Change_ListenerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that publishing queues and wakes the worker, repeated saves keep one row, and drafts are not queued.
+	 * Tests that publishing queues and wakes the worker, repeated saves keep one row, and drafts are not queued, and that revisions and autosaves never reach the queue.
 	 *
 	 * @since 1.5.0
 	 */
@@ -166,8 +166,9 @@ class Change_ListenerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array( $post_id ), $this->queued() );
-		$this->assertNotFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ) );
+		$this->assertNotEmpty( wp_get_post_revisions( $post_id ), 'The edits created revisions.' );
+		$this->assertSame( array( $post_id ), $this->queued(), 'The post is queued once; the draft and the revisions are not.' );
+		$this->assertNotFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'The worker is woken.' );
 	}
 
 	/**
@@ -250,11 +251,12 @@ class Change_ListenerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that an uncovered post type is ignored and its vectors are left alone.
+	 * Tests that an uncovered post type is ignored and its vectors left alone, and that changing a
+	 * covered post into an uncovered type removes its vectors.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_uncovered_post_type_is_ignored(): void {
+	public function test_uncovered_post_type(): void {
 		$page_id = self::factory()->post->create(
 			array(
 				'post_type'   => 'page',
@@ -270,16 +272,9 @@ class Change_ListenerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array(), $this->queued() );
-		$this->assertTrue( $this->has_vectors( $page_id ) );
-	}
+		$this->assertSame( array(), $this->queued(), 'An uncovered page is not queued.' );
+		$this->assertTrue( $this->has_vectors( $page_id ), 'An uncovered page keeps its vectors.' );
 
-	/**
-	 * Review focus 3: changing a covered post into an uncovered type removes its vectors.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_post_moved_to_uncovered_type_loses_its_vectors(): void {
 		$post_id = self::factory()->post->create();
 		$this->seed_vector( $post_id );
 
@@ -290,16 +285,17 @@ class Change_ListenerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertFalse( $this->has_vectors( $post_id ) );
-		$this->assertNotContains( $post_id, $this->queued() );
+		$this->assertFalse( $this->has_vectors( $post_id ), 'A post moved to an uncovered type loses its vectors.' );
+		$this->assertNotContains( $post_id, $this->queued(), 'A post moved to an uncovered type is dequeued.' );
 	}
 
 	/**
-	 * Review focus 1: a scheduled post published by cron is queued.
+	 * Tests status transitions outside the editor: a scheduled post published by cron is queued, and
+	 * untrashing restores a draft, which stays unindexed until republished.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_scheduled_post_published_by_cron_is_queued(): void {
+	public function test_cron_publish_and_untrash(): void {
 		$post_id = self::factory()->post->create(
 			array(
 				'post_status' => 'future',
@@ -307,26 +303,21 @@ class Change_ListenerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array(), $this->queued() );
+		$this->assertSame( array(), $this->queued(), 'A scheduled post is not queued.' );
 
 		wp_publish_post( $post_id );
 
-		$this->assertSame( array( $post_id ), $this->queued() );
-	}
+		$this->assertSame( array( $post_id ), $this->queued(), 'A post published by cron is queued.' );
 
-	/**
-	 * Review focus 2: untrashing restores a draft, which stays unindexed until republished.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_untrashed_post_is_not_queued_until_republished(): void {
+		$this->queue->remove_object( 'post', $post_id );
+
 		$post_id = self::factory()->post->create();
 		wp_trash_post( $post_id );
 		$this->queue->remove_object( 'post', $post_id );
 
 		wp_untrash_post( $post_id );
 
-		$this->assertSame( array(), $this->queued() );
+		$this->assertSame( array(), $this->queued(), 'An untrashed draft is not queued.' );
 
 		wp_update_post(
 			array(
@@ -335,29 +326,7 @@ class Change_ListenerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array( $post_id ), $this->queued() );
-	}
-
-	/**
-	 * Tests that revisions and autosaves never reach the queue.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_revisions_are_ignored(): void {
-		$post_id = self::factory()->post->create();
-		$this->queue->remove_object( 'post', $post_id );
-
-		wp_update_post(
-			array(
-				'ID'           => $post_id,
-				'post_content' => 'Changed',
-			)
-		);
-
-		$revisions = wp_get_post_revisions( $post_id );
-
-		$this->assertNotEmpty( $revisions );
-		$this->assertSame( array( $post_id ), $this->queued() );
+		$this->assertSame( array( $post_id ), $this->queued(), 'Republishing queues it.' );
 	}
 
 	/**

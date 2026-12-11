@@ -8,7 +8,6 @@
 namespace WordPress\AI\Tests\Integration\Includes\Embeddings\Sync;
 
 use RuntimeException;
-use Throwable;
 use WP_UnitTestCase;
 use WordPress\AI\Embeddings\Sync\Embedding_Client;
 use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
@@ -39,15 +38,14 @@ class Embedding_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Tests the classification table from the spec (§9).
 	 *
+	 * `classify()` is a pure function, so the cases run in one test with a per-case message.
+	 *
 	 * @since 1.5.0
-	 *
-	 * @dataProvider data_classification
-	 *
-	 * @param \Throwable $error    The SDK failure.
-	 * @param string     $expected The expected class.
 	 */
-	public function test_classify( Throwable $error, string $expected ): void {
-		$this->assertSame( $expected, Embedding_Client::classify( $error ) );
+	public function test_classify(): void {
+		foreach ( $this->data_classification() as $name => [ $error, $expected ] ) {
+			$this->assertSame( $expected, Embedding_Client::classify( $error ), $name );
+		}
 	}
 
 	/**
@@ -76,7 +74,7 @@ class Embedding_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that an unregistered provider fails as a provider-level error without any HTTP request.
+	 * Tests that an unregistered provider fails as a provider-level error, and that no inputs return nothing, without any HTTP request.
 	 *
 	 * The SDK resolves the provider before it sends anything, so this path never reaches the network.
 	 *
@@ -93,19 +91,8 @@ class Embedding_ClientTest extends WP_UnitTestCase {
 			$this->assertNotNull( $e->getPrevious() );
 		}
 
-		$this->assertSame( 0, $this->http_requests );
-	}
-
-	/**
-	 * Tests that embedding no inputs returns nothing without any request.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_embed_with_no_inputs_returns_empty_without_a_request(): void {
-		$this->block_http_requests();
-
-		$this->assertSame( array(), ( new Embedding_Client() )->embed( new Embedding_Target( 'wpai-nonexistent-provider', 'some-model' ), array() ) );
-		$this->assertSame( 0, $this->http_requests );
+		$this->assertSame( array(), ( new Embedding_Client() )->embed( new Embedding_Target( 'wpai-nonexistent-provider', 'some-model' ), array() ), 'No inputs returns nothing.' );
+		$this->assertSame( 0, $this->http_requests, 'Neither path sends a request.' );
 	}
 
 	/**
