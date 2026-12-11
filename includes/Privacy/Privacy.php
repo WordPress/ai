@@ -43,9 +43,6 @@ class Privacy {
 	/**
 	 * Returns the suggested privacy policy text.
 	 *
-	 * The text is the same whichever experiments are enabled, because WordPress
-	 * flags the Privacy Policy Guide as changed whenever suggested text changes.
-	 *
 	 * @since x.x.x
 	 *
 	 * @return string The suggested text as HTML.

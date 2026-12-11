@@ -17,9 +17,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Connects AI request logs to the WordPress personal data export and erasure tools.
  *
- * Log rows are matched to a request by the user ID of the account that owns the
- * email address. Rows recorded without a logged-in user cannot be matched.
- *
  * @since x.x.x
  */
 class Request_Log_Personal_Data {
@@ -87,9 +84,6 @@ class Request_Log_Personal_Data {
 
 	/**
 	 * Registers the request log exporter when the log table exists.
-	 *
-	 * The table is checked rather than the experiment's state, because logs
-	 * recorded before the experiment was disabled remain in the table.
 	 *
 	 * @since x.x.x
 	 *

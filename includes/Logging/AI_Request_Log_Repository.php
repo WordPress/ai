@@ -418,9 +418,6 @@ class AI_Request_Log_Repository {
 	/**
 	 * Retrieves a page of raw log rows recorded for a user, oldest first.
 	 *
-	 * Unlike query(), the rows include the stored request and response
-	 * previews, which personal data exports need.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param int $user_id  The user ID.
@@ -489,8 +486,6 @@ class AI_Request_Log_Repository {
 
 	/**
 	 * Anonymizes the log rows recorded for a user, in batches.
-	 *
-	 * Clears the user ID, context and previews, and keeps token usage and the other aggregate fields.
 	 *
 	 * @since x.x.x
 	 *
