@@ -154,6 +154,10 @@ Some Experiments change your content without a preview after you click their but
 
 In `Settings -> AI`, the info icon next to each Experiment's name shows when it runs and what it sends to your AI provider.
 
+= What data does the plugin send to AI providers, and does it support privacy requests? =
+
+Experiments and features send content to the AI provider(s) configured under `Settings -> Connectors` only once they are enabled. Some run when you ask for a suggestion; others, such as Comment Moderation and Type-ahead, run automatically. The plugin adds suggested text to `Settings -> Privacy -> Policy Guide`, and registers a personal data exporter and eraser for AI request logs under `Tools -> Export Personal Data` and `Tools -> Erase Personal Data`. The eraser anonymizes a user's log entries rather than deleting them, so site-wide token usage stays accurate. See the [privacy documentation](https://github.com/WordPress/ai/blob/develop/docs/PRIVACY.md) for what each experiment sends.
+
 = Which AI providers are supported? =
 
 The plugin can work with provider connector plugins from [Anthropic](https://wordpress.org/plugins/ai-provider-for-anthropic) (Claude), [Google](https://wordpress.org/plugins/ai-provider-for-google) (Gemini), [OpenAI](https://wordpress.org/plugins/ai-provider-for-openai), and [others](https://wordpress.org/plugins/tags/connector/). Install and activate the relevant connector plugin, then configure it in `Settings -> Connectors`. The AI plugin also lists a few reviewed connector plugins there, such as [Mistral](https://wordpress.org/plugins/ai-provider-for-mistral/) and [Vercel AI Gateway](https://wordpress.org/plugins/vercel-ai-gateway-provider/), so they can be installed from that screen.
