@@ -61,29 +61,21 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the experiment reports correct metadata.
+	 * Tests that the experiment reports correct metadata, and can be disabled via the filter.
 	 *
 	 * @since 1.6.0
 	 */
 	public function test_experiment_registration(): void {
 		$experiment = new Content_Gap_Suggestions();
 
-		$this->assertEquals( 'content-gap-suggestions', $experiment->get_id() );
-		$this->assertEquals( 'Content Gap Suggestions', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::ADMIN, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertEquals( 'content-gap-suggestions', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Content Gap Suggestions', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::ADMIN, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Tests that the experiment can be disabled via the filter.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_experiment_can_be_disabled_via_filter(): void {
 		add_filter( 'wpai_feature_content-gap-suggestions_enabled', '__return_false' );
 
-		$experiment = new Content_Gap_Suggestions();
-		$this->assertFalse( $experiment->is_enabled() );
+		$this->assertFalse( ( new Content_Gap_Suggestions() )->is_enabled(), 'The experiment can be disabled via the filter.' );
 
 		remove_all_filters( 'wpai_feature_content-gap-suggestions_enabled' );
 	}
@@ -108,58 +100,43 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that enqueue_assets() skips non-dashboard admin screens.
+	 * Tests that enqueue_assets() skips users without manage_options and non-dashboard admin screens, and
+	 * enqueues and localizes data on the dashboard.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_enqueue_assets_skips_non_dashboard_screens(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
+	public function test_enqueue_assets(): void {
 		$experiment = new Content_Gap_Suggestions();
-		$experiment->enqueue_assets( 'post.php' );
 
-		$this->assertFalse( wp_script_is( 'ai_content_gap_suggestions', 'enqueued' ) );
-	}
-
-	/**
-	 * Tests that enqueue_assets() skips users without manage_options.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_enqueue_assets_skips_users_without_manage_options(): void {
 		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		wp_set_current_user( $subscriber_id );
 
-		$experiment = new Content_Gap_Suggestions();
 		$experiment->enqueue_assets( 'index.php' );
 
-		$this->assertFalse( wp_script_is( 'ai_content_gap_suggestions', 'enqueued' ) );
-	}
+		$this->assertFalse( wp_script_is( 'ai_content_gap_suggestions', 'enqueued' ), 'Users without manage_options are skipped.' );
 
-	/**
-	 * Tests that enqueue_assets() enqueues and localizes data on the dashboard.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_enqueue_assets_localizes_dashboard_data(): void {
 		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin_id );
+
+		$experiment->enqueue_assets( 'post.php' );
+
+		$this->assertFalse( wp_script_is( 'ai_content_gap_suggestions', 'enqueued' ), 'Non-dashboard screens are skipped.' );
+
 		set_current_screen( 'dashboard' );
 
-		$experiment = new Content_Gap_Suggestions();
 		$experiment->enqueue_assets( 'index.php' );
 
-		$this->assertTrue( wp_script_is( 'ai_content_gap_suggestions', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'ai_content_gap_suggestions', 'enqueued' ), 'The dashboard enqueues the script.' );
 
 		$localized = (string) wp_scripts()->get_data( 'ai_content_gap_suggestions', 'data' );
 
-		$this->assertStringContainsString( '"enabled":"1"', $localized );
+		$this->assertStringContainsString( '"enabled":"1"', $localized, 'The enabled flag is localized.' );
 		$this->assertStringContainsString(
 			'"widgetRoot":"ai-content-gap-suggestions-root"',
-			$localized
+			$localized,
+			'The widget root is localized.'
 		);
-		$this->assertStringContainsString( '"postEditBaseUrl"', $localized );
-		$this->assertStringContainsString( admin_url( 'post.php' ), $localized );
+		$this->assertStringContainsString( '"postEditBaseUrl"', $localized, 'The post edit base URL is localized.' );
+		$this->assertStringContainsString( admin_url( 'post.php' ), $localized, 'The post edit base URL points at post.php.' );
 	}
 }

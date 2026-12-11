@@ -73,39 +73,27 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * Tests that the experiment is registered correctly.
+	 * Tests that the experiment is registered correctly, its hooks and wpai_note comment meta are registered
+	 * after it initialises, and register_abilities() registers the ai/editorial-notes ability.
 	 *
 	 * @since 0.4.0
+	 * @since 1.0.0 Covers the ability.
 	 */
 	public function test_experiment_registration() {
-		$this->assertEquals( 'editorial-notes', $this->experiment->get_id() );
-		$this->assertEquals( 'Editorial Notes', $this->experiment->get_label() );
-		$this->assertTrue( $this->experiment->is_enabled() );
-	}
+		$this->assertEquals( 'editorial-notes', $this->experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Editorial Notes', $this->experiment->get_label(), 'Experiment label.' );
+		$this->assertTrue( $this->experiment->is_enabled(), 'Experiment is enabled.' );
 
-	// -------------------------------------------------------------------------
-	// Hook and meta registration
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Tests that the required hooks are registered after the experiment initialises.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_hooks_are_registered() {
 		$this->assertNotFalse(
 			has_filter( 'rest_pre_insert_comment', array( $this->experiment, 'maybe_set_ai_author' ) ),
 			'rest_pre_insert_comment filter should be registered'
 		);
-	}
 
-	/**
-	 * Tests that register_abilities() registers the ai/editorial-notes ability.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_register_abilities_registers_editorial_notes_ability() {
-		$this->assertNotFalse( has_action( 'wp_abilities_api_init', array( $this->experiment, 'register_abilities' ) ) );
+		$registered = get_registered_meta_keys( 'comment' );
+		$this->assertArrayHasKey( 'wpai_note', $registered, 'wpai_note meta should be registered for comments' );
+		$this->assertTrue( $registered['wpai_note']['show_in_rest'], 'wpai_note meta should have show_in_rest enabled' );
+
+		$this->assertNotFalse( has_action( 'wp_abilities_api_init', array( $this->experiment, 'register_abilities' ) ), 'The abilities hook is registered.' );
 
 		// Register on a clean slate with only this callback, so the result does not depend on other tests.
 		if ( wp_has_ability( 'ai/editorial-notes' ) ) {
@@ -121,51 +109,36 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the wpai_note comment meta is registered with show_in_rest.
-	 *
-	 * @since 0.4.0
-	 * @since 1.3.0 Renamed test method name from `test_ai_note_comment_meta_is_registered`.
-	 */
-	public function test_wpai_note_comment_meta_is_registered() {
-		$registered = get_registered_meta_keys( 'comment' );
-		$this->assertArrayHasKey( 'wpai_note', $registered, 'wpai_note meta should be registered for comments' );
-		$this->assertTrue( $registered['wpai_note']['show_in_rest'], 'wpai_note meta should have show_in_rest enabled' );
-	}
-
-	/**
-	 * Tests that enqueue_assets() localizes the default minimum content length.
+	 * Tests that enqueue_assets() enqueues the script and localizes the minimum content length, which the
+	 * wpai_min_content_length filter controls.
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_enqueue_assets_localizes_default_min_content_length() {
+	public function test_enqueue_assets_localizes_min_content_length() {
 		$this->experiment->enqueue_assets();
 
-		$this->assertTrue( wp_script_is( 'ai_editorial_notes', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'ai_editorial_notes', 'enqueued' ), 'The script is enqueued.' );
 		$this->assertStringContainsString(
 			'"minContentLength":"75"',
-			(string) wp_scripts()->get_data( 'ai_editorial_notes', 'data' )
+			(string) wp_scripts()->get_data( 'ai_editorial_notes', 'data' ),
+			'The default minimum content length is localized.'
 		);
-	}
 
-	/**
-	 * Tests that enqueue_assets() localizes the filtered minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_filtered_min_content_length() {
+		wp_dequeue_script( 'ai_editorial_notes' );
+		wp_deregister_script( 'ai_editorial_notes' );
+
 		$filter = static function () {
 			return 250;
 		};
 
 		add_filter( 'wpai_min_content_length', $filter );
-
 		$this->experiment->enqueue_assets();
-
 		remove_filter( 'wpai_min_content_length', $filter );
 
 		$this->assertStringContainsString(
 			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_editorial_notes', 'data' )
+			(string) wp_scripts()->get_data( 'ai_editorial_notes', 'data' ),
+			'The filtered minimum content length is localized.'
 		);
 	}
 
@@ -235,91 +208,67 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that maybe_set_ai_author() does not override the author for a non-Note
-	 * comment, even when meta.wpai_note is true and the user can edit posts.
+	 * Tests that maybe_set_ai_author() leaves data unchanged for a non-Note comment (the AI identity is
+	 * reserved for Notes, so a regular comment keeps its actual author), when meta.wpai_note is absent or
+	 * false, and returns a WP_Error unchanged.
 	 *
-	 * The AI identity is reserved for Notes; a regular comment must remain attributed
-	 * to its actual author.
-	 *
-	 * @since 1.1.0
+	 * @since 0.4.0
+	 * @since 1.1.0 Covers non-Note comments.
 	 */
-	public function test_maybe_set_ai_author_passes_through_non_note_comment() {
+	public function test_maybe_set_ai_author_passes_through() {
 		$post_id = self::factory()->post->create();
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 		wp_set_current_user( $user_id );
 
-		$prepared = array(
-			'comment_author'  => 'Test User',
-			'comment_post_ID' => $post_id,
-			'comment_type'    => 'comment',
-			'user_id'         => 99,
-		);
-
 		$request = new \WP_REST_Request( 'POST', '/wp/v2/comments' );
 		$request->set_param( 'meta', array( 'wpai_note' => true ) );
 
-		$result = $this->experiment->maybe_set_ai_author( $prepared, $request );
+		$result = $this->experiment->maybe_set_ai_author(
+			array(
+				'comment_author'  => 'Test User',
+				'comment_post_ID' => $post_id,
+				'comment_type'    => 'comment',
+				'user_id'         => 99,
+			),
+			$request
+		);
 
 		$this->assertIsArray( $result );
 		$this->assertEquals( 'Test User', $result['comment_author'], 'A non-Note comment should keep its author.' );
 		$this->assertEquals( 99, $result['user_id'], 'A non-Note comment should keep its user_id.' );
-	}
 
-	/**
-	 * Tests that maybe_set_ai_author() leaves data unchanged when meta.wpai_note is absent.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_maybe_set_ai_author_passes_through_without_ai_note() {
-		$prepared = array(
-			'comment_author'       => 'Test User',
-			'comment_author_email' => 'test@example.com',
-			'user_id'              => 99,
+		$error  = new \WP_Error( 'test_error', 'Test error message' );
+		$result = $this->experiment->maybe_set_ai_author( $error, $request );
+
+		$this->assertInstanceOf( \WP_Error::class, $result, 'A WP_Error is passed through.' );
+		$this->assertEquals( 'test_error', $result->get_error_code(), 'The WP_Error is unchanged.' );
+
+		$result = $this->experiment->maybe_set_ai_author(
+			array(
+				'comment_author'       => 'Test User',
+				'comment_author_email' => 'test@example.com',
+				'user_id'              => 99,
+			),
+			new \WP_REST_Request( 'POST', '/wp/v2/comments' )
 		);
 
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/comments' );
-
-		$result = $this->experiment->maybe_set_ai_author( $prepared, $request );
-
-		$this->assertEquals( 'Test User', $result['comment_author'] );
-		$this->assertEquals( 'test@example.com', $result['comment_author_email'] );
-		$this->assertEquals( 99, $result['user_id'] );
-	}
-
-	/**
-	 * Tests that maybe_set_ai_author() passes through when meta.wpai_note is false.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_maybe_set_ai_author_passes_through_when_ai_note_false() {
-		$prepared = array(
-			'comment_author' => 'Test User',
-			'user_id'        => 99,
-		);
+		$this->assertEquals( 'Test User', $result['comment_author'], 'Without wpai_note the author is kept.' );
+		$this->assertEquals( 'test@example.com', $result['comment_author_email'], 'Without wpai_note the email is kept.' );
+		$this->assertEquals( 99, $result['user_id'], 'Without wpai_note the user_id is kept.' );
 
 		$request = new \WP_REST_Request( 'POST', '/wp/v2/comments' );
 		$request->set_param( 'meta', array( 'wpai_note' => false ) );
 
-		$result = $this->experiment->maybe_set_ai_author( $prepared, $request );
+		$result = $this->experiment->maybe_set_ai_author(
+			array(
+				'comment_author' => 'Test User',
+				'user_id'        => 99,
+			),
+			$request
+		);
 
-		$this->assertEquals( 'Test User', $result['comment_author'] );
-		$this->assertEquals( 99, $result['user_id'] );
-	}
-
-	/**
-	 * Tests that maybe_set_ai_author() returns a WP_Error unchanged.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_maybe_set_ai_author_returns_wp_error_unchanged() {
-		$error   = new \WP_Error( 'test_error', 'Test error message' );
-		$request = new \WP_REST_Request( 'POST', '/wp/v2/comments' );
-		$request->set_param( 'meta', array( 'wpai_note' => true ) );
-
-		$result = $this->experiment->maybe_set_ai_author( $error, $request );
-
-		$this->assertInstanceOf( \WP_Error::class, $result );
-		$this->assertEquals( 'test_error', $result->get_error_code() );
+		$this->assertEquals( 'Test User', $result['comment_author'], 'With wpai_note false the author is kept.' );
+		$this->assertEquals( 99, $result['user_id'], 'With wpai_note false the user_id is kept.' );
 	}
 
 	// -------------------------------------------------------------------------
@@ -395,21 +344,6 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	}
 
 	// -------------------------------------------------------------------------
-	// enqueue_assets()
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Tests that enqueue_assets() runs without error and attempts to enqueue the script.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_enqueue_assets_runs_without_error() {
-		$this->experiment->enqueue_assets();
-
-		$this->assertTrue( true, 'enqueue_assets() should run without throwing an exception' );
-	}
-
-	// -------------------------------------------------------------------------
 	// register_meta() auth_callback
 	// -------------------------------------------------------------------------
 
@@ -419,7 +353,7 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_ai_note_meta_auth_callback_returns_true_when_user_can_edit_comment_post() {
+	public function test_ai_note_meta_auth_callback_checks_the_comment_post() {
 		$user_id    = self::factory()->user->create( array( 'role' => 'author' ) );
 		$post_id    = self::factory()->post->create( array( 'post_author' => $user_id ) );
 		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
@@ -430,26 +364,10 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 
 		$this->assertIsCallable( $callback, 'auth_callback should be callable' );
 		$this->assertTrue( $callback( true, 'wpai_note', $comment_id ), 'auth_callback should return true when the user can edit the comment post.' );
-	}
-
-	/**
-	 * Tests that the wpai_note meta auth_callback returns false when the user cannot
-	 * edit the comment's post.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_ai_note_meta_auth_callback_returns_false_when_user_cannot_edit_comment_post() {
-		$author_id  = self::factory()->user->create( array( 'role' => 'author' ) );
-		$post_id    = self::factory()->post->create( array( 'post_author' => $author_id ) );
-		$comment_id = self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
 
 		$other_author_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		wp_set_current_user( $other_author_id );
 
-		$registered = get_registered_meta_keys( 'comment' );
-		$callback   = $registered['wpai_note']['auth_callback'] ?? null;
-
-		$this->assertIsCallable( $callback, 'auth_callback should be callable' );
 		$this->assertFalse( $callback( true, 'wpai_note', $comment_id ), 'auth_callback should return false when the user cannot edit the comment post.' );
 	}
 }

@@ -59,95 +59,68 @@ class Excerpt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the experiment reports correct metadata.
+	 * Tests that the experiment reports correct metadata, and can be disabled via the filter.
 	 *
 	 * @since 0.4.0
 	 */
 	public function test_experiment_registration(): void {
 		$experiment = new Excerpt_Generation();
 
-		$this->assertEquals( 'excerpt-generation', $experiment->get_id() );
-		$this->assertEquals( 'Excerpt Generation', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertEquals( 'excerpt-generation', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Excerpt Generation', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Tests that the experiment can be disabled via the filter.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_experiment_can_be_disabled_via_filter(): void {
 		add_filter( 'wpai_feature_excerpt-generation_enabled', '__return_false' );
 
-		$experiment = new Excerpt_Generation();
-		$this->assertFalse( $experiment->is_enabled() );
+		$this->assertFalse( ( new Excerpt_Generation() )->is_enabled(), 'The experiment can be disabled via the filter.' );
 
 		remove_all_filters( 'wpai_feature_excerpt-generation_enabled' );
 	}
 
 	/**
-	 * Tests that enqueue_assets() localizes the default minimum content length.
+	 * Tests that enqueue_assets() localizes the minimum content length, which the wpai_min_content_length
+	 * filter controls, and tells the script whether the editor renders the excerpt with the Entity Fields
+	 * API (WordPress 7.2+), enqueueing the stylesheet of the excerpt field's summary only then.
 	 *
 	 * @since 1.1.0
+	 * @since 1.6.0 Covers the Entity Fields API.
 	 */
-	public function test_enqueue_assets_localizes_default_min_content_length(): void {
+	public function test_enqueue_assets_localizes_settings(): void {
 		set_current_screen( 'post' );
 
 		$experiment = new Excerpt_Generation();
 		$experiment->enqueue_assets( 'post.php' );
 
-		$this->assertTrue( wp_script_is( 'ai_excerpt_generation', 'enqueued' ) );
-		$this->assertStringContainsString(
-			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_excerpt_generation', 'data' )
-		);
-	}
+		$data = (string) wp_scripts()->get_data( 'ai_excerpt_generation', 'data' );
 
-	/**
-	 * Tests that enqueue_assets() localizes the filtered minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_filtered_min_content_length(): void {
-		set_current_screen( 'post' );
-
-		$filter = static function () {
-			return 250;
-		};
-
-		add_filter( 'wpai_min_content_length', $filter );
-
-		$experiment = new Excerpt_Generation();
-		$experiment->enqueue_assets( 'post.php' );
-
-		remove_filter( 'wpai_min_content_length', $filter );
-
-		$this->assertStringContainsString(
-			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_excerpt_generation', 'data' )
-		);
-	}
-
-	/**
-	 * Tests that enqueue_assets() tells the script whether the editor renders
-	 * the excerpt with the Entity Fields API (WordPress 7.2+), and enqueues
-	 * the stylesheet of the excerpt field's summary only then.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_enqueue_assets_localizes_entity_fields_api(): void {
-		set_current_screen( 'post' );
-
-		$experiment = new Excerpt_Generation();
-		$experiment->enqueue_assets( 'post.php' );
+		$this->assertTrue( wp_script_is( 'ai_excerpt_generation', 'enqueued' ), 'The script is enqueued.' );
+		$this->assertStringContainsString( '"minContentLength":"250"', $data, 'The default minimum content length is localized.' );
 
 		$entity_fields_api = function_exists( 'wp_update_entity_fields' );
 		$this->assertStringContainsString(
 			$entity_fields_api ? '"entityFieldsApi":"1"' : '"entityFieldsApi":""',
-			(string) wp_scripts()->get_data( 'ai_excerpt_generation', 'data' )
+			$data,
+			'The Entity Fields API flag is localized.'
 		);
-		$this->assertSame( $entity_fields_api, wp_style_is( 'ai_excerpt_generation', 'enqueued' ) );
+		$this->assertSame( $entity_fields_api, wp_style_is( 'ai_excerpt_generation', 'enqueued' ), 'The summary stylesheet follows the Entity Fields API.' );
+
+		wp_dequeue_script( 'ai_excerpt_generation' );
+		wp_deregister_script( 'ai_excerpt_generation' );
+
+		$filter = static function () {
+			return 400;
+		};
+
+		add_filter( 'wpai_min_content_length', $filter );
+		$experiment->enqueue_assets( 'post.php' );
+		remove_filter( 'wpai_min_content_length', $filter );
+
+		$this->assertStringContainsString(
+			'"minContentLength":"400"',
+			(string) wp_scripts()->get_data( 'ai_excerpt_generation', 'data' ),
+			'The filtered minimum content length is localized.'
+		);
 	}
 
 	/**

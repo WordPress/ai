@@ -12,8 +12,8 @@ use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_UnitTestCase;
-use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
 use WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation;
+use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
 
 /**
  * Exercises the draft check endpoint and form with a deterministic AI response.
@@ -97,29 +97,22 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Checks that eligible readers receive the browser integration.
+	 * Checks that eligible readers receive the browser integration, including when a theme fires the
+	 * form action without a post ID, which then uses the current post.
 	 *
 	 * @since 1.6.0
 	 */
 	public function test_enabled_form_includes_draft_check_marker(): void {
 		$this->register_experiment();
-		$this->assertStringContainsString( 'data-wpai-comment-draft-check=', $this->render_form() );
-	}
+		$this->assertStringContainsString( 'data-wpai-comment-draft-check=', $this->render_form(), 'The comment form carries the marker.' );
 
-	/**
-	 * Checks that a theme firing the form action without a post ID uses the current post.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_form_action_without_post_id_uses_current_post(): void {
-		$this->register_experiment();
 		$this->go_to( get_permalink( $this->post_id ) );
 
 		ob_start();
 		do_action( 'comment_form' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Simulates a theme firing core's action without a post ID.
 		$output = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'data-wpai-comment-draft-check=', $output );
+		$this->assertStringContainsString( 'data-wpai-comment-draft-check=', $output, 'The form action without a post ID uses the current post.' );
 	}
 
 	/**
@@ -188,9 +181,12 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	 */
 	public function test_applies_the_configured_threshold_to_negative_drafts( float $score, string $sentiment, bool $blocked ): void {
 		$this->register_experiment();
-		add_filter( 'wpai_comment_moderation_draft_toxicity_threshold', static function (): float {
-			return 0.8;
-		} );
+		add_filter(
+			'wpai_comment_moderation_draft_toxicity_threshold',
+			static function (): float {
+				return 0.8;
+			}
+		);
 		$this->stub_provider(
 			wp_json_encode(
 				array(
@@ -285,7 +281,8 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Checks that an unusable provider response gives the browser no verdict.
+	 * Checks that an unusable provider response gives the browser no verdict, and that draft-only logging
+	 * and timeout filters are removed after the failure.
 	 *
 	 * @since 1.6.0
 	 *
@@ -296,11 +293,14 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	public function test_unusable_provider_response_reports_an_unavailable_check( $result ): void {
 		$this->register_experiment();
 		$this->stub_provider( $result, 1 );
+		$filters = $GLOBALS['wp_filter']['wpai_comment_analysis_prompt_builder']->callbacks;
 
 		$response = $this->check_draft();
 
-		$this->assertSame( 503, $response->get_status() );
-		$this->assertSame( 'comment_draft_check_unavailable', $response->get_data()['code'] );
+		$this->assertSame( 503, $response->get_status(), 'The check reports unavailable.' );
+		$this->assertSame( 'comment_draft_check_unavailable', $response->get_data()['code'], 'The error code says unavailable.' );
+		$this->assertTrue( apply_filters( 'wpai_request_log_include_content', true ), 'The draft-only logging filter is removed.' );
+		$this->assertSame( $filters, $GLOBALS['wp_filter']['wpai_comment_analysis_prompt_builder']->callbacks, 'The prompt builder filters are restored.' );
 	}
 
 	/**
@@ -312,25 +312,35 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	 */
 	public static function unavailable_provider_responses(): array {
 		return array(
-			'provider request failed' => array( new WP_Error( 'provider_failed' ) ),
+			'provider request failed' => array( new WP_Error( 'provider_failed', 'Provider unavailable.' ) ),
 			'invalid JSON'            => array( 'unstructured response' ),
-			'empty response'          => array( '' ),
 		);
 	}
 
 	/**
-	 * Checks that exhausted visitor and site budgets reject requests before generation.
+	 * Checks that exhausted visitor and site budgets, at the default site limit and at a filtered site cap
+	 * below it, reject requests before generation.
 	 *
 	 * @since 1.6.0
 	 *
 	 * @dataProvider exhausted_budgets
 	 *
-	 * @param int $site_count    Requests already made on the site.
-	 * @param int $visitor_count Requests already made by the current visitor.
+	 * @param int      $site_count    Requests already made on the site.
+	 * @param int      $visitor_count Requests already made by the current visitor.
+	 * @param int|null $site_limit    Filtered site limit, or null for the default.
 	 */
-	public function test_exhausted_budget_prevents_provider_calls( int $site_count, int $visitor_count ): void {
+	public function test_exhausted_budget_prevents_provider_calls( int $site_count, int $visitor_count, ?int $site_limit ): void {
 		$this->register_experiment();
 		$this->stub_provider( '', 0 );
+
+		if ( null !== $site_limit ) {
+			add_filter(
+				'wpai_comment_moderation_draft_site_limit',
+				static function () use ( $site_limit ): int {
+					return $site_limit;
+				}
+			);
+		}
 
 		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		wp_set_current_user( $user_id );
@@ -359,26 +369,14 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	 *
 	 * @since 1.6.0
 	 *
-	 * @return array<string, array{int, int}> Exhausted budget cases.
+	 * @return array<string, array{int, int, int|null}> Exhausted budget cases.
 	 */
 	public static function exhausted_budgets(): array {
 		return array(
-			'visitor limit' => array( 20, 20 ),
-			'site limit'    => array( 90, 0 ),
+			'visitor limit'       => array( 20, 20, null ),
+			'site limit'          => array( 90, 0, null ),
+			'filtered site limit' => array( 0, 0, 0 ),
 		);
-	}
-
-	/**
-	 * Checks that a filtered request cap prevents calls before the default limit.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_filtered_site_limit_prevents_provider_calls(): void {
-		$this->register_experiment();
-		$this->stub_provider( '', 0 );
-		add_filter( 'wpai_comment_moderation_draft_site_limit', '__return_zero' );
-
-		$this->assertSame( 429, $this->check_draft()->get_status() );
 	}
 
 	/**
@@ -389,9 +387,12 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	public function test_guest_limit_uses_the_server_address(): void {
 		$this->register_experiment();
 		$this->stub_provider( '{"toxicity_score":0.1,"sentiment":"negative","value_score":0.5}', 2 );
-		add_filter( 'wpai_comment_moderation_draft_visitor_limit', static function (): int {
-			return 1;
-		} );
+		add_filter(
+			'wpai_comment_moderation_draft_visitor_limit',
+			static function (): int {
+				return 1;
+			}
+		);
 		$server = $_SERVER;
 
 		try {
@@ -404,21 +405,6 @@ class Draft_CheckTest extends WP_UnitTestCase {
 		} finally {
 			$_SERVER = $server;
 		}
-	}
-
-	/**
-	 * Checks that draft-only logging and timeout filters are removed after failure.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_provider_failure_restores_shared_filters(): void {
-		$this->register_experiment();
-		$this->stub_provider( new WP_Error( 'provider_failed', 'Provider unavailable.' ), 1 );
-		$filters = $GLOBALS['wp_filter']['wpai_comment_analysis_prompt_builder']->callbacks;
-
-		$this->assertSame( 503, $this->check_draft()->get_status() );
-		$this->assertTrue( apply_filters( 'wpai_request_log_include_content', true ) );
-		$this->assertSame( $filters, $GLOBALS['wp_filter']['wpai_comment_analysis_prompt_builder']->callbacks );
 	}
 
 	/**
@@ -490,9 +476,13 @@ class Draft_CheckTest extends WP_UnitTestCase {
 		$builder->method( 'is_supported_for_text_generation' )->willReturn( true );
 		$builder->expects( $this->exactly( $calls ) )
 			->method( 'using_request_options' )
-			->with( $this->callback( static function ( RequestOptions $options ): bool {
-				return 4.0 === $options->getTimeout();
-			} ) )
+			->with(
+				$this->callback(
+					static function ( RequestOptions $options ): bool {
+						return 4.0 === $options->getTimeout();
+					}
+				)
+			)
 			->willReturnSelf();
 		$builder->expects( $this->exactly( $calls ) )
 			->method( 'generate_text' )

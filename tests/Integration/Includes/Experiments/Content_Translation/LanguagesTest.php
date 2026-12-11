@@ -28,11 +28,14 @@ class LanguagesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that get_default_target_language() returns a supported code.
+	 * Test the default language helpers: get_default_target_language() returns a supported code,
+	 * get_supported_languages() returns a non-empty map of strings, get_codes() returns its keys,
+	 * get_supported_languages_for_js() returns a list of code/name pairs, and get_language_name()
+	 * resolves supported codes and returns null for unsupported ones.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_get_default_target_language_is_supported(): void {
+	public function test_default_language_helpers(): void {
 		$default = Languages::get_default_target_language();
 
 		$this->assertSame( 'en-us', $default, 'Default target language should be en-us' );
@@ -41,14 +44,7 @@ class LanguagesTest extends WP_UnitTestCase {
 			Languages::get_codes(),
 			'Default target language should be present in the supported codes'
 		);
-	}
 
-	/**
-	 * Test that get_supported_languages() returns a non-empty map of strings.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_get_supported_languages_returns_string_map(): void {
 		$languages = Languages::get_supported_languages();
 
 		$this->assertNotEmpty( $languages, 'Supported languages should not be empty' );
@@ -59,29 +55,14 @@ class LanguagesTest extends WP_UnitTestCase {
 			$this->assertNotSame( '', $code, 'Language codes should not be empty' );
 			$this->assertNotSame( '', $name, 'Language names should not be empty' );
 		}
-	}
 
-	/**
-	 * Test that get_codes() returns the keys of the supported languages.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_get_codes_matches_supported_language_keys(): void {
 		$this->assertSame(
-			array_keys( Languages::get_supported_languages() ),
+			array_keys( $languages ),
 			Languages::get_codes(),
 			'Codes should match the supported language keys'
 		);
-	}
 
-	/**
-	 * Test that get_supported_languages_for_js() returns a list of code/name pairs.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_get_supported_languages_for_js_returns_code_name_pairs(): void {
-		$languages = Languages::get_supported_languages();
-		$for_js    = Languages::get_supported_languages_for_js();
+		$for_js = Languages::get_supported_languages_for_js();
 
 		$this->assertCount(
 			count( $languages ),
@@ -111,82 +92,43 @@ class LanguagesTest extends WP_UnitTestCase {
 				'Each JS entry name should match the supported language name'
 			);
 		}
+
+		$this->assertSame( 'French', Languages::get_language_name( 'fr-fr' ), 'A supported code resolves to its name.' );
+		$this->assertSame( 'Portuguese (Brazil)', Languages::get_language_name( 'pt-br' ), 'A regional code resolves to its name.' );
+		$this->assertNull( Languages::get_language_name( 'invalid' ), 'An unsupported code returns null.' );
+		$this->assertNull( Languages::get_language_name( '' ), 'An empty code returns null.' );
 	}
 
 	/**
-	 * Test that get_language_name() returns the name for a supported code.
+	 * Test that the filter can add a language, remove a language, and replace the entire language list.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_get_language_name_returns_name_for_supported_code(): void {
-		$this->assertSame( 'French', Languages::get_language_name( 'fr-fr' ) );
-		$this->assertSame(
-			'Portuguese (Brazil)',
-			Languages::get_language_name( 'pt-br' )
-		);
-	}
-
-	/**
-	 * Test that get_language_name() returns null for an unsupported code.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_get_language_name_returns_null_for_unsupported_code(): void {
-		$this->assertNull( Languages::get_language_name( 'invalid' ) );
-		$this->assertNull( Languages::get_language_name( '' ) );
-	}
-
-	/**
-	 * Test that the filter can add a language.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_filter_can_add_a_language(): void {
+	public function test_filter_can_add_remove_and_replace_languages(): void {
 		add_filter(
 			'wpai_content_translation_languages',
 			static function ( array $languages ): array {
 				$languages['eo'] = 'Esperanto';
-
-				return $languages;
-			}
-		);
-
-		$this->assertContains( 'eo', Languages::get_codes() );
-		$this->assertSame( 'Esperanto', Languages::get_language_name( 'eo' ) );
-		$this->assertContains(
-			array(
-				'code' => 'eo',
-				'name' => 'Esperanto',
-			),
-			Languages::get_supported_languages_for_js()
-		);
-	}
-
-	/**
-	 * Test that the filter can remove a language.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_filter_can_remove_a_language(): void {
-		add_filter(
-			'wpai_content_translation_languages',
-			static function ( array $languages ): array {
 				unset( $languages['fr-fr'] );
 
 				return $languages;
 			}
 		);
 
-		$this->assertNotContains( 'fr-fr', Languages::get_codes() );
-		$this->assertNull( Languages::get_language_name( 'fr-fr' ) );
-	}
+		$this->assertContains( 'eo', Languages::get_codes(), 'An added code is listed.' );
+		$this->assertSame( 'Esperanto', Languages::get_language_name( 'eo' ), 'An added code resolves to its name.' );
+		$this->assertContains(
+			array(
+				'code' => 'eo',
+				'name' => 'Esperanto',
+			),
+			Languages::get_supported_languages_for_js(),
+			'An added code is passed to JS.'
+		);
+		$this->assertNotContains( 'fr-fr', Languages::get_codes(), 'A removed code is not listed.' );
+		$this->assertNull( Languages::get_language_name( 'fr-fr' ), 'A removed code does not resolve.' );
 
-	/**
-	 * Test that the filter can replace the entire language list.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_filter_can_replace_the_language_list(): void {
+		remove_all_filters( 'wpai_content_translation_languages' );
 		add_filter(
 			'wpai_content_translation_languages',
 			static function (): array {
@@ -194,7 +136,7 @@ class LanguagesTest extends WP_UnitTestCase {
 			}
 		);
 
-		$this->assertSame( array( 'cy' ), Languages::get_codes() );
+		$this->assertSame( array( 'cy' ), Languages::get_codes(), 'The list can be replaced.' );
 		$this->assertSame(
 			array(
 				array(
@@ -202,20 +144,31 @@ class LanguagesTest extends WP_UnitTestCase {
 					'name' => 'Welsh',
 				),
 			),
-			Languages::get_supported_languages_for_js()
+			Languages::get_supported_languages_for_js(),
+			'The replaced list is passed to JS.'
 		);
 	}
 
 	/**
-	 * Test that language codes added through the filter are sanitized.
+	 * Test that entries added through the filter are sanitized: codes are normalized, unusable entries are
+	 * discarded, and numeric codes do not fatal.
+	 *
+	 * A filter returning non-string labels or an empty code would otherwise
+	 * reach the typed helpers and raise a TypeError under strict_types. PHP casts numeric-string array keys
+	 * to integers, so the helpers must tolerate integer keys rather than assuming strings.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_filter_codes_are_sanitized(): void {
+	public function test_filter_entries_are_sanitized(): void {
 		add_filter(
 			'wpai_content_translation_languages',
 			static function ( array $languages ): array {
 				$languages['pt_BR!'] = 'Portuguese (Brazil)';
+				$languages['nb']     = null;
+				$languages['da']     = array( 'Danish' );
+				$languages['fi']     = '   ';
+				$languages['!!']     = 'Bogus code';
+				$languages['123']    = 'Numeric Code Language';
 
 				return $languages;
 			}
@@ -230,30 +183,6 @@ class LanguagesTest extends WP_UnitTestCase {
 			Languages::get_language_name( 'pt_br' ),
 			'The sanitized code should resolve to the language name'
 		);
-	}
-
-	/**
-	 * Test that unusable entries added through the filter are discarded.
-	 *
-	 * A filter returning non-string labels or an empty code would otherwise
-	 * reach the typed helpers and raise a TypeError under strict_types.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_filter_discards_unusable_entries(): void {
-		add_filter(
-			'wpai_content_translation_languages',
-			static function ( array $languages ): array {
-				$languages['nb'] = null;
-				$languages['da'] = array( 'Danish' );
-				$languages['fi'] = '   ';
-				$languages['!!'] = 'Bogus code';
-
-				return $languages;
-			}
-		);
-
-		$codes = Languages::get_codes();
 
 		$this->assertNotContains( 'nb', $codes, 'Null labels should be discarded' );
 		$this->assertNotContains( 'da', $codes, 'Array labels should be discarded' );
@@ -261,28 +190,7 @@ class LanguagesTest extends WP_UnitTestCase {
 		$this->assertNotContains( '', $codes, 'Codes that sanitize to empty should be discarded' );
 
 		// The built-in languages should still be intact.
-		$this->assertContains( 'fr-fr', $codes );
-	}
-
-	/**
-	 * Test that numeric language codes added through the filter do not fatal.
-	 *
-	 * PHP casts numeric-string array keys to integers, so the helpers must
-	 * tolerate integer keys rather than assuming strings.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_filter_with_numeric_code_does_not_error(): void {
-		add_filter(
-			'wpai_content_translation_languages',
-			static function ( array $languages ): array {
-				$languages['123'] = 'Numeric Code Language';
-
-				return $languages;
-			}
-		);
-
-		$codes = Languages::get_codes();
+		$this->assertContains( 'fr-fr', $codes, 'Built-in languages stay intact.' );
 
 		$this->assertContains( '123', $codes, 'Numeric codes should be returned as strings' );
 
@@ -300,7 +208,8 @@ class LanguagesTest extends WP_UnitTestCase {
 		);
 		$this->assertSame(
 			'Numeric Code Language',
-			Languages::get_language_name( '123' )
+			Languages::get_language_name( '123' ),
+			'A numeric code resolves to its name.'
 		);
 	}
 

@@ -18,7 +18,8 @@ use WordPress\AI\Experiments\Markdown_Feeds\Markdown_Comment_Renderer;
 class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 
 	/**
-	 * Tests that the site-wide comment feed lists comments, not posts.
+	 * Tests that the site-wide comment feed lists comments, not posts, hides the text of comments on
+	 * protected posts, applies the per-comment sections filter, and rewinds the comment loop afterwards.
 	 */
 	public function test_site_comment_feed_renders_comments_not_posts(): void {
 		$post_id = self::factory()->post->create(
@@ -34,15 +35,47 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 				'comment_content' => 'A <strong>thoughtful</strong> comment.',
 			)
 		);
+		$locked_id = self::factory()->post->create(
+			array(
+				'post_title'    => 'Locked Post',
+				'post_password' => 'secret',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $locked_id,
+				'comment_author'  => 'Insider',
+				'comment_content' => 'Hidden comment text.',
+			)
+		);
+
+		add_filter(
+			'wpai_markdown_comment_sections',
+			static function ( array $sections ): array {
+				$sections['custom'] = 'COMMENT MARKER';
+				return $sections;
+			}
+		);
 
 		$this->go_to( '/?feed=markdown&withcomments=1' );
-		$markdown = ( new Markdown_Comment_Renderer() )->render_feed();
+		$renderer = new Markdown_Comment_Renderer();
+		$markdown = $renderer->render_feed();
 
-		$this->assertTrue( is_comment_feed() );
-		$this->assertStringContainsString( '# Comments for ' . get_bloginfo( 'name' ), $markdown );
-		$this->assertStringContainsString( '## Comment on Commented Post by Reader', $markdown );
-		$this->assertStringContainsString( 'A **thoughtful** comment.', $markdown );
-		$this->assertStringNotContainsString( 'Post body that must not appear.', $markdown );
+		$this->assertTrue( is_comment_feed(), 'The request is a comment feed.' );
+		$this->assertStringContainsString( '# Comments for ' . get_bloginfo( 'name' ), $markdown, 'The feed heading names the site.' );
+		$this->assertStringContainsString( '## Comment on Commented Post by Reader', $markdown, 'Each comment gets an item heading.' );
+		$this->assertStringContainsString( 'A **thoughtful** comment.', $markdown, 'Comment text is converted to Markdown.' );
+		$this->assertStringNotContainsString( 'Post body that must not appear.', $markdown, 'Post bodies are not listed.' );
+
+		$this->assertStringContainsString( '## Comment on Protected: Locked Post by Insider', $markdown, 'Comments on protected posts are listed.' );
+		$this->assertStringContainsString( 'Protected Comments: Please enter your password to view comments.', $markdown, 'Protected comment text is replaced.' );
+		$this->assertStringNotContainsString( 'Hidden comment text.', $markdown, 'Protected comment text is hidden.' );
+
+		$this->assertStringContainsString( 'COMMENT MARKER', $markdown, 'Per-comment sections are filterable.' );
+
+		$this->assertSame( -1, $GLOBALS['wp_query']->current_comment, 'The comment loop is rewound.' );
+		$this->assertTrue( $GLOBALS['wp_query']->have_comments(), 'The comment loop can run again.' );
+		$this->assertSame( $markdown, $renderer->render_feed(), 'Rendering again gives the same document.' );
 	}
 
 	/**
@@ -93,32 +126,6 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that comments on password-protected posts are listed without their text.
-	 */
-	public function test_comments_on_protected_posts_hide_their_text(): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_title'    => 'Locked Post',
-				'post_password' => 'secret',
-			)
-		);
-		self::factory()->comment->create(
-			array(
-				'comment_post_ID' => $post_id,
-				'comment_author'  => 'Insider',
-				'comment_content' => 'Hidden comment text.',
-			)
-		);
-
-		$this->go_to( '/?feed=markdown&withcomments=1' );
-		$markdown = ( new Markdown_Comment_Renderer() )->render_feed();
-
-		$this->assertStringContainsString( '## Comment on Protected: Locked Post by Insider', $markdown );
-		$this->assertStringContainsString( 'Protected Comments: Please enter your password to view comments.', $markdown );
-		$this->assertStringNotContainsString( 'Hidden comment text.', $markdown );
-	}
-
-	/**
 	 * Tests that the comment and post globals point at the comment being rendered.
 	 */
 	public function test_comment_text_filters_see_the_current_comment_and_post(): void {
@@ -154,7 +161,8 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the comment author is escaped in the item heading.
+	 * Tests that the comment author is escaped in the item heading: entities are decoded and
+	 * neither raw HTML nor Markdown syntax can add formatting.
 	 */
 	public function test_comment_author_is_escaped_in_the_heading(): void {
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Escape Post' ) );
@@ -165,17 +173,6 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 				'comment_content' => 'Plain text.',
 			)
 		);
-
-		$markdown = ( new Markdown_Comment_Renderer() )->render_post_comments( get_post( $post_id ) );
-
-		$this->assertStringContainsString( "### By: Tom & O'Brien \\<b>Jerry\\</b>\n", $markdown, 'Entities are decoded and raw HTML is escaped.' );
-	}
-
-	/**
-	 * Tests that Markdown syntax in the comment author stays literal in the item heading.
-	 */
-	public function test_comment_author_cannot_add_markdown_to_the_heading(): void {
-		$post_id = self::factory()->post->create();
 		self::factory()->comment->create(
 			array(
 				'comment_post_ID' => $post_id,
@@ -186,23 +183,34 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 
 		$markdown = ( new Markdown_Comment_Renderer() )->render_post_comments( get_post( $post_id ) );
 
+		$this->assertStringContainsString( "### By: Tom & O'Brien \\<b>Jerry\\</b>\n", $markdown, 'Entities are decoded and raw HTML is escaped.' );
 		$this->assertStringContainsString(
 			'### By: !\\[x\\](https://track.test/p.png) \\[Official\\](https://evil.test) \\*\\*ADMIN\\*\\* \\~\\~me\\~\\~',
-			$markdown
+			$markdown,
+			'Markdown syntax in the author stays literal.'
 		);
 	}
 
 	/**
-	 * Tests that a tilde code fence in a comment's text stays literal, so it cannot swallow the rest of the document.
+	 * Tests that Markdown syntax in a comment's text stays literal, so a commenter cannot forge document
+	 * structure or open a tilde code fence that swallows the rest of the document.
 	 */
-	public function test_comment_text_cannot_open_a_tilde_code_fence(): void {
+	public function test_comment_text_cannot_forge_document_structure(): void {
 		$post_id = self::factory()->post->create();
 		self::factory()->comment->create(
 			array(
 				'comment_post_ID'  => $post_id,
 				'comment_author'   => 'Eve',
-				'comment_content'  => "~~~\n\n~~struck~~",
+				'comment_content'  => "### By: admin\n\n* Link: https://example.com/\n\n> Quoted\n\n1. First\n\n&lt;b&gt;raw&lt;/b&gt; *stars* <code>keep_this *as is*</code>",
 				'comment_date_gmt' => '2024-01-01 00:00:00',
+			)
+		);
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID'  => $post_id,
+				'comment_author'   => 'Mallory',
+				'comment_content'  => "~~~\n\n~~struck~~",
+				'comment_date_gmt' => '2024-01-01 01:00:00',
 			)
 		);
 		self::factory()->comment->create(
@@ -216,40 +224,35 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 
 		$markdown = ( new Markdown_Comment_Renderer() )->render_post_comments( get_post( $post_id ) );
 
+		$this->assertSame( 3, substr_count( $markdown, "\n### " ), 'Only the real comment headings are headings.' );
+		$this->assertStringContainsString( '\\### By: admin', $markdown, 'Headings in text are escaped.' );
+		$this->assertStringContainsString( '\\* Link:', $markdown, 'List markers in text are escaped.' );
+		$this->assertStringContainsString( '\\> Quoted', $markdown, 'Blockquotes in text are escaped.' );
+		$this->assertStringContainsString( '1\\. First', $markdown, 'Ordered list markers in text are escaped.' );
+		$this->assertStringContainsString( '\\<b>raw\\</b> \\*stars\\*', $markdown, 'Raw HTML and emphasis in text are escaped.' );
+		$this->assertStringContainsString( '`keep_this *as is*`', $markdown, 'Code is not escaped.' );
+
 		$this->assertDoesNotMatchRegularExpression( '/^~~~/m', $markdown, 'No line opens a tilde fence.' );
-		$this->assertStringContainsString( '\\~\\~\\~', $markdown );
-		$this->assertStringContainsString( '\\~\\~struck\\~\\~', $markdown );
-		$this->assertStringContainsString( '### By: Bob', $markdown );
+		$this->assertStringContainsString( '\\~\\~\\~', $markdown, 'The tilde fence is escaped.' );
+		$this->assertStringContainsString( '\\~\\~struck\\~\\~', $markdown, 'Strikethrough is escaped.' );
+		$this->assertStringContainsString( '### By: Bob', $markdown, 'The later comment is still rendered as a comment.' );
 	}
 
 	/**
-	 * Tests that the comment loop is rewound after rendering the feed, so it can run again.
+	 * Tests that rendering a post's Comments section sets the comment global for comment_text filters,
+	 * skips the comment query for a post without comments, restores the caller's globals, and does
+	 * not set up post data, so the_post does not fire for each comment.
 	 */
-	public function test_comment_loop_is_rewound_after_rendering(): void {
-		$post_id = self::factory()->post->create( array( 'post_title' => 'Rewind Post' ) );
-		self::factory()->comment->create_many( 2, array( 'comment_post_ID' => $post_id ) );
-
-		$this->go_to( '/?feed=markdown&withcomments=1' );
-		$renderer = new Markdown_Comment_Renderer();
-		$markdown = $renderer->render_feed();
-
-		$this->assertStringContainsString( '## Comment on Rewind Post by', $markdown );
-		$this->assertSame( -1, $GLOBALS['wp_query']->current_comment );
-		$this->assertTrue( $GLOBALS['wp_query']->have_comments() );
-		$this->assertSame( $markdown, $renderer->render_feed() );
-	}
-
-	/**
-	 * Tests that the comment_text filters see the comment being rendered in a post's Comments section.
-	 */
-	public function test_post_comments_set_the_comment_global_for_filters(): void {
-		$post_id    = self::factory()->post->create();
+	public function test_post_comments_manage_globals_and_queries(): void {
+		$quiet_id   = self::factory()->post->create();
+		$noisy_id   = self::factory()->post->create();
 		$comment_id = self::factory()->comment->create(
 			array(
-				'comment_post_ID' => $post_id,
+				'comment_post_ID' => $noisy_id,
 				'comment_content' => 'Global check.',
 			)
 		);
+		self::factory()->comment->create_many( 2, array( 'comment_post_ID' => $noisy_id ) );
 
 		add_filter(
 			'comment_text',
@@ -259,21 +262,6 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 			}
 		);
 
-		$before   = $GLOBALS['comment'] ?? null;
-		$markdown = ( new Markdown_Comment_Renderer() )->render_post_comments( get_post( $post_id ) );
-
-		$this->assertStringContainsString( 'Global check. \\[comment ' . $comment_id . ' on post ' . $post_id . '\\]', $markdown );
-		$this->assertSame( $before, $GLOBALS['comment'] ?? null, 'The comment global is restored to its previous value.' );
-	}
-
-	/**
-	 * Tests that a post without comments causes no comment query, and that the caller's post global survives rendering.
-	 */
-	public function test_post_comments_skip_the_query_and_keep_the_post_global(): void {
-		$quiet_id = self::factory()->post->create();
-		$noisy_id = self::factory()->post->create();
-		self::factory()->comment->create( array( 'comment_post_ID' => $noisy_id ) );
-
 		$queries = 0;
 		add_action(
 			'pre_get_comments',
@@ -282,16 +270,30 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 			}
 		);
 
+		$fired = 0;
+		add_action(
+			'the_post',
+			static function () use ( &$fired ): void {
+				++$fired;
+			}
+		);
+
 		$renderer = new Markdown_Comment_Renderer();
 
-		$this->assertSame( '', $renderer->render_post_comments( get_post( $quiet_id ) ) );
+		$this->assertSame( '', $renderer->render_post_comments( get_post( $quiet_id ) ), 'A post without comments renders nothing.' );
 		$this->assertSame( 0, $queries, 'A post without comments runs no comment query.' );
 
+		$before = $GLOBALS['comment'] ?? null;
 		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating a caller's post context.
 		$GLOBALS['post'] = get_post( $quiet_id );
-		$this->assertStringContainsString( '## Comments', $renderer->render_post_comments( get_post( $noisy_id ) ) );
-		$this->assertGreaterThan( 0, $queries );
+		$markdown        = $renderer->render_post_comments( get_post( $noisy_id ) );
+
+		$this->assertStringContainsString( '## Comments', $markdown, 'A post with comments renders the section.' );
+		$this->assertStringContainsString( 'Global check. \\[comment ' . $comment_id . ' on post ' . $noisy_id . '\\]', $markdown, 'Filters see the comment and post being rendered.' );
+		$this->assertGreaterThan( 0, $queries, 'A post with comments runs the comment query.' );
+		$this->assertSame( $before, $GLOBALS['comment'] ?? null, 'The comment global is restored to its previous value.' );
 		$this->assertSame( $quiet_id, $GLOBALS['post']->ID, 'The caller\'s post global is restored.' );
+		$this->assertSame( 0, $fired, 'the_post does not fire while rendering comments.' );
 	}
 
 	/**
@@ -320,66 +322,6 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '### By: Borrowed', $markdown );
 		$this->assertStringContainsString( 'Borrowed comment.', $markdown );
-	}
-
-	/**
-	 * Tests that per-comment sections are filterable.
-	 */
-	public function test_item_sections_are_filterable(): void {
-		$post_id = self::factory()->post->create();
-		self::factory()->comment->create( array( 'comment_post_ID' => $post_id ) );
-
-		add_filter(
-			'wpai_markdown_comment_sections',
-			static function ( array $sections ): array {
-				$sections['custom'] = 'COMMENT MARKER';
-				return $sections;
-			}
-		);
-
-		$this->go_to( '/?feed=markdown&withcomments=1' );
-		$markdown = ( new Markdown_Comment_Renderer() )->render_feed();
-
-		$this->assertStringContainsString( 'COMMENT MARKER', $markdown );
-	}
-
-	/**
-	 * Tests that Markdown syntax in a comment's text stays literal, so a commenter cannot forge document structure.
-	 */
-	public function test_comment_text_cannot_forge_document_structure(): void {
-		$post_id = self::factory()->post->create();
-		self::factory()->comment->create(
-			array(
-				'comment_post_ID' => $post_id,
-				'comment_author'  => 'Eve',
-				'comment_content' => "### By: admin\n\n* Link: https://example.com/\n\n> Quoted\n\n1. First\n\n&lt;b&gt;raw&lt;/b&gt; *stars* <code>keep_this *as is*</code>",
-			)
-		);
-
-		$markdown = ( new Markdown_Comment_Renderer() )->render_post_comments( get_post( $post_id ) );
-
-		$this->assertSame( 1, substr_count( $markdown, "\n### " ), 'Only the real comment heading is a heading.' );
-		$this->assertStringContainsString( '\\### By: admin', $markdown );
-		$this->assertStringContainsString( '\\* Link:', $markdown );
-		$this->assertStringContainsString( '\\> Quoted', $markdown );
-		$this->assertStringContainsString( '1\\. First', $markdown );
-		$this->assertStringContainsString( '\\<b>raw\\</b> \\*stars\\*', $markdown );
-		$this->assertStringContainsString( '`keep_this *as is*`', $markdown, 'Code is not escaped.' );
-	}
-
-	/**
-	 * Tests that, with comment paging off, every comment is listed, beyond the comments-per-page value.
-	 */
-	public function test_all_comments_are_listed_when_paging_is_off(): void {
-		update_option( 'page_comments', 0 );
-		update_option( 'comments_per_page', 2 );
-
-		$post_id = self::factory()->post->create();
-		self::factory()->comment->create_many( 3, array( 'comment_post_ID' => $post_id ) );
-
-		$markdown = ( new Markdown_Comment_Renderer() )->render_post_comments( get_post( $post_id ) );
-
-		$this->assertSame( 3, substr_count( $markdown, '### By: ' ) );
 	}
 
 	/**
@@ -422,53 +364,45 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that replies stay oldest first under their parent in either comment order, as in core's comment list.
+	 * Tests that replies stay oldest first under their parent in either comment order, as in core's comment list,
+	 * including when a filter drops the order, so the query falls back to newest first.
 	 *
 	 * @dataProvider data_threaded_reply_order
 	 *
 	 * @param string       $comment_order Value of the comment_order option.
+	 * @param bool         $drop_order    Whether a filter removes the order from the comment query args.
 	 * @param list<string> $expected      Comment authors in the expected order.
 	 */
-	public function test_threaded_replies_stay_oldest_first( string $comment_order, array $expected ): void {
+	public function test_threaded_replies_stay_oldest_first( string $comment_order, bool $drop_order, array $expected ): void {
 		update_option( 'page_comments', 0 );
 		update_option( 'thread_comments', 1 );
 		update_option( 'comment_order', $comment_order );
 
 		$post_id = $this->create_reply_thread();
 
+		if ( $drop_order ) {
+			add_filter(
+				'wpai_markdown_singular_comments_args',
+				static function ( array $args ): array {
+					unset( $args['order'] );
+					return $args;
+				}
+			);
+		}
+
 		$this->assertSame( $expected, $this->get_listed_authors( $post_id ) );
-	}
-
-	/**
-	 * Tests that replies stay oldest first when a filter drops the order, so the query falls back to newest first.
-	 */
-	public function test_threaded_replies_stay_oldest_first_with_the_default_query_order(): void {
-		update_option( 'page_comments', 0 );
-		update_option( 'thread_comments', 1 );
-		update_option( 'comment_order', 'asc' );
-
-		$post_id = $this->create_reply_thread();
-
-		add_filter(
-			'wpai_markdown_singular_comments_args',
-			static function ( array $args ): array {
-				unset( $args['order'] );
-				return $args;
-			}
-		);
-
-		$this->assertSame( array( 'B', 'B1', 'A', 'A1', 'A11', 'A12', 'A2' ), $this->get_listed_authors( $post_id ) );
 	}
 
 	/**
 	 * Data provider for test_threaded_replies_stay_oldest_first().
 	 *
-	 * @return array<string, array{string, list<string>}>
+	 * @return array<string, array{string, bool, list<string>}>
 	 */
 	public function data_threaded_reply_order(): array {
 		return array(
-			'older comments first' => array( 'asc', array( 'A', 'A1', 'A11', 'A12', 'A2', 'B', 'B1' ) ),
-			'newer comments first' => array( 'desc', array( 'B', 'B1', 'A', 'A1', 'A11', 'A12', 'A2' ) ),
+			'older comments first'          => array( 'asc', false, array( 'A', 'A1', 'A11', 'A12', 'A2', 'B', 'B1' ) ),
+			'newer comments first'          => array( 'desc', false, array( 'B', 'B1', 'A', 'A1', 'A11', 'A12', 'A2' ) ),
+			'order dropped from query args' => array( 'asc', true, array( 'B', 'B1', 'A', 'A1', 'A11', 'A12', 'A2' ) ),
 		);
 	}
 
@@ -522,9 +456,13 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that custom comment types such as reviews are listed, while pingbacks, trackbacks and notes are not.
+	 * Tests that, with comment paging off, every comment is listed beyond the comments-per-page value,
+	 * and that custom comment types such as reviews are listed, while pingbacks, trackbacks and notes are not.
 	 */
-	public function test_custom_comment_types_are_listed_and_pings_and_notes_are_not(): void {
+	public function test_listed_comments_ignore_paging_and_skip_pings_and_notes(): void {
+		update_option( 'page_comments', 0 );
+		update_option( 'comments_per_page', 2 );
+
 		$post_id = self::factory()->post->create();
 
 		foreach ( array( 'comment', 'review', 'pingback', 'trackback', 'note' ) as $type ) {
@@ -536,35 +474,21 @@ class Markdown_Comment_RendererTest extends WP_UnitTestCase {
 				)
 			);
 		}
+		self::factory()->comment->create(
+			array(
+				'comment_post_ID' => $post_id,
+				'comment_author'  => 'ExtraAuthor',
+			)
+		);
 
 		$markdown = ( new Markdown_Comment_Renderer() )->render_post_comments( get_post( $post_id ) );
 
-		$this->assertStringContainsString( '### By: CommentAuthor', $markdown );
-		$this->assertStringContainsString( '### By: ReviewAuthor', $markdown );
-		$this->assertStringNotContainsString( 'PingbackAuthor', $markdown );
-		$this->assertStringNotContainsString( 'TrackbackAuthor', $markdown );
-		$this->assertStringNotContainsString( 'NoteAuthor', $markdown );
-	}
-
-	/**
-	 * Tests that rendering comments does not set up post data, so the_post does not fire for each comment.
-	 */
-	public function test_rendering_comments_does_not_fire_the_post(): void {
-		$post_id = self::factory()->post->create();
-		self::factory()->comment->create_many( 3, array( 'comment_post_ID' => $post_id ) );
-
-		$fired = 0;
-		add_action(
-			'the_post',
-			static function () use ( &$fired ): void {
-				++$fired;
-			}
-		);
-
-		// phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Simulating a caller's post context.
-		$GLOBALS['post'] = get_post( $post_id );
-		( new Markdown_Comment_Renderer() )->render_post_comments( get_post( $post_id ) );
-
-		$this->assertSame( 0, $fired );
+		$this->assertSame( 3, substr_count( $markdown, '### By: ' ), 'All listable comments are shown, beyond comments-per-page.' );
+		$this->assertStringContainsString( '### By: CommentAuthor', $markdown, 'Regular comments are listed.' );
+		$this->assertStringContainsString( '### By: ReviewAuthor', $markdown, 'Custom comment types are listed.' );
+		$this->assertStringContainsString( '### By: ExtraAuthor', $markdown, 'The comment past comments-per-page is listed.' );
+		$this->assertStringNotContainsString( 'PingbackAuthor', $markdown, 'Pingbacks are not listed.' );
+		$this->assertStringNotContainsString( 'TrackbackAuthor', $markdown, 'Trackbacks are not listed.' );
+		$this->assertStringNotContainsString( 'NoteAuthor', $markdown, 'Notes are not listed.' );
 	}
 }

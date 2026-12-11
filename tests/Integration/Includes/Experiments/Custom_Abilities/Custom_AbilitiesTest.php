@@ -29,30 +29,25 @@ class Custom_AbilitiesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the experiment id, metadata, and enabled state.
+	 * Tests the experiment id, metadata, and enabled state, and that the experiment is disabled when its
+	 * own toggle is off.
 	 *
 	 * @since 1.3.0
+	 * @since 1.4.0 Covers the individual toggle.
 	 */
 	public function test_experiment_registration(): void {
 		update_option( 'wpai_feature_custom-abilities_enabled', true );
 
 		$experiment = new Custom_Abilities();
 
-		$this->assertSame( 'custom-abilities', $experiment->get_id() );
-		$this->assertSame( 'Custom Abilities', $experiment->get_label() );
-		$this->assertSame( Experiment_Category::ADMIN, $experiment->get_category() );
-		$this->assertNotEmpty( $experiment->get_description() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertSame( 'custom-abilities', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertSame( 'Custom Abilities', $experiment->get_label(), 'Experiment label.' );
+		$this->assertSame( Experiment_Category::ADMIN, $experiment->get_category(), 'Experiment category.' );
+		$this->assertNotEmpty( $experiment->get_description(), 'Experiment description.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Tests that the experiment is disabled when its own toggle is off.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_experiment_disabled_when_individual_toggle_off(): void {
 		update_option( 'wpai_feature_custom-abilities_enabled', false );
 
-		$this->assertFalse( ( new Custom_Abilities() )->is_enabled() );
+		$this->assertFalse( ( new Custom_Abilities() )->is_enabled(), 'The experiment is disabled when its own toggle is off.' );
 	}
 }

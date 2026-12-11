@@ -7,11 +7,11 @@
 
 namespace WordPress\AI\Tests\Integration\Experiments\Editorial_Updates;
 
-use WordPress\AI\Experiments\Experiments;
+use WP_UnitTestCase;
 use WordPress\AI\Experiments\Editorial_Updates\Editorial_Updates;
+use WordPress\AI\Experiments\Experiments;
 use WordPress\AI\Features\Loader;
 use WordPress\AI\Features\Registry;
-use WP_UnitTestCase;
 
 /**
  * Editorial_Updates test case.
@@ -25,7 +25,7 @@ class Editorial_UpdatesTest extends WP_UnitTestCase {
 	 *
 	 * @since 0.8.0
 	 *
-	 * @var Editorial_Updates
+	 * @var \WordPress\AI\Experiments\Editorial_Updates\Editorial_Updates
 	 */
 	private $experiment;
 
@@ -74,26 +74,17 @@ class Editorial_UpdatesTest extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 
 	/**
-	 * Tests that the experiment is registered correctly.
+	 * Tests that the experiment is registered correctly, the required hooks are registered after it
+	 * initialises, and register_abilities() registers the ai/editorial-updates ability.
 	 *
 	 * @since 0.8.0
+	 * @since 1.0.0 Covers the ability.
 	 */
 	public function test_experiment_registration() {
-		$this->assertEquals( 'editorial-updates', $this->experiment->get_id() );
-		$this->assertEquals( 'Editorial Updates', $this->experiment->get_label() );
-		$this->assertTrue( $this->experiment->is_enabled() );
-	}
+		$this->assertEquals( 'editorial-updates', $this->experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Editorial Updates', $this->experiment->get_label(), 'Experiment label.' );
+		$this->assertTrue( $this->experiment->is_enabled(), 'Experiment is enabled.' );
 
-	// -------------------------------------------------------------------------
-	// Hook registration
-	// -------------------------------------------------------------------------
-
-	/**
-	 * Tests that the required hooks are registered after the experiment initialises.
-	 *
-	 * @since 0.8.0
-	 */
-	public function test_hooks_are_registered() {
 		$this->assertNotFalse(
 			has_action( 'wp_abilities_api_init', array( $this->experiment, 'register_abilities' ) ),
 			'wp_abilities_api_init action should be registered'
@@ -103,15 +94,6 @@ class Editorial_UpdatesTest extends WP_UnitTestCase {
 			has_action( 'enqueue_block_editor_assets', array( $this->experiment, 'enqueue_assets' ) ),
 			'enqueue_block_editor_assets action should be registered'
 		);
-	}
-
-	/**
-	 * Tests that register_abilities() registers the ai/editorial-updates ability.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_register_abilities_registers_editorial_updates_ability() {
-		$this->assertNotFalse( has_action( 'wp_abilities_api_init', array( $this->experiment, 'register_abilities' ) ) );
 
 		// Register on a clean slate with only this callback, so the result does not depend on other tests.
 		if ( wp_has_ability( 'ai/editorial-updates' ) ) {
@@ -129,17 +111,6 @@ class Editorial_UpdatesTest extends WP_UnitTestCase {
 	// -------------------------------------------------------------------------
 	// enqueue_assets()
 	// -------------------------------------------------------------------------
-
-	/**
-	 * Tests that enqueue_assets() runs without error and attempts to enqueue the script.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_enqueue_assets_runs_without_error() {
-		$this->experiment->enqueue_assets();
-
-		$this->assertTrue( true, 'enqueue_assets() should run without throwing an exception' );
-	}
 
 	/**
 	 * Tests that enqueue_assets() localizes the expected data keys.
