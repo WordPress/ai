@@ -33,7 +33,7 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 	/**
 	 * The feature instance under test.
 	 *
-	 * @var C2pa_Monitor
+	 * @var \WordPress\AI\Experiments\C2pa_Monitor\C2pa_Monitor
 	 */
 	private C2pa_Monitor $feature;
 
@@ -122,10 +122,13 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Capture for an image carrying a synthetic JUMBF payload records
-	 * present=true, the correct hash + length, and writes a sidecar.
+	 * Capture for JPEG, PNG and WebP images carrying a synthetic manifest
+	 * records present=true with the right container, hash and length, writes
+	 * a sidecar that round-trips the bytes, and logs duration_ms.
 	 */
-	public function test_capture_records_present_for_jpeg_with_c2pa(): void {
+	public function test_capture_records_present_per_format(): void {
+		// Capture for an image carrying a synthetic JUMBF payload records
+		// present=true, the correct hash + length, and writes a sidecar.
 		$payload = Fixtures::synthetic_manifest_payload( 256 );
 		$path    = $this->tmp_dir . '/with.jpg';
 		Fixtures::write_jpeg_with_c2pa( $path, $payload );
@@ -162,6 +165,78 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertIsArray( $record['@context'] );
 		$this->assertContains( 'https://schema.org/', $record['@context'] );
 		$this->assertContains( C2pa_Monitor::CONTEXT_URL, $record['@context'] );
+
+		// Captures complete in well under 500 ms on a synthetic image. Checked
+		// before PNG/WebP so a skip on those formats cannot drop it.
+		$payload = Fixtures::synthetic_manifest_payload( 1024 );
+		$path    = $this->tmp_dir . '/perf.jpg';
+		Fixtures::write_jpeg_with_c2pa( $path, $payload );
+
+		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
+		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
+			$this->markTestSkipped( 'Could not create attachment for perf assertion.' );
+		}
+
+		$this->feature->capture_for_attachment( (int) $attachment_id );
+
+		$record = Record::load( (int) $attachment_id );
+		$this->assertIsArray( $record );
+		$this->assertGreaterThanOrEqual( 0, $record['duration_ms'] );
+		$this->assertLessThan( 500, $record['duration_ms'], 'capture should complete in under 500ms for a small fixture.' );
+
+		// End-to-end PNG: capture for a synthetic PNG with caBX must record
+		// present=true with PNG/caBX container and a sidecar that round-trips
+		// the bytes.
+		$payload = Fixtures::synthetic_manifest_payload( 384 );
+		$path    = $this->tmp_dir . '/with.png';
+		Fixtures::write_png_with_c2pa( $path, $payload );
+
+		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
+		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
+			$this->markTestSkipped( 'Could not create attachment from PNG fixture.' );
+		}
+
+		$this->feature->capture_for_attachment( (int) $attachment_id );
+
+		$record = Record::load( (int) $attachment_id );
+		$this->assertIsArray( $record );
+		$this->assertTrue( $record['c2pa']['present'] );
+		$this->assertSame( 'png', $record['c2pa']['format'] );
+		$this->assertSame( 'PNG/caBX', $record['c2pa']['container'] );
+		$this->assertSame( hash( 'sha256', $payload ), $record['c2pa']['manifest_sha256'] );
+		$this->assertSame( strlen( $payload ), $record['c2pa']['manifest_length'] );
+
+		$uploads  = wp_upload_dir( null, false );
+		$absolute = trailingslashit( (string) $uploads['basedir'] ) . $record['c2pa']['sidecar_path_relative'];
+		$this->assertFileExists( $absolute );
+		$this->assertSame( $payload, file_get_contents( $absolute ) );
+
+		// End-to-end WebP: capture for a synthetic WebP with a `C2PA` chunk must
+		// record present=true with WebP/C2PA container and a sidecar that
+		// round-trips the bytes.
+		$payload = Fixtures::synthetic_manifest_payload( 256 );
+		$path    = $this->tmp_dir . '/with.webp';
+		Fixtures::write_webp_with_c2pa( $path, $payload );
+
+		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
+		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
+			$this->markTestSkipped( 'Could not create attachment from WebP fixture.' );
+		}
+
+		$this->feature->capture_for_attachment( (int) $attachment_id );
+
+		$record = Record::load( (int) $attachment_id );
+		$this->assertIsArray( $record );
+		$this->assertTrue( $record['c2pa']['present'] );
+		$this->assertSame( 'webp', $record['c2pa']['format'] );
+		$this->assertSame( 'WebP/C2PA', $record['c2pa']['container'] );
+		$this->assertSame( hash( 'sha256', $payload ), $record['c2pa']['manifest_sha256'] );
+		$this->assertSame( strlen( $payload ), $record['c2pa']['manifest_length'] );
+
+		$uploads  = wp_upload_dir( null, false );
+		$absolute = trailingslashit( (string) $uploads['basedir'] ) . $record['c2pa']['sidecar_path_relative'];
+		$this->assertFileExists( $absolute );
+		$this->assertSame( $payload, file_get_contents( $absolute ) );
 	}
 
 	/**
@@ -197,10 +272,46 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Capture for an image with no C2PA segments records present=false and
-	 * does not write a sidecar.
+	 * Capture writes nothing for unsupported MIME types and never throws for a
+	 * non-existent attachment.
+	 *
+	 * Kept apart from test_capture_records_absent_or_skips(), whose upload
+	 * fixtures can skip: a skipped test's assertions and coverage are dropped.
 	 */
-	public function test_capture_records_absent_for_jpeg_without_c2pa(): void {
+	public function test_capture_skips_unsupported_mime_and_is_fail_open(): void {
+		// Capture for unsupported MIME types is a no-op (no postmeta written).
+		$attachment_id = $this->factory->attachment->create_object(
+			'fake.txt',
+			0,
+			array(
+				'post_mime_type' => 'text/plain',
+				'post_status'    => 'inherit',
+			)
+		);
+
+		$this->feature->capture_for_attachment( (int) $attachment_id );
+		$this->assertNull( Record::load( (int) $attachment_id ) );
+
+		// Capture must not throw or block when handed a non-existent attachment.
+		$bogus_id = 999999;
+
+		$exception = null;
+		try {
+			$this->feature->capture_for_attachment( $bogus_id );
+		} catch ( \Throwable $e ) {
+			$exception = $e;
+		}
+		$this->assertNull( $exception, 'capture_for_attachment must never throw.' );
+	}
+
+	/**
+	 * Capture records present=false (without a sidecar) for images without
+	 * C2PA or truncated JPEGs, and logs a resolve_path error when the original
+	 * file is missing on disk.
+	 */
+	public function test_capture_records_absent_or_skips(): void {
+		// Capture for an image with no C2PA segments records present=false and
+		// does not write a sidecar.
 		$path = $this->tmp_dir . '/without.jpg';
 		Fixtures::write_jpeg_without_c2pa( $path );
 
@@ -216,44 +327,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertFalse( $record['c2pa']['present'] );
 		$this->assertSame( 'jpeg', $record['c2pa']['format'] );
 		$this->assertArrayNotHasKey( 'sidecar_path_relative', $record['c2pa'] );
-	}
 
-	/**
-	 * Capture for unsupported MIME types is a no-op (no postmeta written).
-	 */
-	public function test_capture_skips_unsupported_mime(): void {
-		$attachment_id = $this->factory->attachment->create_object(
-			'fake.txt',
-			0,
-			array(
-				'post_mime_type' => 'text/plain',
-				'post_status'    => 'inherit',
-			)
-		);
-
-		$this->feature->capture_for_attachment( (int) $attachment_id );
-		$this->assertNull( Record::load( (int) $attachment_id ) );
-	}
-
-	/**
-	 * Capture must not throw or block when handed a non-existent attachment.
-	 */
-	public function test_capture_is_fail_open(): void {
-		$bogus_id = 999999;
-
-		$exception = null;
-		try {
-			$this->feature->capture_for_attachment( $bogus_id );
-		} catch ( \Throwable $e ) {
-			$exception = $e;
-		}
-		$this->assertNull( $exception, 'capture_for_attachment must never throw.' );
-	}
-
-	/**
-	 * Truncated JPEG produces a record with present=false and does not throw.
-	 */
-	public function test_capture_handles_truncated_jpeg(): void {
+		// Truncated JPEG produces a record with present=false and does not throw.
 		$path = $this->tmp_dir . '/trunc.jpg';
 		Fixtures::write_jpeg_truncated( $path );
 
@@ -267,138 +342,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$record = Record::load( (int) $attachment_id );
 		$this->assertIsArray( $record );
 		$this->assertFalse( $record['c2pa']['present'] );
-	}
 
-	/**
-	 * Captures complete in well under 500 ms on a synthetic image.
-	 *
-	 * Logged via duration_ms in the postmeta record.
-	 */
-	public function test_capture_records_duration_ms(): void {
-		$payload = Fixtures::synthetic_manifest_payload( 1024 );
-		$path    = $this->tmp_dir . '/perf.jpg';
-		Fixtures::write_jpeg_with_c2pa( $path, $payload );
-
-		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
-		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
-			$this->markTestSkipped( 'Could not create attachment for perf assertion.' );
-		}
-
-		$this->feature->capture_for_attachment( (int) $attachment_id );
-
-		$record = Record::load( (int) $attachment_id );
-		$this->assertIsArray( $record );
-		$this->assertGreaterThanOrEqual( 0, $record['duration_ms'] );
-		$this->assertLessThan( 500, $record['duration_ms'], 'capture should complete in under 500ms for a small fixture.' );
-	}
-
-	/**
-	 * Feature metadata is well-formed.
-	 */
-	public function test_feature_metadata(): void {
-		$this->assertSame( 'c2pa-monitor', C2pa_Monitor::get_id() );
-		$this->assertNotEmpty( $this->feature->get_label() );
-		$this->assertNotEmpty( $this->feature->get_description() );
-		$this->assertSame( 'none', $this->feature->get_capability() );
-	}
-
-	/**
-	 * End-to-end PNG: capture for a synthetic PNG with caBX must record
-	 * present=true with PNG/caBX container and a sidecar that round-trips
-	 * the bytes.
-	 */
-	public function test_capture_records_present_for_png_with_c2pa(): void {
-		$payload = Fixtures::synthetic_manifest_payload( 384 );
-		$path    = $this->tmp_dir . '/with.png';
-		Fixtures::write_png_with_c2pa( $path, $payload );
-
-		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
-		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
-			$this->markTestSkipped( 'Could not create attachment from PNG fixture.' );
-		}
-
-		$this->feature->capture_for_attachment( (int) $attachment_id );
-
-		$record = Record::load( (int) $attachment_id );
-		$this->assertIsArray( $record );
-		$this->assertTrue( $record['c2pa']['present'] );
-		$this->assertSame( 'png', $record['c2pa']['format'] );
-		$this->assertSame( 'PNG/caBX', $record['c2pa']['container'] );
-		$this->assertSame( hash( 'sha256', $payload ), $record['c2pa']['manifest_sha256'] );
-		$this->assertSame( strlen( $payload ), $record['c2pa']['manifest_length'] );
-
-		$uploads  = wp_upload_dir( null, false );
-		$absolute = trailingslashit( (string) $uploads['basedir'] ) . $record['c2pa']['sidecar_path_relative'];
-		$this->assertFileExists( $absolute );
-		$this->assertSame( $payload, file_get_contents( $absolute ) );
-	}
-
-	/**
-	 * End-to-end WebP: capture for a synthetic WebP with a `C2PA` chunk must
-	 * record present=true with WebP/C2PA container and a sidecar that
-	 * round-trips the bytes.
-	 */
-	public function test_capture_records_present_for_webp_with_c2pa(): void {
-		$payload = Fixtures::synthetic_manifest_payload( 256 );
-		$path    = $this->tmp_dir . '/with.webp';
-		Fixtures::write_webp_with_c2pa( $path, $payload );
-
-		$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
-		if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
-			$this->markTestSkipped( 'Could not create attachment from WebP fixture.' );
-		}
-
-		$this->feature->capture_for_attachment( (int) $attachment_id );
-
-		$record = Record::load( (int) $attachment_id );
-		$this->assertIsArray( $record );
-		$this->assertTrue( $record['c2pa']['present'] );
-		$this->assertSame( 'webp', $record['c2pa']['format'] );
-		$this->assertSame( 'WebP/C2PA', $record['c2pa']['container'] );
-		$this->assertSame( hash( 'sha256', $payload ), $record['c2pa']['manifest_sha256'] );
-		$this->assertSame( strlen( $payload ), $record['c2pa']['manifest_length'] );
-
-		$uploads  = wp_upload_dir( null, false );
-		$absolute = trailingslashit( (string) $uploads['basedir'] ) . $record['c2pa']['sidecar_path_relative'];
-		$this->assertFileExists( $absolute );
-		$this->assertSame( $payload, file_get_contents( $absolute ) );
-	}
-
-	/**
-	 * register() wires capture_for_attachment to the add_attachment hook so
-	 * a real upload (not a direct method call) produces the postmeta record.
-	 *
-	 * Catches typos / arity bugs that would silently break the production
-	 * flow while leaving the direct-call tests passing.
-	 */
-	public function test_register_wires_add_attachment_hook(): void {
-		$this->feature->register();
-
-		try {
-			$payload = Fixtures::synthetic_manifest_payload( 256 );
-			$path    = $this->tmp_dir . '/hook.jpg';
-			Fixtures::write_jpeg_with_c2pa( $path, $payload );
-
-			$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
-			if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
-				$this->markTestSkipped( 'Could not create attachment to test hook firing.' );
-			}
-
-			$record = Record::load( (int) $attachment_id );
-			$this->assertIsArray( $record, 'Expected add_attachment to fire and produce a record.' );
-			$this->assertTrue( $record['c2pa']['present'] );
-			$this->assertSame( hash( 'sha256', Fixtures::build_c2pa_jumbf_store( $payload ) ), $record['c2pa']['manifest_sha256'] );
-		} finally {
-			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
-		}
-	}
-
-	/**
-	 * If the original image file is missing on disk by the time capture
-	 * runs, the record must report present=false with errors[0].stage =
-	 * 'resolve_path'. capture_for_attachment must not throw.
-	 */
-	public function test_capture_logs_resolve_path_error_when_file_missing(): void {
+		// If the original image file is missing on disk by the time capture
+		// runs, the record must report present=false with errors[0].stage =
+		// 'resolve_path'. capture_for_attachment must not throw.
 		$payload = Fixtures::synthetic_manifest_payload( 128 );
 		$path    = $this->tmp_dir . '/will-be-deleted.jpg';
 		Fixtures::write_jpeg_with_c2pa( $path, $payload );
@@ -429,21 +376,99 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * add_media_column() always appends the C2PA column (guard removed; the
-	 * feature loader skips registration when disabled).
+	 * Feature metadata is well-formed, and register() wires the grid assets to
+	 * wp_enqueue_media and the detection state to wp_prepare_attachment_for_js.
+	 *
+	 * The add_attachment wiring lives in test_register_captures_on_upload(),
+	 * whose upload fixture can skip: a skipped test's assertions and coverage
+	 * are dropped.
 	 */
-	public function test_add_media_column_when_enabled_and_disabled(): void {
+	public function test_register_wires_hooks(): void {
+		// Feature metadata is well-formed.
+		$this->assertSame( 'c2pa-monitor', C2pa_Monitor::get_id() );
+		$this->assertNotEmpty( $this->feature->get_label() );
+		$this->assertNotEmpty( $this->feature->get_description() );
+		$this->assertSame( 'none', $this->feature->get_capability() );
+
+		// enqueue_media_assets() enqueues the grid indicator script and styles,
+		// and register() wires it to wp_enqueue_media.
+		$this->feature->register();
+
+		try {
+			$this->assertSame( 10, has_action( 'wp_enqueue_media', array( $this->feature, 'enqueue_media_assets' ) ) );
+
+			$this->feature->enqueue_media_assets();
+			$this->assertTrue( wp_script_is( 'ai_c2pa_monitor_grid', 'enqueued' ) );
+			$this->assertTrue( wp_style_is( 'ai_c2pa_monitor_grid', 'enqueued' ) );
+		} finally {
+			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
+			remove_action( 'wp_enqueue_media', array( $this->feature, 'enqueue_media_assets' ) );
+			wp_dequeue_script( 'ai_c2pa_monitor_grid' );
+			wp_dequeue_style( 'ai_c2pa_monitor_grid' );
+		}
+
+		// register() wires add_attachment_js_data() into wp_prepare_attachment_for_js
+		// so the grid view's attachment models carry the detection state.
+		$this->feature->register();
+
+		try {
+			$attachment_id = $this->create_image_attachment();
+			update_post_meta(
+				$attachment_id,
+				C2pa_Monitor::POSTMETA_KEY,
+				wp_json_encode( array( 'c2pa' => array( 'present' => true ) ) )
+			);
+
+			$response = wp_prepare_attachment_for_js( $attachment_id );
+			$this->assertIsArray( $response );
+			$this->assertSame( array( 'present' => true ), $response['wpaiC2pa'] );
+		} finally {
+			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
+			remove_filter( 'wp_prepare_attachment_for_js', array( $this->feature, 'add_attachment_js_data' ), 10 );
+		}
+	}
+
+	/**
+	 * register() wires capture_for_attachment to the add_attachment hook so a
+	 * real upload (not a direct method call) produces the postmeta record.
+	 */
+	public function test_register_captures_on_upload(): void {
+		$this->feature->register();
+
+		try {
+			$payload = Fixtures::synthetic_manifest_payload( 256 );
+			$path    = $this->tmp_dir . '/hook.jpg';
+			Fixtures::write_jpeg_with_c2pa( $path, $payload );
+
+			$attachment_id = $this->factory->attachment->create_upload_object( $path, 0 );
+			if ( ! $attachment_id || is_wp_error( $attachment_id ) ) {
+				$this->markTestSkipped( 'Could not create attachment to test hook firing.' );
+			}
+
+			$record = Record::load( (int) $attachment_id );
+			$this->assertIsArray( $record, 'Expected add_attachment to fire and produce a record.' );
+			$this->assertTrue( $record['c2pa']['present'] );
+			$this->assertSame( hash( 'sha256', Fixtures::build_c2pa_jumbf_store( $payload ) ), $record['c2pa']['manifest_sha256'] );
+		} finally {
+			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
+		}
+	}
+
+	/**
+	 * The Media Library list column is added and sortable, renders the right
+	 * markup for each record state (Unchecked for malformed meta), ignores
+	 * other columns, and its styles carry the tooltip and compat-field rules.
+	 */
+	public function test_media_list_column(): void {
+		// add_media_column() always appends the C2PA column (guard removed; the
+		// feature loader skips registration when disabled).
 		$base = array( 'title' => 'File' );
 
 		$with = $this->feature->add_media_column( $base );
 		$this->assertArrayHasKey( 'wpai_c2pa', $with );
 		$this->assertSame( 'Content Verification', $with['wpai_c2pa'] );
-	}
 
-	/**
-	 * render_media_column() outputs the correct markup for each record state.
-	 */
-	public function test_render_media_column_states(): void {
+		// render_media_column() outputs the correct markup for each record state.
 		$global_opt  = 'wpai_features_enabled';
 		$feature_opt = 'wpai_feature_c2pa-monitor_enabled';
 		update_option( $global_opt, true );
@@ -468,7 +493,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			'duration_ms'    => 0,
 			'source'         => array(),
 			'traditional'    => array(),
-			'c2pa'           => array( 'present' => true, 'format' => 'jpeg' ),
+			'c2pa'           => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
 			'errors'         => array(),
 		);
 		update_post_meta( (int) $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record_present ) );
@@ -484,7 +512,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		// present=false.
 		$record_absent         = $record_present;
-		$record_absent['c2pa'] = array( 'present' => false, 'format' => 'jpeg' );
+		$record_absent['c2pa'] = array(
+			'present' => false,
+			'format'  => 'jpeg',
+		);
 		update_post_meta( (int) $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record_absent ) );
 		ob_start();
 		$feature->render_media_column( 'wpai_c2pa', (int) $attachment_id );
@@ -494,12 +525,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		delete_option( $global_opt );
 		delete_option( $feature_opt );
-	}
 
-	/**
-	 * render_media_column() is a no-op for unrelated column names.
-	 */
-	public function test_render_media_column_ignores_other_columns(): void {
+		// render_media_column() is a no-op for unrelated column names.
 		update_option( 'wpai_features_enabled', true );
 		update_option( 'wpai_feature_c2pa-monitor_enabled', true );
 		$feature = new C2pa_Monitor();
@@ -513,12 +540,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		delete_option( 'wpai_features_enabled' );
 		delete_option( 'wpai_feature_c2pa-monitor_enabled' );
-	}
 
-	/**
-	 * render_media_column() shows the dash when the stored meta is malformed JSON.
-	 */
-	public function test_render_media_column_handles_malformed_meta(): void {
+		// render_media_column() shows the dash when the stored meta is malformed JSON.
 		update_option( 'wpai_features_enabled', true );
 		update_option( 'wpai_feature_c2pa-monitor_enabled', true );
 		$feature = new C2pa_Monitor();
@@ -533,31 +556,46 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		delete_option( 'wpai_features_enabled' );
 		delete_option( 'wpai_feature_c2pa-monitor_enabled' );
-	}
 
-	/**
-	 * register_sortable_column() always adds the C2PA column to the sortable
-	 * map (guard removed; the feature loader skips registration when disabled).
-	 */
-	public function test_register_sortable_column_when_enabled_and_disabled(): void {
+		// register_sortable_column() always adds the C2PA column to the sortable
+		// map (guard removed; the feature loader skips registration when disabled).
 		$base = array( 'title' => array( 'title', false ) );
 
 		$with = $this->feature->register_sortable_column( $base );
 		$this->assertArrayHasKey( 'wpai_c2pa', $with );
 		$this->assertSame( array( 'wpai_c2pa', true ), $with['wpai_c2pa'] );
+
+		// print_admin_styles() always outputs the style block (guard removed;
+		// the feature loader skips registration when disabled).
+		// enqueue_admin_styles() uses wp_add_inline_style, which appends to the
+		// registered handle's inline list. Verify the CSS string contains both
+		// the tooltip rule and the compat-field alignment fix.
+		$this->feature->enqueue_admin_styles();
+
+		$inline = wp_styles()->get_data( 'wpai-c2pa-monitor', 'after' );
+		$css    = is_array( $inline ) ? implode( '', $inline ) : '';
+
+		$this->assertStringContainsString( 'data-wpai-tooltip', $css );
+		$this->assertStringContainsString( 'compat-field-wpai_c2pa', $css );
 	}
 
 	/**
-	 * sort_by_c2pa_column() injects a LEFT JOIN and COALESCE orderby into the
-	 * SQL clause array when on the attachment list screen sorting by wpai_c2pa.
+	 * sort_by_c2pa_column() injects its LEFT JOIN and COALESCE orderby only
+	 * once, ignores other orderbys, and returns every attachment (including
+	 * never-scanned ones) in the right order.
 	 */
-	public function test_sort_by_c2pa_column_modifies_clauses(): void {
+	public function test_sort_by_c2pa_column(): void {
+		// sort_by_c2pa_column() injects a LEFT JOIN and COALESCE orderby into the
+		// SQL clause array when on the attachment list screen sorting by wpai_c2pa.
 		global $wp_the_query;
 		$this->set_upload_screen();
 		$wp_the_query->set( 'orderby', 'wpai_c2pa' );
 
 		$clauses = $this->feature->sort_by_c2pa_column(
-			array( 'join' => '', 'orderby' => '' ),
+			array(
+				'join'    => '',
+				'orderby' => '',
+			),
 			$wp_the_query
 		);
 
@@ -565,21 +603,18 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( C2pa_Monitor::SORT_META_KEY, $clauses['join'] );
 		$this->assertStringContainsString( 'COALESCE', $clauses['orderby'] );
 		$this->assertStringContainsString( 'DESC', $clauses['orderby'] );
-	}
 
-	/**
-	 * sort_by_c2pa_column() must not append its LEFT JOIN twice.
-	 *
-	 * A duplicate `wpai_c2pa_sort` alias makes MySQL reject the entire query
-	 * with "Not unique table/alias", which empties the Media Library rather
-	 * than merely mis-sorting it.
-	 */
-	public function test_sort_by_c2pa_column_is_idempotent(): void {
-		global $wp_the_query;
+		// sort_by_c2pa_column() must not append its LEFT JOIN twice.
 		$this->set_upload_screen();
 		$wp_the_query->set( 'orderby', 'wpai_c2pa' );
 
-		$first  = $this->feature->sort_by_c2pa_column( array( 'join' => '', 'orderby' => '' ), $wp_the_query );
+		$first  = $this->feature->sort_by_c2pa_column(
+			array(
+				'join'    => '',
+				'orderby' => '',
+			),
+			$wp_the_query
+		);
 		$second = $this->feature->sort_by_c2pa_column( $first, $wp_the_query );
 
 		$this->assertSame(
@@ -587,43 +622,54 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			substr_count( $second['join'], 'wpai_c2pa_sort ON' ),
 			'The sort join must only ever be appended once.'
 		);
-	}
 
-	/**
-	 * sort_by_c2pa_column() is a no-op when ordering by a different column.
-	 */
-	public function test_sort_by_c2pa_column_ignores_other_orderbys(): void {
-		global $wp_the_query;
+		// sort_by_c2pa_column() is a no-op when ordering by a different column.
 		$this->set_upload_screen();
 		$wp_the_query->set( 'orderby', 'date' );
 
-		$original_clauses = array( 'join' => 'ORIGINAL_JOIN', 'orderby' => 'ORIGINAL_ORDER' );
+		$original_clauses = array(
+			'join'    => 'ORIGINAL_JOIN',
+			'orderby' => 'ORIGINAL_ORDER',
+		);
 		$result           = $this->feature->sort_by_c2pa_column( $original_clauses, $wp_the_query );
 
 		$this->assertSame( $original_clauses, $result );
-	}
 
-	/**
-	 * sort_by_c2pa_column() must return ALL attachments — including those that
-	 * have never been scanned (no sort meta row) — and must order them correctly
-	 * even when the attachments have many other postmeta rows.
-	 *
-	 * Real attachments carry _wp_attached_file and _wp_attachment_metadata rows
-	 * which the previous meta_query EXISTS+NOT EXISTS approach would cause to
-	 * sort above '1' as strings, making credentialed items disappear. This test
-	 * seeds that realistic postmeta to guard against regression.
-	 */
-	public function test_sort_includes_unscanned_attachments(): void {
+		// sort_by_c2pa_column() must return ALL attachments — including those that
+		// have never been scanned (no sort meta row) — and must order them correctly
+		// even when the attachments have many other postmeta rows.
 		// Three attachments: credentials present, absent, and never scanned.
-		$id_present = $this->factory->post->create( array( 'post_type' => 'attachment', 'post_status' => 'inherit' ) );
-		$id_absent  = $this->factory->post->create( array( 'post_type' => 'attachment', 'post_status' => 'inherit' ) );
-		$id_unscan  = $this->factory->post->create( array( 'post_type' => 'attachment', 'post_status' => 'inherit' ) );
+		$id_present = $this->factory->post->create(
+			array(
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+			)
+		);
+		$id_absent  = $this->factory->post->create(
+			array(
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+			)
+		);
+		$id_unscan  = $this->factory->post->create(
+			array(
+				'post_type'   => 'attachment',
+				'post_status' => 'inherit',
+			)
+		);
 
 		// Seed realistic postmeta on all three so the old EXISTS+NOT EXISTS
 		// approach — which reads meta_value from an arbitrary row — would fail.
 		foreach ( array( $id_present, $id_absent, $id_unscan ) as $aid ) {
 			update_post_meta( $aid, '_wp_attached_file', "2026/08/{$aid}.jpg" );
-			update_post_meta( $aid, '_wp_attachment_metadata', array( 'width' => 800, 'height' => 600 ) );
+			update_post_meta(
+				$aid,
+				'_wp_attachment_metadata',
+				array(
+					'width'  => 800,
+					'height' => 600,
+				)
+			);
 		}
 
 		update_post_meta( $id_present, C2pa_Monitor::SORT_META_KEY, '1' );
@@ -637,7 +683,6 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->set_upload_screen();
 		add_filter( 'posts_clauses', array( $this->feature, 'sort_by_c2pa_column' ), 10, 2 );
 
-		global $wp_the_query;
 		$previous_main = $wp_the_query;
 		$query         = new \WP_Query();
 		$wp_the_query  = $query;
@@ -667,48 +712,13 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * print_admin_styles() always outputs the style block (guard removed;
-	 * the feature loader skips registration when disabled).
+	 * add_attachment_fields() appends the Content Verification field with the
+	 * right status HTML per record state, and add_attachment_js_data()
+	 * exposes the detection state for images only.
 	 */
-	public function test_print_column_styles_enabled_and_disabled(): void {
-		// enqueue_admin_styles() uses wp_add_inline_style, which appends to the
-		// registered handle's inline list. Verify the CSS string contains both
-		// the tooltip rule and the compat-field alignment fix.
-		$this->feature->enqueue_admin_styles();
-
-		$inline = wp_styles()->get_data( 'wpai-c2pa-monitor', 'after' );
-		$css    = is_array( $inline ) ? implode( '', $inline ) : '';
-
-		$this->assertStringContainsString( 'data-wpai-tooltip', $css );
-		$this->assertStringContainsString( 'compat-field-wpai_c2pa', $css );
-	}
-
-	/**
-	 * enqueue_media_assets() enqueues the grid indicator script and styles,
-	 * and register() wires it to wp_enqueue_media.
-	 */
-	public function test_enqueue_media_assets(): void {
-		$this->feature->register();
-
-		try {
-			$this->assertSame( 10, has_action( 'wp_enqueue_media', array( $this->feature, 'enqueue_media_assets' ) ) );
-
-			$this->feature->enqueue_media_assets();
-			$this->assertTrue( wp_script_is( 'ai_c2pa_monitor_grid', 'enqueued' ) );
-			$this->assertTrue( wp_style_is( 'ai_c2pa_monitor_grid', 'enqueued' ) );
-		} finally {
-			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
-			remove_action( 'wp_enqueue_media', array( $this->feature, 'enqueue_media_assets' ) );
-			wp_dequeue_script( 'ai_c2pa_monitor_grid' );
-			wp_dequeue_style( 'ai_c2pa_monitor_grid' );
-		}
-	}
-
-	/**
-	 * add_attachment_fields() always appends the Content Credentials field
-	 * (guard removed; the feature loader skips registration when disabled).
-	 */
-	public function test_add_attachment_fields_when_enabled_and_disabled(): void {
+	public function test_attachment_fields_and_js_data(): void {
+		// add_attachment_fields() always appends the Content Credentials field
+		// (guard removed; the feature loader skips registration when disabled).
 		$attachment_id = $this->create_image_attachment();
 		$post          = get_post( (int) $attachment_id );
 		$this->assertInstanceOf( \WP_Post::class, $post );
@@ -724,12 +734,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Unchecked', $fields['wpai_c2pa']['html'] );
 		// Tooltip attribute must NOT appear in the field html (reserved for the column).
 		$this->assertStringNotContainsString( 'data-wpai-tooltip', $fields['wpai_c2pa']['html'] );
-	}
 
-	/**
-	 * add_attachment_fields() shows the correct status HTML for each record state.
-	 */
-	public function test_add_attachment_fields_status_states(): void {
+		// add_attachment_fields() shows the correct status HTML for each record state.
 		update_option( 'wpai_features_enabled', true );
 		update_option( 'wpai_feature_c2pa-monitor_enabled', true );
 		$feature = new C2pa_Monitor();
@@ -750,7 +756,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			'duration_ms'    => 0,
 			'source'         => array(),
 			'traditional'    => array(),
-			'c2pa'           => array( 'present' => true, 'format' => 'jpeg' ),
+			'c2pa'           => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
 			'errors'         => array(),
 		);
 		update_post_meta( (int) $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
@@ -763,7 +772,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'verify', $fields['wpai_c2pa']['helps'] );
 
 		// present=false: "No credentials", no tooltip, help text present.
-		$record['c2pa'] = array( 'present' => false, 'format' => 'jpeg' );
+		$record['c2pa'] = array(
+			'present' => false,
+			'format'  => 'jpeg',
+		);
 		update_post_meta( (int) $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
 		$fields = $feature->add_attachment_fields( array(), $post );
 		$this->assertStringContainsString( 'No credentials', $fields['wpai_c2pa']['html'] );
@@ -772,12 +784,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		delete_option( 'wpai_features_enabled' );
 		delete_option( 'wpai_feature_c2pa-monitor_enabled' );
-	}
 
-	/**
-	 * add_attachment_js_data() exposes the detection state for each record state.
-	 */
-	public function test_add_attachment_js_data_states(): void {
+		// add_attachment_js_data() exposes the detection state for each record state.
 		$attachment_id = $this->create_image_attachment();
 		$post          = get_post( $attachment_id );
 		$this->assertInstanceOf( \WP_Post::class, $post );
@@ -816,12 +824,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		update_post_meta( $attachment_id, C2pa_Monitor::POSTMETA_KEY, '{not json' );
 		$response = $this->feature->add_attachment_js_data( array(), $post );
 		$this->assertArrayNotHasKey( 'wpaiC2pa', $response );
-	}
 
-	/**
-	 * add_attachment_js_data() leaves non-image attachments untouched.
-	 */
-	public function test_add_attachment_js_data_skips_non_images(): void {
+		// add_attachment_js_data() leaves non-image attachments untouched.
 		$attachment_id = (int) $this->factory->post->create(
 			array(
 				'post_type'      => 'attachment',
@@ -838,34 +842,13 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * register() wires add_attachment_js_data() into wp_prepare_attachment_for_js
-	 * so the grid view's attachment models carry the detection state.
+	 * The attachment meta box is registered and renders the status badge (no
+	 * tooltip) plus help text, which describes a pre-filled source URL when
+	 * the public verify URL filter supplies one.
 	 */
-	public function test_register_wires_prepare_attachment_for_js(): void {
-		$this->feature->register();
-
-		try {
-			$attachment_id = $this->create_image_attachment();
-			update_post_meta(
-				$attachment_id,
-				C2pa_Monitor::POSTMETA_KEY,
-				wp_json_encode( array( 'c2pa' => array( 'present' => true ) ) )
-			);
-
-			$response = wp_prepare_attachment_for_js( $attachment_id );
-			$this->assertIsArray( $response );
-			$this->assertSame( array( 'present' => true ), $response['wpaiC2pa'] );
-		} finally {
-			remove_action( 'add_attachment', array( $this->feature, 'capture_for_attachment' ), 20 );
-			remove_filter( 'wp_prepare_attachment_for_js', array( $this->feature, 'add_attachment_js_data' ), 10 );
-		}
-	}
-
-	/**
-	 * add_attachment_meta_box() always registers the meta box (guard removed;
-	 * the feature loader skips registration when disabled).
-	 */
-	public function test_add_attachment_meta_box_when_enabled_and_disabled(): void {
+	public function test_attachment_meta_box(): void {
+		// add_attachment_meta_box() always registers the meta box (guard removed;
+		// the feature loader skips registration when disabled).
 		global $wp_meta_boxes;
 
 		$attachment_id = $this->create_image_attachment();
@@ -874,13 +857,9 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		$this->feature->add_attachment_meta_box( $post );
 		$this->assertArrayHasKey( 'wpai-c2pa-monitor', $wp_meta_boxes['attachment']['side']['default'] ?? array() );
-	}
 
-	/**
-	 * render_attachment_meta_box() outputs the status badge (no tooltip) plus
-	 * a visible help text paragraph for states that have one.
-	 */
-	public function test_render_attachment_meta_box_output(): void {
+		// render_attachment_meta_box() outputs the status badge (no tooltip) plus
+		// a visible help text paragraph for states that have one.
 		update_option( 'wpai_features_enabled', true );
 		update_option( 'wpai_feature_c2pa-monitor_enabled', true );
 		$feature = new C2pa_Monitor();
@@ -906,7 +885,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			'duration_ms'    => 0,
 			'source'         => array(),
 			'traditional'    => array(),
-			'c2pa'           => array( 'present' => true, 'format' => 'jpeg' ),
+			'c2pa'           => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
 			'errors'         => array(),
 		);
 		update_post_meta( (int) $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
@@ -919,7 +901,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'class="description"', $out );
 
 		// present=false: "No credentials", help text paragraph, no tooltip.
-		$record['c2pa'] = array( 'present' => false, 'format' => 'jpeg' );
+		$record['c2pa'] = array(
+			'present' => false,
+			'format'  => 'jpeg',
+		);
 		update_post_meta( (int) $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
 		ob_start();
 		$feature->render_attachment_meta_box( $post );
@@ -930,14 +915,48 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		delete_option( 'wpai_features_enabled' );
 		delete_option( 'wpai_feature_c2pa-monitor_enabled' );
+
+		// Help text reflects whether the external verifier receives a source URL.
+		$attachment_id = $this->create_image_attachment();
+		$post          = get_post( $attachment_id );
+		$record        = array(
+			'@context'       => array( 'https://schema.org/' ),
+			'schema_version' => 1,
+			'captured_at'    => '2026-01-01T00:00:00Z',
+			'duration_ms'    => 0,
+			'source'         => array(),
+			'traditional'    => array(),
+			'c2pa'           => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
+			'errors'         => array(),
+		);
+		update_post_meta( $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
+
+		$filter = static function (): string {
+			return 'https://media.example.com/credentialed.jpg';
+		};
+		add_filter( 'wpai_c2pa_public_verify_url', $filter );
+
+		ob_start();
+		$this->feature->render_attachment_meta_box( $post );
+		$out = ob_get_clean();
+
+		remove_filter( 'wpai_c2pa_public_verify_url', $filter );
+		$this->assertStringContainsString( 'original image URL is pre-filled', $out );
+		$this->assertStringNotContainsString( 'download the original image', $out );
 	}
 
 	/**
-	 * The verify link points at the bare CAI tool URL with no query parameters.
-	 * WordPress attachment URLs are not reachable by the verify tool's fetcher
-	 * from outside the admin session, so no ?source= pre-fill is added.
+	 * The verify link is the bare CAI tool URL by default, carries a
+	 * filtered public source URL when an operator opts in, and ignores
+	 * invalid filter values.
 	 */
-	public function test_verify_link_has_no_source_param(): void {
+	public function test_verify_link_source_url(): void {
+		// The verify link points at the bare CAI tool URL with no query parameters.
+		// WordPress attachment URLs are not reachable by the verify tool's fetcher
+		// from outside the admin session, so no ?source= pre-fill is added.
 		update_option( 'wpai_features_enabled', true );
 		update_option( 'wpai_feature_c2pa-monitor_enabled', true );
 		$feature = new C2pa_Monitor();
@@ -950,7 +969,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			'duration_ms'    => 0,
 			'source'         => array(),
 			'traditional'    => array(),
-			'c2pa'           => array( 'present' => true, 'format' => 'jpeg' ),
+			'c2pa'           => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
 			'errors'         => array(),
 		);
 		update_post_meta( (int) $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
@@ -963,12 +985,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		delete_option( 'wpai_features_enabled' );
 		delete_option( 'wpai_feature_c2pa-monitor_enabled' );
-	}
 
-	/**
-	 * A site operator can opt in a publicly reachable attachment URL for CAI Verify.
-	 */
-	public function test_verify_link_uses_filtered_public_source_url(): void {
+		// A site operator can opt in a publicly reachable attachment URL for CAI Verify.
 		$attachment_id = $this->create_image_attachment();
 		$record        = array(
 			'@context'       => array( 'https://schema.org/' ),
@@ -977,7 +995,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			'duration_ms'    => 0,
 			'source'         => array(),
 			'traditional'    => array(),
-			'c2pa'           => array( 'present' => true, 'format' => 'jpeg' ),
+			'c2pa'           => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
 			'errors'         => array(),
 		);
 		update_post_meta( $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
@@ -996,12 +1017,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 
 		remove_filter( 'wpai_c2pa_public_verify_url', $filter, 10 );
 		$this->assertStringContainsString( 'source=https%3A%2F%2Fmedia.example.com%2Fcredentialed.jpg%3Fversion%3D2%26variant%3Doriginal', $out );
-	}
 
-	/**
-	 * Invalid or non-public filter values preserve the bare CAI Verify link.
-	 */
-	public function test_verify_link_rejects_invalid_source_url(): void {
+		// Invalid or non-public filter values preserve the bare CAI Verify link.
 		$attachment_id = $this->create_image_attachment();
 		$record        = array(
 			'@context'       => array( 'https://schema.org/' ),
@@ -1010,7 +1027,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			'duration_ms'    => 0,
 			'source'         => array(),
 			'traditional'    => array(),
-			'c2pa'           => array( 'present' => true, 'format' => 'jpeg' ),
+			'c2pa'           => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
 			'errors'         => array(),
 		);
 		update_post_meta( $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
@@ -1068,7 +1088,10 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 			'duration_ms'    => 0,
 			'source'         => array(),
 			'traditional'    => array(),
-			'c2pa'           => array( 'present' => true, 'format' => 'jpeg' ),
+			'c2pa'           => array(
+				'present' => true,
+				'format'  => 'jpeg',
+			),
 			'errors'         => array(),
 		);
 		update_post_meta( $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
@@ -1085,37 +1108,5 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		remove_filter( 'wpai_c2pa_public_verify_url', $filter );
 		$this->assertStringContainsString( 'href="https://verify.contentauthenticity.org/"', $out );
 		$this->assertStringNotContainsString( 'source=', $out );
-	}
-
-	/**
-	 * Help text reflects whether the external verifier receives a source URL.
-	 */
-	public function test_verify_help_text_describes_prefilled_source(): void {
-		$attachment_id = $this->create_image_attachment();
-		$post          = get_post( $attachment_id );
-		$record        = array(
-			'@context'       => array( 'https://schema.org/' ),
-			'schema_version' => 1,
-			'captured_at'    => '2026-01-01T00:00:00Z',
-			'duration_ms'    => 0,
-			'source'         => array(),
-			'traditional'    => array(),
-			'c2pa'           => array( 'present' => true, 'format' => 'jpeg' ),
-			'errors'         => array(),
-		);
-		update_post_meta( $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
-
-		$filter = static function (): string {
-			return 'https://media.example.com/credentialed.jpg';
-		};
-		add_filter( 'wpai_c2pa_public_verify_url', $filter );
-
-		ob_start();
-		$this->feature->render_attachment_meta_box( $post );
-		$out = ob_get_clean();
-
-		remove_filter( 'wpai_c2pa_public_verify_url', $filter );
-		$this->assertStringContainsString( 'original image URL is pre-filled', $out );
-		$this->assertStringNotContainsString( 'download the original image', $out );
 	}
 }

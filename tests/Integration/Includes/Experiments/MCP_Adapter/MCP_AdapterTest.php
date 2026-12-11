@@ -43,17 +43,8 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 	 * {@inheritDoc}
 	 */
 	public function tearDown(): void {
-		delete_option( Exposure_Overrides::OPTION_NAME );
+		$this->reset_exposure_state();
 		remove_all_filters( 'wp_register_ability_args' );
-		$defaults = new \ReflectionProperty( Exposure_Overrides::class, 'registration_defaults' );
-		$defaults->setAccessible( true );
-		$defaults->setValue( null, array() );
-
-		foreach ( array( 'ai-test/mcp-exposure', 'ai/mcp-test-class', 'ai/mcp-test-deprecated', Propose_Drafts::ABILITY, Propose_Template::ABILITY, Propose_Post_Changes::ABILITY, Propose_Site_Identity::ABILITY, Ask_User::ABILITY ) as $name ) {
-			if ( wp_has_ability( $name ) ) {
-				wp_unregister_ability( $name );
-			}
-		}
 
 		$post = get_post_type_object( 'post' );
 		if ( $post && ! property_exists( \WP_Post_Type::class, 'show_in_abilities' ) ) {
@@ -62,6 +53,25 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 		wp_set_current_user( 0 );
 
 		parent::tearDown();
+	}
+
+	/**
+	 * Clears saved overrides, stashed registration defaults and test abilities, so one test
+	 * can register the same ability under several scenarios.
+	 */
+	private function reset_exposure_state(): void {
+		delete_option( Exposure_Overrides::OPTION_NAME );
+		$defaults = new \ReflectionProperty( Exposure_Overrides::class, 'registration_defaults' );
+		$defaults->setAccessible( true );
+		$defaults->setValue( null, array() );
+
+		foreach ( array( 'ai-test/mcp-exposure', 'ai/mcp-test-class', 'ai/mcp-test-deprecated', Propose_Drafts::ABILITY, Propose_Template::ABILITY, Propose_Post_Changes::ABILITY, Propose_Site_Identity::ABILITY, Ask_User::ABILITY ) as $name ) {
+			if ( ! wp_has_ability( $name ) ) {
+				continue;
+			}
+
+			wp_unregister_ability( $name );
+		}
 	}
 
 	/**
@@ -93,25 +103,19 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the experiment id.
+	 * Tests the experiment id and metadata, that register() hooks the exposure filter and
+	 * REST routes, and that the admin menu page is registered for admins.
 	 */
-	public function test_get_id() {
+	public function test_experiment_metadata_and_registration(): void {
+		// Tests the experiment id.
 		$this->assertSame( 'mcp-adapter', MCP_Adapter::get_id() );
-	}
 
-	/**
-	 * Tests the experiment metadata.
-	 */
-	public function test_metadata() {
+		// Tests the experiment metadata.
 		$this->assertNotEmpty( $this->experiment->get_label() );
 		$this->assertNotEmpty( $this->experiment->get_description() );
 		$this->assertSame( Experiment_Category::ADMIN, $this->experiment->get_category() );
-	}
 
-	/**
-	 * Tests that register() hooks the exposure filter and REST routes.
-	 */
-	public function test_register_adds_hooks() {
+		// Tests that register() hooks the exposure filter and REST routes.
 		$this->experiment->register();
 
 		$this->assertNotFalse(
@@ -122,12 +126,27 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 			has_action( 'rest_api_init', array( $this->experiment, 'register_rest_routes' ) ),
 			'Should register REST routes.'
 		);
+
+		// Tests that the admin menu page is registered for admins.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$this->experiment->register();
+		do_action( 'admin_menu' );
+
+		$this->assertNotEmpty(
+			menu_page_url( 'ai-mcp-access', false ),
+			'MCP Access admin page should be registered under Tools.'
+		);
 	}
 
 	/**
-	 * Tests that a saved override hides an otherwise public ability.
+	 * Tests that a saved override hides an otherwise public ability (stashing the
+	 * registration-time default) or exposes a private one, that abilities without an override
+	 * keep their meta untouched, and that stored overrides for the adapter's own abilities
+	 * are ignored.
 	 */
-	public function test_override_hides_public_ability() {
+	public function test_overrides_apply_to_registered_abilities(): void {
+		// Tests that a saved override hides an otherwise public ability.
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai-test/mcp-exposure' => false ) );
 		$this->experiment->register();
 
@@ -137,12 +156,14 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 		$meta    = $ability->get_meta();
 
 		$this->assertFalse( $meta['mcp']['public'], 'Override should force meta.mcp.public to false.' );
-	}
+		$this->assertTrue(
+			Exposure_Overrides::get_registration_default( 'ai-test/mcp-exposure' ),
+			'The pre-override exposure default should be recoverable.'
+		);
 
-	/**
-	 * Tests that a saved override exposes an otherwise private ability.
-	 */
-	public function test_override_exposes_private_ability() {
+		$this->reset_exposure_state();
+
+		// Tests that a saved override exposes an otherwise private ability.
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai-test/mcp-exposure' => true ) );
 		$this->experiment->register();
 
@@ -152,12 +173,10 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 		$meta    = $ability->get_meta();
 
 		$this->assertTrue( $meta['mcp']['public'], 'Override should force meta.mcp.public to true.' );
-	}
 
-	/**
-	 * Tests that abilities without an override keep their meta untouched.
-	 */
-	public function test_no_override_leaves_meta_untouched() {
+		$this->reset_exposure_state();
+
+		// Tests that abilities without an override keep their meta untouched.
 		$this->experiment->register();
 
 		$this->register_test_ability( array( 'public' => true ) );
@@ -166,27 +185,10 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 		$meta    = $ability->get_meta();
 
 		$this->assertArrayNotHasKey( 'mcp', $meta, 'Without an override the mcp meta key should not be injected.' );
-	}
 
-	/**
-	 * Tests that the registration-time default is stashed when an override is applied.
-	 */
-	public function test_override_stashes_registration_default() {
-		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai-test/mcp-exposure' => false ) );
-		$this->experiment->register();
+		$this->reset_exposure_state();
 
-		$this->register_test_ability( array( 'public' => true ) );
-
-		$this->assertTrue(
-			Exposure_Overrides::get_registration_default( 'ai-test/mcp-exposure' ),
-			'The pre-override exposure default should be recoverable.'
-		);
-	}
-
-	/**
-	 * Tests that stored overrides for the adapter's own abilities are ignored.
-	 */
-	public function test_adapter_namespace_overrides_are_ignored() {
+		// Tests that stored overrides for the adapter's own abilities are ignored.
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'mcp-adapter/discover-abilities' => false ) );
 
 		$this->assertSame(
@@ -197,9 +199,24 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that an override reaches abilities registered through ability_class.
+	 * Tests that the plugin's own abilities are exposed by default while the experiment is on,
+	 * that an override reaches abilities registered through ability_class, and that a
+	 * deprecated ability is never exposed, even with an override.
 	 */
-	public function test_override_reaches_class_based_ability() {
+	public function test_plugin_and_class_based_abilities(): void {
+		// Tests that the plugin's own abilities are exposed by default while the experiment is on.
+		$this->experiment->register();
+
+		Class_Ability_Fixture::register( 'ai/mcp-test-class' );
+
+		$meta = wp_get_ability( 'ai/mcp-test-class' )->get_meta();
+
+		$this->assertTrue( $meta['mcp']['public'], 'AI plugin abilities should be exposed by default.' );
+		$this->assertTrue( Exposure_Overrides::get_registration_default( 'ai/mcp-test-class' ) );
+
+		$this->reset_exposure_state();
+
+		// Tests that an override reaches abilities registered through ability_class.
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai/mcp-test-class' => false ) );
 		$this->experiment->register();
 
@@ -218,26 +235,10 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 		$this->assertFalse( $meta['mcp']['public'], 'The override must reach abilities that declare meta in their class.' );
 		$this->assertSame( 'tool', $meta['mcp']['type'], 'Other mcp meta keys declared by the class must survive.' );
 		$this->assertTrue( Exposure_Overrides::get_registration_default( 'ai/mcp-test-class' ), 'The screen must report the exposed default, not the overridden value.' );
-	}
 
-	/**
-	 * Tests that the plugin's own abilities are exposed by default while the experiment is on.
-	 */
-	public function test_plugin_abilities_default_to_exposed() {
-		$this->experiment->register();
+		$this->reset_exposure_state();
 
-		Class_Ability_Fixture::register( 'ai/mcp-test-class' );
-
-		$meta = wp_get_ability( 'ai/mcp-test-class' )->get_meta();
-
-		$this->assertTrue( $meta['mcp']['public'], 'AI plugin abilities should be exposed by default.' );
-		$this->assertTrue( Exposure_Overrides::get_registration_default( 'ai/mcp-test-class' ) );
-	}
-
-	/**
-	 * Tests that a deprecated ability is never exposed, even with an override.
-	 */
-	public function test_deprecated_ability_is_never_exposed() {
+		// Tests that a deprecated ability is never exposed, even with an override.
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai/mcp-test-deprecated' => true ) );
 		$this->experiment->register();
 
@@ -255,21 +256,6 @@ class MCP_AdapterTest extends WP_UnitTestCase {
 		$meta = wp_get_ability( 'ai/mcp-test-deprecated' )->get_meta();
 
 		$this->assertFalse( $meta['mcp']['public'], 'Deprecated aliases duplicate their replacement and must stay hidden.' );
-	}
-
-	/**
-	 * Tests that the admin menu page is registered for admins.
-	 */
-	public function test_admin_menu_registered() {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		$this->experiment->register();
-		do_action( 'admin_menu' );
-
-		$this->assertNotEmpty(
-			menu_page_url( 'ai-mcp-access', false ),
-			'MCP Access admin page should be registered under Tools.'
-		);
 	}
 
 	/**

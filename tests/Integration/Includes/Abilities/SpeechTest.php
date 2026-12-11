@@ -23,7 +23,7 @@ class SpeechTest extends WP_UnitTestCase {
 	/**
 	 * The generation ability under test.
 	 *
-	 * @var Generate_Speech
+	 * @var \WordPress\AI\Abilities\Speech\Generate_Speech
 	 */
 	private $generate_ability;
 
@@ -83,11 +83,14 @@ class SpeechTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that speech is generated from direct text input.
+	 * Test that speech is generated from direct text input or a post's
+	 * content, that generation without either errors, and that multiple
+	 * chunks are combined into one audio payload.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_generate_from_text(): void {
+	public function test_generate(): void {
+		// Test that speech is generated from direct text input.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
 		$result = $this->invoke( $this->generate_ability, 'execute_callback', array( 'text' => 'Hello world.' ) );
@@ -95,14 +98,8 @@ class SpeechTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result );
 		$this->assertSame( base64_encode( 'X:Hello world.' ), $result['audio']['data'] );
 		$this->assertSame( 'audio/mpeg', $result['audio']['mime_type'] );
-	}
 
-	/**
-	 * Test that speech is generated from a post's content.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_generate_from_post_id(): void {
+		// Test that speech is generated from a post's content.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$post_id = self::factory()->post->create( array( 'post_content' => 'Post content sentence.' ) );
 
@@ -110,14 +107,16 @@ class SpeechTest extends WP_UnitTestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertSame( base64_encode( 'X:Post content sentence.' ), $result['audio']['data'] );
-	}
 
-	/**
-	 * Test that multiple chunks are combined into one audio payload.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_generate_combines_chunks(): void {
+		// Test that generation without text or a post errors.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$result = $this->invoke( $this->generate_ability, 'execute_callback', array() );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'no_content', $result->get_error_code() );
+
+		// Test that multiple chunks are combined into one audio payload.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
 		// 25-char limit: each sentence fits alone (20 and 16 chars) but not
@@ -143,26 +142,22 @@ class SpeechTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that generation without text or a post errors.
+	 * Test that generation permission is denied without upload_files, and that
+	 * multi-chunk generation is refused before any request when the provider
+	 * cannot output MP3.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_generate_requires_text_or_post(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	public function test_generate_is_refused(): void {
+		// Test that generation permission is denied without upload_files.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 
-		$result = $this->invoke( $this->generate_ability, 'execute_callback', array() );
+		$result = $this->invoke( $this->generate_ability, 'permission_callback', array( 'text' => 'Hi.' ) );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'no_content', $result->get_error_code() );
-	}
 
-	/**
-	 * Test that multi-chunk generation is refused before any request when the
-	 * provider cannot output MP3.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_generate_multi_chunk_requires_mp3_provider(): void {
+		// Test that multi-chunk generation is refused before any request when the
+		// provider cannot output MP3.
 		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
 		Fake_Speech_Provider::install( array( 'audio/wav' ) );
 		add_filter(
@@ -180,18 +175,5 @@ class SpeechTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'tts_mp3_unsupported', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that generation permission is denied without upload_files.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_generate_permission_denied_for_subscriber(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-
-		$result = $this->invoke( $this->generate_ability, 'permission_callback', array( 'text' => 'Hi.' ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
 	}
 }

@@ -320,36 +320,25 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that declared voice values are returned in order.
+	 * Tests that declared voice values are returned in order, that a
+	 * provider declaring no values yields null rather than an empty list (which
+	 * keeps the Voice setting a free-text field), and that unusable values are
+	 * dropped while a literal "0" survives.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_supported_voices_returns_declared_values(): void {
+	public function test_supported_voices_from_the_provider(): void {
+		// Tests that declared voice values are returned in order.
 		$this->connect_provider( array( 'v1', 'v2' ) );
 
 		$this->assertSame( array( 'v1', 'v2' ), ( new Voice_Resolver() )->get_supported_voices() );
-	}
 
-	/**
-	 * Tests that a provider declaring no values yields null, not an empty list.
-	 *
-	 * This is the state every bundled provider is in today, and it is what
-	 * keeps the Voice setting a free-text field.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_supported_voices_is_null_when_no_values_declared(): void {
+		// Tests that a provider declaring no values yields null, not an empty list.
 		$this->connect_provider( null );
 
 		$this->assertNull( ( new Voice_Resolver() )->get_supported_voices() );
-	}
 
-	/**
-	 * Tests that unusable values are dropped while a literal "0" survives.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_supported_voices_drops_unusable_values_but_keeps_zero(): void {
+		// Tests that unusable values are dropped while a literal "0" survives.
 		$this->connect_provider( array( 'v1', '', array( 'nested' ), '0', 5 ) );
 
 		$this->assertSame(
@@ -359,35 +348,19 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the default voice is the first declared voice.
+	 * Tests that the default voice is empty when nothing is declared, that the
+	 * filter can supply one, that it is otherwise the first declared voice, and
+	 * that the filter receives the resolved provider and model IDs.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_default_voice_is_first_declared_voice(): void {
-		$this->connect_provider( array( 'v1', 'v2' ) );
-
-		$this->assertSame( 'v1', ( new Voice_Resolver() )->get_default_voice() );
-	}
-
-	/**
-	 * Tests that the default voice is empty when nothing is declared.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_default_voice_is_empty_when_nothing_declared(): void {
+	public function test_default_voice(): void {
+		// Tests that the default voice is empty when nothing is declared.
 		$this->connect_provider( null );
 
-		$this->assertSame( '', ( new Voice_Resolver() )->get_default_voice() );
-	}
+		$this->assertSame( '', ( new Voice_Resolver() )->get_default_voice(), 'Nothing declared should yield an empty default.' );
 
-	/**
-	 * Tests that the filter supplies a default when the provider declares none.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_default_voice_filter_supplies_a_default(): void {
-		$this->connect_provider( null );
-
+		// Tests that the filter supplies a default when the provider declares none.
 		add_filter(
 			'wpai_tts_default_voice',
 			static function (): string {
@@ -395,15 +368,16 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 			}
 		);
 
-		$this->assertSame( '21m00Tcm4TlvDq8ikWAM', ( new Voice_Resolver() )->get_default_voice() );
-	}
+		$this->assertSame( '21m00Tcm4TlvDq8ikWAM', ( new Voice_Resolver() )->get_default_voice(), 'The filter should supply a trimmed default.' );
 
-	/**
-	 * Tests that the filter receives the resolved provider and model IDs.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_default_voice_filter_receives_resolved_ids(): void {
+		remove_all_filters( 'wpai_tts_default_voice' );
+
+		// Tests that the default voice is the first declared voice.
+		$this->connect_provider( array( 'v1', 'v2' ) );
+
+		$this->assertSame( 'v1', ( new Voice_Resolver() )->get_default_voice(), 'The default should be the first declared voice.' );
+
+		// Tests that the filter receives the resolved provider and model IDs.
 		$this->connect_provider( array( 'v1' ) );
 
 		$received = array();
@@ -424,11 +398,15 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the supported-voices filter can list voices for a keyless provider.
+	 * Tests that the supported-voices filter can list voices for a keyless
+	 * provider, that its output is normalized the same way declared voices
+	 * are, that it receives the resolved model's values, and that a malformed
+	 * preferred-models entry is skipped rather than fatal.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_supported_voices_filter_can_supply_voices(): void {
+	public function test_supported_voices_filter(): void {
+		// Tests that the supported-voices filter can list voices for a keyless provider.
 		// No provider connected at all, standing in for a keyless connector.
 		add_filter(
 			'wpai_tts_supported_voices',
@@ -443,14 +421,8 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 		$this->assertSame( 'local-a', $resolver->get_default_voice() );
 
 		remove_all_filters( 'wpai_tts_supported_voices' );
-	}
 
-	/**
-	 * Tests that filtered voices are normalized the same way declared ones are.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_supported_voices_filter_output_is_normalized(): void {
+		// Tests that filtered voices are normalized the same way declared ones are.
 		add_filter(
 			'wpai_tts_supported_voices',
 			static function (): array {
@@ -461,14 +433,8 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'ok', '7' ), ( new Voice_Resolver() )->get_supported_voices() );
 
 		remove_all_filters( 'wpai_tts_supported_voices' );
-	}
 
-	/**
-	 * Tests that the supported-voices filter receives the resolved model's values.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_supported_voices_filter_receives_declared_values(): void {
+		// Tests that the supported-voices filter receives the resolved model's values.
 		$this->connect_provider( array( 'v1', 'v2' ) );
 
 		$received = array();
@@ -491,14 +457,8 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 			array( array( 'v1', 'v2' ), self::PROVIDER_ID, 'voice-test-model' ),
 			$received
 		);
-	}
 
-	/**
-	 * Tests that a malformed preferred-models entry is skipped, not fatal.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_malformed_preferred_model_entry_is_skipped(): void {
+		// Tests that a malformed preferred-models entry is skipped, not fatal.
 		$this->connect_provider( array( 'v1' ) );
 
 		remove_filter( 'wpai_preferred_speech_models', '__return_empty_array' );
@@ -521,11 +481,24 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that declared voices turn the Voice setting into a select.
+	 * Tests that the Voice setting stays a free-text field when no voices are
+	 * declared, becomes a select when they are, keeps a saved voice the
+	 * provider no longer offers selectable and labeled, and names a filtered
+	 * default in the empty choice.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_settings_field_renders_select_for_declared_voices(): void {
+	public function test_settings_field(): void {
+		// Tests that the Voice setting stays a free-text field when no voices are declared.
+		$this->connect_provider( null );
+
+		$fields = ( new Text_To_Speech() )->get_settings_fields();
+
+		$this->assertSame( 'voice', $fields[0]['id'] );
+		$this->assertSame( 'text', $fields[0]['type'] );
+		$this->assertArrayNotHasKey( 'elements', $fields[0] );
+
+		// Tests that declared voices turn the Voice setting into a select.
 		$this->connect_provider( array( 'v1', 'v2' ) );
 
 		$fields = ( new Text_To_Speech() )->get_settings_fields();
@@ -539,15 +512,22 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 
 		// The empty choice names the voice that will actually be used.
 		$this->assertStringContainsString( 'v1', $fields[0]['elements'][0]['label'] );
-	}
 
-	/**
-	 * Tests that the empty choice reflects a filtered default.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_settings_field_default_label_reflects_the_filter(): void {
+		// Tests that a saved voice the provider no longer offers stays selectable and is labeled.
 		$this->connect_provider( array( 'v1', 'v2' ) );
+		update_option( Text_To_Speech::get_field_option_name( 'voice' ), 'retired-voice' );
+
+		$fields   = ( new Text_To_Speech() )->get_settings_fields();
+		$elements = $fields[0]['elements'];
+
+		$this->assertSame( array( '', 'v1', 'v2', 'retired-voice' ), array_column( $elements, 'value' ) );
+
+		$last = end( $elements );
+		$this->assertNotSame( 'retired-voice', $last['label'], 'The retired voice should be labeled, not shown bare.' );
+		$this->assertStringContainsString( 'retired-voice', $last['label'] );
+
+		// Tests that the empty choice reflects a filtered default.
+		delete_option( Text_To_Speech::get_field_option_name( 'voice' ) );
 
 		add_filter(
 			'wpai_tts_default_voice',
@@ -563,45 +543,14 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a saved voice the provider no longer offers stays selectable and is labeled.
+	 * Tests that the resolved default is frozen into the job rather than
+	 * resolved per chunk, that the short-circuit filter sees the resolved
+	 * voice, and that an explicitly configured voice is not overwritten.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_settings_field_marks_a_saved_voice_that_is_no_longer_offered(): void {
-		$this->connect_provider( array( 'v1', 'v2' ) );
-		update_option( Text_To_Speech::get_field_option_name( 'voice' ), 'retired-voice' );
-
-		$fields   = ( new Text_To_Speech() )->get_settings_fields();
-		$elements = $fields[0]['elements'];
-
-		$this->assertSame( array( '', 'v1', 'v2', 'retired-voice' ), array_column( $elements, 'value' ) );
-
-		$last = end( $elements );
-		$this->assertNotSame( 'retired-voice', $last['label'], 'The retired voice should be labeled, not shown bare.' );
-		$this->assertStringContainsString( 'retired-voice', $last['label'] );
-	}
-
-	/**
-	 * Tests that the Voice setting stays a free-text field when no voices are declared.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_settings_field_stays_text_when_no_voices_declared(): void {
-		$this->connect_provider( null );
-
-		$fields = ( new Text_To_Speech() )->get_settings_fields();
-
-		$this->assertSame( 'voice', $fields[0]['id'] );
-		$this->assertSame( 'text', $fields[0]['type'] );
-		$this->assertArrayNotHasKey( 'elements', $fields[0] );
-	}
-
-	/**
-	 * Tests that the resolved default is frozen into the job rather than resolved per chunk.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_start_job_freezes_the_resolved_default_voice(): void {
+	public function test_start_job_resolves_the_voice(): void {
+		// Tests that the resolved default is frozen into the job rather than resolved per chunk.
 		$this->connect_provider( array( 'v1', 'v2' ) );
 
 		$post_id = self::factory()->post->create(
@@ -614,34 +563,8 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 		$job = get_post_meta( $post_id, Job_Manager::META_JOB, true );
 		$this->assertIsArray( $job );
 		$this->assertSame( 'v1', $job['voice'] );
-	}
 
-	/**
-	 * Tests that an explicitly configured voice is not overwritten by the default.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_start_job_keeps_an_explicitly_configured_voice(): void {
-		$this->connect_provider( array( 'v1', 'v2' ) );
-		update_option( Text_To_Speech::get_field_option_name( 'voice' ), 'v2' );
-
-		$post_id = self::factory()->post->create(
-			array( 'post_content' => 'Some body content worth narrating.' )
-		);
-
-		$result = ( new Job_Manager() )->start_job( $post_id, 1 );
-		$this->assertNotWPError( $result );
-
-		$job = get_post_meta( $post_id, Job_Manager::META_JOB, true );
-		$this->assertSame( 'v2', $job['voice'] );
-	}
-
-	/**
-	 * Tests that the short-circuit filter sees the resolved voice, not an empty string.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_pre_generate_chunk_filter_receives_the_resolved_voice(): void {
+		// Tests that the short-circuit filter sees the resolved voice, not an empty string.
 		$this->connect_provider( array( 'v1' ) );
 
 		$seen = null;
@@ -667,39 +590,44 @@ class Voice_ResolverTest extends WP_UnitTestCase {
 		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
 
 		$this->assertSame( 'v1', $seen );
+
+		// Tests that an explicitly configured voice is not overwritten by the default.
+		$this->connect_provider( array( 'v1', 'v2' ) );
+		update_option( Text_To_Speech::get_field_option_name( 'voice' ), 'v2' );
+
+		$post_id = self::factory()->post->create(
+			array( 'post_content' => 'Some body content worth narrating.' )
+		);
+
+		$result = ( new Job_Manager() )->start_job( $post_id, 1 );
+		$this->assertNotWPError( $result );
+
+		$job = get_post_meta( $post_id, Job_Manager::META_JOB, true );
+		$this->assertSame( 'v2', $job['voice'] );
 	}
 
 	/**
-	 * Tests that a provider error about a missing voice maps to an actionable error.
+	 * Tests that a provider error about a missing voice maps to an actionable
+	 * error that keeps the original message, while a rejected voice value and
+	 * unrelated errors are left alone.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_missing_voice_error_is_mapped_and_keeps_the_original_message(): void {
+	public function test_voice_error_mapping(): void {
+		// Tests that a provider error about a missing voice maps to an actionable error.
 		$original = 'The outputSpeechVoice option is required for ElevenLabs text-to-speech.';
 		$error    = $this->map_error( $original );
 
 		$this->assertNotNull( $error );
 		$this->assertSame( 'tts_voice_required', $error->get_error_code() );
 		$this->assertStringContainsString( $original, $error->get_error_message() );
-	}
 
-	/**
-	 * Tests that a rejected voice value is not reported as a missing voice.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_rejected_voice_value_is_not_mapped_to_missing_voice(): void {
+		// Tests that a rejected voice value is not reported as a missing voice.
 		$this->assertNull(
 			$this->map_error( "The outputSpeechVoice value 'nope' is not supported by this model." )
 		);
-	}
 
-	/**
-	 * Tests that unrelated provider errors are left alone.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_unrelated_errors_are_not_mapped(): void {
+		// Tests that unrelated provider errors are left alone.
 		$this->assertNull( $this->map_error( 'Connection timed out after 120 seconds.' ) );
 	}
 
