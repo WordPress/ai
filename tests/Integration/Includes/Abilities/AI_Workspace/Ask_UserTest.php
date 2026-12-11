@@ -156,14 +156,29 @@ class Ask_UserTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Outside a workspace turn there is nobody to answer, so the ability refuses.
+	 * It asks for the workspace capability and no other, is withheld from REST and MCP, declares that it
+	 * writes nothing, and refuses outside a workspace turn, where there is nobody to answer.
+	 *
+	 * MCP exposure reads `mcp.public`, not `show_in_rest`, so both are checked.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_refuses_outside_a_workspace_turn(): void {
-		wp_set_current_user( self::$user_ids['administrator'] );
+	public function test_ability_contract_and_turn_requirement(): void {
+		$ability = $this->ability();
 
-		$result = $this->ability()->execute(
+		wp_set_current_user( self::$user_ids['editor'] );
+		$this->assertNotTrue( $ability->check_permissions( array() ), 'An editor lacks the workspace capability.' );
+
+		wp_set_current_user( self::$user_ids['administrator'] );
+		$this->assertTrue( $ability->check_permissions( array() ), 'An administrator has the workspace capability.' );
+
+		$meta = $ability->get_meta();
+
+		$this->assertFalse( $meta['show_in_rest'], 'The question ability must not be shown in REST.' );
+		$this->assertFalse( $meta['mcp']['public'] ?? null, 'The question ability must not be exposed to MCP.' );
+		$this->assertTrue( $meta['annotations']['readonly'], 'The question ability writes nothing.' );
+
+		$result = $ability->execute(
 			array(
 				'question' => 'Go ahead?',
 				'choices'  => array( 'Yes', 'No' ),
@@ -171,36 +186,6 @@ class Ask_UserTest extends WP_UnitTestCase {
 		);
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_context_required', $result->get_error_code() );
-	}
-
-	/**
-	 * It asks for the capability the workspace already requires, and no other.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_requires_the_workspace_capability(): void {
-		$ability = $this->ability();
-
-		wp_set_current_user( self::$user_ids['administrator'] );
-		$this->assertTrue( $ability->check_permissions( array() ) );
-
-		wp_set_current_user( self::$user_ids['editor'] );
-		$this->assertNotTrue( $ability->check_permissions( array() ) );
-	}
-
-	/**
-	 * It is withheld from the REST and MCP surfaces, and declares that it writes nothing.
-	 *
-	 * MCP exposure reads `mcp.public`, not `show_in_rest`, so both are checked.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_is_hidden_from_rest_and_mcp_and_read_only(): void {
-		$meta = $this->ability()->get_meta();
-
-		$this->assertFalse( $meta['show_in_rest'] );
-		$this->assertFalse( $meta['mcp']['public'] ?? null, 'The question ability must not be exposed to MCP.' );
-		$this->assertTrue( $meta['annotations']['readonly'] );
+		$this->assertSame( 'workspace_context_required', $result->get_error_code(), 'Outside a workspace turn the ability refuses.' );
 	}
 }

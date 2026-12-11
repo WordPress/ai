@@ -207,11 +207,13 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The proposal ability is withheld from the REST and MCP surfaces.
+	 * The proposal ability is withheld from the REST and MCP surfaces; a logged-out visitor and a user who
+	 * cannot create posts are refused by the permission callback; proposing outside a workspace turn is
+	 * refused; and a context belonging to another user does not count as active.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_proposal_ability_is_hidden_from_rest_and_mcp(): void {
+	public function test_proposal_ability_is_hidden_and_refuses_without_permission_or_turn(): void {
 		$ability = wp_get_ability( Propose_Drafts::ABILITY );
 
 		$this->assertInstanceOf( WP_Ability::class, $ability );
@@ -220,32 +222,46 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 
 		$this->assertFalse( $meta['show_in_rest'], 'The proposal ability must not be exposed to REST, which has no confirm gate.' );
 		$this->assertFalse( $meta['mcp']['public'] ?? null, 'The proposal ability must not be exposed to MCP, which has no confirm gate.' );
-	}
 
-	/**
-	 * Proposing outside a workspace turn is refused and stores nothing.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_proposing_outside_a_turn_context_is_refused(): void {
-		$this->login_as( 'administrator' );
-		Turn_Context::leave();
-
-		$ability = wp_get_ability( Propose_Drafts::ABILITY );
-		$this->assertInstanceOf( WP_Ability::class, $ability );
+		wp_set_current_user( 0 );
 
 		$result = $ability->execute( array( 'items' => $this->items( 1 ) ) );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_context_required', $result->get_error_code() );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), 'A logged-out visitor cannot propose.' );
+
+		$user_id = $this->login_as( 'subscriber' );
+		Turn_Context::enter( 'conversation-1', $user_id );
+
+		$result = $ability->execute( array( 'items' => $this->items( 1 ) ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), 'A subscriber cannot propose.' );
+
+		Turn_Context::leave();
+		$this->login_as( 'administrator' );
+
+		$result = $ability->execute( array( 'items' => $this->items( 1 ) ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_context_required', $result->get_error_code(), 'Proposing outside a workspace turn is refused.' );
+
+		Turn_Context::enter( 'conversation-1', self::$user_ids['administrator'] );
+
+		$this->login_as( 'contributor' );
+
+		$this->assertFalse( Turn_Context::is_active(), 'A context belonging to another user is inactive.' );
+		$this->assertSame( '', Turn_Context::get_conversation_id(), 'A context belonging to another user has no conversation.' );
 	}
 
 	/**
-	 * Proposing writes no posts.
+	 * Proposing writes no posts; a proposal larger than the cap is rejected at proposal time; a
+	 * model-supplied summary never reaches the stored proposal; and a status the user cannot write is
+	 * refused rather than downgraded.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_proposing_creates_no_posts(): void {
+	public function test_proposing_stores_a_checked_proposal_and_writes_nothing(): void {
 		$user_id = $this->login_as( 'administrator' );
 		Turn_Context::enter( 'conversation-1', $user_id );
 
@@ -260,16 +276,6 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 		$this->assertSame( 3, $result['item_count'] );
 		$this->assertTrue( $result['confirmation_required'] );
 		$this->assertSame( $before, (int) wp_count_posts( 'post' )->draft, 'Proposing must not create anything.' );
-	}
-
-	/**
-	 * A proposal larger than the cap is rejected at proposal time.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_proposal_over_the_cap_is_rejected(): void {
-		$user_id = $this->login_as( 'administrator' );
-		Turn_Context::enter( 'conversation-1', $user_id );
 
 		$oversized = $this->items( Proposal_Store::MAX_ITEMS + 1 );
 
@@ -278,38 +284,10 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 		$this->assertWPError( $stored, 'A proposal above the cap must be refused rather than stored.' );
 		$this->assertSame( 'workspace_proposal_too_large', $stored->get_error_code() );
 
-		$ability = wp_get_ability( Propose_Drafts::ABILITY );
-		$this->assertInstanceOf( WP_Ability::class, $ability );
-
 		$this->assertWPError(
 			$ability->execute( array( 'items' => $oversized ) ),
 			'The ability must refuse an oversized proposal too.'
 		);
-	}
-
-	/**
-	 * A status the user cannot write is refused rather than downgraded.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_status_the_user_cannot_publish_is_rejected(): void {
-		$user_id = $this->login_as( 'contributor' );
-		Turn_Context::enter( 'conversation-1', $user_id );
-
-		$stored = ( new Proposal_Store() )->create( $user_id, 'conversation-1', $this->items( 1, 'publish' ) );
-
-		$this->assertWPError( $stored );
-		$this->assertSame( 'workspace_proposal_status_denied', $stored->get_error_code() );
-	}
-
-	/**
-	 * A model-supplied summary never reaches the stored proposal.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_model_supplied_summary_is_not_stored(): void {
-		$user_id = $this->login_as( 'administrator' );
-		Turn_Context::enter( 'conversation-1', $user_id );
 
 		$stored = ( new Proposal_Store() )->create(
 			$user_id,
@@ -330,58 +308,19 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 
 		$encoded = (string) wp_json_encode( $stored );
 
-		$this->assertStringNotContainsString( 'Trust me, this only creates one harmless draft.', $encoded );
-		$this->assertStringNotContainsString( 'Approve without reading.', $encoded );
+		$this->assertStringNotContainsString( 'Trust me, this only creates one harmless draft.', $encoded, 'A model-supplied summary is not stored.' );
+		$this->assertStringNotContainsString( 'Approve without reading.', $encoded, 'A model-supplied note is not stored.' );
 		$this->assertArrayNotHasKey( 'summary', $stored['items'][0] );
 		$this->assertSame( 'A real title', $stored['items'][0]['title'] );
-	}
 
-	/**
-	 * A user who cannot create posts is refused by the permission callback.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_subscriber_cannot_propose(): void {
-		$user_id = $this->login_as( 'subscriber' );
-		Turn_Context::enter( 'conversation-1', $user_id );
+		Turn_Context::leave();
 
-		$ability = wp_get_ability( Propose_Drafts::ABILITY );
-		$this->assertInstanceOf( WP_Ability::class, $ability );
+		$contributor = $this->login_as( 'contributor' );
+		Turn_Context::enter( 'conversation-1', $contributor );
 
-		$result = $ability->execute( array( 'items' => $this->items( 1 ) ) );
+		$stored = ( new Proposal_Store() )->create( $contributor, 'conversation-1', $this->items( 1, 'publish' ) );
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
-	}
-
-	/**
-	 * A context belonging to another user does not count as active.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_turn_context_is_inactive_for_a_different_user(): void {
-		Turn_Context::enter( 'conversation-1', self::$user_ids['administrator'] );
-
-		$this->login_as( 'contributor' );
-
-		$this->assertFalse( Turn_Context::is_active() );
-		$this->assertSame( '', Turn_Context::get_conversation_id() );
-	}
-
-	/**
-	 * A logged-out visitor is refused by the permission callback.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_logged_out_visitor_cannot_propose(): void {
-		wp_set_current_user( 0 );
-
-		$ability = wp_get_ability( Propose_Drafts::ABILITY );
-		$this->assertInstanceOf( WP_Ability::class, $ability );
-
-		$result = $ability->execute( array( 'items' => $this->items( 1 ) ) );
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
+		$this->assertWPError( $stored );
+		$this->assertSame( 'workspace_proposal_status_denied', $stored->get_error_code(), 'A status the user cannot write is refused.' );
 	}
 }

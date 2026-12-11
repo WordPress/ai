@@ -322,11 +322,12 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Approving a 404 template creates one template for the active theme, opened in the Site Editor.
+	 * Approving a 404 template creates one template for the active theme, opened in the Site Editor, and
+	 * approving the same template twice creates it once.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_approving_a_404_template_creates_it_for_the_active_theme(): void {
+	public function test_approving_a_404_template_creates_it_once_for_the_active_theme(): void {
 		$proposal = $this->store_template();
 		$response = $this->execute( $proposal );
 		$data     = $response->get_data();
@@ -348,14 +349,126 @@ class Template_ProposalTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( 'site-editor.php', $data['items'][0]['edit_link'] );
 		$this->assertStringContainsString( rawurlencode( get_stylesheet() . '//404' ), $data['items'][0]['edit_link'] );
+
+		// A write that runs again anyway, from a lost record, finds the template by its token.
+		$store  = new Proposal_Store();
+		$stored = $store->get( $proposal['id'], get_current_user_id() );
+
+		$stored['status']  = 'pending';
+		$stored['results'] = array();
+		$store->save( $stored );
+
+		$second = $this->execute( $proposal )->get_data();
+
+		$this->assertSame( 0, $second['created'], 'Approving twice creates nothing the second time.' );
+		$this->assertSame( 1, $second['duplicate'] );
+		$this->assertSame( $data['items'][0]['post_id'], $second['items'][0]['post_id'] );
+		$this->assertCount( 1, $this->stored_templates( '404' ) );
 	}
 
 	/**
-	 * On a classic theme the call explains why, and nothing is stored.
+	 * Proposing needs the theme capability, a workspace turn and a block theme; markup that is not only
+	 * blocks, an unregistered block, a slug outside the template hierarchy and a title with markup are
+	 * refused; each refusal stores nothing; and a script outside the blocks never reaches the stored template.
+	 *
+	 * Depending on the WordPress version, `wp_kses_post()` keeps the script's text or drops it whole.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_classic_theme_refuses_with_a_reason_and_stores_nothing(): void {
+	public function test_invalid_or_unauthorized_proposals_are_refused_and_store_nothing(): void {
+		$ability = wp_get_ability( Propose_Template::ABILITY );
+
+		$this->assertFalse( $ability->get_meta()['show_in_rest'] );
+
+		$outside = $ability->execute(
+			array(
+				'slug'    => '404',
+				'title'   => 'Page not found',
+				'content' => self::MARKUP,
+			)
+		);
+		$this->assertWPError( $outside );
+		$this->assertSame( 'workspace_context_required', $outside->get_error_code(), 'Proposing needs a workspace turn.' );
+
+		wp_set_current_user( self::$user_ids['editor'] );
+
+		$this->assertWPError(
+			$this->propose(
+				array(
+					'slug'    => '404',
+					'title'   => 'Page not found',
+					'content' => self::MARKUP,
+				)
+			),
+			'An editor cannot edit the theme, so cannot propose a template.'
+		);
+
+		wp_set_current_user( self::$user_ids['owner'] );
+
+		$markup_cases = array(
+			'no blocks'          => '<p>Just a paragraph.</p>',
+			'empty'              => '',
+			'html after blocks'  => self::MARKUP . '<p>Loose</p>',
+			'html before blocks' => '<div>Loose</div>' . self::MARKUP,
+		);
+
+		foreach ( $markup_cases as $label => $content ) {
+			$result = $this->propose(
+				array(
+					'slug'    => '404',
+					'title'   => 'Page not found',
+					'content' => $content,
+				)
+			);
+
+			$this->assertWPError( $result, $label . ' must be refused.' );
+			$this->assertSame( 'workspace_template_invalid_markup', $result->get_error_code(), $label );
+		}
+
+		$block_cases = array(
+			'top level' => '<!-- wp:core/hero {"title":"Not found"} /-->',
+			'nested'    => '<!-- wp:group --><div class="wp-block-group"><!-- wp:theme/banner /--></div><!-- /wp:group -->',
+		);
+
+		foreach ( $block_cases as $label => $content ) {
+			$result = $this->propose(
+				array(
+					'slug'    => '404',
+					'title'   => 'Page not found',
+					'content' => $content,
+				)
+			);
+
+			$this->assertWPError( $result, $label . ' unregistered block must be refused.' );
+			$this->assertSame( 'workspace_template_unknown_block', $result->get_error_code(), $label );
+		}
+
+		$this->assertStringContainsString( 'theme/banner', $result->get_error_message(), 'The error names the block, so the model can fix it.' );
+
+		foreach ( array( 'header', 'page-', '../404', 'page-About Us' ) as $slug ) {
+			$result = $this->propose(
+				array(
+					'slug'    => $slug,
+					'title'   => 'A template',
+					'content' => self::MARKUP,
+				)
+			);
+
+			$this->assertWPError( $result, $slug . ' must be refused.' );
+			$this->assertSame( 'workspace_template_invalid_slug', $result->get_error_code(), $slug );
+		}
+
+		$result = $this->propose(
+			array(
+				'slug'    => '404',
+				'title'   => 'Not found<img src="x" onerror="alert(1)">',
+				'content' => self::MARKUP,
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_proposal_title_markup', $result->get_error_code(), 'A title with markup is refused, even for an administrator.' );
+
 		switch_theme( 'twentytwentyone' );
 
 		$result = $this->propose(
@@ -367,36 +480,63 @@ class Template_ProposalTest extends WP_UnitTestCase {
 		);
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_template_classic_theme', $result->get_error_code() );
-		$this->assertSame( 0, $this->stored_proposal_count() );
+		$this->assertSame( 'workspace_template_classic_theme', $result->get_error_code(), 'On a classic theme the call explains why.' );
+		$this->assertSame( 0, $this->stored_proposal_count(), 'No refused proposal is stored.' );
+
+		switch_theme( self::BLOCK_THEME );
+
+		$result = $this->propose(
+			array(
+				'slug'    => '404',
+				'title'   => 'Page not found',
+				'content' => self::MARKUP . '<script>alert(1)</script>',
+			)
+		);
+
+		if ( is_wp_error( $result ) ) {
+			$this->assertSame( 'workspace_template_invalid_markup', $result->get_error_code() );
+			$this->assertSame( 0, $this->stored_proposal_count() );
+		} else {
+			$stored = ( new Proposal_Store() )->get( $result['proposal_id'], get_current_user_id() );
+
+			$this->assertIsArray( $stored );
+			$this->assertSame( self::MARKUP, $stored['items'][0]['content'], 'Only the blocks are stored.' );
+		}
 	}
 
 	/**
-	 * Losing the theme capability before approval writes nothing.
+	 * A switch to a classic theme before approval, losing the theme capability before approval, and a
+	 * template someone already edited each leave the theme's templates as they were.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_approval_without_edit_theme_options_is_refused(): void {
-		$proposal = $this->store_template();
+	public function test_approval_writes_nothing_when_it_can_no_longer_apply(): void {
+		$classic = $this->store_template();
+		$denied  = $this->store_template();
+		$edited  = $this->store_template();
+
+		switch_theme( 'twentytwentyone' );
+
+		$data = $this->execute( $classic )->get_data();
+
+		$this->assertSame( 0, $data['created'] );
+		$this->assertSame( 1, $data['failed'] );
+		$this->assertSame( 'classic_theme', $data['items'][0]['error_code'], 'A classic theme at approval writes nothing.' );
+		$this->assertSame( 0, (int) wp_count_posts( 'wp_template' )->publish, 'No template row was written for any theme.' );
+
+		switch_theme( self::BLOCK_THEME );
 
 		// The current user object caches its capabilities, so the change is made on it.
 		wp_get_current_user()->add_cap( Template_Writer::CAPABILITY, false );
 
-		$data = $this->execute( $proposal )->get_data();
+		$data = $this->execute( $denied )->get_data();
+
+		wp_get_current_user()->remove_cap( Template_Writer::CAPABILITY );
 
 		$this->assertSame( 0, $data['created'] );
 		$this->assertSame( 1, $data['denied'] );
-		$this->assertSame( 'cannot_edit_theme_options', $data['items'][0]['error_code'] );
+		$this->assertSame( 'cannot_edit_theme_options', $data['items'][0]['error_code'], 'Losing the theme capability before approval writes nothing.' );
 		$this->assertCount( 0, $this->stored_templates( '404' ) );
-	}
-
-	/**
-	 * A template someone already edited is never overwritten.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_an_edited_template_is_left_unchanged(): void {
-		$proposal = $this->store_template();
 
 		$edited_id = self::factory()->post->create(
 			array(
@@ -409,11 +549,11 @@ class Template_ProposalTest extends WP_UnitTestCase {
 		);
 		wp_set_post_terms( $edited_id, array( get_stylesheet() ), 'wp_theme' );
 
-		$data = $this->execute( $proposal )->get_data();
+		$data = $this->execute( $edited )->get_data();
 
 		$this->assertSame( 0, $data['created'] );
 		$this->assertSame( 1, $data['failed'] );
-		$this->assertSame( 'template_exists', $data['items'][0]['error_code'] );
+		$this->assertSame( 'template_exists', $data['items'][0]['error_code'], 'A template someone already edited is never overwritten.' );
 		$this->assertNotSame( '', $data['items'][0]['error_message'] );
 
 		$templates = $this->stored_templates( '404' );
@@ -434,11 +574,12 @@ class Template_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Replacing a template file the theme ships is allowed, and the card says so.
+	 * Replacing a template file the theme ships is allowed, and the card says so; unsafe markup inside
+	 * blocks is stripped when stored, and written exactly as shown.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_replacing_a_theme_file_template_is_announced(): void {
+	public function test_the_card_announces_replacements_and_shows_what_is_written(): void {
 		$this->assertNotNull( get_block_file_template( get_stylesheet() . '//404' ), 'The fixture theme ships 404.html.' );
 
 		$proposal  = $this->store_template();
@@ -451,156 +592,7 @@ class Template_ProposalTest extends WP_UnitTestCase {
 
 		$page = $this->store_template( 'page-about' );
 		$this->assertFalse( $this->present( $page['id'] )['items'][0]['replaces_theme_template'], 'The theme ships no page-about template.' );
-	}
 
-	/**
-	 * Markup with no blocks, or with HTML outside the blocks, is refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_markup_that_is_not_only_blocks_is_refused(): void {
-		$cases = array(
-			'no blocks'          => '<p>Just a paragraph.</p>',
-			'empty'              => '',
-			'html after blocks'  => self::MARKUP . '<p>Loose</p>',
-			'html before blocks' => '<div>Loose</div>' . self::MARKUP,
-		);
-
-		foreach ( $cases as $label => $content ) {
-			$result = $this->propose(
-				array(
-					'slug'    => '404',
-					'title'   => 'Page not found',
-					'content' => $content,
-				)
-			);
-
-			$this->assertWPError( $result, $label . ' must be refused.' );
-			$this->assertSame( 'workspace_template_invalid_markup', $result->get_error_code(), $label );
-		}
-
-		$this->assertSame( 0, $this->stored_proposal_count() );
-	}
-
-	/**
-	 * A script outside the blocks never reaches the stored template.
-	 *
-	 * Depending on the WordPress version, `wp_kses_post()` keeps the script's text or drops it whole.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_script_outside_the_blocks_is_never_stored(): void {
-		$result = $this->propose(
-			array(
-				'slug'    => '404',
-				'title'   => 'Page not found',
-				'content' => self::MARKUP . '<script>alert(1)</script>',
-			)
-		);
-
-		if ( is_wp_error( $result ) ) {
-			$this->assertSame( 'workspace_template_invalid_markup', $result->get_error_code() );
-			$this->assertSame( 0, $this->stored_proposal_count() );
-			return;
-		}
-
-		$stored = ( new Proposal_Store() )->get( $result['proposal_id'], get_current_user_id() );
-
-		$this->assertIsArray( $stored );
-		$this->assertSame( self::MARKUP, $stored['items'][0]['content'], 'Only the blocks are stored.' );
-	}
-
-	/**
-	 * A block the site does not register is refused, at the top level or nested.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_an_unregistered_block_is_refused(): void {
-		$cases = array(
-			'top level' => '<!-- wp:core/hero {"title":"Not found"} /-->',
-			'nested'    => '<!-- wp:group --><div class="wp-block-group"><!-- wp:theme/banner /--></div><!-- /wp:group -->',
-		);
-
-		foreach ( $cases as $label => $content ) {
-			$result = $this->propose(
-				array(
-					'slug'    => '404',
-					'title'   => 'Page not found',
-					'content' => $content,
-				)
-			);
-
-			$this->assertWPError( $result, $label . ' must be refused.' );
-			$this->assertSame( 'workspace_template_unknown_block', $result->get_error_code(), $label );
-		}
-
-		$this->assertStringContainsString( 'theme/banner', $result->get_error_message(), 'The error names the block, so the model can fix it.' );
-		$this->assertSame( 0, $this->stored_proposal_count() );
-	}
-
-	/**
-	 * A switch to a classic theme before approval writes nothing.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_classic_theme_at_approval_writes_nothing(): void {
-		$proposal = $this->store_template();
-
-		switch_theme( 'twentytwentyone' );
-
-		$data = $this->execute( $proposal )->get_data();
-
-		$this->assertSame( 0, $data['created'] );
-		$this->assertSame( 1, $data['failed'] );
-		$this->assertSame( 'classic_theme', $data['items'][0]['error_code'] );
-		$this->assertSame( 0, (int) wp_count_posts( 'wp_template' )->publish, 'No template row was written for any theme.' );
-	}
-
-	/**
-	 * A slug outside the template hierarchy is refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_slug_outside_the_hierarchy_is_refused(): void {
-		foreach ( array( 'header', 'page-', '../404', 'page-About Us' ) as $slug ) {
-			$result = $this->propose(
-				array(
-					'slug'    => $slug,
-					'title'   => 'A template',
-					'content' => self::MARKUP,
-				)
-			);
-
-			$this->assertWPError( $result, $slug . ' must be refused.' );
-			$this->assertSame( 'workspace_template_invalid_slug', $result->get_error_code(), $slug );
-		}
-	}
-
-	/**
-	 * A template title with markup is refused, even for an administrator.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_title_with_markup_is_refused(): void {
-		$result = $this->propose(
-			array(
-				'slug'    => '404',
-				'title'   => 'Not found<img src="x" onerror="alert(1)">',
-				'content' => self::MARKUP,
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_proposal_title_markup', $result->get_error_code() );
-		$this->assertSame( 0, $this->stored_proposal_count() );
-	}
-
-	/**
-	 * Unsafe markup inside blocks is stripped when stored, and written exactly as shown.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_unsafe_markup_is_stripped_and_written_as_shown(): void {
 		$markup = '<!-- wp:html --><img src="x.png" onerror="alert(1)"><!-- /wp:html -->'
 			. '<!-- wp:buttons --><div class="wp-block-buttons"><!-- wp:button --><div class="wp-block-button"><a class="wp-block-button__link wp-element-button" href="javascript:alert(1)">Go</a></div><!-- /wp:button --></div><!-- /wp:buttons -->'
 			. '<!-- wp:heading {"placeholder":"a -- b"} --><h2 class="wp-block-heading">Tail</h2><!-- /wp:heading -->';
@@ -621,67 +613,5 @@ class Template_ProposalTest extends WP_UnitTestCase {
 		$templates = $this->stored_templates( '404' );
 		$this->assertCount( 1, $templates );
 		$this->assertSame( $stored, $templates[0]->post_content, 'The template written is byte for byte the one shown.' );
-	}
-
-	/**
-	 * Approving the same template twice creates it once.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_approving_twice_creates_one_template(): void {
-		$proposal = $this->store_template();
-
-		$first = $this->execute( $proposal )->get_data();
-
-		// A write that runs again anyway, from a lost record, finds the template by its token.
-		$store  = new Proposal_Store();
-		$stored = $store->get( $proposal['id'], get_current_user_id() );
-
-		$stored['status']  = 'pending';
-		$stored['results'] = array();
-		$store->save( $stored );
-
-		$second = $this->execute( $proposal )->get_data();
-
-		$this->assertSame( 1, $first['created'] );
-		$this->assertSame( 0, $second['created'] );
-		$this->assertSame( 1, $second['duplicate'] );
-		$this->assertSame( $first['items'][0]['post_id'], $second['items'][0]['post_id'] );
-		$this->assertCount( 1, $this->stored_templates( '404' ) );
-	}
-
-	/**
-	 * Proposing needs the theme capability, and a workspace turn.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_proposing_needs_the_theme_capability_and_a_turn(): void {
-		$ability = wp_get_ability( Propose_Template::ABILITY );
-
-		$this->assertFalse( $ability->get_meta()['show_in_rest'] );
-
-		$outside = $ability->execute(
-			array(
-				'slug'    => '404',
-				'title'   => 'Page not found',
-				'content' => self::MARKUP,
-			)
-		);
-		$this->assertWPError( $outside );
-		$this->assertSame( 'workspace_context_required', $outside->get_error_code() );
-
-		wp_set_current_user( self::$user_ids['editor'] );
-
-		$this->assertWPError(
-			$this->propose(
-				array(
-					'slug'    => '404',
-					'title'   => 'Page not found',
-					'content' => self::MARKUP,
-				)
-			),
-			'An editor cannot edit the theme, so cannot propose a template.'
-		);
-		$this->assertSame( 0, $this->stored_proposal_count() );
 	}
 }

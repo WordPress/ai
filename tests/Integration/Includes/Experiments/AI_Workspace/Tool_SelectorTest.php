@@ -128,7 +128,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 		 * Declaration-based admission ships off until issue #354 settles the
 		 * declaration's public shape. This case is about the policy that runs
 		 * once it is on, so the gate is opened here;
-		 * {@see self::test_admission_is_off_until_the_declaration_is_public()}
+		 * {@see self::test_discovery_filters_cannot_widen_the_surface_and_admission_is_gated()}
 		 * opens no gate and pins the shipped default instead.
 		 */
 		add_filter( 'wpai_workspace_tool_admission_enabled', '__return_true' );
@@ -290,65 +290,40 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An ability is declared to the model only for users who could run it.
+	 * An ability is declared to the model only for users who could run it, a logged-out request is offered
+	 * nothing at all, and General Knowledge scope declares no tools even when the user could run several.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @dataProvider data_editor_only_ability_by_role
-	 *
-	 * @param string $role     The role to log in as.
-	 * @param bool   $expected Whether the editor-only ability should be declared.
 	 */
-	public function test_editor_only_ability_is_declared_only_to_roles_that_can_run_it( string $role, bool $expected ): void {
-		$this->login_as( $role );
-
-		$names = ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE );
-
-		$this->assertSame(
-			$expected,
-			in_array( self::EDITOR_ABILITY, $names, true ),
-			sprintf(
-				$expected
-					? 'The %s role must be offered the ability gated on edit_others_posts.'
-					: 'The %s role must never be offered an ability gated on edit_others_posts.',
-				$role
-			)
+	public function test_tools_are_declared_only_to_users_who_can_run_them_in_site_scope(): void {
+		$roles = array(
+			'subscriber'  => false,
+			'contributor' => false,
+			'author'      => false,
+			'editor'      => true,
 		);
-	}
 
-	/**
-	 * Data provider for the editor-only ability by role.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{string, bool}> Provider data.
-	 */
-	public function data_editor_only_ability_by_role(): array {
-		return array(
-			'subscriber'  => array( 'subscriber', false ),
-			'contributor' => array( 'contributor', false ),
-			'author'      => array( 'author', false ),
-			'editor'      => array( 'editor', true ),
-		);
-	}
+		foreach ( $roles as $role => $expected ) {
+			$this->login_as( $role );
 
-	/**
-	 * A logged-out request is offered nothing at all.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_logged_out_request_is_offered_no_tools(): void {
+			$names = ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE );
+
+			$this->assertSame(
+				$expected,
+				in_array( self::EDITOR_ABILITY, $names, true ),
+				sprintf(
+					$expected
+						? 'The %s role must be offered the ability gated on edit_others_posts.'
+						: 'The %s role must never be offered an ability gated on edit_others_posts.',
+					$role
+				)
+			);
+		}
+
 		wp_set_current_user( 0 );
 
-		$this->assertSame( array(), ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ) );
-	}
+		$this->assertSame( array(), ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ), 'A logged-out request is offered no tools.' );
 
-	/**
-	 * General Knowledge scope declares no tools even when the user could run several.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_general_scope_declares_no_tools(): void {
 		$this->login_as( 'administrator' );
 
 		$this->assertNotSame(
@@ -359,57 +334,79 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array(),
-			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL )
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL ),
+			'General Knowledge scope declares no tools.'
 		);
 	}
 
 	/**
-	 * An unregistered candidate is skipped rather than declared.
+	 * The candidates filter bypasses the declaration, never the effect class: it cannot add a mutating
+	 * ability, an unregistered candidate is skipped rather than declared, an undeclared ability is not
+	 * admitted however annotated, and the filter still adds an undeclared ability and removes a declared one.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_unregistered_candidate_is_skipped(): void {
+	public function test_candidates_filter_adds_and_removes_but_never_bypasses_the_effect_class(): void {
 		$this->login_as( 'administrator' );
 
-		add_filter(
-			'wpai_workspace_tool_candidates',
-			static function ( array $candidates ): array {
-				$candidates['wpai-test/never-registered'] = '';
-
-				return $candidates;
-			}
+		$this->register_fixture(
+			'wpai-test/filter-writer',
+			array(
+				'annotations' => array(
+					'readonly'    => false,
+					'destructive' => false,
+					'open_world'  => false,
+				),
+			)
 		);
+
+		$add_writer = static function ( array $candidates ): array {
+			$candidates['wpai-test/filter-writer'] = '';
+
+			return $candidates;
+		};
+
+		add_filter( 'wpai_workspace_tool_candidates', $add_writer, 20 );
+
+		$this->assertNotContains(
+			'wpai-test/filter-writer',
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
+			'A mutating ability must not reach the model through the candidates filter while the system instruction still promises the model cannot write.'
+		);
+
+		remove_filter( 'wpai_workspace_tool_candidates', $add_writer, 20 );
+
+		$add_unregistered  = static function ( array $candidates ): array {
+			$candidates['wpai-test/never-registered'] = '';
+
+			return $candidates;
+		};
+		$only_unregistered = static function (): array {
+			return array( 'wpai-test/never-registered' => '' );
+		};
+
+		add_filter( 'wpai_workspace_tool_candidates', $add_unregistered );
 
 		$selector = new Tool_Selector();
 
 		$this->assertNotContains(
 			'wpai-test/never-registered',
-			$selector->get_tool_names( Tool_Selector::SCOPE_SITE )
+			$selector->get_tool_names( Tool_Selector::SCOPE_SITE ),
+			'An unregistered candidate is skipped rather than declared.'
 		);
 
-		add_filter(
-			'wpai_workspace_tool_candidates',
-			static function (): array {
-				return array( 'wpai-test/never-registered' => '' );
-			},
-			30
-		);
+		add_filter( 'wpai_workspace_tool_candidates', $only_unregistered, 30 );
 
 		$this->assertSame(
 			Tool_Selector::REASON_NO_CANDIDATES,
 			$selector->get_unavailability_reason( Tool_Selector::SCOPE_SITE ),
 			'A candidate list whose every name is unregistered is a statement about the registry, not about a surface anyone emptied.'
 		);
-	}
 
-	/**
-	 * An undeclared ability is not admitted however carefully it is annotated.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_undeclared_ability_is_not_admitted_however_annotated(): void {
+		remove_filter( 'wpai_workspace_tool_candidates', $add_unregistered );
+		remove_filter( 'wpai_workspace_tool_candidates', $only_unregistered, 30 );
+
 		$this->require_filtered_discovery();
-		$this->login_as( 'administrator' );
 
 		$this->register_fixture(
 			'wpai-test/undeclared-reader',
@@ -421,103 +418,6 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
 			'Annotations alone are not a declaration: an ability that never opted in must not be admitted by policy.'
 		);
-	}
-
-	/**
-	 * With nothing declared, the 7.1 surface is exactly the curated floor.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_surface_is_the_curated_floor_when_nothing_declares(): void {
-		$this->require_filtered_discovery();
-		$this->use_curated_surface_only();
-
-		$this->assertSame(
-			self::CURATED_SURFACE,
-			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'On a WordPress that supports filtered discovery, a site where nothing declares must still get exactly the curated abilities.'
-		);
-	}
-
-	/**
-	 * With filtered discovery unavailable, the surface is the curated floor.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_policy_off_on_old_wordpress_returns_the_curated_surface(): void {
-		$this->use_curated_surface_only();
-
-		$this->register_fixture(
-			'wpai-test/declared-reader',
-			array(
-				self::DECLARATION_CHANNEL => array( 'public' => true ),
-				'annotations'             => $this->safe_annotations(),
-			)
-		);
-
-		/*
-		 * Without this the test passes on a fixture that stopped being
-		 * admissible for reasons that have nothing to do with the WordPress
-		 * version — the assertion below is satisfied by any absence at all.
-		 */
-		if ( ( new Tool_Policy() )->supports_filtered_discovery() ) {
-			$this->assertContains(
-				'wpai-test/declared-reader',
-				( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
-				'A policy that can filter discovery must admit the fixture first, otherwise this test proves nothing about the version fallback.'
-			);
-		}
-
-		$this->assertSame(
-			self::CURATED_SURFACE,
-			$this->selector_without_filtered_discovery()->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'Without filtered discovery the surface must fall back to the curated abilities, never to the whole registry.'
-		);
-	}
-
-	/**
-	 * The kill switch resolves to the same branch as the old-WordPress fallback.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_kill_switch_returns_the_curated_surface(): void {
-		$this->use_curated_surface_only();
-
-		$this->register_fixture(
-			'wpai-test/declared-reader',
-			array(
-				self::DECLARATION_CHANNEL => array( 'public' => true ),
-				'annotations'             => $this->safe_annotations(),
-			)
-		);
-
-		$selector = new Tool_Selector();
-
-		if ( ( new Tool_Policy() )->supports_filtered_discovery() ) {
-			$this->assertContains(
-				'wpai-test/declared-reader',
-				$selector->get_tool_names( Tool_Selector::SCOPE_SITE ),
-				'The declared ability must be admitted before the kill switch is thrown, otherwise this test proves nothing.'
-			);
-		}
-
-		update_option( Tool_Policy::POLICY_DISABLED_OPTION, true );
-
-		$this->assertSame(
-			self::CURATED_SURFACE,
-			$selector->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'With the kill switch on, the surface must be the curated abilities and nothing else.'
-		);
-	}
-
-	/**
-	 * The candidates filter still adds an undeclared ability and removes a declared one.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_candidates_filter_still_adds_and_removes(): void {
-		$this->require_filtered_discovery();
-		$this->login_as( 'administrator' );
 
 		$this->register_fixture(
 			'wpai-test/declared-reader',
@@ -557,47 +457,100 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The candidates filter bypasses the declaration, never the effect class.
+	 * With nothing declared, the 7.1 surface is exactly the curated floor.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_filter_cannot_add_a_mutating_ability(): void {
-		$this->login_as( 'administrator' );
+	public function test_surface_is_the_curated_floor_when_nothing_declares(): void {
+		$this->require_filtered_discovery();
+		$this->use_curated_surface_only();
 
-		$this->register_fixture(
-			'wpai-test/filter-writer',
-			array(
-				'annotations' => array(
-					'readonly'    => false,
-					'destructive' => false,
-					'open_world'  => false,
-				),
-			)
-		);
-
-		add_filter(
-			'wpai_workspace_tool_candidates',
-			static function ( array $candidates ): array {
-				$candidates['wpai-test/filter-writer'] = '';
-
-				return $candidates;
-			},
-			20
-		);
-
-		$this->assertNotContains(
-			'wpai-test/filter-writer',
+		$this->assertSame(
+			self::CURATED_SURFACE,
 			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'A mutating ability must not reach the model through the candidates filter while the system instruction still promises the model cannot write.'
+			'On a WordPress that supports filtered discovery, a site where nothing declares must still get exactly the curated abilities.'
 		);
 	}
 
 	/**
-	 * A third-party result filter cannot put a rejected ability back on the surface.
+	 * The surface falls back to exactly the curated floor when filtered discovery is unavailable and when the
+	 * kill switch is thrown; and a surface the owner emptied says so rather than blaming the registry.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_third_party_result_filter_cannot_re_admit_a_rejected_ability(): void {
+	public function test_surface_falls_back_to_the_curated_floor_and_reports_an_owner_emptied_surface(): void {
+		$this->use_curated_surface_only();
+
+		$supports_filtered_discovery = ( new Tool_Policy() )->supports_filtered_discovery();
+
+		$this->register_fixture(
+			'wpai-test/declared-reader',
+			array(
+				self::DECLARATION_CHANNEL => array( 'public' => true ),
+				'annotations'             => $this->safe_annotations(),
+			)
+		);
+
+		$selector = new Tool_Selector();
+
+		/*
+		 * Without this the fallbacks pass on a fixture that stopped being
+		 * admissible for reasons that have nothing to do with the WordPress
+		 * version — the assertions below are satisfied by any absence at all.
+		 */
+		if ( $supports_filtered_discovery ) {
+			$this->assertContains(
+				'wpai-test/declared-reader',
+				$selector->get_tool_names( Tool_Selector::SCOPE_SITE ),
+				'A policy that can filter discovery must admit the fixture first, otherwise the fallbacks prove nothing.'
+			);
+		}
+
+		$this->assertSame(
+			self::CURATED_SURFACE,
+			$this->selector_without_filtered_discovery()->get_tool_names( Tool_Selector::SCOPE_SITE ),
+			'Without filtered discovery the surface must fall back to the curated abilities, never to the whole registry.'
+		);
+
+		update_option( Tool_Policy::POLICY_DISABLED_OPTION, true );
+
+		$this->assertSame(
+			self::CURATED_SURFACE,
+			$selector->get_tool_names( Tool_Selector::SCOPE_SITE ),
+			'With the kill switch on, the surface must be the curated abilities and nothing else.'
+		);
+
+		delete_option( Tool_Policy::POLICY_DISABLED_OPTION );
+		wp_unregister_ability( 'wpai-test/declared-reader' );
+
+		$policy = new Tool_Policy();
+
+		foreach ( self::CURATED_SURFACE as $ability_name ) {
+			$policy->exclude_from_surface( $ability_name );
+		}
+
+		$selector = new Tool_Selector();
+
+		$this->assertSame(
+			array(),
+			$selector->get_tool_names( Tool_Selector::SCOPE_SITE ),
+			'An owner who removed every candidate must be left with no tools at all.'
+		);
+		$this->assertSame(
+			Tool_Selector::REASON_SURFACE_EMPTIED,
+			$selector->get_unavailability_reason( Tool_Selector::SCOPE_SITE ),
+			'A surface the owner emptied must not be reported as a site that registers no abilities.'
+		);
+	}
+
+	/**
+	 * Discovery is not a boundary: a third-party result filter cannot put a rejected ability back on the
+	 * surface, widening discovery with an include filter leaves the surface unmoved, and declaration-based
+	 * admission is off until the declaration is public.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_discovery_filters_cannot_widen_the_surface_and_admission_is_gated(): void {
 		$this->require_filtered_discovery();
 		$this->login_as( 'administrator' );
 
@@ -647,16 +600,8 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 			$selector->get_effect_class_rejections(),
 			'Admission must re-check what discovery returned and refuse the smuggled ability itself, rather than leaving it to the later candidate-map check.'
 		);
-	}
 
-	/**
-	 * Discovery is not a boundary: widening it leaves the surface unmoved.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_surface_holds_when_an_include_filter_widens_discovery(): void {
-		$this->require_filtered_discovery();
-		$this->login_as( 'administrator' );
+		wp_unregister_ability( 'wpai-test/smuggled' );
 
 		$this->register_fixture(
 			'wpai-test/include-smuggled',
@@ -701,16 +646,6 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 			$selector->get_effect_class_rejections(),
 			'Admission must re-check what discovery returned and refuse the widened-in ability itself, rather than leaving it to the later candidate-map check.'
 		);
-	}
-
-	/**
-	 * Declaration-based admission is off until the declaration is public.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_admission_is_off_until_the_declaration_is_public(): void {
-		$this->require_filtered_discovery();
-		$this->login_as( 'administrator' );
 
 		$this->register_fixture(
 			'wpai-test/gated-reader',
@@ -748,31 +683,43 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A surface the owner emptied says so rather than blaming the registry.
+	 * The built-in kinds keep their place and capability in the curated floor, a kind registered with the
+	 * proposal store is offered without editing the selector, and turning write proposals off removes the
+	 * update kinds' propose abilities from the tools (R8).
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_unavailability_reason_reports_a_surface_the_owner_emptied(): void {
-		$this->use_curated_surface_only();
+	public function test_proposal_kinds_are_offered_with_their_capabilities_unless_write_gated(): void {
+		$candidates = ( new Tool_Selector() )->get_candidates();
 
-		$policy = new Tool_Policy();
+		$this->assertSame( 'edit_posts', $candidates['ai/propose-drafts'] );
+		$this->assertSame( 'edit_theme_options', $candidates['ai/propose-template'] );
+		$this->assertSame( 'edit_posts', $candidates['ai/propose-post-changes'] );
+		$this->assertSame( 'manage_options', $candidates['ai/propose-site-identity'] );
+		$this->assertSame(
+			array( 'ai/search-content', 'ai/read-content-bodies', 'ai/get-site-info', 'ai/find-admin-screens', 'ai/propose-drafts', 'ai/propose-template', 'ai/propose-post-changes', 'ai/propose-site-identity', 'ai/ask-user' ),
+			array_slice( array_keys( $candidates ), 0, 9 ),
+			'The built-in kinds keep their place in the curated floor.'
+		);
 
-		foreach ( self::CURATED_SURFACE as $ability_name ) {
-			$policy->exclude_from_surface( $ability_name );
-		}
+		$this->login_as( 'administrator' );
+
+		( new Test_Update_Kind() )->add_to_stores();
+		Test_Update_Kind::register_ability();
+
+		$selector   = new Tool_Selector();
+		$candidates = $selector->get_candidates();
+
+		$this->assertArrayHasKey( Test_Update_Kind::ABILITY, $candidates );
+		$this->assertSame( '', $candidates[ Test_Update_Kind::ABILITY ], 'The kind supplies its own capability.' );
+		$this->assertContains( Test_Update_Kind::ABILITY, $selector->get_tool_names( Tool_Selector::SCOPE_SITE ), 'Like the built-in kinds, it is exempt from the effect-class check.' );
+
+		add_filter( 'wpai_workspace_write_proposals_enabled', '__return_false' );
 
 		$selector = new Tool_Selector();
 
-		$this->assertSame(
-			array(),
-			$selector->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'An owner who removed every candidate must be left with no tools at all.'
-		);
-		$this->assertSame(
-			Tool_Selector::REASON_SURFACE_EMPTIED,
-			$selector->get_unavailability_reason( Tool_Selector::SCOPE_SITE ),
-			'A surface the owner emptied must not be reported as a site that registers no abilities.'
-		);
+		$this->assertNotContains( Test_Update_Kind::ABILITY, $selector->get_tool_names( Tool_Selector::SCOPE_SITE ), 'The write gate withholds update kinds.' );
+		$this->assertArrayHasKey( 'ai/propose-drafts', $selector->get_candidates(), 'Kinds that only create stay on.' );
 	}
 
 	/**
@@ -905,61 +852,6 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 			wp_has_ability( $ability_name ),
 			sprintf( 'The fixture ability %s must register before the selector can be asked about it.', $ability_name )
 		);
-	}
-
-	/**
-	 * A kind registered with the proposal store is offered without editing the selector.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_newly_registered_kind_is_offered(): void {
-		$this->login_as( 'administrator' );
-
-		( new Test_Update_Kind() )->add_to_stores();
-		Test_Update_Kind::register_ability();
-
-		$selector   = new Tool_Selector();
-		$candidates = $selector->get_candidates();
-
-		$this->assertArrayHasKey( Test_Update_Kind::ABILITY, $candidates );
-		$this->assertSame( '', $candidates[ Test_Update_Kind::ABILITY ], 'The kind supplies its own capability.' );
-		$this->assertContains( Test_Update_Kind::ABILITY, $selector->get_tool_names( Tool_Selector::SCOPE_SITE ), 'Like the built-in kinds, it is exempt from the effect-class check.' );
-	}
-
-	/**
-	 * The built-in kinds keep their place and capability in the curated floor.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_built_in_kinds_keep_their_capabilities(): void {
-		$candidates = ( new Tool_Selector() )->get_candidates();
-
-		$this->assertSame( 'edit_posts', $candidates['ai/propose-drafts'] );
-		$this->assertSame( 'edit_theme_options', $candidates['ai/propose-template'] );
-		$this->assertSame( 'edit_posts', $candidates['ai/propose-post-changes'] );
-		$this->assertSame( 'manage_options', $candidates['ai/propose-site-identity'] );
-		$this->assertSame(
-			array( 'ai/search-content', 'ai/read-content-bodies', 'ai/get-site-info', 'ai/find-admin-screens', 'ai/propose-drafts', 'ai/propose-template', 'ai/propose-post-changes', 'ai/propose-site-identity', 'ai/ask-user' ),
-			array_slice( array_keys( $candidates ), 0, 9 )
-		);
-	}
-
-	/**
-	 * Turning write proposals off removes the update kinds' propose abilities from the tools (R8).
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_write_gate_off_withholds_update_kinds(): void {
-		$this->login_as( 'administrator' );
-
-		( new Test_Update_Kind() )->add_to_stores();
-		Test_Update_Kind::register_ability();
-		add_filter( 'wpai_workspace_write_proposals_enabled', '__return_false' );
-
-		$selector = new Tool_Selector();
-
-		$this->assertNotContains( Test_Update_Kind::ABILITY, $selector->get_tool_names( Tool_Selector::SCOPE_SITE ) );
-		$this->assertArrayHasKey( 'ai/propose-drafts', $selector->get_candidates(), 'Kinds that only create stay on.' );
 	}
 }
 

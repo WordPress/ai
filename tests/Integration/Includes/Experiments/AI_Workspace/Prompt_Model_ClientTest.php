@@ -36,45 +36,6 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An injected driver that streams answers the round without a buffered request.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_injected_driver_answers_when_it_streams(): void {
-		$client   = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
-		$received = array();
-
-		$result = $client->generate(
-			$this->conversation(),
-			array(),
-			'system',
-			static function ( string $text ) use ( &$received ): void {
-				$received[] = $text;
-			}
-		);
-
-		$this->assertInstanceOf( Message::class, $result );
-		$this->assertSame( 'streamed reply', $result->getParts()[0]->getText() );
-		$this->assertFalse( $client->buffered_was_used );
-		$this->assertSame( array( 'streamed reply' ), $received );
-	}
-
-	/**
-	 * Without a text callback the driver is not consulted.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_injected_driver_is_skipped_without_a_text_callback(): void {
-		$client = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
-
-		$result = $client->generate( $this->conversation(), array(), 'system' );
-
-		$this->assertInstanceOf( Message::class, $result );
-		$this->assertSame( 'buffered reply', $result->getParts()[0]->getText() );
-		$this->assertTrue( $client->buffered_was_used );
-	}
-
-	/**
 	 * Returns a two-turn conversation whose model reply carries a thought part.
 	 *
 	 * @since 1.6.0
@@ -121,110 +82,22 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns thought signatures that count as no signature.
+	 * A round asks for more output tokens than the 4,096 a connector may default to; an injected driver
+	 * that streams answers the round without a buffered request, and without a text callback the driver is
+	 * not consulted; an unsigned thought part is dropped from the replay, since Anthropic rejects unsigned
+	 * thinking blocks, a signed one is replayed unchanged, and a model message left empty is dropped rather
+	 * than sent; and the timeout is raised above core's 30 second default, a longer one a site set is kept,
+	 * and the raise is removed once the round's request is built.
 	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{0: string|null}> The signatures.
-	 */
-	public function data_missing_signatures(): array {
-		return array(
-			'no signature'    => array( null ),
-			'empty signature' => array( '' ),
-		);
-	}
-
-	/**
-	 * Drops an unsigned thought part from the replay, since Anthropic rejects unsigned thinking blocks.
-	 *
-	 * @dataProvider data_missing_signatures
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param string|null $signature The thought part's signature.
-	 */
-	public function test_unsigned_thought_parts_are_not_replayed( ?string $signature ): void {
-		$client = new Fallback_Recording_Model_Client();
-
-		$client->generate( $this->conversation_with_thought( $signature ), array(), 'system' );
-
-		$this->assertCount( 3, $client->sent, 'Every message with content should still be sent.' );
-		$this->assertSame( array(), $this->thought_parts( $client->sent ) );
-		$this->assertSame( 'Here is a series.', $client->sent[1]->getParts()[0]->getText() );
-		$this->assertTrue( $client->sent[1]->getRole()->isModel() );
-	}
-
-	/**
-	 * A signed thought part is replayed with its signature.
+	 * Every step but the last uses stand-in clients and touches no global state. The last runs a real
+	 * buffered round, which adds and removes a filter, so it comes last.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_signed_thought_parts_are_replayed_unchanged(): void {
-		$client = new Fallback_Recording_Model_Client();
-
-		$client->generate( $this->conversation_with_thought( 'signature-123' ), array(), 'system' );
-
-		$thoughts = $this->thought_parts( $client->sent );
-		$this->assertCount( 1, $thoughts );
-		$this->assertSame( 'signature-123', $thoughts[0]->getThoughtSignature() );
-		$this->assertSame( 'Private reasoning.', $thoughts[0]->getText() );
-	}
-
-	/**
-	 * A model message that held only an unsigned thought is dropped rather than sent empty.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_model_message_left_empty_is_dropped(): void {
-		$messages = array(
-			new Message( MessageRoleEnum::user(), array( new MessagePart( 'Hello' ) ) ),
-			new Message( MessageRoleEnum::model(), array( new MessagePart( 'Only thinking.', MessagePartChannelEnum::thought() ) ) ),
-		);
-
-		$kept = Prompt_Model_Client::without_unsigned_thoughts( $messages );
-
-		$this->assertCount( 1, $kept );
-		$this->assertTrue( $kept[0]->getRole()->isUser() );
-	}
-
-	/**
-	 * Returns core timeouts and the timeout a round uses for each.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{0: float, 1: float}> The core timeout and the expected one.
-	 */
-	public function data_request_timeouts(): array {
-		return array(
-			'core default is raised'      => array( 30.0, Prompt_Model_Client::REQUEST_TIMEOUT ),
-			'longer site timeout is kept' => array( 300.0, 300.0 ),
-		);
-	}
-
-	/**
-	 * Raises the timeout above core's 30 second default but keeps a longer one a site set.
-	 *
-	 * @dataProvider data_request_timeouts
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param float $core_timeout The timeout core would use.
-	 * @param float $expected     The timeout the round should use.
-	 */
-	public function test_a_round_only_ever_raises_the_timeout( float $core_timeout, float $expected ): void {
-		$this->assertSame( $expected, Prompt_Model_Client::request_timeout( $core_timeout ) );
-	}
-
-	/**
-	 * A round asks for more output tokens than the 4,096 a connector may default to.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_round_asks_for_enough_output_tokens(): void {
+	public function test_a_round_is_built_streamed_replayed_and_timed_as_intended(): void {
 		$builder = new Recording_Prompt_Builder();
-		$client  = new Builder_Exposing_Model_Client();
 
-		$client->prepare( $builder, array( 'ai/search-content' ), 'system' );
+		( new Builder_Exposing_Model_Client() )->prepare( $builder, array( 'ai/search-content' ), 'system' );
 
 		$this->assertSame(
 			array(
@@ -232,19 +105,72 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 				array( 'using_max_tokens', array( Prompt_Model_Client::MAX_OUTPUT_TOKENS ) ),
 				array( 'using_abilities', array( 'ai/search-content' ) ),
 			),
-			$builder->calls
+			$builder->calls,
+			'A round asks for more output tokens than a connector may default to.'
 		);
-	}
 
-	/**
-	 * The timeout raise is removed once the round's request is built.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_the_raise_does_not_outlive_the_round(): void {
+		$client   = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
+		$received = array();
+
+		$result = $client->generate(
+			$this->conversation(),
+			array(),
+			'system',
+			static function ( string $text ) use ( &$received ): void {
+				$received[] = $text;
+			}
+		);
+
+		$this->assertInstanceOf( Message::class, $result );
+		$this->assertSame( 'streamed reply', $result->getParts()[0]->getText(), 'The streaming driver answers.' );
+		$this->assertFalse( $client->buffered_was_used, 'No buffered request is made when the driver streams.' );
+		$this->assertSame( array( 'streamed reply' ), $received );
+
+		$client = new Fallback_Recording_Model_Client( new Canned_Stream_Driver() );
+		$result = $client->generate( $this->conversation(), array(), 'system' );
+
+		$this->assertInstanceOf( Message::class, $result );
+		$this->assertSame( 'buffered reply', $result->getParts()[0]->getText(), 'Without a text callback the buffered reply is used.' );
+		$this->assertTrue( $client->buffered_was_used, 'Without a text callback the driver is skipped.' );
+
+		foreach ( array( null, '' ) as $signature ) {
+			$client = new Fallback_Recording_Model_Client();
+
+			$client->generate( $this->conversation_with_thought( $signature ), array(), 'system' );
+
+			$label = sprintf( 'Signature %s: ', wp_json_encode( $signature ) );
+
+			$this->assertCount( 3, $client->sent, $label . 'Every message with content should still be sent.' );
+			$this->assertSame( array(), $this->thought_parts( $client->sent ), $label . 'An unsigned thought is not replayed.' );
+			$this->assertSame( 'Here is a series.', $client->sent[1]->getParts()[0]->getText(), $label . 'The model reply text is kept.' );
+			$this->assertTrue( $client->sent[1]->getRole()->isModel(), $label . 'The model reply keeps its role.' );
+		}
+
+		$client = new Fallback_Recording_Model_Client();
+
+		$client->generate( $this->conversation_with_thought( 'signature-123' ), array(), 'system' );
+
+		$thoughts = $this->thought_parts( $client->sent );
+		$this->assertCount( 1, $thoughts, 'A signed thought is replayed.' );
+		$this->assertSame( 'signature-123', $thoughts[0]->getThoughtSignature() );
+		$this->assertSame( 'Private reasoning.', $thoughts[0]->getText() );
+
+		$messages = array(
+			new Message( MessageRoleEnum::user(), array( new MessagePart( 'Hello' ) ) ),
+			new Message( MessageRoleEnum::model(), array( new MessagePart( 'Only thinking.', MessagePartChannelEnum::thought() ) ) ),
+		);
+
+		$kept = Prompt_Model_Client::without_unsigned_thoughts( $messages );
+
+		$this->assertCount( 1, $kept, 'A model message that held only an unsigned thought is dropped.' );
+		$this->assertTrue( $kept[0]->getRole()->isUser() );
+
+		$this->assertSame( Prompt_Model_Client::REQUEST_TIMEOUT, Prompt_Model_Client::request_timeout( 30.0 ), 'The core default is raised.' );
+		$this->assertSame( 300.0, Prompt_Model_Client::request_timeout( 300.0 ), 'A longer site timeout is kept.' );
+
 		( new Prompt_Model_Client() )->generate( $this->conversation(), array(), 'system' );
 
-		$this->assertFalse( has_filter( 'wp_ai_client_default_request_timeout', array( Prompt_Model_Client::class, 'request_timeout' ) ) );
+		$this->assertFalse( has_filter( 'wp_ai_client_default_request_timeout', array( Prompt_Model_Client::class, 'request_timeout' ) ), 'The raise does not outlive the round.' );
 	}
 }
 

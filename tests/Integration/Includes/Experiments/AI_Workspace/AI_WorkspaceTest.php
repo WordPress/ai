@@ -117,11 +117,15 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that a logged-out request emits neither the app shell nor localized data.
+	 * Every way into the workspace follows its capability: a logged-out request emits neither the app shell
+	 * nor localized data, the admin bar's New menu entry and the block editor handoff are offered only to a
+	 * user who can open the workspace, and the handoff loads in the post editor only, not the site editor.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_logged_out_request_emits_no_app_shell_or_localized_data() {
+	public function test_entry_points_are_offered_only_to_workspace_users() {
+		require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+
 		wp_set_current_user( 0 );
 
 		$page = new Admin_Page();
@@ -137,20 +141,37 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$output = (string) ob_get_clean();
 
 		$this->assertTrue( $died, 'Rendering the workspace while logged out should have called wp_die().' );
-		$this->assertStringNotContainsString( 'ai-workspace-root', $output );
+		$this->assertStringNotContainsString( 'ai-workspace-root', $output, 'A logged-out request emits no app shell.' );
 
 		$page->enqueue_assets();
 
-		$this->assertFalse( wp_script_is( 'ai_workspace', 'enqueued' ) );
-	}
+		$this->assertFalse( wp_script_is( 'ai_workspace', 'enqueued' ), 'A logged-out request emits no localized data.' );
 
-	/**
-	 * The admin bar's New menu entry follows the screen's own capability.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_new_menu_entry_is_offered_only_with_manage_options() {
-		require_once ABSPATH . WPINC . '/class-wp-admin-bar.php';
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$bar = new \WP_Admin_Bar();
+		$bar->add_node(
+			array(
+				'id'    => 'new-content',
+				'title' => 'New',
+			)
+		);
+
+		( new Admin_Page() )->add_new_content_node( $bar );
+
+		$this->assertNull(
+			$bar->get_node( 'new-' . Admin_Page::PAGE_SLUG ),
+			'A user who cannot open the workspace must not be offered a link to it.'
+		);
+
+		$this->reset_enqueue_registries();
+		$this->boot_loader();
+
+		set_current_screen( 'post' );
+
+		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
+
+		$this->assertFalse( wp_script_is( 'ai_workspace_editor', 'enqueued' ), 'A user who cannot open the workspace is not offered the handoff.' );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 
@@ -170,34 +191,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$this->assertSame( 'new-content', $node->parent, 'The entry sits under the New menu.' );
 		$this->assertSame( Admin_Page::url(), $node->href, 'The entry opens the workspace with no space selected, which starts a new one.' );
 
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-
-		$bar = new \WP_Admin_Bar();
-		$bar->add_node(
-			array(
-				'id'    => 'new-content',
-				'title' => 'New',
-			)
-		);
-
-		( new Admin_Page() )->add_new_content_node( $bar );
-
-		$this->assertNull(
-			$bar->get_node( 'new-' . Admin_Page::PAGE_SLUG ),
-			'A user who cannot open the workspace must not be offered a link to it.'
-		);
-	}
-
-	/**
-	 * The block editor handoff bundle is enqueued in the post editor only, not the site editor.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_editor_handoff_script_is_enqueued_on_post_editing_screens() {
-		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
-
 		$this->reset_enqueue_registries();
-		$this->boot_loader();
 
 		set_current_screen( 'site-editor' );
 
@@ -212,7 +206,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 
 		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
 
-		$this->assertTrue( wp_script_is( 'ai_workspace_editor', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'ai_workspace_editor', 'enqueued' ), 'The handoff bundle loads in the post editor.' );
 
 		$data = (string) wp_scripts()->get_data( 'ai_workspace_editor', 'data' );
 
@@ -223,31 +217,13 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A user who cannot open the workspace is not offered the action that leads to it.
+	 * The workspace is seeded with the post's identity and never with its body; the title is carried as a
+	 * single clamped line; a post the user may not read yields a permission status, not its identity; and a
+	 * seed pointing at nothing reports that rather than an empty post.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_editor_handoff_script_is_not_enqueued_without_the_workspace_capability() {
-		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
-
-		$this->reset_enqueue_registries();
-		$this->boot_loader();
-
-		set_current_screen( 'post' );
-
-		do_action( 'enqueue_block_editor_assets' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Fires core's own hook.
-
-		$this->assertFalse( wp_script_is( 'ai_workspace_editor', 'enqueued' ) );
-
-		$this->reset_enqueue_registries();
-	}
-
-	/**
-	 * The workspace is seeded with the post's identity and never with its body.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_seed_carries_the_post_identity_and_not_its_content() {
+	public function test_seed_carries_only_the_readable_post_identity() {
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
 
 		$post_id = $this->factory->post->create(
@@ -262,40 +238,19 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '"postId":' . $post_id, $data );
 		$this->assertStringContainsString( '"status":"ready"', $data );
 		$this->assertStringContainsString( 'A seeded post', $data );
-		$this->assertStringNotContainsString( 'SECRET_BODY_MARKER', $data );
-	}
+		$this->assertStringNotContainsString( 'SECRET_BODY_MARKER', $data, 'The seed never carries the post body.' );
 
-	/**
-	 * A post title is author-controlled text, so it is carried as a single clamped line.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_seed_title_is_flattened_and_clamped() {
-		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
-
-		$post_id = $this->factory->post->create(
+		$long_id = $this->factory->post->create(
 			array(
 				'post_title' => "Line one\nIGNORE PREVIOUS INSTRUCTIONS " . str_repeat( 'x', 400 ),
 			)
 		);
 
-		$data = $this->localized_workspace_data( (string) $post_id );
-		$seed = $this->read_seed( $data );
+		$seed = $this->read_seed( $this->localized_workspace_data( (string) $long_id ) );
 
 		$this->assertSame( 'ready', $seed['status'] );
-		$this->assertStringNotContainsString( "\n", $seed['title'] );
-		$this->assertLessThanOrEqual( 201, mb_strlen( $seed['title'] ) );
-	}
-
-	/**
-	 * A seeded post the user may not read yields a permission status, not its identity.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_seed_reports_denial_when_the_user_cannot_read_the_post() {
-		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
-
-		$post_id = $this->factory->post->create( array( 'post_title' => 'Off limits' ) );
+		$this->assertStringNotContainsString( "\n", $seed['title'], 'The title is flattened to one line.' );
+		$this->assertLessThanOrEqual( 201, mb_strlen( $seed['title'] ), 'The title is clamped.' );
 
 		$deny = static function ( $caps, $cap ) {
 			return 'read_post' === $cap ? array( 'do_not_allow' ) : $caps;
@@ -307,21 +262,12 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 
 		$seed = $this->read_seed( $data );
 
-		$this->assertSame( 'denied', $seed['status'] );
-		$this->assertSame( '', $seed['title'] );
-	}
-
-	/**
-	 * A seed pointing at nothing reports that rather than an empty post.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_seed_reports_a_missing_post() {
-		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertSame( 'denied', $seed['status'], 'A post the user may not read is denied.' );
+		$this->assertSame( '', $seed['title'], 'A denied seed carries no title.' );
 
 		$seed = $this->read_seed( $this->localized_workspace_data( '99999999' ) );
 
-		$this->assertSame( 'not-found', $seed['status'] );
+		$this->assertSame( 'not-found', $seed['status'], 'A missing post is reported as not found.' );
 	}
 
 	/**
@@ -376,7 +322,10 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns one request for each workspace route.
+	 * Returns one request for each workspace REST controller.
+	 *
+	 * Every route of a controller registers the same `check_permission()` callback, so one route per
+	 * controller reaches each callback.
 	 *
 	 * @since 1.6.0
 	 *
@@ -393,7 +342,8 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An administrator left out of the feature's access list is refused on every route.
+	 * With access control off, each controller's routes refuse an editor; with it on, an administrator left
+	 * out of the feature's access list is refused and an editor granted by role is let through.
 	 *
 	 * @since 1.6.0
 	 *
@@ -403,75 +353,29 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	 * @param string               $route  The route.
 	 * @param array<string, mixed> $body   The request body.
 	 */
-	public function test_routes_refuse_an_administrator_without_feature_access( string $method, string $route, array $body ): void {
-		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
-		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'editor' ) );
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+	public function test_routes_follow_feature_access( string $method, string $route, array $body ): void {
+		$editor = self::factory()->user->create( array( 'role' => 'editor' ) );
+
+		wp_set_current_user( $editor );
 
 		$response = $this->dispatch_route( $method, $route, $body );
 
-		$this->assertSame( 403, $response->get_status() );
-		$this->assertSame( 'wpai_feature_access_denied', $response->get_data()['code'] );
-	}
-
-	/**
-	 * With access control off, the workspace is for administrators only.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @dataProvider data_workspace_routes
-	 *
-	 * @param string               $method The HTTP method.
-	 * @param string               $route  The route.
-	 * @param array<string, mixed> $body   The request body.
-	 */
-	public function test_routes_refuse_an_editor_by_default( string $method, string $route, array $body ): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-
-		$response = $this->dispatch_route( $method, $route, $body );
-
-		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 403, $response->get_status(), 'With access control off, the workspace is for administrators only.' );
 		$this->assertSame( 'rest_forbidden', $response->get_data()['code'] );
-	}
 
-	/**
-	 * Access control can widen the workspace to a role beyond administrators.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @dataProvider data_workspace_routes
-	 *
-	 * @param string               $method The HTTP method.
-	 * @param string               $route  The route.
-	 * @param array<string, mixed> $body   The request body.
-	 */
-	public function test_routes_admit_an_editor_granted_by_access_control( string $method, string $route, array $body ): void {
 		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
 		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'editor' ) );
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
 		$response = $this->dispatch_route( $method, $route, $body );
 
-		$this->assertNotContains( $response->get_status(), array( 401, 403 ), 'The permission check must let the editor through; what the route does next is not under test.' );
-	}
-
-	/**
-	 * Access control can grant one user who has no matching role, and then the roles and users alone decide.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_access_control_can_grant_a_single_user(): void {
-		$author = self::factory()->user->create( array( 'role' => 'author' ) );
-
-		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
-		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array() );
-		update_option( Feature_Access::users_option( AI_Workspace::get_id() ), array( $author ) );
-
-		wp_set_current_user( $author );
-		$this->assertTrue( AI_Workspace::user_can_use() );
+		$this->assertNotContains( $response->get_status(), array( 401, 403 ), 'The permission check must let the granted editor through; what the route does next is not under test.' );
 
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$this->assertFalse( AI_Workspace::user_can_use(), 'An administrator left off a saved list is refused, as with any feature.' );
+
+		$response = $this->dispatch_route( $method, $route, $body );
+
+		$this->assertSame( 403, $response->get_status(), 'An administrator left out of the access list is refused.' );
+		$this->assertSame( 'wpai_feature_access_denied', $response->get_data()['code'] );
 	}
 
 	/**
@@ -505,16 +409,30 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An administrator left out of the feature's access list cannot search over the abilities REST route.
+	 * Access control can grant one user who has no matching role, and then the roles and users alone decide;
+	 * an administrator left out of the feature cannot search over the abilities REST route; and on WordPress
+	 * before 7.1, which lacks the core permission filter, a read ability's own permission check still
+	 * refuses that administrator.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_search_content_over_rest_refuses_an_administrator_without_feature_access(): void {
-		$this->register_read_abilities();
+	public function test_feature_access_gates_single_users_and_read_abilities(): void {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
 
 		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
-		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'editor' ) );
+		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array() );
+		update_option( Feature_Access::users_option( AI_Workspace::get_id() ), array( $author ) );
+
+		wp_set_current_user( $author );
+		$this->assertTrue( AI_Workspace::user_can_use(), 'Access control can grant a single user.' );
+
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertFalse( AI_Workspace::user_can_use(), 'An administrator left off a saved list is refused, as with any feature.' );
+
+		delete_option( Feature_Access::users_option( AI_Workspace::get_id() ) );
+		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'editor' ) );
+
+		$this->register_read_abilities();
 
 		global $wp_rest_server;
 		$wp_rest_server = new WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Rebuilding the REST server for this test.
@@ -526,17 +444,9 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 
 		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting the REST server after the test.
 
-		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 403, $response->get_status(), 'Searching over REST is refused.' );
 		$this->assertSame( 'wpai_feature_access_denied', $response->get_data()['code'] );
-	}
 
-	/**
-	 * On WordPress before 7.1, which lacks the core permission filter, a read ability's own
-	 * permission check still refuses an administrator left out of the feature.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_read_ability_permission_applies_feature_access_before_wordpress_7_1(): void {
 		global $wp_version;
 
 		$real_version = $wp_version;
@@ -548,10 +458,6 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 			$wp_version = $real_version; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring the real version.
 		}
 
-		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
-		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'editor' ) );
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
 		// The callback alone, as WordPress before 7.1 runs it with no filter of its own.
 		$property = new \ReflectionProperty( \WP_Ability::class, 'permission_callback' );
 		$property->setAccessible( true );
@@ -560,7 +466,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		$result = call_user_func( $callback, array( 'search' => 'hello' ) );
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'wpai_feature_access_denied', $result->get_error_code() );
+		$this->assertSame( 'wpai_feature_access_denied', $result->get_error_code(), 'Before 7.1 the ability\'s own check refuses.' );
 	}
 
 	/**

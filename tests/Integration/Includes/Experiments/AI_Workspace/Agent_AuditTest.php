@@ -129,7 +129,7 @@ class Agent_AuditTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An event writes one agent row and fires the hook once with its operation, status, context and error.
+	 * An event writes one agent row and fires the hook with its operation, status, context and error; with logging off only the hook fires.
 	 *
 	 * @since 1.6.0
 	 */
@@ -165,17 +165,9 @@ class Agent_AuditTest extends WP_UnitTestCase {
 		$this->assertSame( '12', (string) $rows[0]['duration_ms'] );
 		$this->assertSame( 'It broke.', $rows[0]['error_message'] );
 		$this->assertSame( $context, json_decode( (string) $rows[0]['context'], true ) );
-	}
 
-	/**
-	 * With the AI Request Logging experiment off, the hook still fires and nothing is written.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_the_hook_fires_with_logging_off(): void {
-		$this->boot_logging();
+		// With the AI Request Logging experiment off, the hook still fires and nothing is written.
 		$this->set_shared_manager( null );
-		$calls = $this->capture();
 
 		Agent_Audit::record(
 			array(
@@ -185,8 +177,8 @@ class Agent_AuditTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertCount( 1, $calls );
-		$this->assertSame( '', $calls[0][3], 'An event without an error passes an empty string.' );
-		$this->assertSame( array(), $this->rows() );
+		$this->assertCount( 2, $calls, 'The hook fires with logging off.' );
+		$this->assertSame( '', $calls[1][3], 'An event without an error passes an empty string.' );
+		$this->assertCount( 1, $this->rows(), 'Nothing is written with logging off.' );
 	}
 }
