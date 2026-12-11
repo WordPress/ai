@@ -155,6 +155,12 @@ final class Models_Controller {
 	 */
 	private function build_requirements( string $capability ): ModelRequirements {
 		switch ( $capability ) {
+			case 'embedding_generation':
+				return new ModelRequirements(
+					array( CapabilityEnum::embeddingGeneration() ),
+					array()
+				);
+
 			case 'text_generation':
 				return new ModelRequirements(
 					array( CapabilityEnum::textGeneration() ),
