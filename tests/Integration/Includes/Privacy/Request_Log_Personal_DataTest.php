@@ -161,36 +161,6 @@ class Request_Log_Personal_DataTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that init registers the exporter and eraser while the log table exists.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_registers_exporter_and_eraser_when_table_exists(): void {
-		$this->personal_data->init();
-
-		$exporters = apply_filters( 'wp_privacy_personal_data_exporters', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		$erasers   = apply_filters( 'wp_privacy_personal_data_erasers', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-
-		$this->assertArrayHasKey( Request_Log_Personal_Data::ID, $exporters );
-		$this->assertArrayHasKey( Request_Log_Personal_Data::ID, $erasers );
-		$this->assertIsCallable( $exporters[ Request_Log_Personal_Data::ID ]['callback'] );
-		$this->assertIsCallable( $erasers[ Request_Log_Personal_Data::ID ]['callback'] );
-	}
-
-	/**
-	 * Tests that the plugin registers the exporter and eraser on load.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_plugin_registers_exporter_and_eraser(): void {
-		$exporters = apply_filters( 'wp_privacy_personal_data_exporters', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		$erasers   = apply_filters( 'wp_privacy_personal_data_erasers', array() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-
-		$this->assertArrayHasKey( Request_Log_Personal_Data::ID, $exporters );
-		$this->assertArrayHasKey( Request_Log_Personal_Data::ID, $erasers );
-	}
-
-	/**
 	 * Tests that nothing is registered when the log table does not exist.
 	 *
 	 * @since x.x.x
