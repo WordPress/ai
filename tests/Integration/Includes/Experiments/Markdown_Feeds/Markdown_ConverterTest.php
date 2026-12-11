@@ -73,6 +73,47 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests how relative links treat the base URL's query and fragment: the base query is kept only for
+	 * fragment-only links, and the base fragment is never kept.
+	 *
+	 * @dataProvider data_relative_urls_resolve_base_query_and_fragment
+	 *
+	 * @param string $base_url Base URL.
+	 * @param string $href     Link URL.
+	 * @param string $expected Expected Markdown link.
+	 */
+	public function test_relative_urls_resolve_base_query_and_fragment( string $base_url, string $href, string $expected ): void {
+		$markdown = $this->converter->convert(
+			'<p><a href="' . $href . '">Link</a></p>',
+			$base_url
+		);
+
+		$this->assertStringContainsString( $expected, $markdown );
+	}
+
+	/**
+	 * Data provider for test_relative_urls_resolve_base_query_and_fragment().
+	 *
+	 * @return array<string, array{string, string, string}>
+	 */
+	public function data_relative_urls_resolve_base_query_and_fragment(): array {
+		return array(
+			'root path'                => array( 'https://example.com/?p=5', '/', '[Link](https://example.com/)' ),
+			'absolute path'            => array( 'https://example.com/?p=5', '/about/', '[Link](https://example.com/about/)' ),
+			'relative path'            => array( 'https://example.com/?p=5', 'about/', '[Link](https://example.com/about/)' ),
+			'relative path, deep base' => array( 'https://example.com/blog/post/?x=1', 'other/', '[Link](https://example.com/blog/post/other/)' ),
+			'query only'               => array( 'https://example.com/?p=5', '?page_id=7', '[Link](https://example.com/?page_id=7)' ),
+			'path with query'          => array( 'https://example.com/?p=5', '/?page_id=7', '[Link](https://example.com/?page_id=7)' ),
+			'fragment only'            => array( 'https://example.com/?p=5', '#section', '[Link](https://example.com/?p=5#section)' ),
+			'path, base fragment'      => array( 'https://example.com/post/#comment-3', '/about/', '[Link](https://example.com/about/)' ),
+			'query, base fragment'     => array( 'https://example.com/post/#comment-3', '?x=1', '[Link](https://example.com/post/?x=1)' ),
+			'fragment, base fragment'  => array( 'https://example.com/post/#comment-3', '#reply', '[Link](https://example.com/post/#reply)' ),
+			'fragment, base both'      => array( 'https://example.com/?p=5#c', '#reply', '[Link](https://example.com/?p=5#reply)' ),
+			'query, base both'         => array( 'https://example.com/?p=5#c', '?x=1', '[Link](https://example.com/?x=1)' ),
+		);
+	}
+
+	/**
 	 * Tests that list items each land on their own line.
 	 */
 	public function test_converts_unordered_lists(): void {
