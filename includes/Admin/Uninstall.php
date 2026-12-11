@@ -275,8 +275,6 @@ final class Uninstall {
 	 * @since 1.3.0
 	 */
 	private static function delete_meta(): void {
-		global $wpdb;
-
 		// User meta: connector approval notice dismissal flag, and the Get
 		// started guide's hidden flag, which is kept under this site's own key.
 		$user_meta_keys = array(
@@ -285,17 +283,7 @@ final class Uninstall {
 		);
 
 		foreach ( $user_meta_keys as $user_meta_key ) {
-			$user_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->prepare(
-					"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s",
-					$user_meta_key
-				)
-			);
-
-			/** @var list<string> $user_ids */
-			foreach ( $user_ids as $user_id ) {
-				delete_user_meta( (int) $user_id, $user_meta_key );
-			}
+			delete_metadata( 'user', 0, $user_meta_key, '', true );
 		}
 
 		// Post meta: the C2PA Monitor scan record and the sort helper key it

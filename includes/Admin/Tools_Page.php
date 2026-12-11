@@ -46,6 +46,8 @@ final class Tools_Page {
 	 * @param callable $callback    Renders the submenu page.
 	 * @param string   $capability  The capability required to access the tool.
 	 * @return string|false The page hook, or false if the user cannot access the page.
+	 *
+	 * @phpstan-param non-falsy-string $slug
 	 */
 	public static function add_page( string $slug, string $label, string $description, callable $callback, string $capability = 'manage_options' ) {
 		// phpcs:ignore WordPress.WP.Capabilities.Undetermined -- The caller supplies the capability for this submenu.

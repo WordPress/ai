@@ -40,10 +40,12 @@ parameters:
 				- node_modules (?)
 
 		ignoreErrors:
-			# WordPress 7.2 additions
+			# wordpress-stubs types $post_id as positive-int, but core's delete_metadata()
+			# absint()s the ID and returns false for 0, and the REST permission callbacks
+			# already reject ID 0, so narrowing every caller would only add dead guards.
 			-
-				message: '#Function wp_update_entity_fields not found\.#'
-				identifier: function.notFound
-			-
-				message: '#Function wp_get_registered_entity_fields not found\.#'
-				identifier: function.notFound
+				message: '#^Parameter \#1 \$post_id of function delete_post_meta expects int<1, max>, int given\.$#'
+				identifier: argument.type
+				path: includes/Experiments/Text_To_Speech/Job_Manager.php
+				count: 3
+
