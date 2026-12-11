@@ -152,14 +152,14 @@ class Abstract_AbilityTest extends WP_UnitTestCase {
 	/**
 	 * Test experiment instance.
 	 *
-	 * @var Test_Ability_Experiment
+	 * @var \WordPress\AI\Tests\Integration\Includes\Abstracts\Test_Ability_Experiment
 	 */
 	private Test_Ability_Experiment $experiment;
 
 	/**
 	 * Test ability instance.
 	 *
-	 * @var Test_Ability
+	 * @var \WordPress\AI\Tests\Integration\Includes\Abstracts\Test_Ability
 	 */
 	private Test_Ability $ability;
 
@@ -200,8 +200,8 @@ class Abstract_AbilityTest extends WP_UnitTestCase {
 			)
 		);
 
-		$reflection       = new \ReflectionClass( $this->ability );
-		$file_name        = $reflection->getFileName();
+		$reflection        = new \ReflectionClass( $this->ability );
+		$file_name         = $reflection->getFileName();
 		$this->feature_dir = dirname( $file_name );
 	}
 
@@ -212,9 +212,11 @@ class Abstract_AbilityTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		foreach ( $this->temp_files as $file ) {
-			if ( file_exists( $file ) ) {
-				wp_delete_file( $file );
+			if ( ! file_exists( $file ) ) {
+				continue;
 			}
+
+			wp_delete_file( $file );
 		}
 		$this->temp_files = array();
 
@@ -224,11 +226,23 @@ class Abstract_AbilityTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that meta passed through the registration args is merged into the class meta.
+	 * Test that the constructor stores the label and description, and merges meta from the registration args.
 	 *
-	 * Lets `wp_register_ability_args` filters adjust meta on class-based abilities.
+	 * Merging meta lets `wp_register_ability_args` filters adjust meta on class-based abilities.
+	 *
+	 * @since 0.1.0
 	 */
-	public function test_constructor_merges_meta_from_args() {
+	public function test_constructor_sets_label_description_and_meta() {
+		$this->assertSame( 'Test Ability Experiment', $this->ability->get_label(), 'Label should be stored in ability' );
+
+		// Use reflection to test the protected description getter.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'get_description' );
+		$method->setAccessible( true );
+
+		$this->assertEquals( $this->experiment->get_description(), $method->invoke( $this->ability ), 'Description should match experiment description' );
+		$this->assertEquals( 'A test experiment for ability testing', $method->invoke( $this->ability ), 'Description should be correct' );
+
 		$ability = new Test_Ability(
 			'test-ability',
 			array(
@@ -255,64 +269,11 @@ class Abstract_AbilityTest extends WP_UnitTestCase {
 		$this->temp_files[] = $path;
 		$result             = @file_put_contents( $path, $content );
 
-		if ( false === $result ) {
-			$this->fail( sprintf( 'Failed to create system instruction file at path: %s', $path ) );
+		if ( false !== $result ) {
+			return;
 		}
-	}
 
-	/**
-	 * Test that constructor properly sets up the ability.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_constructor_sets_up_ability() {
-		$this->assertSame( $this->experiment->get_label(), $this->ability->get_label(), 'Label should be stored in ability' );
-		$this->assertSame( 'Test Ability Experiment', $this->ability->get_label(), 'Label should be stored in ability' );
-	}
-
-	/**
-	 * Test that constructor calls parent constructor with correct properties.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_constructor_calls_parent_with_properties() {
-		// Verify the ability was registered with WordPress Abilities API.
-		// We can't directly test parent::__construct, but we can verify the ability exists.
-		$this->assertInstanceOf( Abstract_Ability::class, $this->ability, 'Ability should be instance of Abstract_Ability' );
-	}
-
-	/**
-	 * Test that label() delegates to experiment's get_label().
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_label_delegates_to_experiment() {
-		// Use reflection to test protected method.
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'get_label' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability );
-
-		$this->assertEquals( $this->experiment->get_label(), $result, 'Label should match experiment label' );
-		$this->assertEquals( 'Test Ability Experiment', $result, 'Label should be correct' );
-	}
-
-	/**
-	 * Test that description() delegates to experiment's get_description().
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_description_delegates_to_experiment() {
-		// Use reflection to test protected method.
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'get_description' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability );
-
-		$this->assertEquals( $this->experiment->get_description(), $result, 'Description should match experiment description' );
-		$this->assertEquals( 'A test experiment for ability testing', $result, 'Description should be correct' );
+		$this->fail( sprintf( 'Failed to create system instruction file at path: %s', $path ) );
 	}
 
 	/**
@@ -329,24 +290,37 @@ class Abstract_AbilityTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that get_system_instruction() returns empty string when no system instruction file exists.
+	 * Test that get_system_instruction() returns an empty string without a file, and that the
+	 * wpai_system_instruction filter receives the ability name and can modify the instruction.
 	 *
-	 * @since 0.1.0
+	 * @since 0.7.0
 	 */
-	public function test_get_system_instruction_returns_empty_when_no_file() {
-		$system_instruction = $this->ability->get_system_instruction();
+	public function test_get_system_instruction_default_and_filter() {
+		$this->assertSame( '', $this->ability->get_system_instruction(), 'System instruction should be empty when no file exists' );
 
-		// Test ability doesn't have a system instruction file, so should return empty string.
-		$this->assertIsString( $system_instruction, 'System instruction should be a string' );
-		$this->assertEquals( '', $system_instruction, 'System instruction should be empty when no file exists' );
+		$filter_callback = static function ( $instruction, $name ) {
+			return sprintf( '%sability:%s Appended by filter.', $instruction, $name );
+		};
+
+		add_filter( 'wpai_system_instruction', $filter_callback, 10, 2 );
+
+		$result = $this->ability->get_system_instruction();
+
+		remove_filter( 'wpai_system_instruction', $filter_callback, 10 );
+
+		$this->assertSame( 'ability:test-ability Appended by filter.', $result, 'Filter output should encode the ability name and modify the instruction' );
 	}
 
 	/**
-	 * Test that get_system_instruction() accepts optional data parameter and exposes it to the file.
+	 * Test that get_system_instruction() loads a file, with or without data, on every call.
+	 *
+	 * Regression: the implementation used to use require_once for explicit filenames, which returns
+	 * true (not the file's return value) on subsequent calls, causing the method to silently return
+	 * an empty string.
 	 *
 	 * @since 0.1.0
 	 */
-	public function test_get_system_instruction_with_data_parameter() {
+	public function test_get_system_instruction_from_file() {
 		$this->create_system_instruction_file(
 			'test-system-instruction.php',
 			<<<'PHP'
@@ -376,18 +350,10 @@ PHP
 
 		$system_instruction = $this->ability->get_system_instruction( 'test-system-instruction.php', $data );
 
-		$this->assertIsString( $system_instruction, 'System instruction should be a string' );
 		$this->assertStringContainsString( 'short length', $system_instruction, 'System instruction should contain processed length value' );
 		$this->assertStringContainsString( 'professional', $system_instruction, 'System instruction should contain tone value' );
 		$this->assertStringContainsString( '100', $system_instruction, 'System instruction should contain max_words value' );
-	}
 
-	/**
-	 * Test that get_system_instruction() works without data parameter (backward compatibility).
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_get_system_instruction_without_data_parameter() {
 		$this->create_system_instruction_file(
 			'test-system-instruction-simple.php',
 			<<<'PHP'
@@ -399,217 +365,99 @@ INSTRUCTION;
 PHP
 		);
 
-		$system_instruction = $this->ability->get_system_instruction( 'test-system-instruction-simple.php' );
+		$first_result = $this->ability->get_system_instruction( 'test-system-instruction-simple.php' );
 
-		$this->assertIsString( $system_instruction, 'System instruction should be a string' );
-		$this->assertStringContainsString( 'test assistant', $system_instruction, 'System instruction should contain expected content' );
+		$this->assertStringContainsString( 'test assistant', $first_result, 'System instruction should load without data' );
+		$this->assertSame( $first_result, $this->ability->get_system_instruction( 'test-system-instruction-simple.php' ), 'Consecutive calls should return the same instruction' );
+		$this->assertSame( $first_result, $this->ability->get_system_instruction( 'test-system-instruction-simple.php', array() ), 'An empty data array should load the same instruction' );
 	}
 
 	/**
-	 * Regression test: get_system_instruction() must return the instruction on every call with the same file.
+	 * Test that the ensure_*_generation_supported() helpers return a WP_Error when unsupported,
+	 * and the builder when supported.
 	 *
-	 * Previously, the implementation used require_once for explicit filenames, which returns true
-	 * (not the file's return value) on subsequent calls, causing the method to silently return an
-	 * empty string. This test ensures that consecutive calls always return the correct string.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_get_system_instruction_returns_instruction_on_consecutive_calls() {
-		$this->create_system_instruction_file(
-			'test-system-instruction-consecutive.php',
-			<<<'PHP'
-<?php
-// phpcs:ignore Squiz.PHP.Heredoc.NotAllowed
-return <<<INSTRUCTION
-You are a test assistant for consecutive calls.
-INSTRUCTION;
-PHP
-		);
-
-		$first_result  = $this->ability->get_system_instruction( 'test-system-instruction-consecutive.php' );
-		$second_result = $this->ability->get_system_instruction( 'test-system-instruction-consecutive.php' );
-
-		$this->assertNotEmpty( $first_result, 'First call should return the instruction' );
-		$this->assertNotEmpty( $second_result, 'Second call should also return the instruction' );
-		$this->assertSame( $first_result, $second_result, 'Both calls should return the same instruction' );
-	}
-
-	/**
-	 * Test that get_system_instruction() with empty data array works correctly.
-	 *
-	 * @since 0.1.0
-	 */
-	public function test_get_system_instruction_with_empty_data_array() {
-		$this->create_system_instruction_file(
-			'test-system-instruction-empty.php',
-			<<<'PHP'
-<?php
-// phpcs:ignore Squiz.PHP.Heredoc.NotAllowed
-return <<<INSTRUCTION
-You are a test assistant.
-INSTRUCTION;
-PHP
-		);
-
-		$system_instruction = $this->ability->get_system_instruction( 'test-system-instruction-empty.php', array() );
-
-		$this->assertIsString( $system_instruction, 'System instruction should be a string' );
-		$this->assertStringContainsString( 'test assistant', $system_instruction, 'System instruction should contain expected content' );
-	}
-
-	/**
-	 * Test that wpai_system_instruction filter modifies system instructions.
+	 * The stub builder reports the opposite support for the other capability, so a helper that
+	 * checks the wrong capability fails both assertions.
 	 *
 	 * @since 0.7.0
-	 */
-	public function test_system_instruction_filter() {
-		$experiment = new Test_Ability_Experiment();
-		$ability    = new Test_Ability(
-			'test-ability',
-			array(
-				'label'       => $experiment->get_label(),
-				'description' => $experiment->get_description(),
-			)
-		);
-
-		$filter_callback = function ( $instruction, $name, $data ) {
-			return $instruction . ' Appended by filter.';
-		};
-
-		add_filter( 'wpai_system_instruction', $filter_callback, 10, 3 );
-
-		$result = $ability->get_system_instruction();
-
-		remove_filter( 'wpai_system_instruction', $filter_callback, 10 );
-
-		$this->assertStringContainsString( 'Appended by filter.', $result, 'System instruction filter should modify the instruction' );
-	}
-
-	/**
-	 * Test that wpai_system_instruction filter receives the correct ability name.
 	 *
-	 * @since 0.7.0
-	 */
-	public function test_system_instruction_filter_receives_ability_name() {
-		$experiment = new Test_Ability_Experiment();
-		$ability    = new Test_Ability(
-			'test-ability',
-			array(
-				'label'       => $experiment->get_label(),
-				'description' => $experiment->get_description(),
-			)
-		);
-
-		$filter_callback = static function ( $instruction, $name ) {
-			return sprintf( 'ability:%s', $name );
-		};
-
-		add_filter( 'wpai_system_instruction', $filter_callback, 10, 2 );
-
-		$result = $ability->get_system_instruction();
-
-		remove_filter( 'wpai_system_instruction', $filter_callback, 10 );
-
-		$this->assertSame( 'ability:test-ability', $result, 'Filter output should encode the ability name' );
-	}
-
-	/**
-	 * Test that ensure_text_generation_supported() returns WP_Error when text generation is not supported.
+	 * @dataProvider data_ensure_generation_supported
 	 *
-	 * @since 0.7.0
+	 * @param string $method_name The protected helper to call.
+	 * @param bool   $is_text     Whether the helper checks text (true) or image (false) support.
 	 */
-	public function test_ensure_text_generation_supported_returns_wp_error_when_unsupported(): void {
+	public function test_ensure_generation_supported( string $method_name, bool $is_text ): void {
 		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'ensure_text_generation_supported' );
+		$method     = $reflection->getMethod( $method_name );
 		$method->setAccessible( true );
 
-		$prompt_builder = new class() {
-			/**
-			 * @return false
-			 */
-			public function is_supported_for_text_generation(): bool {
-				return false;
-			}
+		$make_builder = static function ( bool $text_supported, bool $image_supported ) {
+			return new class( $text_supported, $image_supported ) {
+				/**
+				 * Whether text generation is supported.
+				 *
+				 * @var bool
+				 */
+				private bool $text_supported;
+
+				/**
+				 * Whether image generation is supported.
+				 *
+				 * @var bool
+				 */
+				private bool $image_supported;
+
+				/**
+				 * Constructor.
+				 *
+				 * @param bool $text_supported  Whether text generation is supported.
+				 * @param bool $image_supported Whether image generation is supported.
+				 */
+				public function __construct( bool $text_supported, bool $image_supported ) {
+					$this->text_supported  = $text_supported;
+					$this->image_supported = $image_supported;
+				}
+
+				/**
+				 * @return bool
+				 */
+				public function is_supported_for_text_generation(): bool {
+					return $this->text_supported;
+				}
+
+				/**
+				 * @return bool
+				 */
+				public function is_supported_for_image_generation(): bool {
+					return $this->image_supported;
+				}
+			};
 		};
 
-		$result = $method->invoke( $this->ability, $prompt_builder, 'Text capability missing.' );
+		// The checked capability is unsupported; the other one is supported.
+		$result = $method->invoke( $this->ability, $make_builder( ! $is_text, $is_text ), 'Capability missing.' );
 
 		$this->assertInstanceOf( WP_Error::class, $result, 'Should return WP_Error when unsupported' );
 		$this->assertSame( 'unsupported_model', $result->get_error_code(), 'Error code should be unsupported_model' );
-		$this->assertSame( 'Text capability missing.', $result->get_error_message(), 'Message should be passed through' );
+		$this->assertSame( 'Capability missing.', $result->get_error_message(), 'Message should be passed through' );
+
+		// The checked capability is supported; the other one is unsupported.
+		$prompt_builder = $make_builder( $is_text, ! $is_text );
+
+		$this->assertSame( $prompt_builder, $method->invoke( $this->ability, $prompt_builder, 'unused' ), 'Should return the same builder instance when supported' );
 	}
 
 	/**
-	 * Test that ensure_text_generation_supported() returns the builder when text generation is supported.
+	 * Data provider for test_ensure_generation_supported().
 	 *
-	 * @since 0.7.0
-	 */
-	public function test_ensure_text_generation_supported_returns_builder_when_supported(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'ensure_text_generation_supported' );
-		$method->setAccessible( true );
-
-		$prompt_builder = new class() {
-			/**
-			 * @return true
-			 */
-			public function is_supported_for_text_generation(): bool {
-				return true;
-			}
-		};
-
-		$result = $method->invoke( $this->ability, $prompt_builder, 'unused' );
-
-		$this->assertSame( $prompt_builder, $result, 'Should return the same builder instance when supported' );
-	}
-
-	/**
-	 * Test that ensure_image_generation_supported() returns WP_Error when image generation is not supported.
+	 * @since 1.6.0
 	 *
-	 * @since 0.7.0
+	 * @return array<string, array{string, bool}> Test cases.
 	 */
-	public function test_ensure_image_generation_supported_returns_wp_error_when_unsupported(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'ensure_image_generation_supported' );
-		$method->setAccessible( true );
-
-		$prompt_builder = new class() {
-			/**
-			 * @return false
-			 */
-			public function is_supported_for_image_generation(): bool {
-				return false;
-			}
-		};
-
-		$result = $method->invoke( $this->ability, $prompt_builder, 'Image capability missing.' );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Should return WP_Error when unsupported' );
-		$this->assertSame( 'unsupported_model', $result->get_error_code(), 'Error code should be unsupported_model' );
-		$this->assertSame( 'Image capability missing.', $result->get_error_message(), 'Message should be passed through' );
-	}
-
-	/**
-	 * Test that ensure_image_generation_supported() returns the builder when image generation is supported.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_ensure_image_generation_supported_returns_builder_when_supported(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'ensure_image_generation_supported' );
-		$method->setAccessible( true );
-
-		$prompt_builder = new class() {
-			/**
-			 * @return true
-			 */
-			public function is_supported_for_image_generation(): bool {
-				return true;
-			}
-		};
-
-		$result = $method->invoke( $this->ability, $prompt_builder, 'unused' );
-
-		$this->assertSame( $prompt_builder, $result, 'Should return the same builder instance when supported' );
+	public function data_ensure_generation_supported(): array {
+		return array(
+			'text generation'  => array( 'ensure_text_generation_supported', true ),
+			'image generation' => array( 'ensure_image_generation_supported', false ),
+		);
 	}
 }
