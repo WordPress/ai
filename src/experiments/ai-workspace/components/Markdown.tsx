@@ -6,7 +6,7 @@
  * WordPress dependencies
  */
 import { speak } from '@wordpress/a11y';
-import { Button } from '@wordpress/components';
+import { Button, ExternalLink } from '@wordpress/components';
 import { useInstanceId } from '@wordpress/compose';
 import { memo, useEffect, useMemo, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -175,9 +175,9 @@ function Link( { node }: { node: Extract< InlineNode, { type: 'link' } > } ) {
 
 	return (
 		<>
-			<a href={ node.destination } rel="noreferrer noopener">
+			<ExternalLink href={ node.destination }>
 				{ '' === node.label ? node.destination : node.label }
-			</a>{ ' ' }
+			</ExternalLink>{ ' ' }
 			<span className="ai-workspace__destination">
 				{ sprintf(
 					/* translators: %s: link address. */
