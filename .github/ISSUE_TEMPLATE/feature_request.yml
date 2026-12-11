@@ -48,9 +48,9 @@ body:
       label: AI tools used
       description: Optional. Which tool(s) and model(s) were used, and what they were used for.
       placeholder: |
-        Tool(s): ...
-        Model(s): ...
-        Used for: ...
+        Tool(s): ChatGPT
+        Model(s): GPT-5.1
+        Used for: Turning my rough notes into the proposed solution above; the idea and the problem it solves are my own.
     validations:
       required: false
 
