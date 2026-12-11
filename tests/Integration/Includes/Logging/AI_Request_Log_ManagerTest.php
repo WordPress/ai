@@ -136,7 +136,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that previews can be omitted while preserving request errors and metrics.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_log_can_omit_request_and_response_content(): void {
 		add_filter( 'wpai_request_log_include_content', '__return_false' );

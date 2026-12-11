@@ -77,8 +77,17 @@ export default function GenerateFeaturedImage(): React.JSX.Element | null {
 			const generatedImageData = await generateImage( content, {
 				onProgress: setProgress,
 			} );
+			// Account for templates and template parts keeping their numeric ID in `wp_id`.
+			const currentPost = select( editorStore ).getCurrentPost() as {
+				id?: number | string;
+				wp_id?: number;
+			};
 			const importedImage = await uploadImage( generatedImageData, {
 				onProgress: setProgress,
+				postId:
+					typeof currentPost?.id === 'number'
+						? currentPost.id
+						: currentPost?.wp_id,
 			} );
 			editPost( {
 				featured_media: importedImage.id,

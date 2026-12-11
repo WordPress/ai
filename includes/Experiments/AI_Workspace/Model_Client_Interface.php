@@ -15,14 +15,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Performs one model round for a workspace turn.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 interface Model_Client_Interface {
 
 	/**
 	 * Reports whether a text generation model is reachable.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when text generation can run.
 	 */
@@ -31,7 +31,7 @@ interface Model_Client_Interface {
 	/**
 	 * Reports whether a function-calling capable model is reachable.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the model can be offered tools.
 	 */
@@ -40,7 +40,7 @@ interface Model_Client_Interface {
 	/**
 	 * Runs one model round.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation so far.
 	 * @param list<string>                                   $ability_names      Abilities to declare as tools.

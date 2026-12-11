@@ -456,7 +456,7 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tests that agent rows can be filtered by type and by the `denied` status.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_get_logs_filters_agent_rows_by_type_and_denied_status(): void {
 		$admin_id = $this->factory()->user->create( array( 'role' => 'administrator' ) );

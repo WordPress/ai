@@ -21,14 +21,14 @@ defined( 'ABSPATH' ) || exit;
  * A chat is a `wpai_chat` post readable only by its author. Trash is never used:
  * `wp_scheduled_delete` empties it and untrashing restores to `draft`.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Conversation_Store {
 
 	/**
 	 * The post type chats are stored as.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -37,7 +37,7 @@ final class Conversation_Store {
 	/**
 	 * The post status of a chat that is in the default list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -46,7 +46,7 @@ final class Conversation_Store {
 	/**
 	 * The post status of an archived chat.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -55,7 +55,7 @@ final class Conversation_Store {
 	/**
 	 * Post meta key holding the model messages.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -64,7 +64,7 @@ final class Conversation_Store {
 	/**
 	 * Post meta key holding the entry records, one per turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -73,7 +73,7 @@ final class Conversation_Store {
 	/**
 	 * Post meta key holding the rest of the conversation's state, such as its scope.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -82,7 +82,7 @@ final class Conversation_Store {
 	/**
 	 * Length, in characters, of the name a chat is given from its first message.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -91,7 +91,7 @@ final class Conversation_Store {
 	/**
 	 * Longest name a chat may be given, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -100,7 +100,7 @@ final class Conversation_Store {
 	/**
 	 * Transient name prefix for cancellation markers.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -109,7 +109,7 @@ final class Conversation_Store {
 	/**
 	 * How long a cancellation marker survives, in seconds.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -118,7 +118,7 @@ final class Conversation_Store {
 	/**
 	 * Conversation key set while one follow-up turn is owed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -127,7 +127,7 @@ final class Conversation_Store {
 	/**
 	 * Conversation keys stored in the post or their own meta, so left out of the state meta.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -136,7 +136,7 @@ final class Conversation_Store {
 	/**
 	 * Registers the post type and the archived status.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function register_post_type(): void {
 		if ( ! post_type_exists( self::POST_TYPE ) ) {
@@ -188,7 +188,7 @@ final class Conversation_Store {
 	/**
 	 * Hooks the ownership rule and user-removal cleanup, whether or not the experiment is on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function register_lifecycle_hooks(): void {
 		add_filter( 'map_meta_cap', array( self::class, 'map_meta_cap' ), 10, 4 );
@@ -201,7 +201,7 @@ final class Conversation_Store {
 	/**
 	 * Grants reading, editing and deleting a chat to its author alone.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string> $caps    The primitive capabilities required.
 	 * @param string        $cap     The capability being checked.
@@ -229,7 +229,7 @@ final class Conversation_Store {
 	/**
 	 * Deletes every chat a user owns.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $user_id The user ID.
 	 */
@@ -246,7 +246,7 @@ final class Conversation_Store {
 	/**
 	 * Deletes every chat on the current site, whoever owns it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function delete_all_chats(): void {
 		self::delete_chats( 0 );
@@ -255,7 +255,7 @@ final class Conversation_Store {
 	/**
 	 * Creates a new, empty conversation owned by a user; nothing is stored until it is saved.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int    $user_id The owning user ID.
 	 * @param string $scope   The conversation scope.
@@ -279,7 +279,7 @@ final class Conversation_Store {
 	/**
 	 * Loads a conversation, but only for the user who owns it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The requesting user ID.
@@ -310,7 +310,7 @@ final class Conversation_Store {
 	/**
 	 * Saves a conversation, creating its chat on the first save.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation to store.
 	 * @return bool True when the conversation was written.
@@ -381,7 +381,7 @@ final class Conversation_Store {
 	 * Unlike save(), this rereads the stored entries and writes only them, so it cannot undo a turn or
 	 * proposal outcome saved after the caller read the chat.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $conversation_id The conversation ID.
 	 * @param int                  $user_id         The owning user ID.
@@ -411,7 +411,7 @@ final class Conversation_Store {
 	/**
 	 * Deletes a conversation for good, with any cancellation marker it carries.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The owning user ID.
@@ -429,7 +429,7 @@ final class Conversation_Store {
 	/**
 	 * Lists a user's chats, most recently active first.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int  $user_id  The owning user ID.
 	 * @param bool $archived Whether to list archived chats instead of active ones.
@@ -482,7 +482,7 @@ final class Conversation_Store {
 	/**
 	 * Renames a chat.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The owning user ID.
@@ -507,7 +507,7 @@ final class Conversation_Store {
 	/**
 	 * Archives a chat, or restores an archived one to the active list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The owning user ID.
@@ -538,7 +538,7 @@ final class Conversation_Store {
 	/**
 	 * Builds the name a chat is first given: its first message, shortened.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $message The message.
 	 * @return string The name, or an empty string when the message holds no text.
@@ -561,7 +561,7 @@ final class Conversation_Store {
 	/**
 	 * Marks a conversation's in-flight turn as cancelled.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The owning user ID.
@@ -578,7 +578,7 @@ final class Conversation_Store {
 	/**
 	 * Reports whether a turn has been cancelled out of band.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The owning user ID.
@@ -606,7 +606,7 @@ final class Conversation_Store {
 	/**
 	 * Reports whether any user has a saved chat with this conversation ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @return bool True when a chat with this ID exists.
@@ -618,7 +618,7 @@ final class Conversation_Store {
 	/**
 	 * Removes a cancellation marker.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The owning user ID.
@@ -634,7 +634,7 @@ final class Conversation_Store {
 	/**
 	 * Builds the transient name holding a cancellation marker.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The owning user ID.
@@ -647,7 +647,7 @@ final class Conversation_Store {
 	/**
 	 * Finds a chat post by its conversation ID, optionally only for its owner.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string   $conversation_id The conversation ID.
 	 * @param int|null $user_id         The owner to match, or null for any owner.
@@ -690,7 +690,7 @@ final class Conversation_Store {
 	/**
 	 * Reports whether a conversation ID (the post slug) is in slug form.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @return bool True when the ID is usable.
@@ -702,7 +702,7 @@ final class Conversation_Store {
 	/**
 	 * Builds the summary of a chat that the list and the conversation share.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The chat post.
 	 * @return array{id: string, name: string, archived: bool, created: int, updated: int} The summary.
@@ -720,7 +720,7 @@ final class Conversation_Store {
 	/**
 	 * Builds the name a new chat is given.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation.
 	 * @return string The name.
@@ -740,7 +740,7 @@ final class Conversation_Store {
 	 *
 	 * Lifts title kses, which would re-encode `&` on every save for users without `unfiltered_html`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $postarr The post fields, unslashed.
 	 * @return int The post ID, or 0 on failure.
@@ -768,7 +768,7 @@ final class Conversation_Store {
 	/**
 	 * Reads a list or map from a conversation, defaulting to an empty one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation.
 	 * @param string               $key          The key.
@@ -781,7 +781,7 @@ final class Conversation_Store {
 	/**
 	 * Reads a value {@see self::save()} wrote as slashed JSON.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int    $post_id The post ID.
 	 * @param string $key     The meta key.
@@ -797,7 +797,7 @@ final class Conversation_Store {
 	/**
 	 * Reads the turns stored for a chat post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $post_id The chat post ID.
 	 * @return list<mixed> The stored entry records, oldest first.
@@ -811,7 +811,7 @@ final class Conversation_Store {
 	 *
 	 * Bypasses WP_Query, which drops the archived status when it is unregistered (experiment off, uninstall).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $user_id The owner whose chats to read, or 0 for every chat.
 	 * @param int $limit   The most IDs to read.
@@ -833,7 +833,7 @@ final class Conversation_Store {
 	/**
 	 * Deletes chats, every one or one user's, in batches.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $user_id The owner whose chats to delete, or 0 for every chat.
 	 */

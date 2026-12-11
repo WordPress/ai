@@ -3,7 +3,7 @@
  * AI tool links on the Available Tools screen.
  *
  * @package WordPress\AI\Admin
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -15,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Registers Tools submenu pages and lists them on Available Tools.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Tools_Page {
 
@@ -29,7 +29,7 @@ final class Tools_Page {
 	/**
 	 * Initializes the Tools page integrations.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function init(): void {
 		add_action( 'tool_box', array( self::class, 'render' ) );
@@ -38,7 +38,7 @@ final class Tools_Page {
 	/**
 	 * Registers a Tools submenu page and remembers it for the card.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string   $slug        The submenu page slug.
 	 * @param string   $label       The page title and link label.
@@ -64,7 +64,7 @@ final class Tools_Page {
 	/**
 	 * Renders the AI tools card on the main Tools page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function render(): void {
 		if ( empty( self::$entries ) ) {

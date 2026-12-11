@@ -52,7 +52,7 @@ class SourcesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that build_text() matches get_text() for a saved post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_build_text_matches_get_text_for_saved_post(): void {
 		$source  = new Post_Source();
@@ -71,7 +71,7 @@ class SourcesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that build_text() uses override content and runs the text filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_build_text_uses_override_content_and_runs_filter(): void {
 		$source  = new Post_Source();

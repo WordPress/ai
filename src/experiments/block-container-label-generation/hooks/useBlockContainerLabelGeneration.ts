@@ -20,6 +20,7 @@ import {
 	getSettings,
 	hasContainerBlocks as checkHasContainerBlocks,
 } from '../utils';
+import { getPostContentBlockContext } from '../../../utils/blocks';
 import { BLOCK_CONTAINER_LABEL_GENERATION_NOTICE_ID } from '../constants';
 import { getErrorMessage } from '../../../utils/errors';
 import type { Block } from '../types';
@@ -53,8 +54,8 @@ export function useBlockContainerLabelGeneration(): UseBlockContainerLabelGenera
 
 	const { postId, content, hasContainerBlocks } = useSelect( ( sel ) => {
 		const editor = sel( editorStore );
-		const blockEditor = sel( blockEditorStore );
-		const blocks = ( blockEditor.getBlocks() ?? [] ) as Block[];
+		const blocks = ( getPostContentBlockContext( sel ).allBlocks ??
+			[] ) as Block[];
 
 		return {
 			postId: editor.getCurrentPostId() as number,
@@ -193,7 +194,7 @@ export function useBlockContainerLabelGeneration(): UseBlockContainerLabelGenera
 
 		try {
 			// Get all blocks and collect candidates.
-			const allBlocks = select( blockEditorStore ).getBlocks() as Block[];
+			const allBlocks = getPostContentBlockContext().allBlocks as Block[];
 			const { candidates } = collectLabelCandidates(
 				allBlocks,
 				minContentLength

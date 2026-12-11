@@ -23,14 +23,14 @@ defined( 'ABSPATH' ) || exit;
  * Matomo, etc.) can be added via the `wpai_stats_providers` filter without
  * modifying this class.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Stats_Provider_Registry {
 
 	/**
 	 * Registered provider instances, keyed by provider ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var array<string, \WordPress\AI\Stats\Stats_Provider_Interface>
 	 */
 	private array $providers = array();
@@ -40,7 +40,7 @@ final class Stats_Provider_Registry {
 	 *
 	 * Registers the default set of providers, then allows extension via filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function __construct() {
 		$default_provider_classes = array(
@@ -52,7 +52,7 @@ final class Stats_Provider_Registry {
 		 *
 		 * Classes are instantiated without arguments.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param array<int, class-string<\WordPress\AI\Stats\Stats_Provider_Interface>> $provider_classes Provider class names, tried in order.
 		 */
@@ -62,7 +62,7 @@ final class Stats_Provider_Registry {
 			_doing_it_wrong(
 				__METHOD__,
 				esc_html__( 'The wpai_stats_providers filter must return an array of provider class names.', 'ai' ),
-				'x.x.x'
+				'1.6.0'
 			);
 
 			$provider_classes = $default_provider_classes;
@@ -73,7 +73,7 @@ final class Stats_Provider_Registry {
 				_doing_it_wrong(
 					__METHOD__,
 					esc_html__( 'Stats providers must be names of classes that implement Stats_Provider_Interface.', 'ai' ),
-					'x.x.x'
+					'1.6.0'
 				);
 				continue;
 			}
@@ -89,7 +89,7 @@ final class Stats_Provider_Registry {
 						esc_html( $provider_class ),
 						esc_html( $e->getMessage() ),
 					),
-					'x.x.x'
+					'1.6.0'
 				);
 				continue;
 			}
@@ -101,7 +101,7 @@ final class Stats_Provider_Registry {
 					__METHOD__,
 					/* translators: %s: Stats provider ID. */
 					esc_html( sprintf( __( 'A stats provider with the ID "%s" is already registered.', 'ai' ), $id ) ),
-					'x.x.x'
+					'1.6.0'
 				);
 				continue;
 			}
@@ -113,7 +113,7 @@ final class Stats_Provider_Registry {
 	/**
 	 * Returns the first available provider, or null if none are available.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WordPress\AI\Stats\Stats_Provider_Interface|null The first available provider, or null.
 	 */
@@ -130,7 +130,7 @@ final class Stats_Provider_Registry {
 	/**
 	 * Returns all registered providers, regardless of availability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, \WordPress\AI\Stats\Stats_Provider_Interface> Registered providers keyed by ID.
 	 */

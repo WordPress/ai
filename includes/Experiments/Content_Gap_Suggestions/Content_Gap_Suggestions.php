@@ -27,7 +27,7 @@ defined( 'ABSPATH' ) || exit;
  * in a draft post - never publishing - so a human always reviews before
  * anything goes live.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Content_Gap_Suggestions extends Abstract_Feature {
 
@@ -66,7 +66,7 @@ class Content_Gap_Suggestions extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
@@ -75,7 +75,7 @@ class Content_Gap_Suggestions extends Abstract_Feature {
 	/**
 	 * Registers the ability used to generate suggestions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_abilities(): void {
 		$this->register_feature_ability(
@@ -92,7 +92,7 @@ class Content_Gap_Suggestions extends Abstract_Feature {
 	/**
 	 * Enqueues and localizes the dashboard widget script.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $hook_suffix The current admin page hook suffix.
 	 */

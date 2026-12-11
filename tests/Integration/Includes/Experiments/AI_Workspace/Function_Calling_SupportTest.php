@@ -16,14 +16,14 @@ use WordPress\AiClient\AiClient;
 /**
  * Stub provider that counts model-list calls.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Function_Calling_Test_Provider {
 
 	/**
 	 * Number of model-list calls.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -32,7 +32,7 @@ final class Function_Calling_Test_Provider {
 	/**
 	 * Returns a stub model metadata directory with one function-calling model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return object Stub directory.
 	 */
@@ -85,7 +85,7 @@ final class Function_Calling_Test_Provider {
 /**
  * Function_Calling_Support test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Function_Calling_Support
  */
@@ -98,7 +98,7 @@ class Function_Calling_SupportTest extends WP_UnitTestCase {
 	/**
 	 * Registers the stub provider and resets the call counter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -114,7 +114,7 @@ class Function_Calling_SupportTest extends WP_UnitTestCase {
 	/**
 	 * Removes the stub provider, connector and key.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		if ( class_exists( AiClient::class ) ) {
@@ -134,7 +134,7 @@ class Function_Calling_SupportTest extends WP_UnitTestCase {
 	/**
 	 * An unauthenticated connector reports no support and its model list is never read.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unauthenticated_connector_reports_no_support_without_listing_models(): void {
 		$this->register_connector();
@@ -146,7 +146,7 @@ class Function_Calling_SupportTest extends WP_UnitTestCase {
 	/**
 	 * An authenticated connector with a function-calling model reports support.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_authenticated_connector_with_function_calling_model_reports_support(): void {
 		$this->register_connector();
@@ -159,7 +159,7 @@ class Function_Calling_SupportTest extends WP_UnitTestCase {
 	/**
 	 * The filter can override the detected support.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_filter_overrides_detected_support(): void {
 		add_filter( 'wpai_has_function_calling_support', '__return_true' );
@@ -170,7 +170,7 @@ class Function_Calling_SupportTest extends WP_UnitTestCase {
 	/**
 	 * Registers the stub connector with API key authentication.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_connector(): void {
 		WP_Connector_Registry::get_instance()->register(
@@ -188,7 +188,7 @@ class Function_Calling_SupportTest extends WP_UnitTestCase {
 	/**
 	 * Adds or removes the stub provider in the AI client registry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool $add True to add, false to remove.
 	 */

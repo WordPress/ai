@@ -19,14 +19,14 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
  *
  * Runs the filters over GET, where every input arrives as a string.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Search_Content_RestTest extends WP_UnitTestCase {
 
 	/**
 	 * Administrator user ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -35,7 +35,7 @@ class Search_Content_RestTest extends WP_UnitTestCase {
 	/**
 	 * The REST server.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WP_REST_Server
 	 */
@@ -44,7 +44,7 @@ class Search_Content_RestTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -55,7 +55,7 @@ class Search_Content_RestTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -96,7 +96,7 @@ class Search_Content_RestTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		if ( wp_has_ability( 'ai/search-content' ) ) {
@@ -126,7 +126,7 @@ class Search_Content_RestTest extends WP_UnitTestCase {
 	/**
 	 * Runs an ability over GET with the given input.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $ability_name The ability.
 	 * @param array<string, mixed> $input        The ability input, as a query string carries it.
@@ -142,7 +142,7 @@ class Search_Content_RestTest extends WP_UnitTestCase {
 	/**
 	 * Creates a published post with tags and, optionally, a featured image.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $date      The post date, `Y-m-d H:i:s`.
 	 * @param list<string> $tags      Tag names.
@@ -177,7 +177,7 @@ class Search_Content_RestTest extends WP_UnitTestCase {
 	/**
 	 * Every search filter works when its value arrives as a string.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_filters_are_honoured_from_a_query_string(): void {
 		$match = $this->create_post( '2023-05-01 10:00:00', array( 'updates' ), false );

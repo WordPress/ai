@@ -383,7 +383,7 @@ class Comment_Analysis extends Abstract_Ability {
 	 * This method intentionally does not perform user capability checks. User-invoked
 	 * ability execution must go through execute(), which runs permission_callback().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string   $content Comment content.
 	 * @param string   $author  Comment author name.
@@ -417,7 +417,7 @@ class Comment_Analysis extends Abstract_Ability {
 	/**
 	 * Generates and parses a structured analysis.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_AI_Client_Prompt_Builder|\WP_Error $prompt_builder Configured prompt builder.
 	 * @return array<string, mixed>|\WP_Error Parsed analysis.
@@ -459,7 +459,7 @@ class Comment_Analysis extends Abstract_Ability {
 			->using_system_instruction( $this->get_system_instruction() )
 			->as_json_response( $this->response_schema() );
 
-		$prompt_builder = $this->filter_prompt_builder( $prompt_builder, null, get_preferred_models_for_text_generation(), $prompt );
+		$prompt_builder = $this->filter_prompt_builder( $prompt_builder, Comment_Moderation::class, get_preferred_models_for_text_generation(), $prompt );
 
 		return $this->ensure_text_generation_supported(
 			$prompt_builder,

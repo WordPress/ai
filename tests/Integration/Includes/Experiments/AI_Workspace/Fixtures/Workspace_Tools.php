@@ -12,7 +12,7 @@ namespace WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtu
 /**
  * Registers a workspace tool the way the experiment does, without booting it.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Workspace_Tools {
 
@@ -21,7 +21,7 @@ final class Workspace_Tools {
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Abilities\Content\Search_Content|\WordPress\AI\Abilities\Content\Read_Content_Bodies|\WordPress\AI\Abilities\Site\Get_Site_Info|\WordPress\AI\Abilities\Site\Find_Admin_Screens|\WordPress\AI\Abilities\AI_Workspace\Propose_Drafts|\WordPress\AI\Abilities\AI_Workspace\Propose_Template|\WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes|\WordPress\AI\Abilities\AI_Workspace\Propose_Site_Identity|\WordPress\AI\Abilities\AI_Workspace\Ask_User $tool The tool.
 	 */

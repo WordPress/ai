@@ -163,7 +163,7 @@ class Editorial_UpdatesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that enqueue_assets() passes the REST route of a custom post type without a rest_base.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_enqueue_assets_localizes_custom_post_type_rest_route() {
 		register_post_type(

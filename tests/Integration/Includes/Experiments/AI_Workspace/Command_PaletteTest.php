@@ -16,7 +16,7 @@ use WordPress\AI\Experiments\AI_Workspace\Admin_Page;
 /**
  * Command palette loader test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Command_PaletteTest extends WP_UnitTestCase {
 
@@ -44,7 +44,7 @@ class Command_PaletteTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -58,7 +58,7 @@ class Command_PaletteTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
@@ -70,7 +70,7 @@ class Command_PaletteTest extends WP_UnitTestCase {
 	/**
 	 * Logs in a new user with the given role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role The role.
 	 */
@@ -81,7 +81,7 @@ class Command_PaletteTest extends WP_UnitTestCase {
 	/**
 	 * A subscriber gets no AI suggestions, so the loader is not loaded for them.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_loader_is_not_enqueued_for_a_subscriber() {
 		$this->log_in_as( 'subscriber' );
@@ -96,7 +96,7 @@ class Command_PaletteTest extends WP_UnitTestCase {
 	/**
 	 * A user who can open the workspace is offered the Ask AI row, with where it leads.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_loader_offers_ask_ai_to_a_workspace_user() {
 		$this->log_in_as( 'administrator' );
@@ -119,7 +119,7 @@ class Command_PaletteTest extends WP_UnitTestCase {
 	/**
 	 * An editor gets AI suggestions but no Ask AI row, and is not told where the workspace is.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_loader_does_not_offer_ask_ai_to_an_editor() {
 		$this->log_in_as( 'editor' );
@@ -133,7 +133,7 @@ class Command_PaletteTest extends WP_UnitTestCase {
 	/**
 	 * Decodes the loader's localized data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The data.
 	 */

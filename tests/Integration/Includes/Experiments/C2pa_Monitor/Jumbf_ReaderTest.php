@@ -20,7 +20,7 @@ require_once __DIR__ . '/Fixtures.php';
  * Verifies Jumbf_Reader walks the superbox tree and rejects malformed or
  * hostile stores with an \UnexpectedValueException.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Jumbf_ReaderTest extends WP_UnitTestCase {
 	/**

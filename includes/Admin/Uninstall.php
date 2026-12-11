@@ -449,7 +449,7 @@ final class Uninstall {
 	/**
 	 * Deletes every AI Workspace chat on the current site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private static function delete_workspace_chats(): void {
 		Conversation_Store::delete_all_chats();

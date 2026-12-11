@@ -104,14 +104,14 @@ class Onboarding_Test_Workspace extends Onboarding_Test_Title_Generation {
  * Onboarding test case.
  *
  * @covers \WordPress\AI\Onboarding\Onboarding
- * @since x.x.x
+ * @since 1.6.0
  */
 class OnboardingTest extends WP_UnitTestCase {
 
 	/**
 	 * Instance under test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Onboarding\Onboarding
 	 */
@@ -120,7 +120,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Administrator used by the tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -129,7 +129,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -156,7 +156,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
@@ -180,7 +180,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the guide's settings and user meta are exposed over REST.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_register_settings_exposes_state_over_rest(): void {
 		$settings = get_registered_settings();
@@ -198,7 +198,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	 * Authors with published posts are listed to signed-out visitors, and
 	 * user meta shown in the `view` context is listed with them.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_hidden_preference_is_only_in_the_edit_context(): void {
 		self::factory()->post->create(
@@ -233,7 +233,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that only known, unique use case and add-on IDs are stored.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_sanitize_use_case_ids_keeps_known_unique_ids(): void {
 		$this->assertSame(
@@ -246,7 +246,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the list of tools the guide turned on keeps known, unique tool IDs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_sanitize_guide_feature_ids_keeps_known_unique_ids(): void {
 		$this->assertSame(
@@ -259,7 +259,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the tools the guide turned on are saved over REST and passed to the page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_guide_features_are_registered_and_passed_to_the_page(): void {
 		$settings = get_registered_settings();
@@ -277,7 +277,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the stored choices are sanitized when saved and when read.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_get_selected_ids_returns_sanitized_option(): void {
 		update_option( Onboarding::OPTION_USE_CASES, array( 'write-publish', 'images-audio' ) );
@@ -288,7 +288,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that setup is pending for an administrator on a new site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_setup_is_pending_on_a_new_site(): void {
 		$this->assertTrue( $this->onboarding->is_setup_pending_for_current_user() );
@@ -297,7 +297,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that setup is never pending for users who cannot manage options.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_setup_is_not_pending_without_manage_options(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
@@ -308,7 +308,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a site with tools already on is treated as set up.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_setup_is_not_pending_when_a_feature_is_enabled(): void {
 		update_option( 'wpai_feature_title-generation_enabled', true );
@@ -320,7 +320,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that setup stops being pending once use cases are chosen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_setup_is_not_pending_after_choosing_use_cases(): void {
 		update_option( Onboarding::OPTION_USE_CASES, array( 'write-publish' ) );
@@ -331,7 +331,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that hiding the guide only affects the user who hid it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_hiding_the_guide_is_per_user(): void {
 		update_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true );
@@ -351,7 +351,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	 * User meta is shared by every site of a network, so the preference is
 	 * kept under this site's own key, the way core keeps editor preferences.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_hiding_the_guide_is_saved_under_this_sites_key(): void {
 		global $wpdb;
@@ -374,7 +374,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that hiding the guide on one site of a network leaves the others alone.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @group ms-required
 	 */
@@ -397,7 +397,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that setup is not pending once the guide is complete.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_setup_is_not_pending_when_completed(): void {
 		update_option( Onboarding::OPTION_COMPLETED, true );
@@ -409,7 +409,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that activation flags the welcome notice, but not on a set-up site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_flag_welcome_skips_completed_sites(): void {
 		Onboarding::flag_welcome();
@@ -425,7 +425,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that opening Settings > AI clears the welcome flag.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_clear_welcome_flag_removes_the_option(): void {
 		Onboarding::flag_welcome();
@@ -438,7 +438,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests the data passed to the Settings > AI page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_add_page_data_adds_the_guide_state(): void {
 		update_option( Onboarding::OPTION_USE_CASES, array( 'write-publish' ) );
@@ -468,7 +468,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	 * Each check can be a request to the provider, so one page load should
 	 * not make it twice.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_add_page_data_reuses_the_settings_page_provider_check(): void {
 		$checks = 0;
@@ -496,7 +496,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the guide adds its page data after the settings page has added its own.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_page_data_is_added_after_the_settings_page_data(): void {
 		set_current_screen( 'dashboard' );
@@ -514,7 +514,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Returns the guide data for a site with a writing tool and Image Generation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool $can_make_images Whether the connected provider can generate images.
 	 * @return array<string, mixed> The `onboarding` entry of the page data.
@@ -535,7 +535,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that Wapuu suggests starting with the plugin's stable Feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_suggests_the_use_case_with_a_stable_feature(): void {
 		$onboarding = $this->get_guide_data_with_a_connected_provider( true );
@@ -547,7 +547,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the suggestion never points at a tool the provider cannot run.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_suggests_a_writing_use_case_when_the_provider_cannot_make_images(): void {
 		$onboarding = $this->get_guide_data_with_a_connected_provider( false );
@@ -559,7 +559,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that nothing is suggested before a provider is connected.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_suggests_nothing_before_a_provider_is_connected(): void {
 		$data = $this->onboarding->add_page_data( array() );
@@ -570,7 +570,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Returns the Workspace use case for a site with a connected provider.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool $can_call_functions Whether the connected provider has a model that can call functions.
 	 * @return array<string, mixed> The use case as it is passed to the page.
@@ -595,7 +595,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the Workspace is offered when the provider can call functions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_workspace_is_supported_when_the_provider_can_call_functions(): void {
 		$use_case = $this->get_workspace_use_case( true );
@@ -609,7 +609,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	 *
 	 * Text generation alone is not enough for it, so the usual capability check would let it through.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_workspace_is_unsupported_when_the_provider_cannot_call_functions(): void {
 		$use_case = $this->get_workspace_use_case( false );
@@ -622,7 +622,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	 *
 	 * The Workspace has its own access rules, and an administrator can be left out of them.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_workspace_link_is_left_out_for_someone_who_cannot_open_it(): void {
 		update_option( Feature_Access::enabled_option( 'ai-workspace' ), true );
@@ -644,7 +644,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that every sprite the guide references ships with the plugin.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_sprites_exist_on_disk(): void {
 		$data = $this->onboarding->add_page_data( array() );
