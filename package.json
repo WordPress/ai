@@ -85,7 +85,7 @@
 	"dependencies": {
 		"@wordpress/a11y": "4.40.1",
 		"@wordpress/abilities": "0.6.1",
-		"@wordpress/admin-ui": "3.2.0",
+		"@wordpress/admin-ui": "3.3.0",
 		"@wordpress/api-fetch": "7.40.1",
 		"@wordpress/autop": "4.57.0",
 		"@wordpress/block-editor": "15.13.2",
@@ -97,7 +97,7 @@
 		"@wordpress/core-abilities": "0.5.1",
 		"@wordpress/core-data": "7.40.2",
 		"@wordpress/data": "10.40.1",
-		"@wordpress/dataviews": "22.1.0",
+		"@wordpress/dataviews": "22.2.0",
 		"@wordpress/date": "5.40.1",
 		"@wordpress/dom": "4.40.1",
 		"@wordpress/dom-ready": "4.40.1",
@@ -114,7 +114,7 @@
 		"@wordpress/notices": "5.40.1",
 		"@wordpress/plugins": "7.40.1",
 		"@wordpress/primitives": "4.40.1",
-		"@wordpress/ui": "0.27.0",
+		"@wordpress/ui": "0.28.0",
 		"@wordpress/url": "4.40.1",
 		"@wordpress/wordcount": "4.40.1",
 		"react": "18.3.1"
