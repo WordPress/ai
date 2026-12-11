@@ -160,6 +160,14 @@ module.exports = {
 			'src/experiments/comment-moderation',
 			'draft-check.ts'
 		),
+		'experiments/topic-pages-blocks': path.resolve(
+			process.cwd(),
+			'src/experiments/topic-pages/blocks.tsx'
+		),
+		'experiments/topic-pages-frontend': path.resolve(
+			process.cwd(),
+			'src/experiments/topic-pages/frontend.scss'
+		),
 		'experiments/suggest-reply': path.resolve(
 			process.cwd(),
 			'src/experiments/suggest-reply',
