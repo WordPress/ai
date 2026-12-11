@@ -22,198 +22,192 @@ const EXCERPT_POPOVER_TOGGLE = /Add an excerpt|Edit Excerpt/i;
 const EXCERPT_TEXTBOX = /Write an excerpt \(optional\)|^Excerpt$/;
 
 test.describe( 'Excerpt Generation Experiment', () => {
-	test( 'Can enable the excerpt generation experiment', async ( {
-		admin,
-		page,
-	} ) => {
-		// Enable the Excerpt Generation Experiment.
-		await enableExperiment( admin, page, 'Excerpt Generation' );
-	} );
-
-	test( 'Can use the Excerpt Generation Experiment', async ( {
+	test( 'Can generate an excerpt, and keeps it when generation fails or content is short', async ( {
 		admin,
 		editor,
 		page,
 	} ) => {
-		// Enable the Excerpt Generation Experiment.
-		await enableExperiment( admin, page, 'Excerpt Generation' );
+		await test.step( 'Can use the Excerpt Generation Experiment', async () => {
+			// Enable the Excerpt Generation Experiment.
+			await enableExperiment( admin, page, 'Excerpt Generation' );
 
-		await admin.createNewPost( {
-			postType: 'post',
-			title: 'Test Excerpt Generation Experiment',
-			content: LONG_CONTENT,
-		} );
+			await admin.createNewPost( {
+				postType: 'post',
+				title: 'Test Excerpt Generation Experiment',
+				content: LONG_CONTENT,
+			} );
 
-		// Save the post.
-		await editor.saveDraft();
+			// Save the post.
+			await editor.saveDraft();
 
-		// Ensure the sidebar is visible.
-		await editor.openDocumentSettingsSidebar();
+			// Ensure the sidebar is visible.
+			await editor.openDocumentSettingsSidebar();
 
-		// Ensure the generate excerpt inline button exists.
-		await expect(
-			page.getByRole( 'button', { name: 'Generate excerpt' } ).first()
-		).toBeVisible();
+			// Ensure the generate excerpt inline button exists.
+			await expect(
+				page.getByRole( 'button', { name: 'Generate excerpt' } ).first()
+			).toBeVisible();
 
-		// Open the excerpt popover.
-		await page
-			.getByRole( 'button', { name: EXCERPT_POPOVER_TOGGLE } )
-			.click();
-
-		// Ensure the generate excerpt button shows in the modal.
-		await expect(
-			page.getByRole( 'button', { name: 'Generate excerpt' } ).last()
-		).toBeVisible();
-
-		// Click the generate excerpt button.
-		await page
-			.getByRole( 'button', { name: 'Generate excerpt' } )
-			.last()
-			.click();
-
-		// Ensure the excerpt is updated.
-		await expect(
-			page.getByRole( 'textbox', { name: EXCERPT_TEXTBOX } )
-		).toHaveValue(
-			'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure'
-		);
-
-		// Ensure the excerpt button text is updated.
-		await expect(
-			page.getByRole( 'button', { name: 'Regenerate excerpt' } ).last()
-		).toBeVisible();
-
-		// Delete the excerpt.
-		await page.getByRole( 'textbox', { name: EXCERPT_TEXTBOX } ).fill( '' );
-
-		// Close the modal.
-		await page
-			.getByRole( 'button', { name: 'Close', exact: true } )
-			.click();
-
-		// Click the generate excerpt inline button.
-		await page
-			.getByRole( 'button', { name: 'Generate excerpt' } )
-			.first()
-			.click();
-
-		// Ensure the excerpt is updated.
-		await expect(
-			page.getByText(
-				'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure'
-			)
-		).toBeVisible();
-
-		// On the WordPress 7.2 inspector, clicking the excerpt itself opens the
-		// popover, as it does for core's excerpt summary. The click lands on
-		// the panel's edit button stretched over the row, so it is forced.
-		const editExcerpt = page.getByRole( 'button', {
-			name: 'Edit Excerpt',
-			exact: true,
-		} );
-		if ( await editExcerpt.isVisible() ) {
+			// Open the excerpt popover.
 			await page
-				.getByText(
-					'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
-					{ exact: true }
-				)
-				.click( { force: true } );
+				.getByRole( 'button', { name: EXCERPT_POPOVER_TOGGLE } )
+				.click();
+
+			// Ensure the generate excerpt button shows in the modal.
+			await expect(
+				page.getByRole( 'button', { name: 'Generate excerpt' } ).last()
+			).toBeVisible();
+
+			// Click the generate excerpt button.
+			await page
+				.getByRole( 'button', { name: 'Generate excerpt' } )
+				.last()
+				.click();
+
+			// Ensure the excerpt is updated.
 			await expect(
 				page.getByRole( 'textbox', { name: EXCERPT_TEXTBOX } )
+			).toHaveValue(
+				'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure'
+			);
+
+			// Ensure the excerpt button text is updated.
+			await expect(
+				page
+					.getByRole( 'button', { name: 'Regenerate excerpt' } )
+					.last()
 			).toBeVisible();
+
+			// Delete the excerpt.
+			await page
+				.getByRole( 'textbox', { name: EXCERPT_TEXTBOX } )
+				.fill( '' );
+
+			// Close the modal.
 			await page
 				.getByRole( 'button', { name: 'Close', exact: true } )
 				.click();
-		}
 
-		// Save the post.
-		await editor.saveDraft();
-	} );
+			// Click the generate excerpt inline button.
+			await page
+				.getByRole( 'button', { name: 'Generate excerpt' } )
+				.first()
+				.click();
 
-	test( 'Keeps the excerpt and shows an error when no excerpt is generated', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		await enableExperiment( admin, page, 'Excerpt Generation' );
+			// Ensure the excerpt is updated.
+			await expect(
+				page.getByText(
+					'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure'
+				)
+			).toBeVisible();
 
-		await page.route( /excerpt-generation(\/|%2F)run/, ( route ) =>
-			route.fulfill( {
-				status: 200,
-				contentType: 'application/json',
-				body: JSON.stringify( '' ),
-			} )
-		);
+			// On the WordPress 7.2 inspector, clicking the excerpt itself opens the
+			// popover, as it does for core's excerpt summary. The click lands on
+			// the panel's edit button stretched over the row, so it is forced.
+			const editExcerpt = page.getByRole( 'button', {
+				name: 'Edit Excerpt',
+				exact: true,
+			} );
+			if ( await editExcerpt.isVisible() ) {
+				await page
+					.getByText(
+						'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
+						{ exact: true }
+					)
+					.click( { force: true } );
+				await expect(
+					page.getByRole( 'textbox', { name: EXCERPT_TEXTBOX } )
+				).toBeVisible();
+				await page
+					.getByRole( 'button', { name: 'Close', exact: true } )
+					.click();
+			}
 
-		await admin.createNewPost( {
-			postType: 'post',
-			title: 'Test Excerpt Generation Empty Response',
-			content: LONG_CONTENT,
-			excerpt: 'Hand written',
+			// Save the post.
+			await editor.saveDraft();
 		} );
 
-		await editor.openDocumentSettingsSidebar();
+		await test.step( 'Keeps the excerpt and shows an error when no excerpt is generated', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 
-		const getExcerpt = () =>
-			page.evaluate( () =>
-				window.wp.data
-					.select( 'core/editor' )
-					.getEditedPostAttribute( 'excerpt' )
+			await enableExperiment( admin, page, 'Excerpt Generation' );
+
+			await page.route( /excerpt-generation(\/|%2F)run/, ( route ) =>
+				route.fulfill( {
+					status: 200,
+					contentType: 'application/json',
+					body: JSON.stringify( '' ),
+				} )
 			);
 
-		expect( await getExcerpt() ).toBe( 'Hand written' );
+			await admin.createNewPost( {
+				postType: 'post',
+				title: 'Test Excerpt Generation Empty Response',
+				content: LONG_CONTENT,
+				excerpt: 'Hand written',
+			} );
 
-		await page
-			.getByRole( 'button', { name: 'Regenerate excerpt' } )
-			.first()
-			.click();
+			await editor.openDocumentSettingsSidebar();
 
-		await expect(
-			page
-				.getByRole( 'region', { name: 'Editor content' } )
-				.getByText( 'No excerpt suggestion was generated.' )
-		).toBeVisible();
+			const getExcerpt = () =>
+				page.evaluate( () =>
+					window.wp.data
+						.select( 'core/editor' )
+						.getEditedPostAttribute( 'excerpt' )
+				);
 
-		expect( await getExcerpt() ).toBe( 'Hand written' );
-	} );
+			expect( await getExcerpt() ).toBe( 'Hand written' );
 
-	test( 'Generate excerpt button is disabled when there is not enough content', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		// Enable the Excerpt Generation Experiment.
-		await enableExperiment( admin, page, 'Excerpt Generation' );
+			await page
+				.getByRole( 'button', { name: 'Regenerate excerpt' } )
+				.first()
+				.click();
 
-		// Create a new post with content well below the minimum length.
-		await admin.createNewPost( {
-			postType: 'post',
-			title: 'Test Excerpt Generation Minimum Length',
-			content: 'Too short.',
+			await expect(
+				page
+					.getByRole( 'region', { name: 'Editor content' } )
+					.getByText( 'No excerpt suggestion was generated.' )
+			).toBeVisible();
+
+			expect( await getExcerpt() ).toBe( 'Hand written' );
 		} );
 
-		// Ensure the sidebar is visible.
-		await editor.openDocumentSettingsSidebar();
+		await test.step( 'Generate excerpt button is disabled when there is not enough content', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 
-		const inlineButton = page
-			.getByRole( 'button', {
-				name: /Excerpt generation will be available when the post content has at least/i,
-			} )
-			.first();
-		await expect( inlineButton ).toBeVisible();
-		await expect( inlineButton ).toBeDisabled();
+			// Enable the Excerpt Generation Experiment.
+			await enableExperiment( admin, page, 'Excerpt Generation' );
 
-		// The panel button inside the excerpt popover is also disabled.
-		await page
-			.getByRole( 'button', { name: EXCERPT_POPOVER_TOGGLE } )
-			.click();
-		await expect(
-			page
+			// Create a new post with content well below the minimum length.
+			await admin.createNewPost( {
+				postType: 'post',
+				title: 'Test Excerpt Generation Minimum Length',
+				content: 'Too short.',
+			} );
+
+			// Ensure the sidebar is visible.
+			await editor.openDocumentSettingsSidebar();
+
+			const inlineButton = page
 				.getByRole( 'button', {
 					name: /Excerpt generation will be available when the post content has at least/i,
 				} )
-				.last()
-		).toBeDisabled();
+				.first();
+			await expect( inlineButton ).toBeVisible();
+			await expect( inlineButton ).toBeDisabled();
+
+			// The panel button inside the excerpt popover is also disabled.
+			await page
+				.getByRole( 'button', { name: EXCERPT_POPOVER_TOGGLE } )
+				.click();
+			await expect(
+				page
+					.getByRole( 'button', {
+						name: /Excerpt generation will be available when the post content has at least/i,
+					} )
+					.last()
+			).toBeDisabled();
+		} );
 	} );
 
 	test( 'Ensure the Excerpt Generation Experiment UI is not visible when the experiment is disabled', async ( {

@@ -82,406 +82,476 @@ test.describe( 'AI Workspace chat history', () => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
 	} );
 
-	test( 'starts with the Spaces panel closed', async ( { admin, page } ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		await expect(
-			page.getByRole( 'button', { name: 'Spaces', exact: true } )
-		).toHaveAttribute( 'aria-expanded', 'false' );
-		await expect(
-			page.getByRole( 'complementary', { name: 'Spaces' } )
-		).toBeHidden();
-	} );
-
-	test( 'starts a new chat, then finds the old one and carries on in it', async ( {
+	test( 'starts closed, then starts, finds and renames chats', async ( {
 		admin,
 		page,
+		requestUtils,
 	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
+		await test.step( 'starts with the Spaces panel closed', async () => {
+			await admin.visitAdminPage( WORKSPACE_PAGE );
 
-		await sendAndWait( page, 'Plan the spring newsletter' );
-		await sendAndWait( page, 'And the summer one' );
-
-		const panel = await openSpacesPanel( page );
-		const row = panel.getByRole( 'button', {
-			name: 'Plan the spring newsletter',
-			exact: true,
+			await expect(
+				page.getByRole( 'button', { name: 'Spaces', exact: true } )
+			).toHaveAttribute( 'aria-expanded', 'false' );
+			await expect(
+				page.getByRole( 'complementary', { name: 'Spaces' } )
+			).toBeHidden();
 		} );
 
-		await expect( row ).toBeVisible();
+		await test.step( 'starts a new chat, then finds the old one and carries on in it', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
 
-		await panel.getByRole( 'button', { name: 'New space' } ).click();
+			await admin.visitAdminPage( WORKSPACE_PAGE );
 
-		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 0 );
-		await expect( page.locator( '.ai-workspace__empty' ) ).toBeVisible();
-		await expect( row ).toBeVisible();
+			await sendAndWait( page, 'Plan the spring newsletter' );
+			await sendAndWait( page, 'And the summer one' );
 
-		await row.click();
-
-		const turns = page.locator( '.ai-workspace__turn' );
-
-		await expect( turns ).toHaveCount( 2 );
-		await expect( turns.first() ).toContainText(
-			'Plan the spring newsletter'
-		);
-		await expect( turns.first() ).toContainText( MOCKED_RESPONSE );
-		await expect( page ).toHaveURL( /[?&]chat=[A-Za-z0-9-]+/ );
-
-		// A further message continues the same chat, not a new one.
-		await sendAndWait( page, 'One more thing' );
-		await expect( panel.getByRole( 'listitem' ) ).toHaveCount( 1 );
-
-		await page.reload();
-		await expect( turns ).toHaveCount( 3, { timeout: 30000 } );
-	} );
-
-	test( 'renames a chat, and the name survives a reload', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await sendAndWait( page, 'Original name' );
-
-		const panel = await openSpacesPanel( page );
-
-		await panel
-			.getByRole( 'button', { name: 'Actions for “Original name”' } )
-			.click();
-		await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
-
-		const field = panel.getByRole( 'textbox', { name: 'Space name' } );
-
-		await field.fill( 'Launch plan' );
-		await field.press( 'Enter' );
-
-		await expect(
-			panel.getByRole( 'button', { name: 'Launch plan', exact: true } )
-		).toBeVisible();
-
-		// Leaving the name empty keeps the old one.
-		await panel
-			.getByRole( 'button', { name: 'Actions for “Launch plan”' } )
-			.click();
-		await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
-		await field.fill( '   ' );
-		await field.press( 'Enter' );
-
-		await expect(
-			panel.getByRole( 'button', { name: 'Launch plan', exact: true } )
-		).toBeVisible();
-
-		await page.reload();
-		await expect(
-			( await openSpacesPanel( page ) ).getByRole( 'button', {
-				name: 'Launch plan',
+			const panel = await openSpacesPanel( page );
+			const row = panel.getByRole( 'button', {
+				name: 'Plan the spring newsletter',
 				exact: true,
-			} )
-		).toBeVisible();
+			} );
+
+			await expect( row ).toBeVisible();
+
+			await panel.getByRole( 'button', { name: 'New space' } ).click();
+
+			await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount(
+				0
+			);
+			await expect(
+				page.locator( '.ai-workspace__empty' )
+			).toBeVisible();
+			await expect( row ).toBeVisible();
+
+			await row.click();
+
+			const turns = page.locator( '.ai-workspace__turn' );
+
+			await expect( turns ).toHaveCount( 2 );
+			await expect( turns.first() ).toContainText(
+				'Plan the spring newsletter'
+			);
+			await expect( turns.first() ).toContainText( MOCKED_RESPONSE );
+			await expect( page ).toHaveURL( /[?&]chat=[A-Za-z0-9-]+/ );
+
+			// A further message continues the same chat, not a new one.
+			await sendAndWait( page, 'One more thing' );
+			await expect( panel.getByRole( 'listitem' ) ).toHaveCount( 1 );
+
+			await page.reload();
+			await expect( turns ).toHaveCount( 3, { timeout: 30000 } );
+		} );
+
+		await test.step( 'renames a chat, and the name survives a reload', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
+
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await sendAndWait( page, 'Original name' );
+
+			const panel = await openSpacesPanel( page );
+
+			await panel
+				.getByRole( 'button', { name: 'Actions for “Original name”' } )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
+
+			const field = panel.getByRole( 'textbox', { name: 'Space name' } );
+
+			await field.fill( 'Launch plan' );
+			await field.press( 'Enter' );
+
+			await expect(
+				panel.getByRole( 'button', {
+					name: 'Launch plan',
+					exact: true,
+				} )
+			).toBeVisible();
+
+			// Leaving the name empty keeps the old one.
+			await panel
+				.getByRole( 'button', { name: 'Actions for “Launch plan”' } )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
+			await field.fill( '   ' );
+			await field.press( 'Enter' );
+
+			await expect(
+				panel.getByRole( 'button', {
+					name: 'Launch plan',
+					exact: true,
+				} )
+			).toBeVisible();
+
+			await page.reload();
+			await expect(
+				( await openSpacesPanel( page ) ).getByRole( 'button', {
+					name: 'Launch plan',
+					exact: true,
+				} )
+			).toBeVisible();
+		} );
+
+		await test.step( 'returns focus to the chat after saving a rename', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
+
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await sendAndWait( page, 'Original name' );
+
+			const panel = await openSpacesPanel( page );
+
+			await panel
+				.getByRole( 'button', { name: 'Actions for “Original name”' } )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
+
+			const field = panel.getByRole( 'textbox', { name: 'Space name' } );
+
+			await field.fill( 'Launch plan' );
+			await field.press( 'Enter' );
+
+			await expect(
+				panel.getByRole( 'button', {
+					name: 'Launch plan',
+					exact: true,
+				} )
+			).toBeFocused();
+		} );
 	} );
 
-	test( 'returns focus to the chat after saving a rename', async ( {
+	test( 'archives, restores and deletes chats', async ( {
 		admin,
 		page,
+		requestUtils,
 	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await sendAndWait( page, 'Original name' );
+		await test.step( 'archives, shows and restores a chat', async () => {
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await sendAndWait( page, 'Old idea' );
 
-		const panel = await openSpacesPanel( page );
+			const panel = await openSpacesPanel( page );
 
-		await panel
-			.getByRole( 'button', { name: 'Actions for “Original name”' } )
-			.click();
-		await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
+			await panel
+				.getByRole( 'button', { name: 'Actions for “Old idea”' } )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Archive' } ).click();
 
-		const field = panel.getByRole( 'textbox', { name: 'Space name' } );
+			await expect(
+				panel.getByRole( 'button', { name: 'Old idea', exact: true } )
+			).toHaveCount( 0 );
+			// The archived row held focus, and no row is left to take it.
+			await expect(
+				panel.getByRole( 'button', { name: 'New space' } )
+			).toBeFocused();
 
-		await field.fill( 'Launch plan' );
-		await field.press( 'Enter' );
+			await panel.getByRole( 'button', { name: 'Archived' } ).click();
+			await expect(
+				panel.getByRole( 'button', { name: 'Old idea', exact: true } )
+			).toBeVisible();
 
-		await expect(
-			panel.getByRole( 'button', { name: 'Launch plan', exact: true } )
-		).toBeFocused();
-	} );
+			await panel
+				.getByRole( 'button', { name: 'Actions for “Old idea”' } )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Restore' } ).click();
 
-	test( 'archives, shows and restores a chat', async ( { admin, page } ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await sendAndWait( page, 'Old idea' );
+			await expect( panel ).toContainText( 'No archived spaces.' );
 
-		const panel = await openSpacesPanel( page );
-
-		await panel
-			.getByRole( 'button', { name: 'Actions for “Old idea”' } )
-			.click();
-		await page.getByRole( 'menuitem', { name: 'Archive' } ).click();
-
-		await expect(
-			panel.getByRole( 'button', { name: 'Old idea', exact: true } )
-		).toHaveCount( 0 );
-		// The archived row held focus, and no row is left to take it.
-		await expect(
-			panel.getByRole( 'button', { name: 'New space' } )
-		).toBeFocused();
-
-		await panel.getByRole( 'button', { name: 'Archived' } ).click();
-		await expect(
-			panel.getByRole( 'button', { name: 'Old idea', exact: true } )
-		).toBeVisible();
-
-		await panel
-			.getByRole( 'button', { name: 'Actions for “Old idea”' } )
-			.click();
-		await page.getByRole( 'menuitem', { name: 'Restore' } ).click();
-
-		await expect( panel ).toContainText( 'No archived spaces.' );
-
-		await panel.getByRole( 'button', { name: 'Archived' } ).click();
-		await expect(
-			panel.getByRole( 'button', { name: 'Old idea', exact: true } )
-		).toBeVisible();
-	} );
-
-	test( 'deletes a chat only once confirmed', async ( { admin, page } ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await sendAndWait( page, 'Throwaway' );
-
-		const panel = await openSpacesPanel( page );
-		const row = panel.getByRole( 'button', {
-			name: 'Throwaway',
-			exact: true,
-		} );
-		const actions = panel.getByRole( 'button', {
-			name: 'Actions for “Throwaway”',
+			await panel.getByRole( 'button', { name: 'Archived' } ).click();
+			await expect(
+				panel.getByRole( 'button', { name: 'Old idea', exact: true } )
+			).toBeVisible();
 		} );
 
-		await actions.click();
-		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
-		await page.getByRole( 'button', { name: 'Cancel' } ).click();
-		await expect( row ).toBeVisible();
+		await test.step( 'deletes a chat only once confirmed', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
 
-		await actions.click();
-		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Delete' } )
-			.click();
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await sendAndWait( page, 'Throwaway' );
 
-		await expect( row ).toHaveCount( 0 );
-		await expect( panel ).toContainText( 'No spaces yet.' );
-		await expect(
-			panel.getByRole( 'button', { name: 'New space' } )
-		).toBeFocused();
-
-		// The chat on screen was the one deleted, so the screen starts afresh.
-		await expect( page.locator( '.ai-workspace__empty' ) ).toBeVisible();
-	} );
-
-	test( 'deleting a chat moves focus to the next one in the list', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await sendAndWait( page, 'Keep this one' );
-
-		const panel = await openSpacesPanel( page );
-
-		await panel.getByRole( 'button', { name: 'New space' } ).click();
-		await sendAndWait( page, 'Delete this one' );
-
-		const kept = panel.getByRole( 'button', {
-			name: 'Keep this one',
-			exact: true,
-		} );
-
-		await panel
-			.getByRole( 'button', { name: 'Actions for “Delete this one”' } )
-			.click();
-		await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
-		await page
-			.getByRole( 'dialog' )
-			.getByRole( 'button', { name: 'Delete' } )
-			.click();
-
-		await expect(
-			panel.getByRole( 'button', {
-				name: 'Delete this one',
+			const panel = await openSpacesPanel( page );
+			const row = panel.getByRole( 'button', {
+				name: 'Throwaway',
 				exact: true,
-			} )
-		).toHaveCount( 0 );
-		await expect( kept ).toBeFocused();
-	} );
+			} );
+			const actions = panel.getByRole( 'button', {
+				name: 'Actions for “Throwaway”',
+			} );
 
-	test( 'a chat that fails to load stays in the address', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await sendAndWait( page, 'Keep me in the address' );
-		await expect( page ).toHaveURL( /[?&]chat=[A-Za-z0-9-]+/ );
+			await actions.click();
+			await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+			await page.getByRole( 'button', { name: 'Cancel' } ).click();
+			await expect( row ).toBeVisible();
 
-		const address = page.url();
+			await actions.click();
+			await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+			await page
+				.getByRole( 'dialog' )
+				.getByRole( 'button', { name: 'Delete' } )
+				.click();
 
-		// The chat's own route fails, as it would with the network down.
-		await page.route(
-			( url ) =>
-				decodeURIComponent( url.href ).includes(
-					'/workspace/conversations/'
-				),
-			( route ) => route.abort()
-		);
+			await expect( row ).toHaveCount( 0 );
+			await expect( panel ).toContainText( 'No spaces yet.' );
+			await expect(
+				panel.getByRole( 'button', { name: 'New space' } )
+			).toBeFocused();
 
-		await page.goto( address );
-
-		await expect(
-			page.locator( '.components-notice__content', {
-				hasText: 'That space could not be opened.',
-			} )
-		).toBeVisible( { timeout: 30000 } );
-		await expect( page ).toHaveURL( /[?&]chat=[A-Za-z0-9-]+/ );
-
-		await page.unrouteAll( { behavior: 'ignoreErrors' } );
-	} );
-
-	test( 'nothing can be sent while a chat is still loading', async ( {
-		admin,
-		page,
-	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await sendAndWait( page, 'A chat to come back to' );
-
-		const panel = await openSpacesPanel( page );
-
-		await panel.getByRole( 'button', { name: 'New space' } ).click();
-
-		let release: () => void = () => undefined;
-		const gate = new Promise< void >( ( resolve ) => {
-			release = resolve;
+			// The chat on screen was the one deleted, so the screen starts afresh.
+			await expect(
+				page.locator( '.ai-workspace__empty' )
+			).toBeVisible();
 		} );
 
-		await page.route(
-			( url ) =>
-				decodeURIComponent( url.href ).includes(
-					'/workspace/conversations/'
-				),
-			async ( route ) => {
-				await gate;
-				await route.continue();
-			}
-		);
+		await test.step( 'deleting a chat moves focus to the next one in the list', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
 
-		await panel
-			.getByRole( 'button', {
-				name: 'A chat to come back to',
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await sendAndWait( page, 'Keep this one' );
+
+			const panel = await openSpacesPanel( page );
+
+			await panel.getByRole( 'button', { name: 'New space' } ).click();
+			await sendAndWait( page, 'Delete this one' );
+
+			const kept = panel.getByRole( 'button', {
+				name: 'Keep this one',
 				exact: true,
-			} )
-			.click();
+			} );
 
-		// Read-only rather than disabled, so focus is not lost; Send stays unavailable.
-		await expect(
-			page.getByLabel( 'Message', { exact: true } )
-		).not.toBeEditable();
-		await expect(
-			page.getByRole( 'button', { name: 'Send' } )
-		).toBeDisabled();
+			await panel
+				.getByRole( 'button', {
+					name: 'Actions for “Delete this one”',
+				} )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Delete' } ).click();
+			await page
+				.getByRole( 'dialog' )
+				.getByRole( 'button', { name: 'Delete' } )
+				.click();
 
-		release();
-
-		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 1 );
-		await expect(
-			page.getByLabel( 'Message', { exact: true } )
-		).toBeEditable();
-
-		await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await expect(
+				panel.getByRole( 'button', {
+					name: 'Delete this one',
+					exact: true,
+				} )
+			).toHaveCount( 0 );
+			await expect( kept ).toBeFocused();
+		} );
 	} );
 
-	test( 'leaving a chat mid-turn cancels the turn and keeps its reply out', async ( {
+	test( 'handles chats that are loading, missing or left mid-turn, and works as a drawer', async ( {
 		admin,
 		page,
+		requestUtils,
 	} ) => {
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-		await sendAndWait( page, 'A chat with a slow second turn' );
+		await test.step( 'a chat that fails to load stays in the address', async () => {
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await sendAndWait( page, 'Keep me in the address' );
+			await expect( page ).toHaveURL( /[?&]chat=[A-Za-z0-9-]+/ );
 
-		// The next turn is held, so it is still running when the chat is left.
-		await page.route(
-			( url ) => {
-				const href = decodeURIComponent( url.href );
+			const address = page.url();
 
-				return (
-					href.includes( '/workspace/messages' ) &&
-					! href.includes( '/cancel' )
-				);
-			},
-			async ( route ) => {
-				await new Promise( ( resolve ) => setTimeout( resolve, 3000 ) );
-				await route.continue().catch( () => undefined );
-			}
-		);
+			// The chat's own route fails, as it would with the network down.
+			await page.route(
+				( url ) =>
+					decodeURIComponent( url.href ).includes(
+						'/workspace/conversations/'
+					),
+				( route ) => route.abort()
+			);
 
-		const cancelled = page.waitForRequest(
-			( request ) =>
-				'POST' === request.method() &&
-				decodeURIComponent( request.url() ).includes(
-					'/workspace/messages/cancel'
-				)
-		);
+			await page.goto( address );
 
-		await page.getByLabel( 'Message', { exact: true } ).fill( 'Slow one' );
-		await page.getByRole( 'button', { name: 'Send' } ).click();
-		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 2 );
+			await expect(
+				page.locator( '.components-notice__content', {
+					hasText: 'That space could not be opened.',
+				} )
+			).toBeVisible( { timeout: 30000 } );
+			await expect( page ).toHaveURL( /[?&]chat=[A-Za-z0-9-]+/ );
 
-		await (
-			await openSpacesPanel( page )
-		)
-			.getByRole( 'button', { name: 'New space' } )
-			.click();
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+		} );
 
-		await cancelled;
+		await test.step( 'nothing can be sent while a chat is still loading', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
 
-		// Once the held request would have answered, nothing of it appears.
-		await page.waitForTimeout( 4000 );
-		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 0 );
-		await expect( page.locator( '.ai-workspace__empty' ) ).toBeVisible();
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await sendAndWait( page, 'A chat to come back to' );
 
-		await page.unrouteAll( { behavior: 'ignoreErrors' } );
-	} );
+			const panel = await openSpacesPanel( page );
 
-	test( 'a chat that is not there says so', async ( { admin, page } ) => {
-		await admin.visitAdminPage(
-			WORKSPACE_PAGE + '&chat=00000000-0000-4000-8000-000000000000'
-		);
+			await panel.getByRole( 'button', { name: 'New space' } ).click();
 
-		await expect(
-			page.locator( '.components-notice__content', {
-				hasText: 'That space was not found.',
-			} )
-		).toBeVisible( { timeout: 30000 } );
-		await expect( page.locator( '.ai-workspace__empty' ) ).toBeVisible();
-	} );
+			let release: () => void = () => undefined;
+			const gate = new Promise< void >( ( resolve ) => {
+				release = resolve;
+			} );
 
-	test( 'opens and closes as a drawer by keyboard on a narrow screen', async ( {
-		admin,
-		page,
-	} ) => {
-		await page.setViewportSize( { width: 390, height: 800 } );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
+			await page.route(
+				( url ) =>
+					decodeURIComponent( url.href ).includes(
+						'/workspace/conversations/'
+					),
+				async ( route ) => {
+					await gate;
+					await route.continue();
+				}
+			);
 
-		const toggle = page.getByRole( 'button', { name: 'Spaces' } );
-		const panel = page.getByRole( 'complementary', { name: 'Spaces' } );
+			await panel
+				.getByRole( 'button', {
+					name: 'A chat to come back to',
+					exact: true,
+				} )
+				.click();
 
-		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
-		await expect( panel ).toBeHidden();
+			// Read-only rather than disabled, so focus is not lost; Send stays unavailable.
+			await expect(
+				page.getByLabel( 'Message', { exact: true } )
+			).not.toBeEditable();
+			await expect(
+				page.getByRole( 'button', { name: 'Send' } )
+			).toBeDisabled();
 
-		await toggle.focus();
-		await page.keyboard.press( 'Enter' );
+			release();
 
-		await expect( panel ).toBeVisible();
-		await expect(
-			panel.getByRole( 'button', { name: 'New space' } )
-		).toBeFocused();
+			await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount(
+				1
+			);
+			await expect(
+				page.getByLabel( 'Message', { exact: true } )
+			).toBeEditable();
 
-		await page.keyboard.press( 'Escape' );
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+		} );
 
-		await expect( panel ).toBeHidden();
-		await expect( toggle ).toBeFocused();
+		await test.step( 'leaving a chat mid-turn cancels the turn and keeps its reply out', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
+
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+			await sendAndWait( page, 'A chat with a slow second turn' );
+
+			// The next turn is held, so it is still running when the chat is left.
+			await page.route(
+				( url ) => {
+					const href = decodeURIComponent( url.href );
+
+					return (
+						href.includes( '/workspace/messages' ) &&
+						! href.includes( '/cancel' )
+					);
+				},
+				async ( route ) => {
+					await new Promise( ( resolve ) =>
+						setTimeout( resolve, 3000 )
+					);
+					await route.continue().catch( () => undefined );
+				}
+			);
+
+			const cancelled = page.waitForRequest(
+				( request ) =>
+					'POST' === request.method() &&
+					decodeURIComponent( request.url() ).includes(
+						'/workspace/messages/cancel'
+					)
+			);
+
+			await page
+				.getByLabel( 'Message', { exact: true } )
+				.fill( 'Slow one' );
+			await page.getByRole( 'button', { name: 'Send' } ).click();
+			await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount(
+				2
+			);
+
+			await (
+				await openSpacesPanel( page )
+			)
+				.getByRole( 'button', { name: 'New space' } )
+				.click();
+
+			await cancelled;
+
+			// Once the held request would have answered, nothing of it appears.
+			await page.waitForTimeout( 4000 );
+			await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount(
+				0
+			);
+			await expect(
+				page.locator( '.ai-workspace__empty' )
+			).toBeVisible();
+
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+		} );
+
+		await test.step( 'a chat that is not there says so', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
+
+			await admin.visitAdminPage(
+				WORKSPACE_PAGE + '&chat=00000000-0000-4000-8000-000000000000'
+			);
+
+			await expect(
+				page.locator( '.components-notice__content', {
+					hasText: 'That space was not found.',
+				} )
+			).toBeVisible( { timeout: 30000 } );
+			await expect(
+				page.locator( '.ai-workspace__empty' )
+			).toBeVisible();
+		} );
+
+		await test.step( 'opens and closes as a drawer by keyboard on a narrow screen', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+			await page.setViewportSize( { width: 1280, height: 900 } );
+
+			await page.setViewportSize( { width: 390, height: 800 } );
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+
+			const toggle = page.getByRole( 'button', { name: 'Spaces' } );
+			const panel = page.getByRole( 'complementary', { name: 'Spaces' } );
+
+			await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
+			await expect( panel ).toBeHidden();
+
+			await toggle.focus();
+			await page.keyboard.press( 'Enter' );
+
+			await expect( panel ).toBeVisible();
+			await expect(
+				panel.getByRole( 'button', { name: 'New space' } )
+			).toBeFocused();
+
+			await page.keyboard.press( 'Escape' );
+
+			await expect( panel ).toBeHidden();
+			await expect( toggle ).toBeFocused();
+		} );
 	} );
 } );
 

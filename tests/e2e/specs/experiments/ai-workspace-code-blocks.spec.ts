@@ -50,76 +50,96 @@ test.describe( 'AI Workspace code blocks', () => {
 		await seedOpenAi( requestUtils );
 	} );
 
-	test( 'collapses a long block behind a toggle that shows every line', async ( {
-		page,
-	} ) => {
-		const block = page.locator( '.ai-workspace__code' ).first();
-		const pre = block.locator( 'pre' );
-		const toggle = block.locator( '.ai-workspace__code-toggle' );
-
-		await expect( toggle ).toHaveAccessibleName( 'Show all 40 lines' );
-		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
-
-		const clipped = await pre.evaluate(
-			( node ) => node.scrollHeight > node.clientHeight + 1
-		);
-		expect( clipped ).toBe( true );
-
-		await toggle.click();
-
-		await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
-		await expect( toggle ).toHaveAccessibleName( 'Show fewer lines' );
-		expect(
-			await pre.evaluate(
-				( node ) => node.scrollHeight <= node.clientHeight + 1
-			)
-		).toBe( true );
-	} );
-
-	test( 'copies the whole block from an icon in its top corner', async ( {
+	test( 'collapses long blocks and copies a whole block', async ( {
+		admin,
 		context,
 		page,
+		requestUtils,
 	} ) => {
-		await context.grantPermissions( [
-			'clipboard-read',
-			'clipboard-write',
-		] );
+		await test.step( 'collapses a long block behind a toggle that shows every line', async () => {
+			const block = page.locator( '.ai-workspace__code' ).first();
+			const pre = block.locator( 'pre' );
+			const toggle = block.locator( '.ai-workspace__code-toggle' );
 
-		const block = page.locator( '.ai-workspace__code' ).first();
-		const copy = block.getByRole( 'button', { name: 'Copy code' } );
+			await expect( toggle ).toHaveAccessibleName( 'Show all 40 lines' );
+			await expect( toggle ).toHaveAttribute( 'aria-expanded', 'false' );
 
-		await expect( copy ).toBeVisible();
+			const clipped = await pre.evaluate(
+				( node ) => node.scrollHeight > node.clientHeight + 1
+			);
+			expect( clipped ).toBe( true );
 
-		// The control sits in the block's top-right corner, not under the code.
-		const blockBox = await block.boundingBox();
-		const copyBox = await copy.boundingBox();
+			await toggle.click();
 
-		if ( ! blockBox || ! copyBox ) {
-			throw new Error( 'The code block or its copy control has no box.' );
-		}
+			await expect( toggle ).toHaveAttribute( 'aria-expanded', 'true' );
+			await expect( toggle ).toHaveAccessibleName( 'Show fewer lines' );
+			expect(
+				await pre.evaluate(
+					( node ) => node.scrollHeight <= node.clientHeight + 1
+				)
+			).toBe( true );
+		} );
 
-		expect( copyBox.y - blockBox.y ).toBeLessThanOrEqual( 16 );
-		expect(
-			blockBox.x + blockBox.width - ( copyBox.x + copyBox.width )
-		).toBeLessThanOrEqual( 16 );
+		await test.step( 'copies the whole block from an icon in its top corner', async () => {
+			await deactivateMockScenario( requestUtils );
+			await activateMockScenario( requestUtils, 'workspace-code' );
+			await admin.visitAdminPage( WORKSPACE_PAGE );
 
-		// The block is still collapsed, and the copy takes every line anyway.
-		await copy.click();
+			await page
+				.getByLabel( 'Message', { exact: true } )
+				.fill( 'Write a template' );
+			await page.getByRole( 'button', { name: 'Send' } ).click();
 
-		const copied = await page.evaluate( () =>
-			navigator.clipboard.readText()
-		);
+			await expect( page.locator( '.ai-workspace__code' ) ).toHaveCount(
+				2,
+				{
+					timeout: 30000,
+				}
+			);
 
-		expect( copied.split( '\n' ) ).toHaveLength( 40 );
-		expect( copied.startsWith( '<!-- wp:group -->' ) ).toBe( true );
-		expect( copied.endsWith( '</div>' ) ).toBe( true );
+			await context.grantPermissions( [
+				'clipboard-read',
+				'clipboard-write',
+			] );
 
-		await expect( page.locator( '#a11y-speak-polite' ) ).toContainText(
-			'Copied'
-		);
+			const block = page.locator( '.ai-workspace__code' ).first();
+			const copy = block.getByRole( 'button', { name: 'Copy code' } );
 
-		await expect(
-			block.getByRole( 'button', { name: 'Copied' } )
-		).toBeVisible();
+			await expect( copy ).toBeVisible();
+
+			// The control sits in the block's top-right corner, not under the code.
+			const blockBox = await block.boundingBox();
+			const copyBox = await copy.boundingBox();
+
+			if ( ! blockBox || ! copyBox ) {
+				throw new Error(
+					'The code block or its copy control has no box.'
+				);
+			}
+
+			expect( copyBox.y - blockBox.y ).toBeLessThanOrEqual( 16 );
+			expect(
+				blockBox.x + blockBox.width - ( copyBox.x + copyBox.width )
+			).toBeLessThanOrEqual( 16 );
+
+			// The block is still collapsed, and the copy takes every line anyway.
+			await copy.click();
+
+			const copied = await page.evaluate( () =>
+				navigator.clipboard.readText()
+			);
+
+			expect( copied.split( '\n' ) ).toHaveLength( 40 );
+			expect( copied.startsWith( '<!-- wp:group -->' ) ).toBe( true );
+			expect( copied.endsWith( '</div>' ) ).toBe( true );
+
+			await expect( page.locator( '#a11y-speak-polite' ) ).toContainText(
+				'Copied'
+			);
+
+			await expect(
+				block.getByRole( 'button', { name: 'Copied' } )
+			).toBeVisible();
+		} );
 	} );
 } );

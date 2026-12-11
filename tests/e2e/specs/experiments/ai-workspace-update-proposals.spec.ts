@@ -154,398 +154,500 @@ test.describe( 'AI Workspace update proposals', () => {
 		await resetFirstPost( requestUtils );
 	} );
 
-	test( 'shows the current title beside the new one, and writes the edited title', async ( {
+	test( 'shows and writes edited changes, and keeps too-long edits editable', async ( {
 		admin,
 		page,
 		requestUtils,
 	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-post-changes' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
+		await test.step( 'shows the current title beside the new one, and writes the edited title', async () => {
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
 
-		const card = await propose(
-			page,
-			'Give my first post a clearer title.',
-			'Review 1 change'
-		);
+			const card = await propose(
+				page,
+				'Give my first post a clearer title.',
+				'Review 1 change'
+			);
 
-		// Proposing ended the turn and wrote nothing.
-		expect(
-			( await getMockScenarioReport( requestUtils ) ).calls[
-				'Anthropic/workspace-post-changes'
-			]
-		).toBe( 1 );
-		expect( ( await firstPost( requestUtils ) ).title ).toBe(
-			'Hello world!'
-		);
+			// Proposing ended the turn and wrote nothing.
+			expect(
+				( await getMockScenarioReport( requestUtils ) ).calls[
+					'Anthropic/workspace-post-changes'
+				]
+			).toBe( 1 );
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				'Hello world!'
+			);
 
-		const item = cardItem( card, 'Title of “Hello world!”' );
-		await expect(
-			item.locator( '.ai-workspace__change-current' )
-		).toHaveText( /Hello world!/ );
-		await expect( item.locator( '.ai-workspace__change-new' ) ).toHaveText(
-			new RegExp( NEW_TITLE )
-		);
+			const item = cardItem( card, 'Title of “Hello world!”' );
+			await expect(
+				item.locator( '.ai-workspace__change-current' )
+			).toHaveText( /Hello world!/ );
+			await expect(
+				item.locator( '.ai-workspace__change-new' )
+			).toHaveText( new RegExp( NEW_TITLE ) );
 
-		await expect( item ).toContainText( 'live for visitors' );
+			await expect( item ).toContainText( 'live for visitors' );
 
-		await item.getByRole( 'button', { name: /^Edit/ } ).focus();
-		await page.keyboard.press( 'Enter' );
-		const field = item.getByRole( 'textbox', { name: 'New title' } );
-		await expect( field ).toBeFocused();
-		await expect( field ).toHaveValue( NEW_TITLE );
-		await field.fill( 'Welcome, edited by hand' );
+			await item.getByRole( 'button', { name: /^Edit/ } ).focus();
+			await page.keyboard.press( 'Enter' );
+			const field = item.getByRole( 'textbox', { name: 'New title' } );
+			await expect( field ).toBeFocused();
+			await expect( field ).toHaveValue( NEW_TITLE );
+			await field.fill( 'Welcome, edited by hand' );
 
-		await expect(
-			item.locator( '.ai-workspace__change-current' )
-		).toHaveText( /Hello world!/ );
+			await expect(
+				item.locator( '.ai-workspace__change-current' )
+			).toHaveText( /Hello world!/ );
 
-		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
+			await card
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click();
 
-		const done = page.getByRole( 'region', { name: 'Updated 1 change' } );
-		await expect( done ).toBeVisible();
-		await expect(
-			done.getByRole( 'link', { name: /^Open/ } )
-		).toHaveAttribute( 'href', /post\.php\?post=1&action=edit/ );
-
-		// What was written is the edit, not the model's value.
-		expect( ( await firstPost( requestUtils ) ).title ).toBe(
-			'Welcome, edited by hand'
-		);
-	} );
-
-	test( 'shows the server message beside an edit that is too long, and stays editable', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-post-changes' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		const card = await propose(
-			page,
-			'Give my first post a clearer title.',
-			'Review 1 change'
-		);
-		const item = cardItem( card, 'Title of “Hello world!”' );
-
-		await item.getByRole( 'button', { name: /^Edit/ } ).click();
-		const field = item.getByRole( 'textbox', { name: 'New title' } );
-		await field.fill( 'x'.repeat( 501 ) );
-		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
-
-		await expect( item ).toContainText(
-			'A title can be at most 500 characters long.'
-		);
-		await expect( field ).toBeEditable();
-		await expect(
-			card.getByRole( 'button', { name: 'Apply 1 change' } )
-		).toBeEnabled();
-		expect( ( await firstPost( requestUtils ) ).title ).toBe(
-			'Hello world!'
-		);
-
-		await field.fill( 'A shorter title' );
-		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
-		await expect(
-			page.getByRole( 'region', { name: 'Updated 1 change' } )
-		).toBeVisible();
-		expect( ( await firstPost( requestUtils ) ).title ).toBe(
-			'A shorter title'
-		);
-	} );
-
-	test( 'a second page opened after approval shows the outcome and no Apply', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-post-changes' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		const card = await propose(
-			page,
-			'Give my first post a clearer title.',
-			'Review 1 change'
-		);
-		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
-		await expect(
-			page.getByRole( 'region', { name: 'Updated 1 change' } )
-		).toBeVisible();
-		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 2 );
-
-		const second = await page.context().newPage();
-		await second.goto( page.url() );
-
-		await expect(
-			second.getByRole( 'region', { name: 'Updated 1 change' } )
-		).toBeVisible( { timeout: 30000 } );
-		await expect(
-			second.getByRole( 'button', { name: /^Apply/ } )
-		).toHaveCount( 0 );
-
-		await second.close();
-	} );
-
-	test( 'approving in a second page while the first is still writing waits for its outcome', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-post-changes' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		const card = await propose(
-			page,
-			'Give my first post a clearer title.',
-			'Review 1 change'
-		);
-
-		const second = await page.context().newPage();
-		await second.goto( page.url() );
-		const secondCard = second.getByRole( 'region', {
-			name: 'Review 1 change',
-		} );
-		await expect(
-			secondCard.getByRole( 'button', { name: 'Apply 1 change' } )
-		).toBeVisible( { timeout: 30000 } );
-
-		// Slow the first page's write and hold its answer until the second page has acted.
-		await setWriteDelay( requestUtils, 3 );
-
-		let release: () => void = () => {};
-		const released = new Promise< void >( ( resolve ) => {
-			release = resolve;
-		} );
-
-		await page.route( /\/execute/, async ( route: Route ) => {
-			const response = await route.fetch( { timeout: 30000 } );
-			await released;
-			await route.fulfill( { response } );
-		} );
-
-		const sent = page.waitForRequest( /\/execute/ );
-		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
-		await sent;
-
-		await secondCard
-			.getByRole( 'button', { name: 'Apply 1 change' } )
-			.click();
-
-		await expect(
-			second.getByText( 'Applying in another window' )
-		).toBeVisible();
-		await expect(
-			second.getByRole( 'region', { name: 'Updated 1 change' } )
-		).toBeVisible( { timeout: 30000 } );
-
-		release();
-
-		await expect(
-			page.getByRole( 'region', { name: 'Updated 1 change' } )
-		).toBeVisible( { timeout: 30000 } );
-		expect( ( await firstPost( requestUtils ) ).title ).toBe( NEW_TITLE );
-
-		await second.close();
-	} );
-
-	test( 'an approval whose answer is lost after it wrote shows what was applied', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-post-changes' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		const card = await propose(
-			page,
-			'Give my first post a clearer title.',
-			'Review 1 change'
-		);
-
-		// The write reaches the server and lands, but the answer is a server error.
-		await page.route( /\/execute/, async ( route: Route ) => {
-			await route.fetch( { timeout: 30000 } );
-			await route.fulfill( {
-				status: 500,
-				contentType: 'application/json',
-				body: '{}',
+			const done = page.getByRole( 'region', {
+				name: 'Updated 1 change',
 			} );
+			await expect( done ).toBeVisible();
+			await expect(
+				done.getByRole( 'link', { name: /^Open/ } )
+			).toHaveAttribute( 'href', /post\.php\?post=1&action=edit/ );
+
+			// What was written is the edit, not the model's value.
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				'Welcome, edited by hand'
+			);
 		} );
 
-		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
+		await test.step( 'shows the server message beside an edit that is too long, and stays editable', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await setWriteDelay( requestUtils, 0 );
+			await deactivateMockScenario( requestUtils );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
+			await seedCredentials( requestUtils, [ 'openai' ] );
+			await resetFirstPost( requestUtils );
+			await seedCredentials( requestUtils, [ 'anthropic' ] );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
 
-		await expect(
-			page.getByRole( 'region', { name: 'Updated 1 change' } )
-		).toBeVisible( { timeout: 30000 } );
-		await expect( page.getByText( 'Nothing was changed' ) ).toHaveCount(
-			0
-		);
-		expect( ( await firstPost( requestUtils ) ).title ).toBe( NEW_TITLE );
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+
+			const card = await propose(
+				page,
+				'Give my first post a clearer title.',
+				'Review 1 change'
+			);
+			const item = cardItem( card, 'Title of “Hello world!”' );
+
+			await item.getByRole( 'button', { name: /^Edit/ } ).click();
+			const field = item.getByRole( 'textbox', { name: 'New title' } );
+			await field.fill( 'x'.repeat( 501 ) );
+			await card
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click();
+
+			await expect( item ).toContainText(
+				'A title can be at most 500 characters long.'
+			);
+			await expect( field ).toBeEditable();
+			await expect(
+				card.getByRole( 'button', { name: 'Apply 1 change' } )
+			).toBeEnabled();
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				'Hello world!'
+			);
+
+			await field.fill( 'A shorter title' );
+			await card
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click();
+			await expect(
+				page.getByRole( 'region', { name: 'Updated 1 change' } )
+			).toBeVisible();
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				'A shorter title'
+			);
+		} );
+
+		await test.step( 'deselecting one of three changes applies the other two', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await setWriteDelay( requestUtils, 0 );
+			await deactivateMockScenario( requestUtils );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
+			await seedCredentials( requestUtils, [ 'openai' ] );
+			await resetFirstPost( requestUtils );
+			await seedCredentials( requestUtils, [ 'anthropic' ] );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes-three'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+
+			const card = await propose(
+				page,
+				'Tidy up my first post.',
+				'Review 3 changes'
+			);
+
+			const content = cardItem( card, 'Content of “Hello world!”' );
+			await expect(
+				content.locator( '.ai-workspace__change-current' )
+			).toContainText( 'Welcome to WordPress. This is your first post.' );
+			await expect(
+				content.locator( '.ai-workspace__change-new strong' )
+			).toHaveText( 'the first post' );
+			await expect( content ).not.toContainText( '<!-- wp:paragraph' );
+			await expect( content ).not.toContainText( '<p>' );
+
+			await content.getByRole( 'button', { name: /^Edit/ } ).click();
+			const markup = content.getByRole( 'textbox', {
+				name: 'New content',
+			} );
+			await expect( markup ).toHaveValue(
+				/<strong>the first post<\/strong>/
+			);
+			await markup.fill(
+				'<!-- wp:paragraph -->\n<p>An <em>edited</em> opening.</p>\n<!-- /wp:paragraph -->'
+			);
+			await expect(
+				content.locator( '.ai-workspace__change-preview em' )
+			).toHaveText( 'edited' );
+
+			await expect(
+				card.getByRole( 'button', { name: 'Apply 3 changes' } )
+			).toBeVisible();
+			await card
+				.getByRole( 'checkbox', { name: 'Excerpt of “Hello world!”' } )
+				.uncheck();
+			await card
+				.getByRole( 'button', { name: 'Apply 2 changes' } )
+				.click();
+
+			const done = page.getByRole( 'region', {
+				name: 'Updated 2 changes',
+			} );
+			await expect( done ).toBeVisible();
+			await expect( done ).toContainText( 'Not selected' );
+
+			const post = await firstPost( requestUtils );
+			expect( post.title ).toBe( NEW_TITLE );
+			expect( post.content ).toContain( 'An <em>edited</em> opening.' );
+			expect( post.excerpt ).toBe( '' );
+		} );
+
+		await test.step( 'a field that changed since it was proposed is left alone and links to the post', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await setWriteDelay( requestUtils, 0 );
+			await deactivateMockScenario( requestUtils );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
+			await seedCredentials( requestUtils, [ 'openai' ] );
+			await resetFirstPost( requestUtils );
+			await seedCredentials( requestUtils, [ 'anthropic' ] );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+
+			const card = await propose(
+				page,
+				'Give my first post a clearer title.',
+				'Review 1 change'
+			);
+
+			// Someone changes the title after the proposal was made.
+			await requestUtils.rest( {
+				path: '/wp/v2/posts/' + FIRST_POST,
+				method: 'POST',
+				data: { title: 'Changed elsewhere' },
+			} );
+
+			await card
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click();
+
+			const done = page.getByRole( 'region', {
+				name: 'Nothing was changed',
+			} );
+			await expect( done ).toContainText( 'Changed since proposed' );
+			await expect(
+				done.getByRole( 'link', { name: /^Open/ } )
+			).toHaveAttribute( 'href', /post\.php\?post=1&action=edit/ );
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				'Changed elsewhere'
+			);
+		} );
 	} );
 
-	test( 'discarding a change another page already applied shows what was applied', async ( {
+	test( 'shows what was applied across pages and lost answers', async ( {
 		admin,
 		page,
 		requestUtils,
 	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-post-changes' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
+		await test.step( 'a second page opened after approval shows the outcome and no Apply', async () => {
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
 
-		const card = await propose(
-			page,
-			'Give my first post a clearer title.',
-			'Review 1 change'
-		);
+			const card = await propose(
+				page,
+				'Give my first post a clearer title.',
+				'Review 1 change'
+			);
+			await card
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click();
+			await expect(
+				page.getByRole( 'region', { name: 'Updated 1 change' } )
+			).toBeVisible();
+			await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount(
+				2
+			);
 
-		const second = await page.context().newPage();
-		await second.goto( page.url() );
-		const secondCard = second.getByRole( 'region', {
-			name: 'Review 1 change',
-		} );
-		await secondCard
-			.getByRole( 'button', { name: 'Apply 1 change' } )
-			.click( { timeout: 30000 } );
-		await expect(
-			second.getByRole( 'region', { name: 'Updated 1 change' } )
-		).toBeVisible( { timeout: 30000 } );
+			const second = await page.context().newPage();
+			await second.goto( page.url() );
 
-		// The first page still shows the card, and its discard is refused.
-		await card.getByRole( 'button', { name: 'Discard' } ).click();
+			await expect(
+				second.getByRole( 'region', { name: 'Updated 1 change' } )
+			).toBeVisible( { timeout: 30000 } );
+			await expect(
+				second.getByRole( 'button', { name: /^Apply/ } )
+			).toHaveCount( 0 );
 
-		await expect(
-			page.getByRole( 'region', { name: 'Updated 1 change' } )
-		).toBeVisible( { timeout: 30000 } );
-		await expect( page.getByText( 'could not be discarded' ) ).toHaveCount(
-			0
-		);
-		expect( ( await firstPost( requestUtils ) ).title ).toBe( NEW_TITLE );
-
-		await second.close();
-	} );
-
-	test( 'a field that changed since it was proposed is left alone and links to the post', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-post-changes' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
-
-		const card = await propose(
-			page,
-			'Give my first post a clearer title.',
-			'Review 1 change'
-		);
-
-		// Someone changes the title after the proposal was made.
-		await requestUtils.rest( {
-			path: '/wp/v2/posts/' + FIRST_POST,
-			method: 'POST',
-			data: { title: 'Changed elsewhere' },
+			await second.close();
 		} );
 
-		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
+		await test.step( 'approving in a second page while the first is still writing waits for its outcome', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await setWriteDelay( requestUtils, 0 );
+			await deactivateMockScenario( requestUtils );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
+			await seedCredentials( requestUtils, [ 'openai' ] );
+			await resetFirstPost( requestUtils );
+			await seedCredentials( requestUtils, [ 'anthropic' ] );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
 
-		const done = page.getByRole( 'region', {
-			name: 'Nothing was changed',
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+
+			const card = await propose(
+				page,
+				'Give my first post a clearer title.',
+				'Review 1 change'
+			);
+
+			const second = await page.context().newPage();
+			await second.goto( page.url() );
+			const secondCard = second.getByRole( 'region', {
+				name: 'Review 1 change',
+			} );
+			await expect(
+				secondCard.getByRole( 'button', { name: 'Apply 1 change' } )
+			).toBeVisible( { timeout: 30000 } );
+
+			// Slow the first page's write and hold its answer until the second page has acted.
+			await setWriteDelay( requestUtils, 3 );
+
+			let release: () => void = () => {};
+			const released = new Promise< void >( ( resolve ) => {
+				release = resolve;
+			} );
+
+			await page.route( /\/execute/, async ( route: Route ) => {
+				const response = await route.fetch( { timeout: 30000 } );
+				await released;
+				await route.fulfill( { response } );
+			} );
+
+			const sent = page.waitForRequest( /\/execute/ );
+			await card
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click();
+			await sent;
+
+			await secondCard
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click();
+
+			await expect(
+				second.getByText( 'Applying in another window' )
+			).toBeVisible();
+			await expect(
+				second.getByRole( 'region', { name: 'Updated 1 change' } )
+			).toBeVisible( { timeout: 30000 } );
+
+			release();
+
+			await expect(
+				page.getByRole( 'region', { name: 'Updated 1 change' } )
+			).toBeVisible( { timeout: 30000 } );
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				NEW_TITLE
+			);
+
+			await second.close();
 		} );
-		await expect( done ).toContainText( 'Changed since proposed' );
-		await expect(
-			done.getByRole( 'link', { name: /^Open/ } )
-		).toHaveAttribute( 'href', /post\.php\?post=1&action=edit/ );
-		expect( ( await firstPost( requestUtils ) ).title ).toBe(
-			'Changed elsewhere'
-		);
-	} );
 
-	test( 'deselecting one of three changes applies the other two', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await activateMockScenario(
-			requestUtils,
-			'workspace-post-changes-three'
-		);
-		await admin.visitAdminPage( WORKSPACE_PAGE );
+		await test.step( 'an approval whose answer is lost after it wrote shows what was applied', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await setWriteDelay( requestUtils, 0 );
+			await deactivateMockScenario( requestUtils );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
+			await seedCredentials( requestUtils, [ 'openai' ] );
+			await resetFirstPost( requestUtils );
+			await seedCredentials( requestUtils, [ 'anthropic' ] );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
 
-		const card = await propose(
-			page,
-			'Tidy up my first post.',
-			'Review 3 changes'
-		);
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
 
-		const content = cardItem( card, 'Content of “Hello world!”' );
-		await expect(
-			content.locator( '.ai-workspace__change-current' )
-		).toContainText( 'Welcome to WordPress. This is your first post.' );
-		await expect(
-			content.locator( '.ai-workspace__change-new strong' )
-		).toHaveText( 'the first post' );
-		await expect( content ).not.toContainText( '<!-- wp:paragraph' );
-		await expect( content ).not.toContainText( '<p>' );
+			const card = await propose(
+				page,
+				'Give my first post a clearer title.',
+				'Review 1 change'
+			);
 
-		await content.getByRole( 'button', { name: /^Edit/ } ).click();
-		const markup = content.getByRole( 'textbox', { name: 'New content' } );
-		await expect( markup ).toHaveValue(
-			/<strong>the first post<\/strong>/
-		);
-		await markup.fill(
-			'<!-- wp:paragraph -->\n<p>An <em>edited</em> opening.</p>\n<!-- /wp:paragraph -->'
-		);
-		await expect(
-			content.locator( '.ai-workspace__change-preview em' )
-		).toHaveText( 'edited' );
+			// The write reaches the server and lands, but the answer is a server error.
+			await page.route( /\/execute/, async ( route: Route ) => {
+				await route.fetch( { timeout: 30000 } );
+				await route.fulfill( {
+					status: 500,
+					contentType: 'application/json',
+					body: '{}',
+				} );
+			} );
 
-		await expect(
-			card.getByRole( 'button', { name: 'Apply 3 changes' } )
-		).toBeVisible();
-		await card
-			.getByRole( 'checkbox', { name: 'Excerpt of “Hello world!”' } )
-			.uncheck();
-		await card.getByRole( 'button', { name: 'Apply 2 changes' } ).click();
+			await card
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click();
 
-		const done = page.getByRole( 'region', { name: 'Updated 2 changes' } );
-		await expect( done ).toBeVisible();
-		await expect( done ).toContainText( 'Not selected' );
+			await expect(
+				page.getByRole( 'region', { name: 'Updated 1 change' } )
+			).toBeVisible( { timeout: 30000 } );
+			await expect( page.getByText( 'Nothing was changed' ) ).toHaveCount(
+				0
+			);
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				NEW_TITLE
+			);
+		} );
 
-		const post = await firstPost( requestUtils );
-		expect( post.title ).toBe( NEW_TITLE );
-		expect( post.content ).toContain( 'An <em>edited</em> opening.' );
-		expect( post.excerpt ).toBe( '' );
-	} );
+		await test.step( 'discarding a change another page already applied shows what was applied', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await setWriteDelay( requestUtils, 0 );
+			await deactivateMockScenario( requestUtils );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
+			await seedCredentials( requestUtils, [ 'openai' ] );
+			await resetFirstPost( requestUtils );
+			await seedCredentials( requestUtils, [ 'anthropic' ] );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
 
-	test( 'a reopened chat shows a discarded change as discarded', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await activateMockScenario( requestUtils, 'workspace-post-changes' );
-		await admin.visitAdminPage( WORKSPACE_PAGE );
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
 
-		const card = await propose(
-			page,
-			'Give my first post a clearer title.',
-			'Review 1 change'
-		);
-		await card.getByRole( 'button', { name: 'Discard' } ).click();
-		await expect(
-			page.locator( '.components-notice__content', {
-				hasText: 'Discarded. Nothing was changed.',
-			} )
-		).toBeVisible();
-		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 2 );
+			const card = await propose(
+				page,
+				'Give my first post a clearer title.',
+				'Review 1 change'
+			);
 
-		await page.goto( page.url() );
+			const second = await page.context().newPage();
+			await second.goto( page.url() );
+			const secondCard = second.getByRole( 'region', {
+				name: 'Review 1 change',
+			} );
+			await secondCard
+				.getByRole( 'button', { name: 'Apply 1 change' } )
+				.click( { timeout: 30000 } );
+			await expect(
+				second.getByRole( 'region', { name: 'Updated 1 change' } )
+			).toBeVisible( { timeout: 30000 } );
 
-		await expect(
-			page.getByRole( 'region', { name: 'Discarded' } )
-		).toBeVisible( { timeout: 30000 } );
-		await expect(
-			page.getByRole( 'button', { name: /^Apply/ } )
-		).toHaveCount( 0 );
-		expect( ( await firstPost( requestUtils ) ).title ).toBe(
-			'Hello world!'
-		);
+			// The first page still shows the card, and its discard is refused.
+			await card.getByRole( 'button', { name: 'Discard' } ).click();
+
+			await expect(
+				page.getByRole( 'region', { name: 'Updated 1 change' } )
+			).toBeVisible( { timeout: 30000 } );
+			await expect(
+				page.getByText( 'could not be discarded' )
+			).toHaveCount( 0 );
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				NEW_TITLE
+			);
+
+			await second.close();
+		} );
+
+		await test.step( 'a reopened chat shows a discarded change as discarded', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await setWriteDelay( requestUtils, 0 );
+			await deactivateMockScenario( requestUtils );
+			await deleteAllChats( requestUtils );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
+			await seedCredentials( requestUtils, [ 'openai' ] );
+			await resetFirstPost( requestUtils );
+			await seedCredentials( requestUtils, [ 'anthropic' ] );
+			await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
+
+			await activateMockScenario(
+				requestUtils,
+				'workspace-post-changes'
+			);
+			await admin.visitAdminPage( WORKSPACE_PAGE );
+
+			const card = await propose(
+				page,
+				'Give my first post a clearer title.',
+				'Review 1 change'
+			);
+			await card.getByRole( 'button', { name: 'Discard' } ).click();
+			await expect(
+				page.locator( '.components-notice__content', {
+					hasText: 'Discarded. Nothing was changed.',
+				} )
+			).toBeVisible();
+			await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount(
+				2
+			);
+
+			await page.goto( page.url() );
+
+			await expect(
+				page.getByRole( 'region', { name: 'Discarded' } )
+			).toBeVisible( { timeout: 30000 } );
+			await expect(
+				page.getByRole( 'button', { name: /^Apply/ } )
+			).toHaveCount( 0 );
+			expect( ( await firstPost( requestUtils ) ).title ).toBe(
+				'Hello world!'
+			);
+		} );
 	} );
 } );

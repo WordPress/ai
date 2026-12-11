@@ -19,7 +19,7 @@ const { enableExperiment } = require( '../../utils/helpers' );
  *
  * The client modules are only present in the page's import map once an AI experiment
  * is enabled in the block editor (it declares them as `module_dependencies`), which is
- * set up in `beforeEach`.
+ * set up in `openAbilitiesEditor()` at the start of each step.
  *
  * @param {import('@playwright/test').Page} page  The Playwright page.
  * @param {Object}                          input Optional. The ability input.
@@ -62,7 +62,16 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 		} );
 	} );
 
-	test.beforeEach( async ( { admin, page } ) => {
+	/**
+	 * Does what the describe's `beforeEach` did before each of the original tests:
+	 * enables the experiments that load the abilities client modules and opens a
+	 * fresh block-editor page. Called at the start of every step so no step reuses
+	 * the page an earlier step ran in.
+	 *
+	 * @param {import('@wordpress/e2e-test-utils-playwright').Admin} admin The admin fixture.
+	 * @param {import('@playwright/test').Page}                      page  The Playwright page.
+	 */
+	async function openAbilitiesEditor( admin, page ) {
 		// Enabling an experiment loads its block-editor script, which declares the
 		// `@wordpress/abilities` + `@wordpress/core-abilities` modules as dependencies
 		// and so adds them to the editor's import map.
@@ -77,128 +86,158 @@ test.describe( 'core/users-query ability (client-side Abilities API)', () => {
 			postType: 'post',
 			title: 'core/users-query ability test',
 		} );
-	} );
+	}
 
-	test( 'returns the current user by ID', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			where: { ids: [ currentUser.id ] },
-			fields: [ 'id', 'name', 'email' ],
-		} );
-
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items ).toHaveLength( 1 );
-		expect( outcome.result.items[ 0 ].id ).toBe( currentUser.id );
-		expect( outcome.result.items[ 0 ].email ).toBe( currentUser.email );
-		expect( outcome.result.pagination ).toEqual( {
-			total: 1,
-			total_pages: 1,
-		} );
-	} );
-
-	test( 'returns lean fields by default', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			where: { ids: [ currentUser.id ] },
-		} );
-
-		expect( outcome.ok ).toBe( true );
-		expect( Object.keys( outcome.result.items[ 0 ] ).sort() ).toEqual( [
-			'avatar_urls',
-			'id',
-			'link',
-			'name',
-			'slug',
-		] );
-	} );
-
-	test( 'returns a page of users for an empty request', async ( {
+	test( 'queries users and rejects the old root-level filters', async ( {
+		admin,
 		page,
 	} ) => {
-		const outcome = await runCoreUsers( page, {} );
+		await test.step( 'returns the current user by ID', async () => {
+			await openAbilitiesEditor( admin, page );
 
-		expect( outcome.ok ).toBe( true );
-		expect( Array.isArray( outcome.result.items ) ).toBe( true );
-		expect( outcome.result.items.length ).toBeGreaterThan( 0 );
-		expect(
-			outcome.result.items.some( ( user ) => user.id === currentUser.id )
-		).toBe( true );
-	} );
+			const outcome = await runCoreUsers( page, {
+				where: { ids: [ currentUser.id ] },
+				fields: [ 'id', 'name', 'email' ],
+			} );
 
-	test( 'returns a page of users when input is omitted', async ( {
-		page,
-	} ) => {
-		const outcome = await runCoreUsers( page );
-
-		expect( outcome.ok ).toBe( true );
-		expect( Array.isArray( outcome.result.items ) ).toBe( true );
-		expect( outcome.result.items.length ).toBeGreaterThan( 0 );
-		expect(
-			outcome.result.items.some( ( user ) => user.id === currentUser.id )
-		).toBe( true );
-	} );
-
-	test( 'limits each user to the requested fields', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			fields: [ 'id', 'name' ],
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items ).toHaveLength( 1 );
+			expect( outcome.result.items[ 0 ].id ).toBe( currentUser.id );
+			expect( outcome.result.items[ 0 ].email ).toBe( currentUser.email );
+			expect( outcome.result.pagination ).toEqual( {
+				total: 1,
+				total_pages: 1,
+			} );
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items.length ).toBeGreaterThan( 0 );
-		for ( const user of outcome.result.items ) {
-			expect( Object.keys( user ).sort() ).toEqual( [ 'id', 'name' ] );
-		}
-	} );
+		await test.step( 'returns lean fields by default', async () => {
+			await openAbilitiesEditor( admin, page );
 
-	test( 'filters users by slug and username', async ( { page } ) => {
-		const bySlug = await runCoreUsers( page, {
-			where: { slugs: [ currentUser.slug ] },
-			fields: [ 'id' ],
+			const outcome = await runCoreUsers( page, {
+				where: { ids: [ currentUser.id ] },
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( Object.keys( outcome.result.items[ 0 ] ).sort() ).toEqual( [
+				'avatar_urls',
+				'id',
+				'link',
+				'name',
+				'slug',
+			] );
 		} );
 
-		expect( bySlug.ok ).toBe( true );
-		expect( bySlug.result.items ).toEqual( [ { id: currentUser.id } ] );
+		await test.step( 'returns a page of users for an empty request', async () => {
+			await openAbilitiesEditor( admin, page );
 
-		const byUsername = await runCoreUsers( page, {
-			where: { usernames: [ currentUser.username ] },
-			fields: [ 'id' ],
+			const outcome = await runCoreUsers( page, {} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( Array.isArray( outcome.result.items ) ).toBe( true );
+			expect( outcome.result.items.length ).toBeGreaterThan( 0 );
+			expect(
+				outcome.result.items.some(
+					( user ) => user.id === currentUser.id
+				)
+			).toBe( true );
 		} );
 
-		expect( byUsername.ok ).toBe( true );
-		expect( byUsername.result.items ).toEqual( [ { id: currentUser.id } ] );
-	} );
+		await test.step( 'returns a page of users when input is omitted', async () => {
+			await openAbilitiesEditor( admin, page );
 
-	test( 'filters users by role', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			where: { roles: [ 'administrator' ] },
-			fields: [ 'id', 'roles' ],
+			const outcome = await runCoreUsers( page );
+
+			expect( outcome.ok ).toBe( true );
+			expect( Array.isArray( outcome.result.items ) ).toBe( true );
+			expect( outcome.result.items.length ).toBeGreaterThan( 0 );
+			expect(
+				outcome.result.items.some(
+					( user ) => user.id === currentUser.id
+				)
+			).toBe( true );
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect(
-			outcome.result.items.some( ( user ) => user.id === currentUser.id )
-		).toBe( true );
-		for ( const user of outcome.result.items ) {
-			expect( user.roles ).toContain( 'administrator' );
-		}
-	} );
+		await test.step( 'limits each user to the requested fields', async () => {
+			await openAbilitiesEditor( admin, page );
 
-	test( 'paginates the results', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			fields: [ 'id' ],
-			pagination: { page: 1, per_page: 1 },
+			const outcome = await runCoreUsers( page, {
+				fields: [ 'id', 'name' ],
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items.length ).toBeGreaterThan( 0 );
+			for ( const user of outcome.result.items ) {
+				expect( Object.keys( user ).sort() ).toEqual( [
+					'id',
+					'name',
+				] );
+			}
 		} );
 
-		expect( outcome.ok ).toBe( true );
-		expect( outcome.result.items ).toHaveLength( 1 );
-		expect( outcome.result.pagination.total_pages ).toBe(
-			outcome.result.pagination.total
-		);
-	} );
+		await test.step( 'filters users by slug and username', async () => {
+			await openAbilitiesEditor( admin, page );
 
-	test( 'rejects the old root-level filters', async ( { page } ) => {
-		const outcome = await runCoreUsers( page, {
-			id: currentUser.id,
+			const bySlug = await runCoreUsers( page, {
+				where: { slugs: [ currentUser.slug ] },
+				fields: [ 'id' ],
+			} );
+
+			expect( bySlug.ok ).toBe( true );
+			expect( bySlug.result.items ).toEqual( [ { id: currentUser.id } ] );
+
+			const byUsername = await runCoreUsers( page, {
+				where: { usernames: [ currentUser.username ] },
+				fields: [ 'id' ],
+			} );
+
+			expect( byUsername.ok ).toBe( true );
+			expect( byUsername.result.items ).toEqual( [
+				{ id: currentUser.id },
+			] );
 		} );
 
-		expect( outcome.ok ).toBe( false );
+		await test.step( 'filters users by role', async () => {
+			await openAbilitiesEditor( admin, page );
+
+			const outcome = await runCoreUsers( page, {
+				where: { roles: [ 'administrator' ] },
+				fields: [ 'id', 'roles' ],
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect(
+				outcome.result.items.some(
+					( user ) => user.id === currentUser.id
+				)
+			).toBe( true );
+			for ( const user of outcome.result.items ) {
+				expect( user.roles ).toContain( 'administrator' );
+			}
+		} );
+
+		await test.step( 'paginates the results', async () => {
+			await openAbilitiesEditor( admin, page );
+
+			const outcome = await runCoreUsers( page, {
+				fields: [ 'id' ],
+				pagination: { page: 1, per_page: 1 },
+			} );
+
+			expect( outcome.ok ).toBe( true );
+			expect( outcome.result.items ).toHaveLength( 1 );
+			expect( outcome.result.pagination.total_pages ).toBe(
+				outcome.result.pagination.total
+			);
+		} );
+
+		await test.step( 'rejects the old root-level filters', async () => {
+			await openAbilitiesEditor( admin, page );
+
+			const outcome = await runCoreUsers( page, {
+				id: currentUser.id,
+			} );
+
+			expect( outcome.ok ).toBe( false );
+		} );
 	} );
 } );

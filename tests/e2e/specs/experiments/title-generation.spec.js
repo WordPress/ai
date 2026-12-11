@@ -28,179 +28,236 @@ async function toggleShowTemplate( page ) {
 }
 
 test.describe( 'Title Generation Experiment', () => {
-	test( 'Can enable the title generation experiment', async ( {
-		admin,
-		page,
-	} ) => {
-		// Enable the Title Generation Experiment.
-		await enableExperiment( admin, page, 'Title Generation' );
-	} );
-
-	test( 'Can use the Title Generation Experiment with a post with no title', async ( {
+	test( 'Can generate and insert titles from the toolbar and the Rename modal', async ( {
 		admin,
 		editor,
 		page,
 	} ) => {
-		// Enable the Title Generation Experiment.
-		await enableExperiment( admin, page, 'Title Generation' );
+		await test.step( 'Can use the Title Generation Experiment with a post with no title', async () => {
+			// Enable the Title Generation Experiment.
+			await enableExperiment( admin, page, 'Title Generation' );
 
-		// Create a new post.
-		await admin.createNewPost( {
-			postType: 'post',
-			title: '',
-			content: LONG_CONTENT,
+			// Create a new post.
+			await admin.createNewPost( {
+				postType: 'post',
+				title: '',
+				content: LONG_CONTENT,
+			} );
+
+			// Save the post.
+			await editor.saveDraft();
+
+			// Click into the title field.
+			await editor.canvas
+				.getByRole( 'textbox', { name: 'Add Title' } )
+				.click();
+
+			const generateTitleToolbar = editor.canvas.getByRole( 'toolbar', {
+				name: 'Generate title toolbar',
+			} );
+
+			// Ensure the title toolbar is visible with "Generate" label.
+			await expect(
+				generateTitleToolbar.filter( { hasText: 'Generate' } )
+			).toBeVisible();
+
+			// Click the Generate button.
+			await generateTitleToolbar
+				.getByRole( 'button', { name: 'Generate' } )
+				.click();
+
+			const modal = page.getByRole( 'dialog', {
+				name: 'Title suggestion',
+			} );
+
+			// Ensure the title modal is visible.
+			await expect( modal ).toBeVisible();
+
+			// Ensure the generated title textarea is visible.
+			await expect(
+				page.getByRole( 'textbox', { name: 'Generated title' } )
+			).toBeVisible();
+
+			// Click Insert to apply the generated title.
+			await modal.getByRole( 'button', { name: 'Insert' } ).click();
+
+			// Ensure the title modal is closed.
+			await expect( modal ).not.toBeVisible();
+
+			// Ensure the title is updated.
+			await expect(
+				editor.canvas.getByRole( 'textbox', { name: 'Add Title' } )
+			).toHaveText(
+				'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
+				{ timeout: 10000 }
+			);
+
+			// Save the post.
+			await editor.saveDraft();
 		} );
 
-		// Save the post.
-		await editor.saveDraft();
+		await test.step( 'Can use the Title Generation Experiment with a post with a title', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 
-		// Click into the title field.
-		await editor.canvas
-			.getByRole( 'textbox', { name: 'Add Title' } )
-			.click();
+			// Enable the Title Generation Experiment.
+			await enableExperiment( admin, page, 'Title Generation' );
 
-		const generateTitleToolbar = editor.canvas.getByRole( 'toolbar', {
-			name: 'Generate title toolbar',
+			// Create a new post.
+			await admin.createNewPost( {
+				postType: 'post',
+				title: 'Test Title Generation',
+				content: LONG_CONTENT,
+			} );
+
+			// Save the post.
+			await editor.saveDraft();
+
+			// Click into the title field.
+			await editor.canvas
+				.getByRole( 'textbox', { name: 'Add Title' } )
+				.click();
+
+			const generateTitleToolbar = editor.canvas.getByRole( 'toolbar', {
+				name: 'Generate title toolbar',
+			} );
+
+			// Ensure the title toolbar is visible.
+			await expect( generateTitleToolbar ).toBeVisible();
+
+			// Click the Regenerate button.
+			await generateTitleToolbar
+				.getByRole( 'button', { name: 'Regenerate' } )
+				.click();
+
+			const modal = page.getByRole( 'dialog', {
+				name: 'Title suggestion',
+			} );
+
+			// Ensure the title modal is visible.
+			await expect( modal ).toBeVisible();
+
+			// Ensure the generated title textarea is visible.
+			await expect(
+				page.getByRole( 'textbox', { name: 'Generated title' } )
+			).toBeVisible();
+
+			// Click Insert to apply the generated title.
+			await modal.getByRole( 'button', { name: 'Insert' } ).click();
+
+			// Ensure the title modal is closed.
+			await expect( modal ).not.toBeVisible();
+
+			// Ensure the title is updated.
+			await expect(
+				editor.canvas.getByRole( 'textbox', { name: 'Add Title' } )
+			).toHaveText(
+				'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
+				{ timeout: 10000 }
+			);
+
+			// Save the post.
+			await editor.saveDraft();
 		} );
 
-		// Ensure the title toolbar is visible with "Generate" label.
-		await expect(
-			generateTitleToolbar.filter( { hasText: 'Generate' } )
-		).toBeVisible();
+		await test.step( 'Generate button is disabled when there is not enough content', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 
-		// Click the Generate button.
-		await generateTitleToolbar
-			.getByRole( 'button', { name: 'Generate' } )
-			.click();
+			// Enable the Title Generation Experiment.
+			await enableExperiment( admin, page, 'Title Generation' );
 
-		const modal = page.getByRole( 'dialog', {
-			name: 'Title suggestion',
+			// Create a new post with content well below the minimum length.
+			await admin.createNewPost( {
+				postType: 'post',
+				title: '',
+				content: 'Too short.',
+			} );
+
+			// Save the post.
+			await editor.saveDraft();
+
+			// Click into the title field to reveal the toolbar.
+			await editor.canvas
+				.getByRole( 'textbox', { name: 'Add Title' } )
+				.click();
+
+			const generateTitleToolbar = editor.canvas.getByRole( 'toolbar', {
+				name: 'Generate title toolbar',
+			} );
+
+			// The toolbar is visible with the "Generate" label.
+			await expect( generateTitleToolbar ).toBeVisible();
+
+			await expect(
+				generateTitleToolbar
+					.getByRole( 'button' )
+					.filter( { hasText: 'Generate' } )
+			).toBeDisabled();
 		} );
 
-		// Ensure the title modal is visible.
-		await expect( modal ).toBeVisible();
+		await test.step( 'Can generate title from the Rename modal in the Post tab', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
 
-		// Ensure the generated title textarea is visible.
-		await expect(
-			page.getByRole( 'textbox', { name: 'Generated title' } )
-		).toBeVisible();
+			// Enable the Title Generation Experiment.
+			await enableExperiment( admin, page, 'Title Generation' );
 
-		// Click Insert to apply the generated title.
-		await modal.getByRole( 'button', { name: 'Insert' } ).click();
+			// Create a new post.
+			await admin.createNewPost( {
+				postType: 'post',
+				title: 'Initial Post Title',
+				content: LONG_CONTENT,
+			} );
 
-		// Ensure the title modal is closed.
-		await expect( modal ).not.toBeVisible();
+			// Save the post.
+			await editor.saveDraft();
 
-		// Ensure the title is updated.
-		await expect(
-			editor.canvas.getByRole( 'textbox', { name: 'Add Title' } )
-		).toHaveText(
-			'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
-			{ timeout: 10000 }
-		);
+			// Open the Settings sidebar and switch to the Post tab if needed.
+			await editor.openDocumentSettingsSidebar();
 
-		// Save the post.
-		await editor.saveDraft();
-	} );
+			// Click the Actions dropdown (three dots) in the post summary panel.
+			const actionsButton = page
+				.getByRole( 'region', { name: 'Editor settings' } )
+				.getByRole( 'button', { name: 'Actions' } );
+			await actionsButton.click();
 
-	test( 'Can use the Title Generation Experiment with a post with a title', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		// Enable the Title Generation Experiment.
-		await enableExperiment( admin, page, 'Title Generation' );
+			// Click "Rename" from the dropdown menu.
+			await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
 
-		// Create a new post.
-		await admin.createNewPost( {
-			postType: 'post',
-			title: 'Test Title Generation',
-			content: LONG_CONTENT,
+			// Ensure the Rename modal is visible.
+			const renameModal = page.getByRole( 'dialog', { name: 'Rename' } );
+			await expect( renameModal ).toBeVisible();
+
+			// Ensure the generate title button is visible right before Cancel.
+			const regenerateButton = renameModal.getByRole( 'button', {
+				name: 'Generate title',
+			} );
+			await expect( regenerateButton ).toBeVisible();
+
+			// Click Generate title.
+			await regenerateButton.click();
+
+			// Ensure the title textbox in the modal is updated with the generated title.
+			const nameInput = renameModal.getByRole( 'textbox', {
+				name: 'Name',
+			} );
+			await expect( nameInput ).toHaveValue(
+				'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
+				{ timeout: 10000 }
+			);
+
+			// Click Save to commit the rename.
+			await renameModal.getByRole( 'button', { name: 'Save' } ).click();
+
+			// Ensure the Rename modal is closed.
+			await expect( renameModal ).not.toBeVisible();
+
+			// Ensure the title is updated in the canvas.
+			await expect(
+				editor.canvas.getByRole( 'textbox', { name: 'Add Title' } )
+			).toHaveText(
+				'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
+				{ timeout: 10000 }
+			);
 		} );
-
-		// Save the post.
-		await editor.saveDraft();
-
-		// Click into the title field.
-		await editor.canvas
-			.getByRole( 'textbox', { name: 'Add Title' } )
-			.click();
-
-		const generateTitleToolbar = editor.canvas.getByRole( 'toolbar', {
-			name: 'Generate title toolbar',
-		} );
-
-		// Ensure the title toolbar is visible.
-		await expect( generateTitleToolbar ).toBeVisible();
-
-		// Click the Regenerate button.
-		await generateTitleToolbar
-			.getByRole( 'button', { name: 'Regenerate' } )
-			.click();
-
-		const modal = page.getByRole( 'dialog', { name: 'Title suggestion' } );
-
-		// Ensure the title modal is visible.
-		await expect( modal ).toBeVisible();
-
-		// Ensure the generated title textarea is visible.
-		await expect(
-			page.getByRole( 'textbox', { name: 'Generated title' } )
-		).toBeVisible();
-
-		// Click Insert to apply the generated title.
-		await modal.getByRole( 'button', { name: 'Insert' } ).click();
-
-		// Ensure the title modal is closed.
-		await expect( modal ).not.toBeVisible();
-
-		// Ensure the title is updated.
-		await expect(
-			editor.canvas.getByRole( 'textbox', { name: 'Add Title' } )
-		).toHaveText(
-			'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
-			{ timeout: 10000 }
-		);
-
-		// Save the post.
-		await editor.saveDraft();
-	} );
-
-	test( 'Generate button is disabled when there is not enough content', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		// Enable the Title Generation Experiment.
-		await enableExperiment( admin, page, 'Title Generation' );
-
-		// Create a new post with content well below the minimum length.
-		await admin.createNewPost( {
-			postType: 'post',
-			title: '',
-			content: 'Too short.',
-		} );
-
-		// Save the post.
-		await editor.saveDraft();
-
-		// Click into the title field to reveal the toolbar.
-		await editor.canvas
-			.getByRole( 'textbox', { name: 'Add Title' } )
-			.click();
-
-		const generateTitleToolbar = editor.canvas.getByRole( 'toolbar', {
-			name: 'Generate title toolbar',
-		} );
-
-		// The toolbar is visible with the "Generate" label.
-		await expect( generateTitleToolbar ).toBeVisible();
-
-		await expect(
-			generateTitleToolbar
-				.getByRole( 'button' )
-				.filter( { hasText: 'Generate' } )
-		).toBeDisabled();
 	} );
 
 	test( 'Ensure the Title Generation Experiment UI is not visible when the experiment is disabled', async ( {
@@ -233,71 +290,6 @@ test.describe( 'Title Generation Experiment', () => {
 				name: 'Generate title toolbar',
 			} )
 		).not.toBeVisible();
-	} );
-
-	test( 'Can generate title from the Rename modal in the Post tab', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		// Enable the Title Generation Experiment.
-		await enableExperiment( admin, page, 'Title Generation' );
-
-		// Create a new post.
-		await admin.createNewPost( {
-			postType: 'post',
-			title: 'Initial Post Title',
-			content: LONG_CONTENT,
-		} );
-
-		// Save the post.
-		await editor.saveDraft();
-
-		// Open the Settings sidebar and switch to the Post tab if needed.
-		await editor.openDocumentSettingsSidebar();
-
-		// Click the Actions dropdown (three dots) in the post summary panel.
-		const actionsButton = page
-			.getByRole( 'region', { name: 'Editor settings' } )
-			.getByRole( 'button', { name: 'Actions' } );
-		await actionsButton.click();
-
-		// Click "Rename" from the dropdown menu.
-		await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
-
-		// Ensure the Rename modal is visible.
-		const renameModal = page.getByRole( 'dialog', { name: 'Rename' } );
-		await expect( renameModal ).toBeVisible();
-
-		// Ensure the generate title button is visible right before Cancel.
-		const regenerateButton = renameModal.getByRole( 'button', {
-			name: 'Generate title',
-		} );
-		await expect( regenerateButton ).toBeVisible();
-
-		// Click Generate title.
-		await regenerateButton.click();
-
-		// Ensure the title textbox in the modal is updated with the generated title.
-		const nameInput = renameModal.getByRole( 'textbox', { name: 'Name' } );
-		await expect( nameInput ).toHaveValue(
-			'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
-			{ timeout: 10000 }
-		);
-
-		// Click Save to commit the rename.
-		await renameModal.getByRole( 'button', { name: 'Save' } ).click();
-
-		// Ensure the Rename modal is closed.
-		await expect( renameModal ).not.toBeVisible();
-
-		// Ensure the title is updated in the canvas.
-		await expect(
-			editor.canvas.getByRole( 'textbox', { name: 'Add Title' } )
-		).toHaveText(
-			'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
-			{ timeout: 10000 }
-		);
 	} );
 } );
 
