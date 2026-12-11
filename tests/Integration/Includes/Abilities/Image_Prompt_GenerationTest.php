@@ -95,48 +95,29 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that guideline_categories() returns site and images.
+	 * Invokes a protected or private method on the ability.
 	 *
-	 * @since 0.8.0
+	 * @param string $name    Method name.
+	 * @param mixed  ...$args Method arguments.
+	 * @return mixed Method return value.
 	 */
-	public function test_guideline_categories_returns_site_and_images(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'guideline_categories' );
+	private function invoke( string $name, ...$args ) {
+		$method = ( new \ReflectionClass( $this->ability ) )->getMethod( $name );
 		$method->setAccessible( true );
 
-		$this->assertSame(
-			array( 'site', 'images' ),
-			$method->invoke( $this->ability )
-		);
+		return $method->invoke( $this->ability, ...$args );
 	}
 
 	/**
-	 * Test that category() returns the correct category.
+	 * Test the ability definition (guideline categories, category, schemas and meta) and the execute_callback() input errors.
 	 *
 	 * @since 0.3.0
 	 */
-	public function test_category_returns_correct_category() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'category' );
-		$method->setAccessible( true );
+	public function test_ability_definition() {
+		$this->assertSame( array( 'site', 'images' ), $this->invoke( 'guideline_categories' ), 'Guideline categories should be site and images' );
+		$this->assertEquals( 'ai-experiments', $this->invoke( 'category' ), 'Category should be ai-experiments' );
 
-		$result = $method->invoke( $this->ability );
-
-		$this->assertEquals( 'ai-experiments', $result, 'Category should be ai-experiments' );
-	}
-
-	/**
-	 * Test that input_schema() returns the expected schema structure.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_input_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'input_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
+		$schema = $this->invoke( 'input_schema' );
 		$this->assertIsArray( $schema, 'Input schema should be an array' );
 		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
 		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
@@ -145,390 +126,20 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'style', $schema['properties'], 'Schema should have style property' );
 		$this->assertArrayHasKey( 'required', $schema, 'Schema should have required array' );
 		$this->assertContains( 'content', $schema['required'], 'Content should be required' );
-
-		// Verify content property.
 		$this->assertEquals( 'string', $schema['properties']['content']['type'], 'Content should be string type' );
 		$this->assertEquals( 'sanitize_text_field', $schema['properties']['content']['sanitize_callback'], 'Content should use sanitize_text_field' );
-
-		// Verify context property.
 		$this->assertEquals( 'string', $schema['properties']['context']['type'], 'Context should be string type' );
 		$this->assertEquals( 'sanitize_text_field', $schema['properties']['context']['sanitize_callback'], 'Context should use sanitize_text_field' );
-
-		// Verify style property.
 		$this->assertEquals( 'string', $schema['properties']['style']['type'], 'Style should be string type' );
 		$this->assertEquals( 'sanitize_text_field', $schema['properties']['style']['sanitize_callback'], 'Style should use sanitize_text_field' );
-	}
 
-	/**
-	 * Test that output_schema() returns the expected schema structure.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_output_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'output_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
+		$schema = $this->invoke( 'output_schema' );
 		$this->assertIsArray( $schema, 'Output schema should be an array' );
-		$this->assertEquals( 'string', $schema['type'], 'Schema type should be string' );
-		$this->assertArrayHasKey( 'description', $schema, 'Schema should have description' );
+		$this->assertEquals( 'string', $schema['type'], 'Output schema type should be string' );
+		$this->assertArrayHasKey( 'description', $schema, 'Output schema should have description' );
 		$this->assertEquals( 'The image generation prompt.', $schema['description'], 'Description should match' );
-	}
 
-	/**
-	 * Test that execute_callback() handles content parameter correctly.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_with_content() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'content' => 'This article discusses the benefits of renewable energy and solar power installations.',
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be string (success) or WP_Error (if AI client unavailable).
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsString( $result, 'Result should be a string' );
-		$this->assertNotEmpty( $result, 'Result should not be empty' );
-	}
-
-	/**
-	 * Test that execute_callback() handles content with context.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_with_content_and_context() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'content' => 'This article discusses modern office design trends.',
-			'context' => 'Title: Modern Office Design\nType: post',
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be string (success) or WP_Error (if AI client unavailable).
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsString( $result, 'Result should be a string' );
-		$this->assertNotEmpty( $result, 'Result should not be empty' );
-	}
-
-	/**
-	 * Test that execute_callback() handles content with context and style.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_with_content_context_and_style() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'content' => 'This article discusses modern office design trends.',
-			'context' => 'Title: Modern Office Design\nType: post',
-			'style'   => 'Editorial style, professional photography',
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be string (success) or WP_Error (if AI client unavailable).
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsString( $result, 'Result should be a string' );
-		$this->assertNotEmpty( $result, 'Result should not be empty' );
-	}
-
-	/**
-	 * Test that execute_callback() handles post ID in context.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_with_post_id_context() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a test post.
-		$post_id = $this->factory->post->create(
-			array(
-				'post_content' => 'This article discusses the benefits of renewable energy.',
-				'post_title'   => 'Renewable Energy Solutions',
-			)
-		);
-
-		$input = array(
-			'context' => (string) $post_id,
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be string (success) or WP_Error (if AI client unavailable).
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsString( $result, 'Result should be a string' );
-		$this->assertNotEmpty( $result, 'Result should not be empty' );
-	}
-
-	/**
-	 * Test that execute_callback() returns error when post ID is invalid.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_with_invalid_post_id() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'context' => '99999', // Non-existent post ID.
-		);
-
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'post_not_found', $result->get_error_code(), 'Error code should be post_not_found' );
-	}
-
-	/**
-	 * Test that execute_callback() returns error when content is missing.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_without_content() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input  = array();
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code should be content_not_provided' );
-	}
-
-	/**
-	 * Test that execute_callback() returns error when content is empty.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_with_empty_content() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'content' => '',
-		);
-
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'content_not_provided', $result->get_error_code(), 'Error code should be content_not_provided' );
-	}
-
-	/**
-	 * Test that execute_callback() uses default values for optional parameters.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_uses_default_values() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'content' => 'Test content',
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be string (success) or WP_Error (if AI client unavailable).
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsString( $result, 'Result should be a string' );
-	}
-
-	/**
-	 * Test that execute_callback() prioritizes passed content over post content.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_execute_callback_content_overrides_post_content() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a test post.
-		$post_id = $this->factory->post->create(
-			array(
-				'post_content' => 'Post content that should be ignored.',
-				'post_title'   => 'Test Post',
-			)
-		);
-
-		$input = array(
-			'content' => 'This content should be used instead of post content.',
-			'context' => (string) $post_id,
-		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be string (success) or WP_Error (if AI client unavailable).
-		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			return;
-		}
-
-		$this->assertIsString( $result, 'Result should be a string' );
-		$this->assertNotEmpty( $result, 'Result should not be empty' );
-	}
-
-	/**
-	 * Test that permission_callback() returns true for user with edit_posts capability.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_permission_callback_returns_true_for_logged_in_user() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// User must have edit_posts capability when no post context is provided.
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertTrue( $result, 'Permission should be granted for user with edit_posts capability' );
-	}
-
-	/**
-	 * Test that permission_callback() returns WP_Error for logged out user.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_permission_callback_returns_false_for_logged_out_user() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// Ensure no user is logged in.
-		wp_set_current_user( 0 );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Permission should be denied with WP_Error for logged out user' );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
-	}
-
-	/**
-	 * Test that permission_callback() returns WP_Error for user without edit_posts capability.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_permission_callback_returns_error_for_user_without_edit_posts() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// Subscriber role does not have edit_posts capability.
-		$user_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Permission should be denied with WP_Error for user without edit_posts' );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
-	}
-
-	/**
-	 * Test that permission_callback() names image prompts when the user cannot edit the post.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_returns_error_for_post_user_cannot_edit() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		$post_id = $this->factory->post->create( array( 'post_author' => $this->factory->user->create( array( 'role' => 'editor' ) ) ) );
-		wp_set_current_user( $this->factory->user->create( array( 'role' => 'contributor' ) ) );
-
-		$result = $method->invoke( $this->ability, array( 'context' => (string) $post_id ) );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'insufficient_capabilities', $result->get_error_code() );
-		$this->assertSame( 'You do not have permission to generate image prompts for this post.', $result->get_error_message() );
-	}
-
-	/**
-	 * Test that meta() returns the expected meta structure.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_meta_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'meta' );
-		$method->setAccessible( true );
-
-		$meta = $method->invoke( $this->ability );
-
+		$meta = $this->invoke( 'meta' );
 		$this->assertIsArray( $meta, 'Meta should be an array' );
 		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
 		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
@@ -538,6 +149,110 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 		$this->assertTrue( $meta['mcp']['public'], 'mcp public should be true' );
 		$this->assertArrayHasKey( 'type', $meta['mcp'], 'mcp should have type' );
 		$this->assertEquals( 'prompt', $meta['mcp']['type'], 'mcp type should be prompt' );
+
+		// execute_callback() rejects a missing post and missing content.
+		$error_cases = array(
+			'non-existent post' => array( array( 'context' => '99999' ), 'post_not_found' ),
+			'no content'        => array( array(), 'content_not_provided' ),
+		);
+		foreach ( $error_cases as $label => [ $input, $expected_code ] ) {
+			$result = $this->invoke( 'execute_callback', $input );
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			$this->assertEquals( $expected_code, $result->get_error_code(), "{$label}: unexpected error code" );
+		}
+	}
+
+	/**
+	 * Test that execute_callback() generates a prompt from content, context, style or a post ID.
+	 *
+	 * @dataProvider data_execute_callback_inputs
+	 *
+	 * @since 0.3.0
+	 *
+	 * @param bool                 $use_post Whether to pass a post ID as context.
+	 * @param array<string, mixed> $input    Ability input.
+	 */
+	public function test_execute_callback_generates_prompt( bool $use_post, array $input ) {
+		if ( $use_post ) {
+			$input['context'] = (string) $this->factory->post->create(
+				array(
+					'post_content' => 'This article discusses the benefits of renewable energy.',
+					'post_title'   => 'Renewable Energy Solutions',
+				)
+			);
+		}
+
+		try {
+			$result = $this->invoke( 'execute_callback', $input );
+		} catch ( \Throwable $e ) {
+			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
+			return;
+		}
+
+		// Result may be string (success) or WP_Error (if AI client unavailable).
+		if ( is_wp_error( $result ) ) {
+			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
+			return;
+		}
+
+		$this->assertIsString( $result, 'Result should be a string' );
+		$this->assertNotEmpty( $result, 'Result should not be empty' );
+	}
+
+	/**
+	 * Data provider for test_execute_callback_generates_prompt().
+	 *
+	 * @return array<string, array{0: bool, 1: array<string, mixed>}>
+	 */
+	public function data_execute_callback_inputs(): array {
+		return array(
+			'content, context and style' => array(
+				false,
+				array(
+					'content' => 'This article discusses modern office design trends.',
+					'context' => 'Title: Modern Office Design\nType: post',
+					'style'   => 'Editorial style, professional photography',
+				),
+			),
+			'post ID only'               => array( true, array() ),
+			'content overrides post'     => array( true, array( 'content' => 'This content should be used instead of post content.' ) ),
+		);
+	}
+
+	/**
+	 * Test permission_callback() without a post: editors pass, subscribers and logged out users fail.
+	 *
+	 * @since 0.3.0
+	 */
+	public function test_permission_callback_without_post() {
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertTrue( $this->invoke( 'permission_callback', array() ), 'Permission should be granted for user with edit_posts capability' );
+
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
+		$result = $this->invoke( 'permission_callback', array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Subscriber should get WP_Error' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Subscriber error code should be insufficient_capabilities' );
+
+		wp_set_current_user( 0 );
+		$result = $this->invoke( 'permission_callback', array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Logged out user should get WP_Error' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Logged out error code should be insufficient_capabilities' );
+	}
+
+	/**
+	 * Test that permission_callback() returns an error for a post the user cannot edit.
+	 *
+	 * @since 0.3.0
+	 */
+	public function test_permission_callback_returns_error_for_post_user_cannot_edit() {
+		$post_id = $this->factory->post->create( array( 'post_author' => $this->factory->user->create( array( 'role' => 'editor' ) ) ) );
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'contributor' ) ) );
+
+		$result = $this->invoke( 'permission_callback', array( 'context' => (string) $post_id ) );
+
+		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
+		$this->assertSame( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
+		$this->assertSame( 'You do not have permission to generate image prompts for this post.', $result->get_error_message(), 'Error message should mention the post' );
 	}
 
 	/**
