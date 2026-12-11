@@ -58,7 +58,8 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that register_settings() registers developer model settings for each feature.
+	 * Test that register_settings() registers developer model settings for each
+	 * feature and no longer registers the retired global toggle option.
 	 *
 	 * @since 0.9.0
 	 */
@@ -80,50 +81,26 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 			array( 'provider', 'model' ),
 			array_keys( $wp_registered_settings[ $setting_name ]['show_in_rest']['schema']['properties'] )
 		);
+		$this->assertArrayNotHasKey( 'wpai_features_enabled', $wp_registered_settings, 'Retired global toggle must not be registered.' );
 	}
 
 	/**
-	 * Tests that register_settings() no longer registers the retired global toggle option.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_register_settings_does_not_register_global_option(): void {
-		global $wp_registered_settings;
-
-		$registration = new Settings_Registration( new Registry() );
-		$registration->register_settings();
-
-		$this->assertArrayNotHasKey( 'wpai_features_enabled', $wp_registered_settings );
-	}
-
-	/**
-	 * Test that init() registers the provider discovery REST route hook.
+	 * Test that init() registers the provider discovery REST route hook and the
+	 * revalidation-timeout dispatch hooks.
 	 *
 	 * @since 0.9.0
 	 */
-	public function test_init_registers_provider_discovery_rest_hook(): void {
+	public function test_init_registers_hooks(): void {
 		global $wp_filter;
 
-		$registry     = new Registry();
-		$registration = new Settings_Registration( $registry );
+		$registration = new Settings_Registration( new Registry() );
 		$before       = isset( $wp_filter['rest_api_init'] ) ? count( $wp_filter['rest_api_init']->callbacks, COUNT_RECURSIVE ) : 0;
 
 		$registration->init();
 
 		$after = isset( $wp_filter['rest_api_init'] ) ? count( $wp_filter['rest_api_init']->callbacks, COUNT_RECURSIVE ) : 0;
 
-		$this->assertGreaterThan( $before, $after );
-	}
-
-	/**
-	 * Tests that init() registers the revalidation-timeout dispatch hook.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_init_registers_revalidation_timeout_hook(): void {
-		$registration = new Settings_Registration( new Registry() );
-		$registration->init();
-
+		$this->assertGreaterThan( $before, $after, 'init() should hook provider discovery onto rest_api_init.' );
 		$this->assertNotFalse(
 			has_filter( 'rest_post_dispatch', array( $registration, 'maybe_extend_revalidation_timeout' ) ),
 			'init() should hook maybe_extend_revalidation_timeout onto rest_post_dispatch.'
@@ -138,132 +115,20 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that extend_revalidation_timeout() raises WordPress's default timeout.
+	 * Tests that extend_revalidation_timeout() raises WordPress's default timeout
+	 * but never lowers a longer one, and that restore_default_timeout() removes
+	 * the extended timeout filter so it does not leak into later requests.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_extend_revalidation_timeout_raises_default(): void {
+	public function test_extend_and_restore_revalidation_timeout(): void {
 		$registration = new Settings_Registration( new Registry() );
 
-		$this->assertSame( 30.0, $registration->extend_revalidation_timeout( 5 ) );
-	}
+		$this->assertSame( 30.0, $registration->extend_revalidation_timeout( 5 ), 'Default timeout should be raised.' );
+		$this->assertSame( 60.0, $registration->extend_revalidation_timeout( 60 ), 'A longer timeout should never be lowered.' );
 
-	/**
-	 * Tests that extend_revalidation_timeout() never lowers a longer timeout.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_extend_revalidation_timeout_never_lowers(): void {
-		$registration = new Settings_Registration( new Registry() );
-
-		$this->assertSame( 60.0, $registration->extend_revalidation_timeout( 60 ) );
-	}
-
-	/**
-	 * Tests that maybe_extend_revalidation_timeout() adds the timeout filter on a
-	 * settings write and returns the response unchanged.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_maybe_extend_adds_filter_on_settings_write(): void {
-		$registration = new Settings_Registration( new Registry() );
-		$request      = new WP_REST_Request( 'POST', '/wp/v2/settings' );
-		$response     = new WP_REST_Response( array() );
-
-		$result = $registration->maybe_extend_revalidation_timeout( $response, null, $request );
-
-		$this->assertSame( $response, $result, 'The response should pass through unchanged.' );
-		$this->assertNotFalse(
-			has_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) ),
-			'The http_request_timeout filter should be registered for a settings write.'
-		);
-
-		remove_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) );
-	}
-
-	/**
-	 * Tests that maybe_extend_revalidation_timeout() adds the timeout filter when
-	 * the settings route is requested with different casing, since the REST
-	 * server matches routes case-insensitively.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_maybe_extend_adds_filter_on_mixed_case_settings_route(): void {
-		$registration = new Settings_Registration( new Registry() );
-		$request      = new WP_REST_Request( 'POST', '/wp/v2/Settings' );
-
-		$registration->maybe_extend_revalidation_timeout( null, null, $request );
-
-		$this->assertNotFalse(
-			has_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) ),
-			'The http_request_timeout filter should be registered for a mixed-case settings route.'
-		);
-
-		remove_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) );
-	}
-
-	/**
-	 * Tests that maybe_extend_revalidation_timeout() ignores routes that only
-	 * start with the settings route.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_maybe_extend_ignores_routes_with_settings_prefix(): void {
-		$registration = new Settings_Registration( new Registry() );
-		$request      = new WP_REST_Request( 'POST', '/wp/v2/settings-extra' );
-
-		$registration->maybe_extend_revalidation_timeout( null, null, $request );
-
-		$this->assertFalse(
-			has_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) ),
-			'The timeout filter should not be added for a route that only starts with the settings route.'
-		);
-	}
-
-	/**
-	 * Tests that maybe_extend_revalidation_timeout() ignores non-settings routes.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_maybe_extend_ignores_other_routes(): void {
-		$registration = new Settings_Registration( new Registry() );
-		$request      = new WP_REST_Request( 'POST', '/wp/v2/posts' );
-
-		$registration->maybe_extend_revalidation_timeout( null, null, $request );
-
-		$this->assertFalse(
-			has_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) ),
-			'The timeout filter should not be added for a non-settings route.'
-		);
-	}
-
-	/**
-	 * Tests that maybe_extend_revalidation_timeout() ignores read (GET) requests.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_maybe_extend_ignores_get_requests(): void {
-		$registration = new Settings_Registration( new Registry() );
-		$request      = new WP_REST_Request( 'GET', '/wp/v2/settings' );
-
-		$registration->maybe_extend_revalidation_timeout( null, null, $request );
-
-		$this->assertFalse(
-			has_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) ),
-			'The timeout filter should not be added for a read request.'
-		);
-	}
-
-	/**
-	 * Tests that restore_default_timeout() removes the extended timeout filter so
-	 * it does not leak into later requests.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_restore_default_timeout_removes_filter(): void {
-		$registration = new Settings_Registration( new Registry() );
-		$request      = new WP_REST_Request( 'POST', '/wp/v2/settings' );
-		$response     = new WP_REST_Response( array() );
+		$request  = new WP_REST_Request( 'POST', '/wp/v2/settings' );
+		$response = new WP_REST_Response( array() );
 
 		// Simulate the dispatch: extend the timeout, then restore it.
 		$registration->maybe_extend_revalidation_timeout( $response, null, $request );
@@ -278,6 +143,50 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 		$this->assertFalse(
 			has_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) ),
 			'restore_default_timeout() should remove the extended timeout filter.'
+		);
+	}
+
+	/**
+	 * Tests that maybe_extend_revalidation_timeout() adds the timeout filter only
+	 * on settings writes (matching the route case-insensitively, as the REST
+	 * server does) and always returns the response unchanged.
+	 *
+	 * @dataProvider data_settings_requests
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param string $method       HTTP method.
+	 * @param string $route        Request route.
+	 * @param bool   $expect_added Whether the timeout filter should be added.
+	 */
+	public function test_maybe_extend_revalidation_timeout( string $method, string $route, bool $expect_added ): void {
+		$registration = new Settings_Registration( new Registry() );
+		$response     = new WP_REST_Response( array() );
+
+		$result = $registration->maybe_extend_revalidation_timeout( $response, null, new WP_REST_Request( $method, $route ) );
+
+		$this->assertSame( $response, $result, 'The response should pass through unchanged.' );
+		$this->assertSame(
+			$expect_added,
+			is_int( has_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) ) ),
+			"Unexpected timeout filter state for {$method} {$route}."
+		);
+
+		remove_filter( 'http_request_timeout', array( $registration, 'extend_revalidation_timeout' ) );
+	}
+
+	/**
+	 * Data provider for test_maybe_extend_revalidation_timeout.
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: bool}>
+	 */
+	public function data_settings_requests(): array {
+		return array(
+			'settings write'             => array( 'POST', '/wp/v2/settings', true ),
+			'mixed-case settings write'  => array( 'POST', '/wp/v2/Settings', true ),
+			'route with settings prefix' => array( 'POST', '/wp/v2/settings-extra', false ),
+			'settings read'              => array( 'GET', '/wp/v2/settings', false ),
+			'non-settings route'         => array( 'POST', '/wp/v2/posts', false ),
 		);
 	}
 }

@@ -20,132 +20,59 @@ use WordPress\AI\Admin\Upgrades\V1_3_0;
 class V1_3_0Test extends WP_UnitTestCase {
 
 	/**
-	 * Tests that run() renames the ai_generated attachment meta key.
+	 * Tests that run() renames the ai_generated attachment meta, the
+	 * ai_generated_summary post meta, and the ai_note comment meta keys, returns
+	 * true, and leaves no stale meta cache behind (a read primed before the
+	 * migration returns the migrated value without an explicit flush).
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_run_renames_generated_meta(): void {
+	public function test_run_renames_meta_keys(): void {
 		$attachment_id = self::factory()->post->create( array( 'post_type' => 'attachment' ) );
+		$post_id       = self::factory()->post->create();
+		$comment_id    = self::factory()->comment->create();
 		update_post_meta( $attachment_id, 'ai_generated', 1 );
+		update_post_meta( $post_id, 'ai_generated_summary', 'A summary.' );
+		update_comment_meta( $comment_id, 'ai_note', true );
 
-		( new V1_3_0( '1.2.0' ) )->run();
+		// Prime the meta caches the direct SQL in the migration bypasses.
+		get_post_meta( $post_id, 'ai_generated_summary', true );
+		get_comment_meta( $comment_id, 'ai_note', true );
 
-		// Direct SQL updates bypass the in-request meta cache.
+		$this->assertTrue( ( new V1_3_0( '1.2.0' ) )->run(), 'run() should return true on success.' );
+
+		$this->assertSame( 'A summary.', get_post_meta( $post_id, 'wpai_generated_summary', true ), 'The migrated post meta should be readable without flushing the cache first.' );
+		$this->assertSame( '1', get_comment_meta( $comment_id, 'wpai_note', true ), 'The migrated comment meta should be readable without flushing the cache first.' );
+
 		wp_cache_flush();
 
 		$this->assertSame( '1', get_post_meta( $attachment_id, 'wpai_generated', true ), 'ai_generated should migrate to wpai_generated.' );
 		$this->assertSame( '', get_post_meta( $attachment_id, 'ai_generated', true ), 'Old ai_generated meta should be removed.' );
-	}
-
-	/**
-	 * Tests that run() renames the ai_generated_summary post meta key.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_run_renames_summary_meta(): void {
-		$post_id = self::factory()->post->create();
-		update_post_meta( $post_id, 'ai_generated_summary', 'A summary.' );
-
-		( new V1_3_0( '1.2.0' ) )->run();
-
-		wp_cache_flush();
-
 		$this->assertSame( 'A summary.', get_post_meta( $post_id, 'wpai_generated_summary', true ), 'ai_generated_summary should migrate to wpai_generated_summary.' );
 		$this->assertSame( '', get_post_meta( $post_id, 'ai_generated_summary', true ), 'Old ai_generated_summary meta should be removed.' );
-	}
-
-	/**
-	 * Tests that run() renames the ai_note comment meta key.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_run_renames_note_comment_meta(): void {
-		$comment_id = self::factory()->comment->create();
-		update_comment_meta( $comment_id, 'ai_note', true );
-
-		( new V1_3_0( '1.2.0' ) )->run();
-
-		wp_cache_flush();
-
 		$this->assertSame( '1', get_comment_meta( $comment_id, 'wpai_note', true ), 'ai_note should migrate to wpai_note.' );
 		$this->assertSame( '', get_comment_meta( $comment_id, 'ai_note', true ), 'Old ai_note comment meta should be removed.' );
 	}
 
 	/**
-	 * Tests that run() returns true on success.
+	 * Tests that run() skips migration when the version is already current, and
+	 * leaves identically named meta alone on a new install, where an empty
+	 * database version means the plugin has never stored the legacy keys.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_run_returns_success(): void {
-		$this->assertTrue( ( new V1_3_0( '1.2.0' ) )->run() );
-	}
-
-	/**
-	 * Tests that run() skips migration when the version is already current.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_run_skips_when_version_already_current(): void {
-		$post_id = self::factory()->post->create();
-		update_post_meta( $post_id, 'ai_generated_summary', 'A summary.' );
+	public function test_run_skips_when_current_or_new_install(): void {
+		$post_id    = self::factory()->post->create();
+		$comment_id = self::factory()->comment->create();
+		update_post_meta( $post_id, 'ai_generated_summary', 'Third-party summary.' );
+		update_comment_meta( $comment_id, 'ai_note', true );
 
 		( new V1_3_0( '1.3.0' ) )->run();
 
 		wp_cache_flush();
 
-		$this->assertSame( 'A summary.', get_post_meta( $post_id, 'ai_generated_summary', true ), 'Old meta should be untouched when the upgrade is skipped.' );
+		$this->assertSame( 'Third-party summary.', get_post_meta( $post_id, 'ai_generated_summary', true ), 'Old meta should be untouched when the upgrade is skipped.' );
 		$this->assertSame( '', get_post_meta( $post_id, 'wpai_generated_summary', true ), 'New meta should not be written when the upgrade is skipped.' );
-	}
-
-	/**
-	 * Tests that run() does not create duplicate post meta when the new key
-	 * already exists, keeping the new value and removing the legacy row.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_run_does_not_duplicate_post_meta_when_new_key_exists(): void {
-		$post_id = self::factory()->post->create();
-		update_post_meta( $post_id, 'ai_generated_summary', 'Legacy summary.' );
-		update_post_meta( $post_id, 'wpai_generated_summary', 'New summary.' );
-
-		( new V1_3_0( '1.2.0' ) )->run();
-
-		wp_cache_flush();
-
-		$this->assertSame( array( 'New summary.' ), get_post_meta( $post_id, 'wpai_generated_summary', false ), 'The new key should keep its value with no duplicate row.' );
-		$this->assertSame( '', get_post_meta( $post_id, 'ai_generated_summary', true ), 'The legacy post meta row should be removed.' );
-	}
-
-	/**
-	 * Tests that run() does not create duplicate comment meta when the new key
-	 * already exists, keeping the new value and removing the legacy row.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_run_does_not_duplicate_comment_meta_when_new_key_exists(): void {
-		$comment_id = self::factory()->comment->create();
-		update_comment_meta( $comment_id, 'ai_note', 'Legacy note.' );
-		update_comment_meta( $comment_id, 'wpai_note', 'New note.' );
-
-		( new V1_3_0( '1.2.0' ) )->run();
-
-		wp_cache_flush();
-
-		$this->assertSame( array( 'New note.' ), get_comment_meta( $comment_id, 'wpai_note', false ), 'The new key should keep its value with no duplicate row.' );
-		$this->assertSame( '', get_comment_meta( $comment_id, 'ai_note', true ), 'The legacy comment meta row should be removed.' );
-	}
-
-	/**
-	 * Tests that run() leaves identically named meta alone on a new install, where
-	 * an empty database version means the plugin has never stored the legacy keys.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_run_skips_migration_on_a_new_install(): void {
-		$post_id    = self::factory()->post->create();
-		$comment_id = self::factory()->comment->create();
-		update_post_meta( $post_id, 'ai_generated_summary', 'Third-party summary.' );
-		update_comment_meta( $comment_id, 'ai_note', true );
 
 		$this->assertTrue( ( new V1_3_0( '' ) )->run() );
 
@@ -155,6 +82,45 @@ class V1_3_0Test extends WP_UnitTestCase {
 		$this->assertSame( '', get_post_meta( $post_id, 'wpai_generated_summary', true ), 'No new post meta should be written on a new install.' );
 		$this->assertSame( '1', get_comment_meta( $comment_id, 'ai_note', true ), 'Comment meta owned by another plugin should survive a new install.' );
 		$this->assertSame( '', get_comment_meta( $comment_id, 'wpai_note', true ), 'No new comment meta should be written on a new install.' );
+	}
+
+	/**
+	 * Tests that run() does not create duplicate post or comment meta when the
+	 * new key already exists (keeping the new value and removing the legacy
+	 * row), and migrates a post carrying more than one legacy row without losing
+	 * the value or leaving a legacy row behind.
+	 *
+	 * The multi-row count is left unasserted: the rename joins the meta table to
+	 * itself, so whether a row renamed earlier in the statement is visible to a
+	 * later row of the same post depends on the query plan.
+	 *
+	 * @since 1.3.0
+	 */
+	public function test_run_handles_existing_new_keys_and_multiple_legacy_rows(): void {
+		$post_id    = self::factory()->post->create();
+		$comment_id = self::factory()->comment->create();
+		$multi_id   = self::factory()->post->create();
+		update_post_meta( $post_id, 'ai_generated_summary', 'Legacy summary.' );
+		update_post_meta( $post_id, 'wpai_generated_summary', 'New summary.' );
+		update_comment_meta( $comment_id, 'ai_note', 'Legacy note.' );
+		update_comment_meta( $comment_id, 'wpai_note', 'New note.' );
+		add_post_meta( $multi_id, 'ai_generated_summary', 'First summary.' );
+		add_post_meta( $multi_id, 'ai_generated_summary', 'Second summary.' );
+
+		( new V1_3_0( '1.2.0' ) )->run();
+
+		wp_cache_flush();
+
+		$this->assertSame( array( 'New summary.' ), get_post_meta( $post_id, 'wpai_generated_summary', false ), 'The new post key should keep its value with no duplicate row.' );
+		$this->assertSame( '', get_post_meta( $post_id, 'ai_generated_summary', true ), 'The legacy post meta row should be removed.' );
+		$this->assertSame( array( 'New note.' ), get_comment_meta( $comment_id, 'wpai_note', false ), 'The new comment key should keep its value with no duplicate row.' );
+		$this->assertSame( '', get_comment_meta( $comment_id, 'ai_note', true ), 'The legacy comment meta row should be removed.' );
+
+		$migrated = get_post_meta( $multi_id, 'wpai_generated_summary', false );
+
+		$this->assertNotEmpty( $migrated, 'At least one legacy value should survive under the new key.' );
+		$this->assertSame( array(), array_diff( $migrated, array( 'First summary.', 'Second summary.' ) ), 'The new key should only hold values that came from the legacy rows.' );
+		$this->assertSame( '', get_post_meta( $multi_id, 'ai_generated_summary', true ), 'No legacy post meta row should remain.' );
 	}
 
 	/**
@@ -192,53 +158,5 @@ class V1_3_0Test extends WP_UnitTestCase {
 		$this->assertWPError( $result, 'run() should return a WP_Error when a migration query fails.' );
 		$this->assertSame( 'wpai_upgrade_failed', $result->get_error_code(), 'The error should use the upgrade failure code the admin notice reads.' );
 		$this->assertStringContainsString( 'Failed to rename the ai_generated post meta key', $result->get_error_message(), 'The error should come from the rename guard rather than an unrelated failure.' );
-	}
-
-	/**
-	 * Tests that run() leaves no stale meta cache behind, so a read that was primed
-	 * before the migration returns the migrated value without an explicit flush.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_run_invalidates_the_meta_cache(): void {
-		$post_id    = self::factory()->post->create();
-		$comment_id = self::factory()->comment->create();
-		update_post_meta( $post_id, 'ai_generated_summary', 'A summary.' );
-		update_comment_meta( $comment_id, 'ai_note', true );
-
-		// Prime the meta caches the direct SQL in the migration bypasses.
-		get_post_meta( $post_id, 'ai_generated_summary', true );
-		get_comment_meta( $comment_id, 'ai_note', true );
-
-		( new V1_3_0( '1.2.0' ) )->run();
-
-		$this->assertSame( 'A summary.', get_post_meta( $post_id, 'wpai_generated_summary', true ), 'The migrated post meta should be readable without flushing the cache first.' );
-		$this->assertSame( '1', get_comment_meta( $comment_id, 'wpai_note', true ), 'The migrated comment meta should be readable without flushing the cache first.' );
-	}
-
-	/**
-	 * Tests that run() migrates a post carrying more than one legacy row without
-	 * losing the value or leaving a legacy row behind.
-	 *
-	 * The resulting row count is left unasserted: the rename joins the meta table to
-	 * itself, so whether a row renamed earlier in the statement is visible to a later
-	 * row of the same post depends on the query plan.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_run_migrates_multiple_legacy_rows_for_the_same_post(): void {
-		$post_id = self::factory()->post->create();
-		add_post_meta( $post_id, 'ai_generated_summary', 'First summary.' );
-		add_post_meta( $post_id, 'ai_generated_summary', 'Second summary.' );
-
-		( new V1_3_0( '1.2.0' ) )->run();
-
-		wp_cache_flush();
-
-		$migrated = get_post_meta( $post_id, 'wpai_generated_summary', false );
-
-		$this->assertNotEmpty( $migrated, 'At least one legacy value should survive under the new key.' );
-		$this->assertSame( array(), array_diff( $migrated, array( 'First summary.', 'Second summary.' ) ), 'The new key should only hold values that came from the legacy rows.' );
-		$this->assertSame( '', get_post_meta( $post_id, 'ai_generated_summary', true ), 'No legacy post meta row should remain.' );
 	}
 }

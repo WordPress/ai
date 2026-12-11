@@ -57,41 +57,9 @@ class V1_0_0Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that run() migrates review-notes option to editorial-notes.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_run_migrates_review_notes_to_editorial_notes() {
-		update_option( 'wpai_feature_review-notes_enabled', '1' );
-
-		( new V1_0_0( '' ) )->run();
-
-		$this->assertEquals( '1', get_option( 'wpai_feature_editorial-notes_enabled' ) );
-		$this->assertNull(
-			$this->get_option_from_db( 'wpai_feature_review-notes_enabled' ),
-			'Old review-notes option should be deleted after migration'
-		);
-	}
-
-	/**
-	 * Tests that run() migrates refine-notes option to editorial-updates.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_run_migrates_refine_notes_to_editorial_updates() {
-		update_option( 'wpai_feature_refine-notes_enabled', '1' );
-
-		( new V1_0_0( '' ) )->run();
-
-		$this->assertEquals( '1', get_option( 'wpai_feature_editorial-updates_enabled' ) );
-		$this->assertNull(
-			$this->get_option_from_db( 'wpai_feature_refine-notes_enabled' ),
-			'Old refine-notes option should be deleted after migration'
-		);
-	}
-
-	/**
-	 * Tests that run() migrates both options in a single pass.
+	 * Tests that run() migrates the review-notes and refine-notes options to
+	 * editorial-notes and editorial-updates in a single pass, deletes the old
+	 * options, and returns true.
 	 *
 	 * @since 1.0.0
 	 */
@@ -99,62 +67,62 @@ class V1_0_0Test extends WP_UnitTestCase {
 		update_option( 'wpai_feature_review-notes_enabled', '1' );
 		update_option( 'wpai_feature_refine-notes_enabled', '1' );
 
-		( new V1_0_0( '' ) )->run();
+		$result = ( new V1_0_0( '' ) )->run();
 
+		$this->assertTrue( $result, 'run() should return true on success.' );
 		$this->assertEquals( '1', get_option( 'wpai_feature_editorial-notes_enabled' ) );
 		$this->assertEquals( '1', get_option( 'wpai_feature_editorial-updates_enabled' ) );
-		$this->assertNull( $this->get_option_from_db( 'wpai_feature_review-notes_enabled' ) );
-		$this->assertNull( $this->get_option_from_db( 'wpai_feature_refine-notes_enabled' ) );
+		$this->assertNull( $this->get_option_from_db( 'wpai_feature_review-notes_enabled' ), 'Old review-notes option should be deleted after migration' );
+		$this->assertNull( $this->get_option_from_db( 'wpai_feature_refine-notes_enabled' ), 'Old refine-notes option should be deleted after migration' );
 	}
 
 	/**
-	 * Tests that run() repairs the legacy global experiments option.
+	 * Data provider for legacy global enabled option names.
 	 *
 	 * @since 1.0.0
+	 *
+	 * @return array<string, array{0: string}>
 	 */
-	public function test_run_repairs_legacy_global_experiments_option() {
-		update_option( 'ai_experiments_enabled', '1' );
+	public function data_legacy_global_options(): array {
+		return array(
+			'legacy experiments option' => array( 'ai_experiments_enabled' ),
+			'singular feature option'   => array( 'wpai_feature_enabled' ),
+		);
+	}
+
+	/**
+	 * Tests that run() repairs a legacy global enabled option into the current
+	 * global features option and deletes it.
+	 *
+	 * @dataProvider data_legacy_global_options
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string $legacy_option The legacy global option name.
+	 */
+	public function test_run_repairs_legacy_global_option( string $legacy_option ) {
+		update_option( $legacy_option, '1' );
 
 		( new V1_0_0( '0.9.0' ) )->run();
 
 		$this->assertEquals(
 			'1',
 			get_option( 'wpai_features_enabled' ),
-			'Legacy global experiments option should migrate to the current global features option'
+			'Legacy global option should migrate to the current global features option'
 		);
 		$this->assertNull(
-			$this->get_option_from_db( 'ai_experiments_enabled' ),
-			'Legacy global experiments option should be deleted after migration'
+			$this->get_option_from_db( $legacy_option ),
+			'Legacy global option should be deleted after migration'
 		);
 	}
 
 	/**
-	 * Tests that run() repairs the singular global feature option.
+	 * Tests that run() neither overwrites the current global enabled option nor
+	 * repairs an empty legacy global option, leaving the legacy option in place.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_run_repairs_singular_global_feature_option() {
-		update_option( 'wpai_feature_enabled', '1' );
-
-		( new V1_0_0( '0.9.0' ) )->run();
-
-		$this->assertEquals(
-			'1',
-			get_option( 'wpai_features_enabled' ),
-			'Singular global feature option should migrate to the current global features option'
-		);
-		$this->assertNull(
-			$this->get_option_from_db( 'wpai_feature_enabled' ),
-			'Singular global feature option should be deleted after migration'
-		);
-	}
-
-	/**
-	 * Tests that run() does not overwrite the current global enabled option.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_run_does_not_overwrite_current_global_enabled_option() {
+	public function test_run_skips_legacy_global_repair_when_current_set_or_legacy_empty() {
 		update_option( 'ai_experiments_enabled', '1' );
 		add_option( 'wpai_features_enabled', false );
 
@@ -169,14 +137,8 @@ class V1_0_0Test extends WP_UnitTestCase {
 			get_option( 'ai_experiments_enabled' ),
 			'Legacy option should remain when migration is skipped'
 		);
-	}
 
-	/**
-	 * Tests that run() does not repair empty legacy global enabled options.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_run_does_not_repair_empty_legacy_global_enabled_option() {
+		delete_option( 'wpai_features_enabled' );
 		update_option( 'ai_experiments_enabled', '' );
 
 		( new V1_0_0( '0.9.0' ) )->run();
@@ -193,92 +155,39 @@ class V1_0_0Test extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that run() returns true on success.
+	 * Tests that run() skips the notes migration on a fresh install, for empty
+	 * old values, when the new option already has a value, and when the version
+	 * is already at target.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_run_returns_success_after_migration() {
-		$result = ( new V1_0_0( '' ) )->run();
-
-		$this->assertTrue( $result );
-	}
-
-	/**
-	 * Tests that run() skips when version is already at target.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_run_skips_when_version_already_current() {
-		update_option( 'wpai_feature_review-notes_enabled', '1' );
-		update_option( 'wpai_feature_refine-notes_enabled', '1' );
-
-		( new V1_0_0( '1.0.0' ) )->run();
-
-		$this->assertNull(
-			$this->get_option_from_db( 'wpai_feature_editorial-notes_enabled' ),
-			'Should not migrate when version is already current'
-		);
-		$this->assertNull(
-			$this->get_option_from_db( 'wpai_feature_editorial-updates_enabled' ),
-			'Should not migrate when version is already current'
-		);
-	}
-
-	/**
-	 * Tests that run() does nothing on fresh install with no old options.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_run_does_nothing_on_fresh_install() {
+	public function test_run_skips_notes_migration() {
 		( new V1_0_0( '' ) )->run();
 
-		$this->assertNull(
-			$this->get_option_from_db( 'wpai_feature_editorial-notes_enabled' ),
-			'editorial-notes option should not be written on fresh install'
-		);
-		$this->assertNull(
-			$this->get_option_from_db( 'wpai_feature_editorial-updates_enabled' ),
-			'editorial-updates option should not be written on fresh install'
-		);
-	}
+		$this->assertNull( $this->get_option_from_db( 'wpai_feature_editorial-notes_enabled' ), 'editorial-notes option should not be written on fresh install' );
+		$this->assertNull( $this->get_option_from_db( 'wpai_feature_editorial-updates_enabled' ), 'editorial-updates option should not be written on fresh install' );
 
-	/**
-	 * Tests that run() skips migration when new option already has a value.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_run_skips_when_new_option_already_set() {
+		update_option( 'wpai_feature_review-notes_enabled', '' );
+
+		( new V1_0_0( '' ) )->run();
+
+		$this->assertNull( $this->get_option_from_db( 'wpai_feature_editorial-notes_enabled' ), 'New option should not be set when old option is empty string' );
+
 		update_option( 'wpai_feature_review-notes_enabled', '1' );
 		update_option( 'wpai_feature_editorial-notes_enabled', 'already-set' );
 
 		( new V1_0_0( '' ) )->run();
 
-		$this->assertEquals(
-			'already-set',
-			get_option( 'wpai_feature_editorial-notes_enabled' ),
-			'New option should not be overwritten'
-		);
-		$this->assertEquals(
-			'1',
-			get_option( 'wpai_feature_review-notes_enabled' ),
-			'Old option should remain when migration is skipped'
-		);
-	}
+		$this->assertEquals( 'already-set', get_option( 'wpai_feature_editorial-notes_enabled' ), 'New option should not be overwritten' );
+		$this->assertEquals( '1', get_option( 'wpai_feature_review-notes_enabled' ), 'Old option should remain when migration is skipped' );
 
-	/**
-	 * Tests that run() skips migration when old option is an empty string.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_run_skips_empty_old_values() {
-		update_option( 'wpai_feature_review-notes_enabled', '' );
+		delete_option( 'wpai_feature_editorial-notes_enabled' );
+		update_option( 'wpai_feature_refine-notes_enabled', '1' );
 
-		( new V1_0_0( '' ) )->run();
+		( new V1_0_0( '1.0.0' ) )->run();
 
-		$this->assertNull(
-			$this->get_option_from_db( 'wpai_feature_editorial-notes_enabled' ),
-			'New option should not be set when old option is empty string'
-		);
+		$this->assertNull( $this->get_option_from_db( 'wpai_feature_editorial-notes_enabled' ), 'Should not migrate when version is already current' );
+		$this->assertNull( $this->get_option_from_db( 'wpai_feature_editorial-updates_enabled' ), 'Should not migrate when version is already current' );
 	}
 
 	/**

@@ -195,41 +195,39 @@ class AI_Capabilities_WidgetTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the widget renders the wrapper div.
+	 * Renders the widget and returns its output.
 	 *
 	 * @since 0.8.0
+	 *
+	 * @param \WordPress\AI\Features\Registry $registry Feature registry.
+	 * @return string
 	 */
-	public function test_render_outputs_wrapper() {
-		$registry = new Registry();
-		$widget   = new AI_Capabilities_Widget( $registry );
+	private function render_widget( Registry $registry ): string {
+		$widget = new AI_Capabilities_Widget( $registry );
 
 		ob_start();
 		$widget->render();
-		$output = ob_get_clean();
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Tests that the widget renders the wrapper div and, when the abilities API
+	 * is available, the abilities summary stat cards.
+	 *
+	 * @since 0.8.0
+	 */
+	public function test_render_outputs_wrapper_and_stat_cards() {
+		$output = $this->render_widget( new Registry() );
 
 		$this->assertStringContainsString(
 			'ai-dashboard-capabilities',
 			$output,
 			'Should render the capabilities wrapper div'
 		);
-	}
 
-	/**
-	 * Tests that abilities summary renders stat cards when abilities API is available.
-	 *
-	 * @since 0.8.0
-	 */
-	public function test_render_abilities_summary_stat_cards() {
 		if ( ! function_exists( 'wp_get_abilities' ) ) {
 			$this->markTestSkipped( 'WordPress Abilities API not available.' );
 		}
-
-		$registry = new Registry();
-		$widget   = new AI_Capabilities_Widget( $registry );
-
-		ob_start();
-		$widget->render();
-		$output = ob_get_clean();
 
 		$this->assertStringContainsString(
 			'ai-dashboard-capabilities__stat-card',
@@ -243,61 +241,49 @@ class AI_Capabilities_WidgetTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that Abilities Explorer link shows when feature is enabled.
+	 * Tests that the Abilities Explorer link is hidden when the feature is
+	 * disabled and shown when it is enabled.
 	 *
 	 * @since 0.8.0
 	 */
-	public function test_abilities_explorer_link_shown_when_enabled() {
+	public function test_abilities_explorer_link_follows_feature_state() {
 		if ( ! function_exists( 'wp_get_abilities' ) ) {
 			$this->markTestSkipped( 'WordPress Abilities API not available.' );
 		}
 
+		$this->assertStringNotContainsString(
+			'ai-abilities-explorer',
+			$this->render_widget( $this->make_abilities_explorer_registry() ),
+			'Should not link to Abilities Explorer when disabled'
+		);
+
 		update_option( 'wpai_feature_abilities-explorer_enabled', true );
 
-		$registry = new Registry();
-		$registry->register_feature( new Capabilities_Test_Feature() );
-
-		$widget = new AI_Capabilities_Widget( $registry );
-
-		ob_start();
-		$widget->render();
-		$output = ob_get_clean();
-
+		// Abstract_Feature::is_enabled() caches per instance, so the enabled
+		// state needs a fresh feature rather than the one rendered above.
 		$this->assertStringContainsString(
 			'ai-abilities-explorer',
-			$output,
+			$this->render_widget( $this->make_abilities_explorer_registry() ),
 			'Should link to Abilities Explorer'
 		);
 	}
 
 	/**
-	 * Tests that Abilities Explorer link is hidden when feature is disabled.
+	 * Builds a registry holding a new Abilities Explorer stub feature.
 	 *
-	 * @since 0.8.0
+	 * @since 1.6.0
+	 *
+	 * @return \WordPress\AI\Features\Registry
 	 */
-	public function test_abilities_explorer_link_hidden_when_disabled() {
-		if ( ! function_exists( 'wp_get_abilities' ) ) {
-			$this->markTestSkipped( 'WordPress Abilities API not available.' );
-		}
-
+	private function make_abilities_explorer_registry(): Registry {
 		$registry = new Registry();
 		$registry->register_feature( new Capabilities_Test_Feature() );
-
-		$widget = new AI_Capabilities_Widget( $registry );
-
-		ob_start();
-		$widget->render();
-		$output = ob_get_clean();
-
-		$this->assertStringNotContainsString(
-			'ai-abilities-explorer',
-			$output,
-			'Should not link to Abilities Explorer when disabled'
-		);
+		return $registry;
 	}
 
 	/**
-	 * Tests that provider capabilities section renders when AiClient is available.
+	 * Tests that the provider capabilities section renders for a provider with
+	 * model metadata, and is hidden when no provider row can render.
 	 *
 	 * @since 0.8.0
 	 */
@@ -312,12 +298,7 @@ class AI_Capabilities_WidgetTest extends WP_UnitTestCase {
 			)
 		);
 
-		$exp_registry = new Registry();
-		$widget       = new AI_Capabilities_Widget( $exp_registry );
-
-		ob_start();
-		$widget->render();
-		$output = ob_get_clean();
+		$output = $this->render_widget( new Registry() );
 
 		$this->assertStringContainsString(
 			'Provider Capabilities',
@@ -329,17 +310,6 @@ class AI_Capabilities_WidgetTest extends WP_UnitTestCase {
 			$output,
 			'Should render capability tags'
 		);
-	}
-
-	/**
-	 * Tests that provider capabilities section is hidden when no provider row can render.
-	 *
-	 * @since 1.0.1
-	 */
-	public function test_provider_capabilities_section_hidden_when_no_provider_rows_render() {
-		if ( ! class_exists( AiClient::class ) ) {
-			$this->markTestSkipped( 'AiClient not available.' );
-		}
 
 		$this->replace_registered_providers(
 			array(
@@ -347,12 +317,7 @@ class AI_Capabilities_WidgetTest extends WP_UnitTestCase {
 			)
 		);
 
-		$registry = new Registry();
-		$widget   = new AI_Capabilities_Widget( $registry );
-
-		ob_start();
-		$widget->render();
-		$output = ob_get_clean();
+		$output = $this->render_widget( new Registry() );
 
 		$this->assertStringNotContainsString(
 			'Provider Capabilities',

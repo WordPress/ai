@@ -53,294 +53,138 @@ class Admin_NoticeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the notice is not rendered for users lacking manage_options.
+	 * Creates the notice under test.
+	 *
+	 * @since 1.5.0
+	 *
+	 * @return \WordPress\AI\Connector_Approval\Admin_Notice
+	 */
+	private function make_notice(): Admin_Notice {
+		return new Admin_Notice(
+			$this->store,
+			static function (): string {
+				return admin_url( 'tools.php?page=ai-connector-approval' );
+			}
+		);
+	}
+
+	/**
+	 * Renders the notice and returns its output.
+	 *
+	 * @since 1.5.0
+	 *
+	 * @param \WordPress\AI\Connector_Approval\Admin_Notice $notice Notice to render.
+	 * @return string
+	 */
+	private function render_notice( Admin_Notice $notice ): string {
+		ob_start();
+		$notice->render();
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Records a pending plugin request.
+	 *
+	 * @since 1.5.0
+	 *
+	 * @param string $slug      Plugin slug.
+	 * @param string $name      Plugin name.
+	 * @param string $connector Connector ID.
+	 */
+	private function record_pending( string $slug, string $name, string $connector ): void {
+		$this->store->record_pending(
+			array(
+				'type'     => 'plugin',
+				'basename' => $slug . '/' . $slug . '.php',
+				'name'     => $name,
+			),
+			$connector
+		);
+	}
+
+	/**
+	 * Tests that the notice is not rendered when the pending queue is empty, for
+	 * users lacking manage_options, or on the Connector Approvals screen.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_render_skips_users_without_manage_options(): void {
+	public function test_render_skips_when_not_applicable(): void {
+		$admin_id      = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
+		$notice        = $this->make_notice();
+
+		wp_set_current_user( $admin_id );
+		set_current_screen( 'dashboard' );
+
+		$this->assertSame( '', $this->render_notice( $notice ), 'Empty pending queue should render nothing.' );
+
+		$this->record_pending( 'example', 'Example', 'openai' );
+
 		wp_set_current_user( $subscriber_id );
+		$this->assertSame( '', $this->render_notice( $notice ), 'Users without manage_options should see nothing.' );
 
-		$this->store->record_pending(
-			array(
-				'type'     => 'plugin',
-				'basename' => 'example/example.php',
-				'name'     => 'Example',
-			),
-			'openai'
-		);
-
-		set_current_screen( 'dashboard' );
-
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
-
-		ob_start();
-		$notice->render();
-		$output = ob_get_clean();
-
-		$this->assertSame( '', $output );
-	}
-
-	/**
-	 * Tests that the notice is not rendered when the pending queue is empty.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_render_skips_when_pending_queue_is_empty(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin_id );
-
-		set_current_screen( 'dashboard' );
-
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
-
-		ob_start();
-		$notice->render();
-		$output = ob_get_clean();
-
-		$this->assertSame( '', $output );
-	}
-
-	/**
-	 * Tests that the notice is not rendered on the Connector Approvals screen.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_render_skips_connector_approvals_screen(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->store->record_pending(
-			array(
-				'type'     => 'plugin',
-				'basename' => 'example/example.php',
-				'name'     => 'Example',
-			),
-			'openai'
-		);
-
 		set_current_screen( 'tools_page_ai-connector-approval' );
-
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
-
-		ob_start();
-		$notice->render();
-		$output = ob_get_clean();
-
-		$this->assertSame( '', $output );
+		$this->assertSame( '', $this->render_notice( $notice ), 'Connector Approvals screen should render nothing.' );
 	}
 
 	/**
-	 * Tests that the notice does not include the inline class on other pages.
-	 *
-	 * @since 1.0.1
-	 */
-	public function test_render_does_not_use_inline_class_by_default(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->store->record_pending(
-			array(
-				'type'     => 'plugin',
-				'basename' => 'example/example.php',
-				'name'     => 'Example',
-			),
-			'openai'
-		);
-
-		set_current_screen( 'dashboard' );
-
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
-
-		ob_start();
-		$notice->render();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'class="notice notice-warning ai-connector-approval-notice"', $output );
-		$this->assertStringNotContainsString( 'inline', $output );
-	}
-
-	/**
-	 * Tests that the notice includes the inline class on the Request Logs screen.
-	 *
-	 * @since 1.0.1
-	 */
-	public function test_render_uses_inline_class_on_request_logs_screen(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->store->record_pending(
-			array(
-				'type'     => 'plugin',
-				'basename' => 'example/example.php',
-				'name'     => 'Example',
-			),
-			'openai'
-		);
-
-		set_current_screen( 'tools_page_ai-request-logs' );
-
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
-
-		ob_start();
-		$notice->render();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'class="notice notice-warning ai-connector-approval-notice inline"', $output );
-	}
-
-	/**
-	 * Tests that render() outputs singular and plural messages along with review and dismiss links.
+	 * Tests that render() outputs singular and plural messages with review and
+	 * dismiss links, and uses the inline class only on the Request Logs screen.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_render_outputs_singular_and_plural_messages_with_links(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
+	public function test_render_outputs_messages_links_and_inline_class(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		set_current_screen( 'dashboard' );
 
-		$this->store->record_pending(
-			array(
-				'type'     => 'plugin',
-				'basename' => 'example-one/example-one.php',
-				'name'     => 'Example One',
-			),
-			'openai'
-		);
+		$this->record_pending( 'example-one', 'Example One', 'openai' );
 
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
+		$notice          = $this->make_notice();
+		$singular_output = $this->render_notice( $notice );
 
-		ob_start();
-		$notice->render();
-		$singular_output = (string) ob_get_clean();
-
+		$this->assertStringContainsString( 'class="notice notice-warning ai-connector-approval-notice"', $singular_output );
+		$this->assertStringNotContainsString( 'inline', $singular_output, 'Inline class is not used by default.' );
 		$this->assertStringContainsString( '1 plugin or theme is requesting access to an AI connector.', $singular_output );
 		$this->assertStringContainsString( 'tools.php?page=ai-connector-approval', $singular_output );
 		$this->assertStringContainsString( 'wpai_ca_notice_dismiss=1', $singular_output );
 
-		$this->store->record_pending(
-			array(
-				'type'     => 'plugin',
-				'basename' => 'example-two/example-two.php',
-				'name'     => 'Example Two',
-			),
-			'google'
-		);
+		set_current_screen( 'tools_page_ai-request-logs' );
 
-		ob_start();
-		$notice->render();
-		$plural_output = (string) ob_get_clean();
+		$this->assertStringContainsString( 'class="notice notice-warning ai-connector-approval-notice inline"', $this->render_notice( $notice ), 'Request Logs screen uses the inline class.' );
 
-		$this->assertStringContainsString( '2 plugins or themes are requesting access to AI connectors.', $plural_output );
+		set_current_screen( 'dashboard' );
+		$this->record_pending( 'example-two', 'Example Two', 'google' );
+
+		$this->assertStringContainsString( '2 plugins or themes are requesting access to AI connectors.', $this->render_notice( $notice ) );
 	}
 
 	/**
-	 * Tests that maybe_handle_dismiss() bails when the dismiss query arg is absent.
+	 * Tests that maybe_handle_dismiss() bails when the dismiss query arg is
+	 * absent, the nonce is invalid, or the user lacks manage_options.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_maybe_handle_dismiss_bails_without_query_arg(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->store->record_pending(
-			array(
-				'type'     => 'plugin',
-				'basename' => 'example/example.php',
-				'name'     => 'Example',
-			),
-			'openai'
-		);
-
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
-
-		$notice->maybe_handle_dismiss();
-
-		$this->assertSame( '', get_user_meta( $admin_id, 'wpai_connector_approval_notice_dismissed', true ) );
-	}
-
-	/**
-	 * Tests that maybe_handle_dismiss() bails when the user lacks manage_options.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_maybe_handle_dismiss_bails_without_manage_options(): void {
+	public function test_maybe_handle_dismiss_bails(): void {
+		$admin_id      = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $subscriber_id );
+		$notice        = $this->make_notice();
 
-		$_GET['wpai_ca_notice_dismiss'] = '1';
-		$_GET['_wpnonce']               = wp_create_nonce( 'wpai_ca_notice' );
+		$this->record_pending( 'example', 'Example', 'openai' );
 
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
-
-		$notice->maybe_handle_dismiss();
-
-		$this->assertSame( '', get_user_meta( $subscriber_id, 'wpai_connector_approval_notice_dismissed', true ) );
-	}
-
-	/**
-	 * Tests that maybe_handle_dismiss() bails when the nonce is invalid.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_maybe_handle_dismiss_bails_with_invalid_nonce(): void {
-		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin_id );
+		$notice->maybe_handle_dismiss();
+		$this->assertSame( '', get_user_meta( $admin_id, 'wpai_connector_approval_notice_dismissed', true ), 'Bails without the query arg.' );
 
 		$_GET['wpai_ca_notice_dismiss'] = '1';
 		$_GET['_wpnonce']               = 'invalid-nonce';
-
-		$notice = new Admin_Notice(
-			$this->store,
-			static function (): string {
-				return admin_url( 'tools.php?page=ai-connector-approval' );
-			}
-		);
-
 		$notice->maybe_handle_dismiss();
+		$this->assertSame( '', get_user_meta( $admin_id, 'wpai_connector_approval_notice_dismissed', true ), 'Bails with an invalid nonce.' );
 
-		$this->assertSame( '', get_user_meta( $admin_id, 'wpai_connector_approval_notice_dismissed', true ) );
+		wp_set_current_user( $subscriber_id );
+		$_GET['_wpnonce'] = wp_create_nonce( 'wpai_ca_notice' );
+		$notice->maybe_handle_dismiss();
+		$this->assertSame( '', get_user_meta( $subscriber_id, 'wpai_connector_approval_notice_dismissed', true ), 'Bails without manage_options.' );
 	}
 
 	/**

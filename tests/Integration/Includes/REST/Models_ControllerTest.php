@@ -18,34 +18,50 @@ use WordPress\AI\REST\Models_Controller;
  */
 class Models_ControllerTest extends WP_UnitTestCase {
 	/**
-	 * Test that the providers REST route is registered.
+	 * Registers the controller's routes on the REST server.
 	 *
 	 * @since 0.9.0
+	 *
+	 * @return \WordPress\AI\REST\Models_Controller
 	 */
-	public function test_register_routes_registers_providers_route(): void {
+	private function init_routes(): Models_Controller {
 		$controller = new Models_Controller();
 		$controller->init();
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Testing registration on the core REST API hook.
 		do_action( 'rest_api_init' );
+
+		return $controller;
+	}
+
+	/**
+	 * Dispatches a providers request for the given capability.
+	 *
+	 * @since 0.9.0
+	 *
+	 * @param string $capability Capability slug.
+	 * @return \WP_REST_Response
+	 */
+	private function request_providers( string $capability ) {
+		$request = new WP_REST_Request( 'GET', '/ai/v1/providers' );
+		$request->set_param( 'capability', $capability );
+
+		return rest_get_server()->dispatch( $request );
+	}
+
+	/**
+	 * Test that the providers REST route is registered and declares the
+	 * expected capability argument schema.
+	 *
+	 * @since 0.9.0
+	 */
+	public function test_register_routes_registers_providers_route(): void {
+		$this->init_routes();
 
 		$routes = rest_get_server()->get_routes();
 
 		$this->assertArrayHasKey( '/ai/v1/providers', $routes );
 		$this->assertArrayHasKey( 'methods', $routes['/ai/v1/providers'][0] );
-	}
 
-	/**
-	 * Test that the providers route declares the expected capability argument schema.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_register_routes_declares_capability_argument_schema(): void {
-		$controller = new Models_Controller();
-		$controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Testing registration on the core REST API hook.
-		do_action( 'rest_api_init' );
-
-		$routes              = rest_get_server()->get_routes();
 		$capability_argument = $routes['/ai/v1/providers'][0]['args']['capability'];
 
 		$this->assertSame( 'string', $capability_argument['type'] );
@@ -58,82 +74,28 @@ class Models_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the providers endpoint allows users with manage_options.
+	 * Test that the providers endpoint requires manage_options, validates the
+	 * capability argument, and returns provider data for a valid request.
 	 *
 	 * @since 0.9.0
 	 */
-	public function test_check_permission_allows_manage_options_users(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+	public function test_providers_route_permissions_validation_and_data(): void {
+		$controller = $this->init_routes();
 
-		$controller = new Models_Controller();
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
 
-		$this->assertTrue( $controller->check_permission() );
-	}
+		$this->assertSame( 403, $this->request_providers( 'text_generation' )->get_status(), 'Subscribers should be denied.' );
 
-	/**
-	 * Test that the providers endpoint requires manage_options.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_providers_route_requires_manage_options(): void {
-		$controller = new Models_Controller();
-		$controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Testing registration on the core REST API hook.
-		do_action( 'rest_api_init' );
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
 
-		$subscriber_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $subscriber_id );
+		$this->assertTrue( $controller->check_permission(), 'Users with manage_options should be allowed.' );
 
-		$request = new WP_REST_Request( 'GET', '/ai/v1/providers' );
-		$request->set_param( 'capability', 'text_generation' );
-
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 403, $response->get_status() );
-	}
-
-	/**
-	 * Test that the providers endpoint validates the capability argument.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_providers_route_rejects_invalid_capability(): void {
-		$controller = new Models_Controller();
-		$controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Testing registration on the core REST API hook.
-		do_action( 'rest_api_init' );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$request = new WP_REST_Request( 'GET', '/ai/v1/providers' );
-		$request->set_param( 'capability', 'unsupported' );
-
-		$response = rest_get_server()->dispatch( $request );
+		$response = $this->request_providers( 'unsupported' );
 
 		$this->assertSame( 400, $response->get_status() );
 		$this->assertSame( 'invalid_capability', $response->as_error()->get_error_code() );
-	}
 
-	/**
-	 * Test that the providers endpoint returns provider data for a valid request.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_providers_route_returns_provider_data_for_valid_capability(): void {
-		$controller = new Models_Controller();
-		$controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Testing registration on the core REST API hook.
-		do_action( 'rest_api_init' );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$request = new WP_REST_Request( 'GET', '/ai/v1/providers' );
-		$request->set_param( 'capability', 'text_generation' );
-
-		$response = rest_get_server()->dispatch( $request );
+		$response = $this->request_providers( 'text_generation' );
 		$data     = $response->get_data();
 
 		$this->assertSame( 200, $response->get_status() );
@@ -148,48 +110,25 @@ class Models_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that valid capabilities build model requirements.
+	 * Test that valid capabilities build model requirements and unknown
+	 * capabilities throw at the requirements boundary.
 	 *
-	 * @dataProvider data_valid_capabilities
+	 * build_requirements() is a pure mapping, so the cases run in one test.
 	 *
 	 * @since 0.9.0
-	 *
-	 * @param string $capability Capability slug.
 	 */
-	public function test_build_requirements_accepts_valid_capabilities( string $capability ): void {
+	public function test_build_requirements(): void {
 		$controller = new Models_Controller();
 		$method     = new \ReflectionMethod( Models_Controller::class, 'build_requirements' );
 		$method->setAccessible( true );
 
-		$result = $method->invoke( $controller, $capability );
-
-		$this->assertInstanceOf( \WordPress\AiClient\Providers\Models\DTO\ModelRequirements::class, $result );
-	}
-
-	/**
-	 * Data provider for valid capability values.
-	 *
-	 * @since 0.9.0
-	 *
-	 * @return array<string, array{string}>
-	 */
-	public function data_valid_capabilities(): array {
-		return array(
-			'text generation'  => array( 'text_generation' ),
-			'image generation' => array( 'image_generation' ),
-			'vision'           => array( 'vision' ),
-		);
-	}
-
-	/**
-	 * Test that unknown capabilities throw at the requirements boundary.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_build_requirements_rejects_unknown_capability(): void {
-		$controller = new Models_Controller();
-		$method     = new \ReflectionMethod( Models_Controller::class, 'build_requirements' );
-		$method->setAccessible( true );
+		foreach ( array( 'text_generation', 'image_generation', 'vision' ) as $capability ) {
+			$this->assertInstanceOf(
+				\WordPress\AiClient\Providers\Models\DTO\ModelRequirements::class,
+				$method->invoke( $controller, $capability ),
+				"Expected model requirements for capability: {$capability}."
+			);
+		}
 
 		$this->expectException( \InvalidArgumentException::class );
 
