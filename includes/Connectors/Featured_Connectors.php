@@ -105,7 +105,7 @@ final class Featured_Connectors {
 	 *
 	 * @since 1.5.0
 	 *
-	 * @return array<string, array{name: non-empty-string, description: string, plugin_file: non-empty-string, credentials_url?: non-empty-string, logo_url?: non-empty-string}> The featured connectors.
+	 * @return array<lowercase-string&non-empty-string, array{name: non-empty-string, description: string, plugin_file: non-empty-string, credentials_url?: non-empty-string, logo_url?: non-empty-string}> The featured connectors.
 	 */
 	public function get_featured_connectors(): array {
 		$connectors = array(
@@ -158,7 +158,7 @@ final class Featured_Connectors {
 		$valid = array();
 
 		foreach ( $connectors as $connector_id => $connector ) {
-			if ( ! is_string( $connector_id ) || ! preg_match( '/^[a-z0-9_-]+$/', $connector_id ) ) {
+			if ( ! is_string( $connector_id ) || '' === $connector_id || sanitize_key( $connector_id ) !== $connector_id ) {
 				self::doing_it_wrong(
 					sprintf(
 						/* translators: %s: Connector ID. */
