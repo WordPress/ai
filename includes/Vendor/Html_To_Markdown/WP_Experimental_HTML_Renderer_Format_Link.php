@@ -48,6 +48,12 @@ class WP_Experimental_HTML_Renderer_Format_Link extends WP_Experimental_HTML_Ren
 
 		$parts = \parse_url( $url );
 
+		if ( isset( $parts['host'] ) && ! isset( $parts['scheme'] ) ) {
+			$base_scheme = \parse_url( $base_url, PHP_URL_SCHEME );
+
+			return \is_string( $base_scheme ) ? "{$base_scheme}:{$url}" : $url;
+		}
+
 		// If a host is already provided then it’s already an absolute URL.
 		if ( isset( $parts['host'] ) ) {
 			return $url;
