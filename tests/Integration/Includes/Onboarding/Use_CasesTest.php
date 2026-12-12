@@ -132,6 +132,18 @@ class Use_Cases_Test_Workspace extends Use_Cases_Test_Feature {
 }
 
 /**
+ * Stub for MCP Access.
+ */
+class Use_Cases_Test_MCP_Adapter extends Use_Cases_Test_Feature {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'mcp-adapter';
+	}
+}
+
+/**
  * Use_Cases test case.
  *
  * @covers \WordPress\AI\Onboarding\Use_Cases
@@ -340,7 +352,12 @@ class Use_CasesTest extends WP_UnitTestCase {
 	 */
 	public function test_workspace_is_offered_as_the_chat_use_case(): void {
 		$use_cases = new Use_Cases(
-			$this->get_registry( new Use_Cases_Test_Title_Generation(), new Use_Cases_Test_Suggest_Reply(), new Use_Cases_Test_Workspace() )
+			$this->get_registry(
+				new Use_Cases_Test_Title_Generation(),
+				new Use_Cases_Test_Suggest_Reply(),
+				new Use_Cases_Test_Workspace(),
+				new Use_Cases_Test_MCP_Adapter()
+			)
 		);
 
 		$all = $use_cases->get_all();
@@ -351,7 +368,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'Chat about your site', $chat['label'] );
 		$this->assertSame( 'Ask questions in the Workspace, with changes for you to approve', $chat['description'] );
-		$this->assertSame( array( 'ai-workspace' ), $chat['features'] );
+		$this->assertSame( array( 'ai-workspace', 'mcp-adapter' ), $chat['features'] );
 		$this->assertSame( 'working', $chat['sprite'] );
 		$this->assertNull( $chat['addon'] );
 		$this->assertSame( '', $chat['suggestion'], 'Wapuu keeps suggesting a use case with a stable Feature.' );
