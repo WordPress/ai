@@ -36,6 +36,81 @@ test.describe( 'Title Generation Experiment', () => {
 		await enableExperiment( admin, page, 'Title Generation' );
 	} );
 
+	test( 'keeps the title aligned with constrained content', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await enableExperiment( admin, page, 'Title Generation' );
+
+		await admin.createNewPost( {
+			postType: 'post',
+			title: 'Test Title Alignment',
+			content: LONG_CONTENT,
+		} );
+
+		await editor.saveDraft();
+		await editor.canvas
+			.getByRole( 'textbox', { name: 'Add Title' } )
+			.click();
+
+		const toolbar = editor.canvas.getByRole( 'toolbar', {
+			name: 'Generate title toolbar',
+		} );
+		await expect( toolbar ).toBeVisible();
+		await expect(
+			toolbar.getByRole( 'button', { name: 'Regenerate' } )
+		).toBeEnabled();
+
+		await editor.canvas.locator( 'body' ).evaluate( ( body ) => {
+			const style = body.ownerDocument.createElement( 'style' );
+			style.textContent = `
+				.edit-post-visual-editor__post-title-wrapper > .ai-title-toolbar-wrapper {
+					max-width: 600px;
+					margin-left: 0;
+					margin-right: 0;
+				}
+				.block-editor-block-list__layout.is-root-container p {
+					max-width: 600px;
+					margin-left: auto;
+					margin-right: auto;
+				}
+			`;
+			body.ownerDocument.head.appendChild( style );
+		} );
+
+		const getAlignment = async () => {
+			const title = await editor.canvas
+				.locator( '.editor-post-title__input' )
+				.boundingBox();
+			const paragraph = await editor.canvas
+				.locator(
+					'.block-editor-block-list__layout.is-root-container p'
+				)
+				.first()
+				.boundingBox();
+
+			if ( ! title || ! paragraph ) {
+				return {
+					x: Number.POSITIVE_INFINITY,
+					width: Number.POSITIVE_INFINITY,
+				};
+			}
+
+			return {
+				x: Math.abs( title.x - paragraph.x ),
+				width: Math.abs( title.width - paragraph.width ),
+			};
+		};
+
+		await expect
+			.poll( async () => ( await getAlignment() ).x )
+			.toBeLessThan( 1 );
+		await expect
+			.poll( async () => ( await getAlignment() ).width )
+			.toBeLessThan( 1 );
+	} );
+
 	test( 'Can use the Title Generation Experiment with a post with no title', async ( {
 		admin,
 		editor,

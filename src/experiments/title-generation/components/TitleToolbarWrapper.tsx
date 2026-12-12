@@ -307,7 +307,8 @@ function TitleToolbarWrapper(): React.JSX.Element {
 			// Create a wrapper container that will hold both the toolbar and the title input
 			wrapperContainer = editorDoc.createElement( 'div' );
 			wrapperContainer.className = 'ai-title-toolbar-wrapper';
-			wrapperContainer.style.cssText = 'position: relative;';
+			wrapperContainer.style.cssText =
+				'position: relative; margin-left: auto; margin-right: auto;';
 
 			// Create a container for our toolbar
 			toolbarContainer = editorDoc.createElement( 'div' );
