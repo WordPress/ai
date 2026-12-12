@@ -33,4 +33,17 @@ class PrivacyTest extends WP_UnitTestCase {
 
 		$this->assertSame( $before, $privacy->get_privacy_policy_content() );
 	}
+
+	/**
+	 * Tests that the Comments privacy policy section covers draft checks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_comments_policy_content_covers_draft_checks(): void {
+		$privacy = new Privacy();
+		$content = $privacy->get_privacy_policy_content();
+
+		$this->assertStringContainsString( 'draft check', $content );
+		$this->assertStringContainsString( 'even if you later change or do not submit it', $content );
+	}
 }
