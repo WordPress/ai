@@ -157,7 +157,7 @@ final class Use_Cases {
 				'label'       => __( 'Chat about your site', 'ai' ),
 				'description' => __( 'Ask questions in the Workspace, with changes for you to approve', 'ai' ),
 				'sprite'      => 'working',
-				'features'    => array( 'ai-workspace' ),
+				'features'    => array( 'ai-workspace', 'mcp-adapter' ),
 				'addon'       => null,
 				'try'         => array(
 					'label'       => __( 'Ask about your site', 'ai' ),
