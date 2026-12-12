@@ -169,6 +169,46 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 		);
 	}
 
+	/**
+	 * Tests that enqueue_assets() reports whether the user lacks an email address Core requires.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_is_email_missing
+	 *
+	 * @param string $email    The current user's email address.
+	 * @param string $required The "require_name_email" option value.
+	 * @param string $expected The expected localized value.
+	 */
+	public function test_enqueue_assets_localizes_is_email_missing( string $email, string $required, string $expected ) {
+		$user_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $user_id );
+		wp_get_current_user()->user_email = $email;
+		update_option( 'require_name_email', $required );
+
+		$this->experiment->enqueue_assets();
+
+		$this->assertStringContainsString(
+			'"isEmailMissing":"' . $expected . '"',
+			(string) wp_scripts()->get_data( 'ai_editorial_notes', 'data' )
+		);
+	}
+
+	/**
+	 * Data provider for test_enqueue_assets_localizes_is_email_missing().
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{string, string, string}>
+	 */
+	public static function data_is_email_missing(): array {
+		return array(
+			'required and missing'     => array( '', '1', '1' ),
+			'required and present'     => array( 'editor@example.org', '1', '' ),
+			'not required and missing' => array( '', '', '' ),
+		);
+	}
+
 	// -------------------------------------------------------------------------
 	// maybe_set_ai_author()
 	// -------------------------------------------------------------------------

@@ -171,7 +171,21 @@ class Editorial_Notes extends Abstract_Feature {
 			array(
 				'enabled'          => $this->is_enabled(),
 				'minContentLength' => get_min_content_length( 'editorial-notes', 75 ),
+				'isEmailMissing'   => $this->is_required_email_missing(),
 			)
 		);
+	}
+
+	/**
+	 * Checks whether the current user lacks the email address Core requires to create a Note.
+	 *
+	 * Core applies the "Comment author must fill out name and email" setting to Notes too.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool True if the setting is on and the current user has no email address.
+	 */
+	private function is_required_email_missing(): bool {
+		return (bool) get_option( 'require_name_email' ) && '' === (string) wp_get_current_user()->user_email;
 	}
 }
