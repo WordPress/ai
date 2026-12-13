@@ -108,6 +108,26 @@ Stored at `_wpai_monitor_record` as a JSON-encoded string.
 					"softwareAgent": { "name": "Example Model", "version": "3" },
 					"digitalSourceType": "http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia"
 				}
+			],
+			"identity": [
+				{
+					"label": "cawg.identity",
+					"sig_type": "cawg.identity_claims_aggregation",
+					"role": [ "cawg.creator" ],
+					"referenced_assertions": [ "self#jumbf=c2pa.assertions/c2pa.hash.data" ],
+					"credential_issuer": { "id": "did:web:…", "name": "Example Aggregator" },
+					"verified_identities": [
+						{
+							"type": "cawg.social_media",
+							"name": "Jane Photographer",
+							"username": "janephoto",
+							"uri": "https://social.example/janephoto",
+							"provider": { "id": "https://social.example", "name": "Example Social" },
+							"verified_at": "2026-05-27T08:40:39Z"
+						}
+					],
+					"certificate": null
+				}
 			]
 		}
 	},
@@ -126,6 +146,14 @@ When no manifest is found, `c2pa` collapses to `{ "present": false, "format": <d
 - `actions` — every entry of the `c2pa.actions` / `c2pa.actions.v2` assertions (including `__N` instances), reduced to `action`, `when`, `softwareAgent` (normalized like `claim_generator`, and resolved from the assertion's `softwareAgents` list when the action uses `softwareAgentIndex`) and `digitalSourceType`. Other keys are dropped; missing or non-string values are `null`. Capped at 100 entries, and strings at 256 characters. Actions from created and gathered assertions are not distinguished, although only created assertions are attributed to the signer (C2PA §10.2.2); v1 claims have no such split.
 - `digital_source_type` — the `digitalSourceType` of the `c2pa.created` action. Source types on other actions describe those actions, not the asset's origin, so they are not used here. `null` means the origin is not recorded in the active manifest, **not** that the asset is not AI-generated. This is common: edited assets start with `c2pa.opened` and keep their origin in the parent manifest, and update manifests cannot contain `c2pa.created` (C2PA §18.15.2, §11.2.3).
 
+- `identity` — one entry per [CAWG identity assertion](https://cawg.io/identity/) (`cawg.identity`, including `__N` instances) in the active manifest, capped at 10. Each entry has:
+  - `label`, `sig_type` and `role` (the named actor's roles, e.g. `cawg.creator`)
+  - `referenced_assertions`: the URLs only
+  - for `cawg.identity_claims_aggregation`: `credential_issuer` (`{ id, name }`) and `verified_identities`. Each verified identity keeps only `type`, `name`, `username`, `uri`, `provider` (`{ id, name }`) and `verified_at`, read from the COSE_Sign1 payload, a JSON verifiable credential of at most 64 KB.
+  - for `cawg.x509.cose`: `certificate`, the subject and issuer common name and organization of the end-entity certificate in the COSE `x5chain` header. Reading it needs PHP's OpenSSL extension; without it, `certificate` stays `null`.
+
+  Only these named fields are copied, so nothing else a credential carries (location, wallet addresses, other claims) reaches the record. Identity is kept in postmeta only and never written to the public sidecar beyond the raw manifest bytes already there. Neither signature is checked.
+
 These are **unverified claims read from the file** — no signature, certificate, or hash checks are made ([#954](https://github.com/WordPress/ai/issues/954), [#1071](https://github.com/WordPress/ai/issues/1071)). Per the [C2PA specification 2.4](https://spec.c2pa.org/specifications/specifications/2.4/specs/C2PA_Specification.html) §15.3, data from a manifest that has not been validated should not be displayed; if it is, the display must include both:
 
 1. A warning that the data has not been validated.
@@ -133,7 +161,7 @@ These are **unverified claims read from the file** — no signature, certificate
 
 The plugin cannot validate manifests yet, so this applies to everything in `c2pa.decoded`.
 
-Decode problems are reported in `errors` with stage `decode_jumbf`, `decode_claim`, or `decode_assertion` (including an actions assertion with no `actions` list), and partial results are kept (e.g. actions still decode when the claim does not).
+Decode problems are reported in `errors` with stage `decode_jumbf`, `decode_claim`, `decode_assertion`, or `decode_identity` (including an actions assertion with no `actions` list), and partial results are kept (e.g. actions still decode when the claim does not).
 
 `traditional.*` are reserved for a future pass that promotes WordPress's existing EXIF / IPTC / XMP extraction into the same record.
 
@@ -227,6 +255,13 @@ When `c2pa.decoded` has something to show, the Edit Media meta box adds a "What 
 Recognised values get a short plain-language label from `Claim_Labels`, with the raw value kept beside it. This covers IPTC digital source types (the `http` and `https` forms) and the standard `c2pa.*` actions. For example, `compositeWithTrainedAlgorithmicMedia` is shown as "Edited with generative AI" and `algorithmicallyEnhanced` as "Algorithmically enhanced". The labels describe what the file claims, never a verdict, and contain no publication-specific rules. Custom actions and unknown values are shown raw. Everything read from the file is escaped. The section is omitted for older records, where `decoded` is `null`, and when nothing was decoded.
 
 These are unvalidated claims, so C2PA §15.3 applies (see [Postmeta record](#postmeta-record)). The section always opens with both required warnings: the details have not been validated, and they must not be attributed to whoever signed the credentials. The media modal field is unchanged, since it has little room.
+
+Decoded CAWG identities follow in a separate "Claimed creator (not validated)" group. It shows:
+- the named actor's roles
+- each verified identity, with its type, name or username, and the provider the credential names
+- the credential issuer, or the certificate holder and issuer
+
+This is plain text only: no links, logos or trust styling. The CAWG identity specification advises against showing a named actor's logo unless the credential is trusted, and nothing here is validated. Location data is never stored or shown. When an assertion's details can't be read, its `sig_type` is shown instead.
 
 ## Media Library grid view
 

@@ -115,6 +115,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 						'digitalSourceType' => null,
 					),
 				),
+				'identity'            => array(),
 			),
 			$decoded
 		);
@@ -565,5 +566,270 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 		);
 		$this->assertSame( array( 'c2pa.opened', 'c2pa.color_adjustments' ), array_column( $decoded['actions'], 'action' ) );
 		$this->assertNull( $decoded['digital_source_type'] );
+	}
+	/**
+	 * Returns $bytes as a CBOR byte string fixture.
+	 *
+	 * @param string $bytes Raw bytes.
+	 * @return object
+	 */
+	private static function bstr( string $bytes ): object {
+		return (object) array( 'raw' => Fixtures::cbor_head( 2, strlen( $bytes ) ) . $bytes );
+	}
+
+	/**
+	 * Builds a tagged COSE_Sign1 structure.
+	 *
+	 * @param array<int, mixed> $protected_headers Protected header map.
+	 * @param string|null       $payload     Payload bytes, or null when detached.
+	 * @param array<int, mixed> $unprotected Unprotected header map.
+	 * @return string
+	 */
+	private static function cose_sign1( array $protected_headers, ?string $payload, array $unprotected = array() ): string {
+		return "\xD2" . Fixtures::cbor(
+			array(
+				self::bstr( Fixtures::cbor( $protected_headers ) ),
+				(object) array( 'raw' => array() === $unprotected ? "\xA0" : Fixtures::cbor( $unprotected ) ),
+				null === $payload ? null : self::bstr( $payload ),
+				self::bstr( str_repeat( "\x01", 64 ) ),
+			)
+		);
+	}
+
+	/**
+	 * Builds a CAWG identity assertion.
+	 *
+	 * @param string      $sig_type  Signature type.
+	 * @param string|null $signature Signature bytes, or null for an empty one.
+	 * @return string
+	 */
+	private static function identity_assertion( string $sig_type, ?string $signature ): string {
+		return Fixtures::cbor(
+			array(
+				'signer_payload' => array(
+					'referenced_assertions' => array(
+						array(
+							'url'  => 'self#jumbf=c2pa.assertions/c2pa.hash.data',
+							'hash' => self::bstr( str_repeat( "\xAB", 32 ) ),
+						),
+					),
+					'sig_type'              => $sig_type,
+					'role'                  => array( 'cawg.creator', 'com.example.lighting' ),
+				),
+				'signature'      => self::bstr( (string) $signature ),
+				'pad1'           => self::bstr( str_repeat( "\x00", 16 ) ),
+			)
+		);
+	}
+
+	/**
+	 * Decodes a store whose active manifest holds $assertions.
+	 *
+	 * @param array<string, string> $assertions CBOR assertions keyed by label.
+	 * @return array{0: array<string, mixed>|null, 1: list<array{stage: string, message: string}>}
+	 */
+	private function decode_with_assertions( array $assertions ): array {
+		return $this->decode(
+			Fixtures::build_c2pa_store( array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), $assertions ) ) )
+		);
+	}
+
+	/**
+	 * An identity claims aggregation assertion yields its issuer and verified identities.
+	 */
+	public function test_decodes_identity_claims_aggregation(): void {
+		$credential = array(
+			'@context'          => array( 'https://www.w3.org/ns/credentials/v2' ),
+			'type'              => array( 'VerifiableCredential', 'IdentityClaimsAggregationCredential' ),
+			'issuer'            => array(
+				'id'   => 'did:web:connected-identities.example.com',
+				'name' => 'Example Aggregator',
+			),
+			'credentialSubject' => array(
+				'location'           => 'Lat 52.37, Long 4.89',
+				'verifiedIdentities' => array(
+					array(
+						'type'       => 'cawg.social_media',
+						'name'       => 'Jane Photographer',
+						'username'   => 'janephoto',
+						'uri'        => 'https://social.example/janephoto',
+						'provider'   => array(
+							'id'   => 'https://social.example',
+							'name' => 'Example Social',
+						),
+						'verifiedAt' => '2026-05-27T08:40:39Z',
+						'location'   => 'Amsterdam',
+					),
+					array(
+						'type'     => 'cawg.crypto_wallet',
+						'address'  => 'fa64ef445f994138',
+						'provider' => array(
+							'id'   => 'https://wallet.example',
+							'name' => 'Example Wallet',
+						),
+					),
+				),
+			),
+		);
+		$signature  = self::cose_sign1( array( 1 => -7 ), (string) wp_json_encode( $credential ) );
+
+		[ $decoded, $errors ] = $this->decode_with_assertions(
+			array( 'cawg.identity' => self::identity_assertion( 'cawg.identity_claims_aggregation', $signature ) )
+		);
+
+		$this->assertSame( array(), $errors );
+		$this->assertCount( 1, $decoded['identity'] );
+		$identity = $decoded['identity'][0];
+		$this->assertSame( 'cawg.identity', $identity['label'] );
+		$this->assertSame( 'cawg.identity_claims_aggregation', $identity['sig_type'] );
+		$this->assertSame( array( 'cawg.creator', 'com.example.lighting' ), $identity['role'] );
+		$this->assertSame( array( 'self#jumbf=c2pa.assertions/c2pa.hash.data' ), $identity['referenced_assertions'] );
+		$this->assertSame(
+			array(
+				'id'   => 'did:web:connected-identities.example.com',
+				'name' => 'Example Aggregator',
+			),
+			$identity['credential_issuer']
+		);
+		$this->assertSame(
+			array(
+				'type'        => 'cawg.social_media',
+				'name'        => 'Jane Photographer',
+				'username'    => 'janephoto',
+				'uri'         => 'https://social.example/janephoto',
+				'provider'    => array(
+					'id'   => 'https://social.example',
+					'name' => 'Example Social',
+				),
+				'verified_at' => '2026-05-27T08:40:39Z',
+			),
+			$identity['verified_identities'][0]
+		);
+		$this->assertNull( $identity['certificate'] );
+
+		// Only named fields are kept: no location, no wallet address.
+		$json = (string) wp_json_encode( $decoded );
+		$this->assertStringNotContainsString( 'Amsterdam', $json );
+		$this->assertStringNotContainsString( '52.37', $json );
+		$this->assertStringNotContainsString( 'fa64ef445f994138', $json );
+	}
+
+	/**
+	 * An X.509 identity assertion yields the certificate's subject and issuer names.
+	 */
+	public function test_decodes_x509_certificate_names(): void {
+		if ( ! function_exists( 'openssl_pkey_new' ) ) {
+			$this->markTestSkipped( 'OpenSSL is not available.' );
+		}
+
+		$key  = openssl_pkey_new(
+			array(
+				'private_key_type' => OPENSSL_KEYTYPE_EC,
+				'curve_name'       => 'prime256v1',
+			)
+		);
+		$csr  = openssl_csr_new(
+			array(
+				'commonName'       => 'Jane Photographer',
+				'organizationName' => 'Example News',
+			),
+			$key
+		);
+		$cert = openssl_csr_sign( $csr, null, $key, 1 );
+		$this->assertNotFalse( $cert );
+		openssl_x509_export( $cert, $pem );
+		$der = (string) base64_decode( (string) preg_replace( '/-----[^-]+-----|\s+/', '', $pem ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- PEM to DER.
+
+		$signature = self::cose_sign1(
+			array(
+				1  => -7,
+				33 => self::bstr( $der ),
+			),
+			null
+		);
+
+		[ $decoded, $errors ] = $this->decode_with_assertions(
+			array( 'cawg.identity' => self::identity_assertion( 'cawg.x509.cose', $signature ) )
+		);
+
+		$this->assertSame( array(), $errors );
+		$this->assertSame(
+			array(
+				'subject' => array(
+					'common_name'  => 'Jane Photographer',
+					'organization' => 'Example News',
+				),
+				'issuer'  => array(
+					'common_name'  => 'Jane Photographer',
+					'organization' => 'Example News',
+				),
+			),
+			$decoded['identity'][0]['certificate']
+		);
+		$this->assertSame( array(), $decoded['identity'][0]['verified_identities'] );
+	}
+
+	/**
+	 * The certificate chain is also read from the unprotected header, as an array.
+	 */
+	public function test_reads_x5chain_from_unprotected_header(): void {
+		if ( ! function_exists( 'openssl_pkey_new' ) ) {
+			$this->markTestSkipped( 'OpenSSL is not available.' );
+		}
+
+		$key  = openssl_pkey_new(
+			array(
+				'private_key_type' => OPENSSL_KEYTYPE_EC,
+				'curve_name'       => 'prime256v1',
+			)
+		);
+		$cert = openssl_csr_sign( openssl_csr_new( array( 'commonName' => 'Unprotected Signer' ), $key ), null, $key, 1 );
+		openssl_x509_export( $cert, $pem );
+		$der = (string) base64_decode( (string) preg_replace( '/-----[^-]+-----|\s+/', '', $pem ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- PEM to DER.
+
+		$signature = self::cose_sign1( array( 1 => -7 ), null, array( 33 => array( self::bstr( $der ) ) ) );
+
+		[ $decoded ] = $this->decode_with_assertions(
+			array( 'cawg.identity__1' => self::identity_assertion( 'cawg.x509.cose', $signature ) )
+		);
+
+		$this->assertSame( 'cawg.identity__1', $decoded['identity'][0]['label'] );
+		$this->assertSame( 'Unprotected Signer', $decoded['identity'][0]['certificate']['subject']['common_name'] );
+	}
+
+	/**
+	 * Unreadable signatures are reported and the readable fields are kept.
+	 */
+	public function test_unreadable_identity_signatures_are_reported(): void {
+		$oversize = self::cose_sign1( array( 1 => -7 ), str_repeat( ' ', 70000 ) . '{}' );
+
+		[ $decoded, $errors ] = $this->decode_with_assertions(
+			array(
+				'cawg.identity'    => self::identity_assertion( 'cawg.x509.cose', 'not cbor at all' ),
+				'cawg.identity__1' => self::identity_assertion( 'cawg.identity_claims_aggregation', $oversize ),
+				'cawg.identity__2' => self::identity_assertion( 'cawg.x509.cose', self::cose_sign1( array( 33 => self::bstr( 'not a certificate' ) ), null ) ),
+				'cawg.identity__3' => Fixtures::cbor( array( 'signature' => self::bstr( 'x' ) ) ),
+			)
+		);
+
+		$this->assertCount( 3, $decoded['identity'] );
+		$this->assertSame( 'cawg.x509.cose', $decoded['identity'][0]['sig_type'] );
+		$this->assertNull( $decoded['identity'][0]['certificate'] );
+		$this->assertSame( array(), $decoded['identity'][1]['verified_identities'] );
+		$this->assertNull( $decoded['identity'][2]['certificate'] );
+
+		$this->assertCount( 4, $errors );
+		$this->assertSame( array( 'decode_identity' ), array_values( array_unique( array_column( $errors, 'stage' ) ) ) );
+		$this->assertStringContainsString( 'cawg.identity__3 has no signer payload', $errors[3]['message'] );
+	}
+
+	/**
+	 * Manifests without identity assertions decode to an empty identity list.
+	 */
+	public function test_identity_defaults_to_empty_list(): void {
+		[ $decoded, $errors ] = $this->decode_with_assertions( array() );
+
+		$this->assertSame( array(), $errors );
+		$this->assertSame( array(), $decoded['identity'] );
 	}
 }

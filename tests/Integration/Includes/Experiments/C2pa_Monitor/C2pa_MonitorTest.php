@@ -194,6 +194,7 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertSame( 'make_test_images/0.22.0 c2pa-rs/0.22.0', $decoded['claim_generator']['name'] );
 		$this->assertNull( $decoded['digital_source_type'] );
 		$this->assertSame( array( 'c2pa.opened', 'c2pa.color_adjustments' ), array_column( $decoded['actions'], 'action' ) );
+		$this->assertSame( array(), $decoded['identity'] );
 	}
 
 	/**
@@ -1272,5 +1273,99 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<dd><code>https://example.com/custom-source</code></dd>', $out );
 		$this->assertStringContainsString( '<li><code>com.example.retouch</code></li>', $out );
 		$this->assertStringContainsString( 'Edited with generative AI', $out );
+	}
+	/**
+	 * Claimed identities render as a separate plain-text group, even without other claims.
+	 */
+	public function test_meta_box_shows_claimed_identities_as_plain_text(): void {
+		$out = $this->render_meta_box_with_decoded(
+			array(
+				'manifest_label'      => null,
+				'claim_generator'     => null,
+				'digital_source_type' => null,
+				'actions'             => array(),
+				'identity'            => array(
+					array(
+						'label'                 => 'cawg.identity',
+						'sig_type'              => 'cawg.identity_claims_aggregation',
+						'role'                  => array( 'cawg.creator', 'com.example.lighting' ),
+						'referenced_assertions' => array(),
+						'credential_issuer'     => array(
+							'id'   => 'did:web:aggregator.example',
+							'name' => null,
+						),
+						'verified_identities'   => array(
+							array(
+								'type'        => 'cawg.social_media',
+								'name'        => 'Jane <b>Photographer</b>',
+								'username'    => 'janephoto',
+								'uri'         => 'https://social.example/janephoto',
+								'provider'    => array(
+									'id'   => 'https://social.example',
+									'name' => 'Example Social',
+								),
+								'verified_at' => null,
+							),
+							array(
+								'type'        => 'cawg.affiliation',
+								'name'        => null,
+								'username'    => null,
+								'uri'         => null,
+								'provider'    => array(
+									'id'   => 'https://news.example',
+									'name' => 'Example News',
+								),
+								'verified_at' => null,
+							),
+						),
+						'certificate'           => null,
+					),
+					array(
+						'label'                 => 'cawg.identity__1',
+						'sig_type'              => 'cawg.x509.cose',
+						'role'                  => array(),
+						'referenced_assertions' => array(),
+						'credential_issuer'     => null,
+						'verified_identities'   => array(),
+						'certificate'           => array(
+							'subject' => array(
+								'common_name'  => 'Jane Photographer',
+								'organization' => 'Example News',
+							),
+							'issuer'  => array(
+								'common_name'  => 'Example CA',
+								'organization' => null,
+							),
+						),
+					),
+					array(
+						'label'                 => 'cawg.identity__2',
+						'sig_type'              => 'cawg.x509.cose',
+						'role'                  => array( 'cawg.editor' ),
+						'referenced_assertions' => array(),
+						'credential_issuer'     => null,
+						'verified_identities'   => array(),
+						'certificate'           => null,
+					),
+				),
+			)
+		);
+
+		$this->assertStringContainsString( 'have not been validated', $out );
+		$this->assertStringNotContainsString( '<dl>', $out );
+		$this->assertStringContainsString( 'Claimed creator (not validated)', $out );
+		$this->assertStringContainsString( 'Role: Creator, com.example.lighting', $out );
+		$this->assertStringContainsString( 'Social media account: Jane &lt;b&gt;Photographer&lt;/b&gt; (@janephoto), via Example Social', $out );
+		$this->assertStringContainsString( 'Affiliation: Example News', $out );
+		$this->assertStringContainsString( 'Identity credential issued by did:web:aggregator.example', $out );
+		$this->assertStringContainsString( 'Certificate holder: Example News (Jane Photographer)', $out );
+		$this->assertStringContainsString( 'Certificate issued by Example CA', $out );
+		$this->assertStringContainsString( 'The identity details could not be read. <code>cawg.x509.cose</code>', $out );
+
+		// No links, images or other trust styling.
+		$identity_html = substr( $out, (int) strpos( $out, 'Claimed creator' ) );
+		$this->assertStringNotContainsString( '<a ', $identity_html );
+		$this->assertStringNotContainsString( '<img', $identity_html );
+		$this->assertStringNotContainsString( '<b>', $identity_html );
 	}
 }

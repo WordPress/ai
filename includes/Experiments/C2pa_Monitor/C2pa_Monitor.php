@@ -208,6 +208,8 @@ class C2pa_Monitor extends Abstract_Feature {
 			. '.wpai-c2pa-claims code{font-size:12px;overflow-wrap:anywhere}'
 			. '.wpai-c2pa-raw{color:#646970}'
 			. '.wpai-c2pa-claims dd>.wpai-c2pa-raw{display:block}'
+			. '.wpai-c2pa-identity{margin:4px 0 0}'
+			. '.wpai-c2pa-identity li{margin-bottom:8px}'
 		);
 	}
 
@@ -571,7 +573,8 @@ class C2pa_Monitor extends Abstract_Feature {
 			$rows .= '<dt>' . esc_html__( 'Recorded actions', 'ai' ) . '</dt><dd><ol>' . $items . '</ol></dd>';
 		}
 
-		if ( '' === $rows ) {
+		$identity = self::get_identity_html( $decoded['identity'] ?? null );
+		if ( '' === $rows && '' === $identity ) {
 			return '';
 		}
 
@@ -579,8 +582,162 @@ class C2pa_Monitor extends Abstract_Feature {
 			. '<h4>' . esc_html__( 'What the file’s credentials claim', 'ai' ) . '</h4>'
 			. '<p class="description">' . esc_html__( 'These details have not been validated.', 'ai' ) . '</p>'
 			. '<p class="description">' . esc_html__( 'Do not attribute them to whoever signed the credentials.', 'ai' ) . '</p>'
-			. '<dl>' . $rows . '</dl>'
+			. ( '' !== $rows ? '<dl>' . $rows . '</dl>' : '' )
+			. $identity
 			. '</div>';
+	}
+
+	/**
+	 * Returns the decoded CAWG identity assertions as a separate group.
+	 *
+	 * Plain text only, with no logo or trust styling, because the identities
+	 * have not been validated (CAWG identity assertion, "Display of named actor logo").
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $identities Decoded `c2pa.decoded.identity` list.
+	 * @return string HTML fragment (already escaped), or '' when there is nothing to show.
+	 */
+	private static function get_identity_html( $identities ): string {
+		if ( ! is_array( $identities ) ) {
+			return '';
+		}
+
+		$items = '';
+		foreach ( $identities as $identity ) {
+			if ( ! is_array( $identity ) ) {
+				continue;
+			}
+
+			$lines = array();
+
+			$roles = array();
+			foreach ( is_array( $identity['role'] ?? null ) ? $identity['role'] : array() as $role ) {
+				if ( ! is_string( $role ) ) {
+					continue;
+				}
+
+				$roles[] = Claim_Labels::role_label( $role ) ?? $role;
+			}
+			if ( array() !== $roles ) {
+				/* translators: %s: Comma-separated roles, e.g. "Creator, Editor". */
+				$lines[] = esc_html( sprintf( __( 'Role: %s', 'ai' ), implode( ', ', $roles ) ) );
+			}
+
+			$verified = is_array( $identity['verified_identities'] ?? null ) ? $identity['verified_identities'] : array();
+			foreach ( $verified as $entry ) {
+				$line = is_array( $entry ) ? self::format_verified_identity( $entry ) : '';
+				if ( '' === $line ) {
+					continue;
+				}
+
+				$lines[] = esc_html( $line );
+			}
+
+			$issuer = self::first_string( $identity['credential_issuer']['name'] ?? null, $identity['credential_issuer']['id'] ?? null );
+			if ( '' !== $issuer ) {
+				/* translators: %s: Name or identifier of the service that issued the identity credential. */
+				$lines[] = esc_html( sprintf( __( 'Identity credential issued by %s', 'ai' ), $issuer ) );
+			}
+
+			$subject = self::format_certificate_name( $identity['certificate']['subject'] ?? null );
+			if ( '' !== $subject ) {
+				/* translators: %s: Organization and/or name from the signing certificate. */
+				$lines[] = esc_html( sprintf( __( 'Certificate holder: %s', 'ai' ), $subject ) );
+			}
+			$cert_issuer = self::format_certificate_name( $identity['certificate']['issuer'] ?? null );
+			if ( '' !== $cert_issuer ) {
+				/* translators: %s: Organization and/or name of the certificate authority. */
+				$lines[] = esc_html( sprintf( __( 'Certificate issued by %s', 'ai' ), $cert_issuer ) );
+			}
+
+			if ( array() === $lines || ( array() !== $roles && 1 === count( $lines ) ) ) {
+				$sig_type = is_string( $identity['sig_type'] ?? null ) ? $identity['sig_type'] : '';
+				$lines[]  = esc_html__( 'The identity details could not be read.', 'ai' )
+					. ( '' !== $sig_type ? ' <code>' . esc_html( $sig_type ) . '</code>' : '' );
+			}
+
+			$items .= '<li>' . implode( '<br>', $lines ) . '</li>';
+		}
+
+		if ( '' === $items ) {
+			return '';
+		}
+
+		return '<h4>' . esc_html__( 'Claimed creator (not validated)', 'ai' ) . '</h4>'
+			. '<ul class="wpai-c2pa-identity">' . $items . '</ul>';
+	}
+
+	/**
+	 * Formats one decoded verified identity as plain text.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<int|string, mixed> $entry Decoded verified identity.
+	 * @return string Plain text, or '' when it names no one.
+	 */
+	private static function format_verified_identity( array $entry ): string {
+		$provider = self::first_string( $entry['provider']['name'] ?? null, $entry['provider']['id'] ?? null );
+		$who      = self::first_string( $entry['name'] ?? null, $entry['username'] ?? null, $entry['uri'] ?? null );
+		if ( '' === $who ) {
+			$who      = $provider;
+			$provider = '';
+		}
+		if ( '' === $who ) {
+			return '';
+		}
+
+		$username = is_string( $entry['username'] ?? null ) ? $entry['username'] : '';
+		if ( '' !== $username && $username !== $who ) {
+			$who .= ' (@' . $username . ')';
+		}
+
+		$type  = is_string( $entry['type'] ?? null ) ? $entry['type'] : '';
+		$label = '' !== $type ? ( Claim_Labels::identity_type_label( $type ) ?? $type ) : '';
+		$text  = '' !== $label ? $label . ': ' . $who : $who;
+
+		/* translators: 1: Identity, e.g. "Social media account: Jane Doe". 2: Service the credential names as its provider. */
+		return '' !== $provider ? sprintf( __( '%1$s, via %2$s', 'ai' ), $text, $provider ) : $text;
+	}
+
+	/**
+	 * Formats a decoded certificate name as "Organization (Common name)".
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $name Decoded `{ common_name, organization }`.
+	 * @return string Plain text, or '' when neither is present.
+	 */
+	private static function format_certificate_name( $name ): string {
+		if ( ! is_array( $name ) ) {
+			return '';
+		}
+
+		$organization = self::first_string( $name['organization'] ?? null );
+		$common_name  = self::first_string( $name['common_name'] ?? null );
+		if ( '' !== $organization && '' !== $common_name && $organization !== $common_name ) {
+			return $organization . ' (' . $common_name . ')';
+		}
+
+		return '' !== $organization ? $organization : $common_name;
+	}
+
+	/**
+	 * Returns the first non-empty string among $values, or ''.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed ...$values Candidate values.
+	 * @return string
+	 */
+	private static function first_string( ...$values ): string {
+		foreach ( $values as $value ) {
+			if ( is_string( $value ) && '' !== $value ) {
+				return $value;
+			}
+		}
+
+		return '';
 	}
 
 	/**

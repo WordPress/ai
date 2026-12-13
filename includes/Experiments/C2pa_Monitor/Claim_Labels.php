@@ -14,7 +14,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Maps IPTC digital source types and standard C2PA actions to short labels.
+ * Maps IPTC digital source types, standard C2PA actions and CAWG identity
+ * values to short labels.
  *
  * Labels describe what a file's credentials claim, never a verdict on the
  * file. Unknown values return null so callers can show the raw value.
@@ -60,6 +61,53 @@ final class Claim_Labels {
 	 */
 	public static function action_label( string $action ): ?string {
 		return self::action_labels()[ $action ] ?? null;
+	}
+
+	/**
+	 * Returns the label for a CAWG named actor role, e.g. `cawg.creator`.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $role Role name.
+	 * @return string|null Translated label, or null when the role is not a CAWG one.
+	 */
+	public static function role_label( string $role ): ?string {
+		$labels = array(
+			'cawg.creator'     => __( 'Creator', 'ai' ),
+			'cawg.contributor' => __( 'Contributor', 'ai' ),
+			'cawg.editor'      => __( 'Editor', 'ai' ),
+			'cawg.producer'    => __( 'Producer', 'ai' ),
+			'cawg.publisher'   => __( 'Publisher', 'ai' ),
+			'cawg.sponsor'     => __( 'Sponsor', 'ai' ),
+			'cawg.translator'  => __( 'Translator', 'ai' ),
+		);
+
+		return $labels[ $role ] ?? null;
+	}
+
+	/**
+	 * Returns the label for a CAWG verified identity type, e.g. `cawg.social_media`.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $type Verified identity type.
+	 * @return string|null Translated label, or null when the type is not a CAWG one.
+	 */
+	public static function identity_type_label( string $type ): ?string {
+		$labels = array(
+			'cawg.document_verification'     => __( 'Identity document', 'ai' ),
+			'cawg.affiliation'               => __( 'Affiliation', 'ai' ),
+			'cawg.social_media'              => __( 'Social media account', 'ai' ),
+			'cawg.web_site'                  => __( 'Website', 'ai' ),
+			'cawg.crypto_wallet'             => __( 'Crypto wallet', 'ai' ),
+			'cawg.email'                     => __( 'Email address', 'ai' ),
+			'cawg.dns_record'                => __( 'Domain name', 'ai' ),
+			'cawg.federated_login'           => __( 'Sign-in account', 'ai' ),
+			'cawg.uri_file_verification'     => __( 'Website', 'ai' ),
+			'cawg.uri_meta_tag_verification' => __( 'Website', 'ai' ),
+		);
+
+		return $labels[ $type ] ?? null;
 	}
 
 	/**
