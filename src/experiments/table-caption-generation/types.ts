@@ -52,8 +52,7 @@ declare global {
 	interface Window {
 		aiTableCaptionGenerationData?: Partial< {
 			[ Key in keyof TableCaptionSettings ]:
-				| TableCaptionSettings[ Key ]
-				| string;
+				TableCaptionSettings[ Key ] | string;
 		} >;
 	}
 }
