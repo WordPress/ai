@@ -206,6 +206,8 @@ class C2pa_Monitor extends Abstract_Feature {
 			. '.wpai-c2pa-claims dt{font-weight:600;margin-top:8px}'
 			. '.wpai-c2pa-claims ol{margin:4px 0 0 1.5em}'
 			. '.wpai-c2pa-claims code{font-size:12px;overflow-wrap:anywhere}'
+			. '.wpai-c2pa-raw{color:#646970}'
+			. '.wpai-c2pa-claims dd>.wpai-c2pa-raw{display:block}'
 		);
 	}
 
@@ -536,7 +538,7 @@ class C2pa_Monitor extends Abstract_Feature {
 
 		$source = $decoded['digital_source_type'] ?? null;
 		if ( is_string( $source ) && '' !== $source ) {
-			$rows .= '<dt>' . esc_html__( 'Source type', 'ai' ) . '</dt><dd><code>' . esc_html( $source ) . '</code></dd>';
+			$rows .= '<dt>' . esc_html__( 'Source type', 'ai' ) . '</dt><dd>' . self::labelled_value( Claim_Labels::source_type_label( $source ), $source ) . '</dd>';
 		}
 
 		$items   = '';
@@ -546,12 +548,17 @@ class C2pa_Monitor extends Abstract_Feature {
 				continue;
 			}
 
-			$parts = array( '<code>' . esc_html( $action['action'] ) . '</code>' );
+			$parts = array( self::labelled_value( Claim_Labels::action_label( $action['action'] ), $action['action'] ) );
 
 			$agent = self::format_agent( $action['softwareAgent'] ?? null );
 			if ( '' !== $agent ) {
 				/* translators: %s: Software name and version, e.g. "Photoshop 26.0". */
 				$parts[] = esc_html( sprintf( __( 'by %s', 'ai' ), $agent ) );
+			}
+
+			$action_source = $action['digitalSourceType'] ?? null;
+			if ( is_string( $action_source ) && '' !== $action_source ) {
+				$parts[] = self::labelled_value( Claim_Labels::source_type_label( $action_source ), $action_source );
 			}
 
 			if ( is_string( $action['when'] ?? null ) && '' !== $action['when'] ) {
@@ -574,6 +581,24 @@ class C2pa_Monitor extends Abstract_Feature {
 			. '<p class="description">' . esc_html__( 'Do not attribute them to whoever signed the credentials.', 'ai' ) . '</p>'
 			. '<dl>' . $rows . '</dl>'
 			. '</div>';
+	}
+
+	/**
+	 * Returns a plain-language label followed by the raw value, or the raw value alone.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string|null $label Translated label, or null when the value has none.
+	 * @param string      $raw   Raw value read from the file.
+	 * @return string HTML fragment (already escaped).
+	 */
+	private static function labelled_value( ?string $label, string $raw ): string {
+		$code = '<code>' . esc_html( $raw ) . '</code>';
+		if ( null === $label ) {
+			return $code;
+		}
+
+		return esc_html( $label ) . ' <span class="wpai-c2pa-raw">' . $code . '</span>';
 	}
 
 	/**

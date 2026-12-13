@@ -1183,8 +1183,9 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'have not been validated', $out );
 		$this->assertStringContainsString( 'Do not attribute them to whoever signed the credentials', $out );
 		$this->assertStringContainsString( 'Example Generator 2.1', $out );
+		$this->assertStringContainsString( 'Created with generative AI', $out );
 		$this->assertStringContainsString( 'digitalsourcetype/trainedAlgorithmicMedia', $out );
-		$this->assertStringContainsString( '<code>c2pa.created</code>', $out );
+		$this->assertStringContainsString( 'Created <span class="wpai-c2pa-raw"><code>c2pa.created</code></span>', $out );
 		$this->assertStringContainsString( 'by Example Model', $out );
 		$this->assertStringContainsString( '<time datetime="2026-04-22T19:29:58Z">', $out );
 	}
@@ -1240,5 +1241,36 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( '<b>', $out );
 		$this->assertStringNotContainsString( '" onmouseover="', $out );
 		$this->assertStringContainsString( '&lt;script&gt;', $out );
+	}
+
+	/**
+	 * Unrecognised values are shown raw; an action's own source type is labelled.
+	 */
+	public function test_meta_box_labels_fall_back_to_raw_values(): void {
+		$out = $this->render_meta_box_with_decoded(
+			array(
+				'manifest_label'      => null,
+				'claim_generator'     => null,
+				'digital_source_type' => 'https://example.com/custom-source',
+				'actions'             => array(
+					array(
+						'action'            => 'com.example.retouch',
+						'when'              => null,
+						'softwareAgent'     => null,
+						'digitalSourceType' => null,
+					),
+					array(
+						'action'            => 'c2pa.edited',
+						'when'              => null,
+						'softwareAgent'     => null,
+						'digitalSourceType' => 'http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia',
+					),
+				),
+			)
+		);
+
+		$this->assertStringContainsString( '<dd><code>https://example.com/custom-source</code></dd>', $out );
+		$this->assertStringContainsString( '<li><code>com.example.retouch</code></li>', $out );
+		$this->assertStringContainsString( 'Edited with generative AI', $out );
 	}
 }
