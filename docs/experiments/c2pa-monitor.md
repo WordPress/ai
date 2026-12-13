@@ -201,7 +201,7 @@ When the experiment is enabled a **Content Verification** column appears in the 
 
 | Value | Tooltip / Meaning |
 |---|---|
-| ✓ Credentials found | *Unverified* — C2PA Content Credentials were detected in this file but have not been validated. Links to the [CAI Verify tool](https://verify.contentauthenticity.org/). |
+| Credentials detected (not verified) | C2PA Content Credentials were detected in this file but have not been validated. Links to the [CAI Verify tool](https://verify.contentauthenticity.org/). No checkmark is shown, matching the grid badge, because detection is not verification. |
 | No credentials | No C2PA Content Credentials were detected in this file. |
 | Unchecked | No scan record exists (uploaded before the experiment was enabled, or a non-image MIME type). |
 

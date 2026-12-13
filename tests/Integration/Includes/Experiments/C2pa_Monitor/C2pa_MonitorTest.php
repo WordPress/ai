@@ -475,8 +475,8 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		ob_start();
 		$feature->render_media_column( 'wpai_c2pa', (int) $attachment_id );
 		$out = ob_get_clean();
-		$this->assertStringContainsString( 'Credentials found', $out );
-		$this->assertStringContainsString( '&#10003;', $out );
+		$this->assertStringContainsString( 'Credentials detected (not verified)', $out );
+		$this->assertStringNotContainsString( '&#10003;', $out );
 		$this->assertStringContainsString( 'verify.contentauthenticity.org', $out );
 		$this->assertStringContainsString( 'target="_blank"', $out );
 		// The column always renders with the CSS tooltip.
@@ -756,7 +756,7 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		update_post_meta( (int) $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_json_encode( $record ) );
 		$fields = $feature->add_attachment_fields( array(), $post );
 		$html   = $fields['wpai_c2pa']['html'];
-		$this->assertStringContainsString( 'Credentials found', $html );
+		$this->assertStringContainsString( 'Credentials detected (not verified)', $html );
 		$this->assertStringContainsString( 'verify.contentauthenticity.org', $html );
 		$this->assertStringNotContainsString( 'data-wpai-tooltip', $html );
 		$this->assertNotEmpty( $fields['wpai_c2pa']['helps'] );
@@ -915,7 +915,7 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$feature->render_attachment_meta_box( $post );
 		$out = ob_get_clean();
 		$this->assertStringContainsString( 'verify.contentauthenticity.org', $out );
-		$this->assertStringContainsString( 'Credentials found', $out );
+		$this->assertStringContainsString( 'Credentials detected (not verified)', $out );
 		$this->assertStringNotContainsString( 'data-wpai-tooltip', $out );
 		$this->assertStringContainsString( 'class="description"', $out );
 

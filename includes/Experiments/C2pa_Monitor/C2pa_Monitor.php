@@ -250,7 +250,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 *
 	 * Used by render_media_column(), add_attachment_fields(), and
 	 * render_attachment_meta_box(). Returns one of three states:
-	 * - "✓ Credentials found" (linked to the CAI verify tool) when a manifest was detected.
+	 * - "Credentials detected (not verified)" (linked to the CAI verify tool) when a manifest was detected.
 	 * - "No credentials" when the attachment was scanned and none were found.
 	 * - "Unchecked" when no scan record exists (e.g. uploaded before the experiment
 	 *   was enabled, or a non-image MIME type).
@@ -273,12 +273,12 @@ class C2pa_Monitor extends Abstract_Feature {
 
 		if ( $present ) {
 			$tooltip = $with_tooltip
-				? ' data-wpai-tooltip="' . esc_attr__( 'Unverified — credentials were detected but have not been validated. Click to open the Content Authenticity Initiative verify tool.', 'ai' ) . '"'
+				? ' data-wpai-tooltip="' . esc_attr__( 'Opens the Content Authenticity Initiative verify tool.', 'ai' ) . '"'
 				: '';
 			return '<a href="' . esc_url( $this->get_verify_tool_url( $post_id ) ) . '" target="_blank" rel="noopener noreferrer"'
 				. ' style="color:#2271b1;text-decoration:none"'
 				. $tooltip . '>'
-				. '&#10003; ' . esc_html__( 'Credentials found', 'ai' )
+				. esc_html__( 'Credentials detected (not verified)', 'ai' )
 				. '</a>';
 		}
 
@@ -392,7 +392,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Renders the C2PA status cell for the given attachment.
 	 *
 	 * Outputs one of three states:
-	 * - "✓ Credentials found" when a C2PA manifest was detected.
+	 * - "Credentials detected (not verified)" when a C2PA manifest was detected.
 	 * - "No credentials" when the attachment was scanned and none were found.
 	 * - "Unchecked" when no scan record exists (e.g. uploaded before the experiment
 	 *   was enabled, or a non-image MIME type).
