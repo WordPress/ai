@@ -170,19 +170,23 @@ class Table_Caption_Generation extends Abstract_Ability {
 			return new WP_Error( 'empty_table', __( 'Add text to the table before generating a caption.', 'ai' ) );
 		}
 
-		$data   = array(
+		$data    = array(
 			'table'   => $table,
 			'title'   => normalize_content( $input['title'] ?? $post->post_title ),
 			'context' => normalize_content( $input['context'] ?? '' ),
 		);
-		$prompt = sprintf(
+		$prompt  = sprintf(
 			"<table-data>\n%s\n</table-data>\n<post-title>%s</post-title>\n<surrounding-text>\n%s\n</surrounding-text>",
-			htmlspecialchars( (string) wp_json_encode( $table ), ENT_XML1 | ENT_QUOTES, 'UTF-8' ),
-			htmlspecialchars( $data['title'], ENT_XML1 | ENT_QUOTES, 'UTF-8' ),
-			htmlspecialchars( $data['context'], ENT_XML1 | ENT_QUOTES, 'UTF-8' )
+			wp_json_encode( $table, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_HEX_TAG ),
+			str_replace( array( '<', '>' ), array( '&lt;', '&gt;' ), $data['title'] ),
+			str_replace( array( '<', '>' ), array( '&lt;', '&gt;' ), $data['context'] )
 		);
-		$prompt = $this->filter_prompt( $prompt, $data );
-		$result = $this->generate_caption( $prompt );
+		$prompt  = $this->filter_prompt( $prompt, $data );
+		$builder = $this->get_prompt_builder( $prompt );
+		if ( is_wp_error( $builder ) ) {
+			return $builder;
+		}
+		$result = $builder->generate_text();
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
@@ -194,20 +198,16 @@ class Table_Caption_Generation extends Abstract_Ability {
 	}
 
 	/**
-	 * Generates one caption with the configured text provider.
+	 * Gets a prompt builder for generating a table caption.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param string $prompt Assembled user prompt.
-	 * @return string|\WP_Error Generated caption or provider error.
+	 * @return \WP_AI_Client_Prompt_Builder|\WP_Error The prompt builder, or a WP_Error on failure.
 	 */
-	protected function generate_caption( string $prompt ) {
+	private function get_prompt_builder( string $prompt ) {
 		$builder = wp_ai_client_prompt( $prompt )->using_system_instruction( $this->get_system_instruction() );
 		$builder = $this->filter_prompt_builder( $builder, Experiment::class, array(), $prompt );
-		$builder = $this->ensure_text_generation_supported( $builder, __( 'Connect a provider that supports text generation in Settings → Connectors.', 'ai' ) );
-		if ( is_wp_error( $builder ) ) {
-			return $builder;
-		}
-		return $builder->generate_text();
+		return $this->ensure_text_generation_supported( $builder, __( 'Connect a provider that supports text generation in Settings → Connectors.', 'ai' ) );
 	}
 }

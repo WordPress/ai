@@ -16,19 +16,6 @@ import {
 import type { TableAttributes, TableData, TableSnapshot } from './types';
 
 /**
- * Escapes plain text for the caption attribute.
- *
- * @param text Plain text.
- * @return HTML-escaped text.
- */
-export function escapeCaption( text: string ): string {
-	return text
-		.replaceAll( '&', '&amp;' )
-		.replaceAll( '<', '&lt;' )
-		.replaceAll( '>', '&gt;' );
-}
-
-/**
  * Serializes table cells without including the existing caption.
  *
  * @param attributes Table attributes.
@@ -102,9 +89,7 @@ export function getSnapshot(
 		.filter( Boolean )
 		.join( '\n' );
 	const postEditor = selectFn( editorStore );
-	const title = escapeCaption(
-		String( postEditor.getEditedPostAttribute( 'title' ) ?? '' )
-	);
+	const title = String( postEditor.getEditedPostAttribute( 'title' ) ?? '' );
 	return {
 		postId: postEditor.getCurrentPostId() as number,
 		table: getTableContent( attributes ),

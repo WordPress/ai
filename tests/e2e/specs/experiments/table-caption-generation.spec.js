@@ -42,7 +42,7 @@ async function openTable( admin, editor, empty = false ) {
 								{ content: 'Price (USD)', tag: 'th' },
 							],
 						},
-				  ],
+					],
 			body: [
 				{
 					cells: [
@@ -83,7 +83,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		const markup = await table.locator( 'table' ).innerHTML();
 		const caption = table.locator( 'figcaption' );
 		await page
-			.getByRole( 'button', { name: 'Generate caption', exact: true } )
+			.getByRole( 'button', { name: 'Regenerate caption', exact: true } )
 			.click();
 
 		const preview = page.getByRole( 'textbox', {
@@ -125,7 +125,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		await enableExperiment( admin, page, EXPERIMENT );
 		const table = await openTable( admin, editor, true );
 		await page
-			.getByRole( 'button', { name: 'Generate caption', exact: true } )
+			.getByRole( 'button', { name: 'Regenerate caption', exact: true } )
 			.click();
 		await expect(
 			page
@@ -143,7 +143,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		);
 		await expect(
 			page.getByRole( 'button', {
-				name: 'Generate caption',
+				name: 'Regenerate caption',
 				exact: true,
 			} )
 		).toBeEnabled();
@@ -164,7 +164,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		).toHaveCount( 0 );
 		await expect(
 			page.getByRole( 'button', {
-				name: 'Generate caption',
+				name: 'Regenerate caption',
 				exact: true,
 			} )
 		).toHaveCount( 0 );

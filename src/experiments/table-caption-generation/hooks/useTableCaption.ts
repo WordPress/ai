@@ -4,6 +4,7 @@
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { useDispatch, useSelect } from '@wordpress/data';
 import { useEffect, useRef, useState } from '@wordpress/element';
+import { escapeEditableHTML } from '@wordpress/escape-html';
 import { __ } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 
@@ -13,7 +14,7 @@ import { store as noticesStore } from '@wordpress/notices';
 import { getErrorMessage } from '../../../utils/errors';
 import { isProviderAvailable } from '../../../utils/provider-status';
 import { runAbility } from '../../../utils/run-ability';
-import { escapeCaption, getSnapshot, isSameSource } from '../utils';
+import { getSnapshot, isSameSource } from '../utils';
 import type { CaptionProposal, TableData } from '../types';
 
 /**
@@ -143,7 +144,7 @@ export function useTableCaption( clientId: string ) {
 			return;
 		}
 		updateBlockAttributes( clientId, {
-			caption: escapeCaption( proposal.text.trim() ),
+			caption: escapeEditableHTML( proposal.text.trim() ),
 		} );
 		setProposal( null );
 		setError( '' );

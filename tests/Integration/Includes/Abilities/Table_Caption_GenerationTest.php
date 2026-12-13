@@ -143,16 +143,16 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that full source data reaches the provider in escaped XML sections.
+	 * Tests that full source data reaches the provider without overescaping text.
 	 *
 	 * @since x.x.x
 	 */
 	public function test_prompt_contains_full_normalized_reference_data(): void {
 		$this->mock_response( 'Hosting plan comparison.' );
-		$this->input['title']                            = str_repeat( 'Hosting & storage ', 30 ) . 'TITLE_END';
-		$this->input['context']                          = str_repeat( 'Monthly prices & storage. ', 150 ) . 'CONTEXT_END';
+		$this->input['title']                            = '料金 & "容量" < 10 > 2 /月 ' . str_repeat( 'Hosting & storage ', 30 ) . 'TITLE_END';
+		$this->input['context']                          = '価格 & "比較" < 20 > 5 /年 ' . str_repeat( 'Monthly prices & storage. ', 150 ) . 'CONTEXT_END';
 		$this->input['table']['head'][0][0]              = array(
-			'content' => '<strong>Plan &amp; storage</strong>',
+			'content' => '<strong>プラン &amp; "容量" &lt; 10 &gt; 2 /月</strong>',
 			'tag'     => 'th',
 			'scope'   => 'colgroup',
 			'colspan' => 2,
@@ -162,12 +162,15 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 		$this->input['table']['body'][54][24]['content'] = 'FINAL_CELL';
 
 		$this->assertSame( 'Hosting plan comparison.', $this->ability->execute( $this->input ) );
-		$xml = simplexml_load_string( '<reference>' . $this->prompt . '</reference>' );
-		$this->assertNotFalse( $xml );
-		$this->assertSame( $this->input['title'], (string) $xml->{'post-title'} );
-		$this->assertSame( $this->input['context'], trim( (string) $xml->{'surrounding-text'} ) );
-		$table = json_decode( (string) $xml->{'table-data'}, true );
-		$this->assertSame( 'Plan & storage', $table['head'][0][0]['content'] );
+		$this->assertStringContainsString( '<post-title>料金 & "容量" &lt; 10 &gt; 2 /月 ' . str_repeat( 'Hosting & storage ', 30 ) . 'TITLE_END</post-title>', $this->prompt );
+		$this->assertStringContainsString( "<surrounding-text>\n" . '価格 & "比較" &lt; 20 &gt; 5 /年 ' . str_repeat( 'Monthly prices & storage. ', 150 ) . "CONTEXT_END\n</surrounding-text>", $this->prompt );
+		$this->assertSame( 1, preg_match( '#<table-data>\n(.*?)\n</table-data>#s', $this->prompt, $matches ) );
+		$this->assertStringContainsString( 'プラン', $matches[1] );
+		$this->assertStringContainsString( '/月', $matches[1] );
+		$this->assertStringContainsString( '\\u003C 10 \\u003E', $matches[1] );
+		$table = json_decode( $matches[1], true );
+		$this->assertIsArray( $table );
+		$this->assertSame( 'プラン & "容量" < 10 > 2 /月', $table['head'][0][0]['content'] );
 		$this->assertSame( 'colgroup', $table['head'][0][0]['scope'] );
 		$this->assertSame( 2, $table['head'][0][0]['colspan'] );
 		$this->assertSame( 2, $table['head'][0][0]['rowspan'] );

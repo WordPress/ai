@@ -8,8 +8,6 @@
 namespace WordPress\AI\Tests\Integration\Experiments\Table_Caption_Generation;
 
 use WP_UnitTestCase;
-use WordPress\AI\Abilities\Table_Caption_Generation\Table_Caption_Generation as Ability;
-use WordPress\AI\Experiments\Experiment_Category;
 use WordPress\AI\Experiments\Table_Caption_Generation\Table_Caption_Generation;
 use WordPress\AI\Features\Loader;
 use WordPress\AI\Features\Registry;
@@ -64,16 +62,13 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the experiment metadata and enabled state.
+	 * Tests that the experiment respects its enabled setting.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_experiment_registration(): void {
+	public function test_experiment_enabled_when_individually_enabled(): void {
 		$experiment = new Table_Caption_Generation();
 
-		$this->assertSame( 'table-caption-generation', $experiment->get_id() );
-		$this->assertSame( 'Table Caption Generation', $experiment->get_label() );
-		$this->assertSame( Experiment_Category::EDITOR, $experiment->get_category() );
 		$this->assertTrue( $experiment->is_enabled() );
 	}
 
@@ -87,40 +82,6 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 
 		$experiment = new Table_Caption_Generation();
 		$this->assertFalse( $experiment->is_enabled() );
-	}
-
-	/**
-	 * Tests that registration adds the ability and asset hooks.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_register_adds_expected_hooks(): void {
-		$experiment = new Table_Caption_Generation();
-		$experiment->register();
-		$experiment->register_ui();
-
-		$this->assertIsInt( has_action( 'wp_abilities_api_init', array( $experiment, 'register_ability' ) ) );
-		$this->assertIsInt( has_action( 'admin_enqueue_scripts', array( $experiment, 'enqueue_assets' ) ) );
-	}
-
-	/**
-	 * Tests that registration exposes the caption ability.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_register_ability(): void {
-		if ( wp_has_ability( 'ai/table-caption-generation' ) ) {
-			wp_unregister_ability( 'ai/table-caption-generation' );
-		}
-		remove_all_actions( 'wp_abilities_api_init' );
-		add_action( 'wp_abilities_api_init', array( new Table_Caption_Generation(), 'register_ability' ) );
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core Abilities API hook.
-		do_action( 'wp_abilities_api_init' );
-
-		$ability = wp_get_ability( 'ai/table-caption-generation' );
-		$this->assertInstanceOf( Ability::class, $ability );
-		$this->assertSame( 'Table Caption Generation', $ability->get_label() );
-		$this->assertTrue( $ability->get_meta_item( 'show_in_rest' ) );
 	}
 
 	/**

@@ -11,6 +11,7 @@ import {
 	PanelBody,
 	TextareaControl,
 } from '@wordpress/components';
+import { useEffect, useRef } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 
 /**
@@ -27,6 +28,15 @@ import { useTableCaption } from '../hooks/useTableCaption';
  */
 export default function CaptionControls( { clientId }: { clientId: string } ) {
 	const caption = useTableCaption( clientId );
+	const textareaRef = useRef< HTMLTextAreaElement >( null );
+	const proposalSource = caption.proposal?.source;
+
+	useEffect( () => {
+		if ( proposalSource && ! caption.isLoading && ! caption.error ) {
+			textareaRef.current?.focus();
+		}
+	}, [ proposalSource, caption.isLoading, caption.error ] );
+
 	if ( ! caption.source ) {
 		return null;
 	}
@@ -34,7 +44,7 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 	let generateLabel: string = __( 'Generate caption', 'ai' );
 	if ( caption.isLoading ) {
 		generateLabel = __( 'Generating caption…', 'ai' );
-	} else if ( caption.proposal ) {
+	} else if ( caption.proposal || caption.source.caption.trim() ) {
 		generateLabel = __( 'Regenerate caption', 'ai' );
 	}
 
@@ -67,6 +77,7 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 							disabled={
 								caption.isLoading || ! provider.hasProvider
 							}
+							accessibleWhenDisabled
 							onClick={ caption.generate }
 						>
 							{ generateLabel }
@@ -81,6 +92,7 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 						<>
 							<TextareaControl
 								__nextHasNoMarginBottom
+								ref={ textareaRef }
 								label={ __( 'Suggested caption', 'ai' ) }
 								value={ caption.proposal.text }
 								onChange={ caption.edit }
@@ -91,11 +103,11 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 										? __(
 												'Review before applying. This replaces the current table caption.',
 												'ai'
-										  )
+											)
 										: __(
 												'Review before applying. The table cells and formatting will stay unchanged.',
 												'ai'
-										  )
+											)
 								}
 							/>
 							{ caption.isStale && (
@@ -120,6 +132,7 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 										caption.isStale ||
 										! caption.proposal.text.trim()
 									}
+									accessibleWhenDisabled
 									onClick={ caption.apply }
 								>
 									{ __( 'Apply caption', 'ai' ) }
@@ -129,6 +142,7 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 									type="button"
 									variant="tertiary"
 									disabled={ caption.isLoading }
+									accessibleWhenDisabled
 									onClick={ caption.discard }
 								>
 									{ __( 'Discard', 'ai' ) }
