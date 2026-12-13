@@ -48,6 +48,9 @@ class Markdown_Converter {
 			$options           = new WP_Experimental_HTML_Renderer_Options();
 			$options->base_url = $base_url;
 
+			// Wrapping can split a long image URL across lines, which breaks the image.
+			$options->soft_line_wrap = PHP_INT_MAX;
+
 			$renderer = new WP_Experimental_HTML_Renderer( $html, $options );
 			$markdown = (string) $renderer->to_markdown();
 		} catch ( \Throwable $e ) {

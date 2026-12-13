@@ -73,6 +73,38 @@ class Markdown_ConverterTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that long image URLs stay on one line.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_long_image_urls
+	 *
+	 * @param string $html HTML with a %s placeholder for the image.
+	 */
+	public function test_keeps_long_image_urls_on_one_line( string $html ): void {
+		$url      = 'https://example.com/wp-content/uploads/2026/11/a-long-image-file-name-with-many-words-in-it-1024x768.jpg';
+		$markdown = $this->converter->convert( sprintf( $html, '<img src="' . $url . '" alt="Alt text">' ) );
+
+		$this->assertStringContainsString( '![Alt text](' . $url . ')', $markdown );
+	}
+
+	/**
+	 * Data provider for test_keeps_long_image_urls_on_one_line().
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{string}>
+	 */
+	public static function data_long_image_urls(): array {
+		return array(
+			'image block' => array( '<figure class="wp-block-image">%s</figure>' ),
+			'paragraph'   => array( '<p>%s</p>' ),
+			'quote'       => array( '<blockquote><p>%s</p></blockquote>' ),
+			'nested list' => array( '<ul><li>Item<ul><li>%s</li></ul></li></ul>' ),
+		);
+	}
+
+	/**
 	 * Tests that list items each land on their own line.
 	 */
 	public function test_converts_unordered_lists(): void {
