@@ -201,6 +201,11 @@ class C2pa_Monitor extends Abstract_Feature {
 			// so undo both to line the label up with the first line of the value.
 			. '.compat-field-wpai_c2pa th.label span.alignleft{float:none;display:inline}'
 			. '.compat-field-wpai_c2pa th.label br.clear{display:none}'
+			// Decoded claims in the Edit Media meta box.
+			. '.wpai-c2pa-claims dl,.wpai-c2pa-claims dd{margin:0}'
+			. '.wpai-c2pa-claims dt{font-weight:600;margin-top:8px}'
+			. '.wpai-c2pa-claims ol{margin:4px 0 0 1.5em}'
+			. '.wpai-c2pa-claims code{font-size:12px;overflow-wrap:anywhere}'
 		);
 	}
 
@@ -482,7 +487,8 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Renders the Content Credentials meta box on the Edit Media screen.
 	 *
 	 * Outputs the status badge without the CSS tooltip (which is reserved for
-	 * the compact list table column), followed by a visible help text paragraph.
+	 * the compact list table column), a visible help text paragraph, and the
+	 * decoded claims when there are any.
 	 *
 	 * @since 1.5.0
 	 *
@@ -494,12 +500,97 @@ class C2pa_Monitor extends Abstract_Feature {
 		echo '<p>' . $this->get_status_html( $post->ID, false ) . '</p>';
 
 		$help = $this->get_status_help_text( $post->ID );
-		if ( '' === $help ) {
-			return;
+		if ( '' !== $help ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_status_help_text() uses esc_html__().
+			echo '<p class="description">' . $help . '</p>';
 		}
 
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_status_help_text() uses esc_html__().
-		echo '<p class="description">' . $help . '</p>';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_decoded_claims_html() escapes every value.
+		echo self::get_decoded_claims_html( $post->ID );
+	}
+
+	/**
+	 * Returns the decoded claims of an attachment as a definition list.
+	 *
+	 * The values are unvalidated, so both warnings required by C2PA §15.3 are
+	 * always shown with them.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $post_id The attachment post ID.
+	 * @return string HTML fragment (already escaped), or '' when nothing was decoded.
+	 */
+	private static function get_decoded_claims_html( int $post_id ): string {
+		$record = Record::load( $post_id );
+		$c2pa   = is_array( $record['c2pa'] ?? null ) ? $record['c2pa'] : array();
+		if ( empty( $c2pa['present'] ) || ! is_array( $c2pa['decoded'] ?? null ) ) {
+			return '';
+		}
+		$decoded = $c2pa['decoded'];
+
+		$rows      = '';
+		$generator = self::format_agent( $decoded['claim_generator'] ?? null );
+		if ( '' !== $generator ) {
+			$rows .= '<dt>' . esc_html__( 'Generator', 'ai' ) . '</dt><dd>' . esc_html( $generator ) . '</dd>';
+		}
+
+		$source = $decoded['digital_source_type'] ?? null;
+		if ( is_string( $source ) && '' !== $source ) {
+			$rows .= '<dt>' . esc_html__( 'Source type', 'ai' ) . '</dt><dd><code>' . esc_html( $source ) . '</code></dd>';
+		}
+
+		$items   = '';
+		$actions = is_array( $decoded['actions'] ?? null ) ? $decoded['actions'] : array();
+		foreach ( $actions as $action ) {
+			if ( ! is_array( $action ) || ! is_string( $action['action'] ?? null ) ) {
+				continue;
+			}
+
+			$parts = array( '<code>' . esc_html( $action['action'] ) . '</code>' );
+
+			$agent = self::format_agent( $action['softwareAgent'] ?? null );
+			if ( '' !== $agent ) {
+				/* translators: %s: Software name and version, e.g. "Photoshop 26.0". */
+				$parts[] = esc_html( sprintf( __( 'by %s', 'ai' ), $agent ) );
+			}
+
+			if ( is_string( $action['when'] ?? null ) && '' !== $action['when'] ) {
+				$parts[] = '<time datetime="' . esc_attr( $action['when'] ) . '">' . esc_html( $action['when'] ) . '</time>';
+			}
+
+			$items .= '<li>' . implode( ' · ', $parts ) . '</li>';
+		}
+		if ( '' !== $items ) {
+			$rows .= '<dt>' . esc_html__( 'Recorded actions', 'ai' ) . '</dt><dd><ol>' . $items . '</ol></dd>';
+		}
+
+		if ( '' === $rows ) {
+			return '';
+		}
+
+		return '<div class="wpai-c2pa-claims">'
+			. '<h4>' . esc_html__( 'What the file’s credentials claim', 'ai' ) . '</h4>'
+			. '<p class="description">' . esc_html__( 'These details have not been validated.', 'ai' ) . '</p>'
+			. '<p class="description">' . esc_html__( 'Do not attribute them to whoever signed the credentials.', 'ai' ) . '</p>'
+			. '<dl>' . $rows . '</dl>'
+			. '</div>';
+	}
+
+	/**
+	 * Formats a decoded `{ name, version }` generator or software agent.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $agent Decoded agent.
+	 * @return string Plain text, or '' when there is no name.
+	 */
+	private static function format_agent( $agent ): string {
+		if ( ! is_array( $agent ) || ! is_string( $agent['name'] ?? null ) || '' === $agent['name'] ) {
+			return '';
+		}
+
+		$version = $agent['version'] ?? null;
+		return is_string( $version ) && '' !== $version ? $agent['name'] . ' ' . $version : $agent['name'];
 	}
 
 	/**
