@@ -696,7 +696,7 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	 * A key the Secrets API does not store, while it is usable, is neither written in plaintext
 	 * nor allowed to replace the stored secret.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_write_keeps_the_stored_key_when_the_secrets_api_does_not_store_it() {
 		update_option( self::TOGGLE, true );
@@ -776,7 +776,7 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a root key wrapped under the salts is re-wrapped under WP_SECRETS_KEY.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_recover_rewraps_salt_wrapped_root_key_under_wp_secrets_key(): void {
 		update_option( self::TOGGLE, true );
@@ -795,7 +795,7 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	 * Tests that, without a usable WP_SECRETS_KEY, keys stored under the salts are restored to
 	 * plaintext and kept flagged for encryption until the key is added.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @runInSeparateProcess
 	 * @preserveGlobalState disabled
@@ -822,7 +822,7 @@ class Key_EncryptionTest extends WP_UnitTestCase {
 	 *
 	 * This is how the Secrets API stored secrets before WP_SECRETS_KEY was required.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $value The secret value.
 	 */

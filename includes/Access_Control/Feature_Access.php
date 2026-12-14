@@ -23,14 +23,14 @@ defined( 'ABSPATH' ) || exit;
  * restriction holds on every execution path except WP-CLI commands run
  * without `--user`.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Feature_Access {
 
 	/**
 	 * Meta capability checked with the feature ID as its argument.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	public const CAPABILITY = 'wpai_use_feature';
@@ -38,7 +38,7 @@ final class Feature_Access {
 	/**
 	 * Ability meta key holding the ID of the feature that registered the ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	public const ABILITY_META_KEY = 'wpai_feature';
@@ -46,7 +46,7 @@ final class Feature_Access {
 	/**
 	 * Hooks the capability mapping and ability enforcement.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_filter( 'map_meta_cap', array( $this, 'map_meta_cap' ), 10, 4 );
@@ -56,7 +56,7 @@ final class Feature_Access {
 	/**
 	 * Returns the option name for a feature's access control toggle.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $feature_id The feature ID.
 	 * @return string The option name.
@@ -68,7 +68,7 @@ final class Feature_Access {
 	/**
 	 * Returns the option name for a feature's allowed roles.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $feature_id The feature ID.
 	 * @return string The option name.
@@ -80,7 +80,7 @@ final class Feature_Access {
 	/**
 	 * Returns the option name for a feature's allowed user IDs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $feature_id The feature ID.
 	 * @return string The option name.
@@ -92,7 +92,7 @@ final class Feature_Access {
 	/**
 	 * Maps the `wpai_use_feature` meta capability to `exist` or `do_not_allow`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<string>     $caps    Primitive capabilities required.
 	 * @param string           $cap     Capability being checked.
@@ -114,9 +114,29 @@ final class Feature_Access {
 	}
 
 	/**
+	 * Reports whether a feature's saved access control settings decide who may use it.
+	 *
+	 * False until access control is turned on and saved for the feature.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param string $feature_id The feature ID.
+	 * @return bool True when the feature's roles and users decide access.
+	 */
+	public static function is_restricted( string $feature_id ): bool {
+		if ( ! (bool) get_option( self::enabled_option( $feature_id ), false ) ) {
+			return false;
+		}
+
+		// Unset roles mean "no role restriction".
+		// The explicit null default bypasses the registered setting default.
+		return null !== get_option( self::roles_option( $feature_id ), null );
+	}
+
+	/**
 	 * Checks whether a user may use a feature under its access control settings.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int    $user_id    The user ID (0 for logged out).
 	 * @param string $feature_id The feature ID.
@@ -127,16 +147,11 @@ final class Feature_Access {
 			return true;
 		}
 
-		if ( ! (bool) get_option( self::enabled_option( $feature_id ), false ) ) {
+		if ( ! self::is_restricted( $feature_id ) ) {
 			return true;
 		}
 
-		// Unset roles mean "no role restriction".
-		// The explicit null default bypasses the registered setting default.
 		$roles = get_option( self::roles_option( $feature_id ), null );
-		if ( null === $roles ) {
-			return true;
-		}
 
 		if ( $user_id > 0 && is_multisite() && is_super_admin( $user_id ) ) {
 			return true;
@@ -158,7 +173,7 @@ final class Feature_Access {
 	/**
 	 * Denies tagged abilities to users without access to the owning feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool|\WP_Error $result       Permission result so far.
 	 * @param string         $ability_name The ability name.

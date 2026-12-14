@@ -202,12 +202,16 @@ export function useContentTranslation(): UseContentTranslationReturn {
 							? {
 									actions: [
 										{
-											label: _n(
-												'Retry failed translation',
-												'Retry failed translations',
-												retryableFailuresCount,
-												'ai'
-											),
+											label:
+												1 === retryableFailuresCount
+													? __(
+															'Retry failed translation',
+															'ai'
+														)
+													: __(
+															'Retry failed translations',
+															'ai'
+														),
 											onClick: () => {
 												translate( languageCode, {
 													translateTitle:

@@ -34,9 +34,20 @@ async function globalSetup( config: FullConfig ) {
 		requestUtils.resetPreferences(),
 	] );
 
+	// Clear mock state a crashed spec may have left behind: only OpenAI keyed, no scenario, no write delay.
 	await requestUtils.rest( {
 		path: '/ai-e2e/v1/credentials/seed',
 		method: 'POST',
+		data: { providers: [ 'openai' ] },
+	} );
+	await requestUtils.rest( {
+		path: '/ai-e2e/v1/mock/scenario',
+		method: 'DELETE',
+	} );
+	await requestUtils.rest( {
+		path: '/ai-e2e/v1/write-delay',
+		method: 'POST',
+		data: { seconds: 0 },
 	} );
 
 	await requestContext.dispose();

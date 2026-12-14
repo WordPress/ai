@@ -109,6 +109,7 @@ const PRESETS: Preset[] = [
 interface Props {
 	postId: number;
 	attachmentUrl: string;
+	parentPostId?: number;
 	imagePanel?: HTMLElement;
 }
 
@@ -122,6 +123,7 @@ interface Props {
  */
 export function MediaLibraryImageEditor( {
 	attachmentUrl,
+	parentPostId,
 	imagePanel,
 }: Props ) {
 	const [ state, setState ] = useState< EditorState >( 'idle' );
@@ -253,7 +255,10 @@ export function MediaLibraryImageEditor( {
 		setState( 'saving' );
 
 		try {
-			const uploaded = await uploadImage( activeEntry.generatedData );
+			// Attach the copy to the source image's parent post, so it keeps the same visibility.
+			const uploaded = await uploadImage( activeEntry.generatedData, {
+				postId: parentPostId,
+			} );
 			setSavedUpload( uploaded );
 			setState( 'preview' );
 		} catch ( err: any ) {

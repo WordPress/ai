@@ -62,7 +62,7 @@ Writes an entry to the same log the experiment populates. Returns the log identi
 ) );
 ```
 
-`type`, `operation`, and `status` are validated: anything else triggers `_doing_it_wrong()` and no row is written. `type` must be one of the values `AI_Request_Log_Manager::get_types()` returns — `ai_client` (generations made through the AI Client SDK), `mcp_tool`, or `ability`. A row carrying an unlisted type could never be filtered through the REST API, and `operation` and `status` are stored in columns that cannot be null.
+`type`, `operation`, and `status` are validated: anything else triggers `_doing_it_wrong()` and no row is written. `type` must be one of the values `AI_Request_Log_Manager::get_types()` returns — `ai_client` (generations made through the AI Client SDK), `mcp_tool`, `ability`, or `agent` (the AI Workspace agent's tool calls and proposal events; see [AI Workspace](ai-workspace.md#auditing-with-the-ai-request-log)). A row carrying an unlisted type could never be filtered through the REST API, and `operation` and `status` are stored in columns that cannot be null.
 
 The REST `type` filter enum is derived from `get_types()`, so the read and write sides cannot drift apart.
 
@@ -191,3 +191,4 @@ The experiment has two settings under `Settings → AI`:
 ## Notes
 - Logs are retained indefinitely by default. Add a `wpai_request_log_retention_days` filter returning a positive integer if you want time-based cleanup. Site owners can also delete older logs by hand from the **Manage Logs** panel; that action is one-off and is not saved as a setting.
 - REST endpoints require `manage_options`.
+- Log entries are linked to the logged-in user who made the request. The plugin registers a personal data exporter and eraser for them, available while the log table exists. The eraser anonymizes a user's entries (clears the user ID, context and previews) and keeps them, so token usage totals stay accurate. See [Privacy](../PRIVACY.md).

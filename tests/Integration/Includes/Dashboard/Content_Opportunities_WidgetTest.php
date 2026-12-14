@@ -13,14 +13,14 @@ use WordPress\AI\Admin\Dashboard\Content_Opportunities_Widget;
 /**
  * Content_Opportunities_Widget test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Content_Opportunities_WidgetTest extends WP_UnitTestCase {
 
 	/**
 	 * Tests that render() outputs the React mount point with the expected ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_render_outputs_root_element(): void {
 		$widget = new Content_Opportunities_Widget();
@@ -39,7 +39,7 @@ class Content_Opportunities_WidgetTest extends WP_UnitTestCase {
 	/**
 	 * Tests that render() includes a no-JS fallback message.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_render_includes_fallback_message(): void {
 		$widget = new Content_Opportunities_Widget();
@@ -61,7 +61,7 @@ class Content_Opportunities_WidgetTest extends WP_UnitTestCase {
 	 * The widget only renders static markup - suggestion generation is
 	 * triggered client-side by a user action, never on page load.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_render_does_not_reference_suggestions_data(): void {
 		$widget = new Content_Opportunities_Widget();

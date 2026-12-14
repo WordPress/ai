@@ -585,7 +585,7 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() keeps percent signs in the AI response.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_keeps_percent_signs_in_output() {
 		$reflection = new \ReflectionClass( $this->testable_ability );

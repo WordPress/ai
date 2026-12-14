@@ -15,7 +15,7 @@ use WordPress\AI\Stats\Stats_Provider_Registry;
 /**
  * Always-available stats provider.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Test_Custom_Stats_Provider implements Stats_Provider_Interface {
 
@@ -44,14 +44,14 @@ class Test_Custom_Stats_Provider implements Stats_Provider_Interface {
 /**
  * Stats_Provider_Registry test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_all_filters( 'wpai_stats_providers' );
@@ -62,7 +62,7 @@ class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 	/**
 	 * Registers the default Jetpack Stats provider.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_registers_default_jetpack_provider(): void {
 		$registry = new Stats_Provider_Registry();
@@ -73,7 +73,7 @@ class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 	/**
 	 * Returns null when no registered provider is available.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_returns_null_when_no_provider_available(): void {
 		add_filter( 'wpai_jetpack_stats_provider_available', '__return_false' );
@@ -86,7 +86,7 @@ class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 	/**
 	 * Additional providers can be registered via the filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_additional_providers_can_be_registered_via_filter(): void {
 		add_filter( 'wpai_jetpack_stats_provider_available', '__return_false' );
@@ -109,7 +109,7 @@ class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 	/**
 	 * Non-array filter results fall back to the default providers.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_non_array_filter_result_falls_back_to_defaults(): void {
 		$this->setExpectedIncorrectUsage( 'WordPress\AI\Stats\Stats_Provider_Registry::__construct' );
@@ -124,7 +124,7 @@ class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 	/**
 	 * Invalid provider entries are skipped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_invalid_provider_entries_are_skipped(): void {
 		$this->setExpectedIncorrectUsage( 'WordPress\AI\Stats\Stats_Provider_Registry::__construct' );
@@ -145,7 +145,7 @@ class Stats_Provider_RegistryTest extends WP_UnitTestCase {
 	/**
 	 * Duplicate provider IDs keep the first provider.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_duplicate_provider_ids_keep_first(): void {
 		$this->setExpectedIncorrectUsage( 'WordPress\AI\Stats\Stats_Provider_Registry::__construct' );

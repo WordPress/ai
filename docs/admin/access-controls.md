@@ -26,7 +26,7 @@ When the **Access controls** view is turned off, a feature that is actually rest
 
 On multisite, super admins can always use every feature.
 
-Access control only ever adds a restriction. Each ability's own permission checks still apply, so adding a user here does not let them edit posts they otherwise could not.
+For most features, access control only adds a restriction. AI Workspace is the exception: it is for administrators by default, so saving its access control can also open it to other roles or users. Either way, each ability's own permission checks still apply, so adding a user here does not let them edit posts they otherwise could not.
 
 ### Where the restriction applies
 
@@ -47,7 +47,7 @@ A user without access gets a `wpai_feature_access_denied` error (HTTP 401 when l
 
 ### Which features support it
 
-Only features whose `access_control` metadata is `true` show these controls. Access control is opt-in. Every built-in feature outside the **Admin** category opts in, and so do Comment Moderation and Suggest Reply. Other admin features already require `manage_options`. Third-party features must set `'access_control' => true` to opt in.
+Only features whose `access_control` metadata is `true` show these controls. Access control is opt-in. Every built-in feature outside the **Admin** category opts in, and so do Comment Moderation, Suggest Reply and AI Workspace. Other admin features already require `manage_options`. AI Workspace is for administrators by default; once its access control is saved, the chosen roles and users decide instead, so it can open the workspace to other roles as well as narrow it. Third-party features must set `'access_control' => true` to opt in.
 
 ### Settings export and import
 

@@ -107,11 +107,15 @@ test.describe( 'Excerpt Generation Experiment', () => {
 		// On the WordPress 7.2 inspector, clicking the excerpt itself opens the
 		// popover, as it does for core's excerpt summary. The click lands on
 		// the panel's edit button stretched over the row, so it is forced.
-		const excerptSummary = page.locator( '.ai-excerpt-field__summary' );
-		if ( await excerptSummary.count() ) {
-			await excerptSummary
+		const editExcerpt = page.getByRole( 'button', {
+			name: 'Edit Excerpt',
+			exact: true,
+		} );
+		if ( await editExcerpt.isVisible() ) {
+			await page
 				.getByText(
-					'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure'
+					'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure',
+					{ exact: true }
 				)
 				.click( { force: true } );
 			await expect(

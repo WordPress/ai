@@ -226,7 +226,7 @@ class REST_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The TTS routes are not abilities, so they must apply feature access control themselves.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_post_denied_for_user_without_feature_access(): void {
 		update_option( Feature_Access::enabled_option( 'text-to-speech' ), true );

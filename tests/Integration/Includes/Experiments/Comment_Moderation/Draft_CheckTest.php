@@ -18,21 +18,21 @@ use WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation;
 /**
  * Exercises the draft check endpoint and form with a deterministic AI response.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Draft_CheckTest extends WP_UnitTestCase {
 
 	/**
 	 * REST route exercised by the test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const ROUTE = '/ai/v1/comment-draft-check';
 
 	/**
 	 * Transient holding the current request budget.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private const BUDGET_TRANSIENT = 'wpai_comment_draft_budget';
 
@@ -53,7 +53,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Prepares a public post with comments open and an anonymous visitor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -76,7 +76,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Restores WordPress state after exercising the REST route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		unset( $GLOBALS['wp_rest_server'] );
@@ -88,7 +88,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that draft analysis is unavailable with default settings.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_draft_checks_are_off_by_default(): void {
 		$this->register_experiment( false );
@@ -99,7 +99,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that eligible readers receive the browser integration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_enabled_form_includes_draft_check_marker(): void {
 		$this->register_experiment();
@@ -109,7 +109,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that a theme firing the form action without a post ID uses the current post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_form_action_without_post_id_uses_current_post(): void {
 		$this->register_experiment();
@@ -125,7 +125,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that guest moderation and comment availability apply to the form and endpoint.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider ineligible_comment_forms
 	 *
@@ -162,7 +162,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Supplies form restrictions that must also apply to the REST route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string}> Form restrictions.
 	 */
@@ -178,7 +178,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that the route returns a verdict for drafts and leaves comments unsaved.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider draft_verdicts
 	 *
@@ -219,7 +219,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Supplies scores and sentiments around the configured cutoff.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{float, string, bool}> Draft verdict cases.
 	 */
@@ -234,7 +234,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that an invalid draft never reaches the provider.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider invalid_drafts
 	 *
@@ -253,7 +253,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Provides drafts the endpoint should reject.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string}> Draft text.
 	 */
@@ -267,7 +267,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that a disconnected provider leaves the normal comment form available.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_missing_credentials_make_the_draft_check_unavailable(): void {
 		$this->register_experiment();
@@ -287,7 +287,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that an unusable provider response gives the browser no verdict.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider unavailable_provider_responses
 	 *
@@ -306,7 +306,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Supplies failures and malformed responses from the provider.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string|\WP_Error}> Unavailable response cases.
 	 */
@@ -321,7 +321,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that exhausted visitor and site budgets reject requests before generation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider exhausted_budgets
 	 *
@@ -357,7 +357,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Supplies visitor and site budgets at their limits.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{int, int}> Exhausted budget cases.
 	 */
@@ -371,7 +371,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that a filtered request cap prevents calls before the default limit.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_filtered_site_limit_prevents_provider_calls(): void {
 		$this->register_experiment();
@@ -384,7 +384,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that forwarded headers cannot bypass a shared guest address limit.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_guest_limit_uses_the_server_address(): void {
 		$this->register_experiment();
@@ -409,7 +409,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Checks that draft-only logging and timeout filters are removed after failure.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_provider_failure_restores_shared_filters(): void {
 		$this->register_experiment();
@@ -424,7 +424,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Registers the experiment and initializes a fresh REST server.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool $check_drafts Whether to opt in to checking drafts.
 	 */
@@ -440,7 +440,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a draft check through the WordPress REST API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $text Draft to check.
 	 * @return \WP_REST_Response REST response.
@@ -463,7 +463,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Renders the core comment form for the test post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string Rendered comment form.
 	 */
@@ -477,7 +477,7 @@ class Draft_CheckTest extends WP_UnitTestCase {
 	/**
 	 * Stubs only the provider call so the real analysis validation runs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string|\WP_Error $result    Generated text or provider error.
 	 * @param int              $calls     Expected number of generation calls.

@@ -25,14 +25,14 @@ use function WordPress\AI\sanitize_plain_text;
  * leaves this method - only filtered, aggregated patterns are sent to
  * the AI provider.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Content_Gap_Suggestions extends Abstract_Ability {
 
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function guideline_categories(): array {
 		return array( 'site', 'copy' );
@@ -41,7 +41,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function input_schema(): array {
 		return array(
@@ -60,7 +60,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function output_schema(): array {
 		return array(
@@ -87,7 +87,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function execute_callback( $input ) {
 		$args  = wp_parse_args( is_array( $input ) ? $input : array(), array( 'limit' => 5 ) );
@@ -135,7 +135,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function permission_callback( $args ) {
 		if ( ! current_user_can( 'manage_options' ) ) {
@@ -151,7 +151,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function meta(): array {
 		return array(
@@ -162,7 +162,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * Explains why no suggestions could be made from the search data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $term_count Number of search terms the provider returned, before filtering.
 	 * @return string The message.
@@ -188,7 +188,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * Generates post topic suggestions from aggregated patterns.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<int, array{pattern: string, count: int}> $patterns Aggregated query patterns.
 	 * @param int                                             $limit    Maximum number of suggestions to return.
@@ -222,7 +222,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * Gets a prompt builder configured for structured suggestion output.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $prompt The prompt to send to the model.
 	 * @return \WP_AI_Client_Prompt_Builder|\WP_Error The prompt builder, or a WP_Error on failure.
@@ -243,7 +243,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * Returns the JSON schema for structured output from the AI model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The JSON schema for structured output.
 	 */
@@ -270,7 +270,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 	/**
 	 * Parses and sanitizes the AI response into suggestions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $response The raw AI response.
 	 * @param int    $limit    Maximum number of suggestions to return.

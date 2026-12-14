@@ -261,7 +261,7 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 	 * Test that the excerpt generated from the content on the singular view
 	 * leaves out the player, while the content keeps it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_player_left_out_of_generated_excerpt(): void {
 		list( $post_id ) = $this->create_post_with_audio(

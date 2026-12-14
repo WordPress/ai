@@ -215,7 +215,7 @@ final class Secrets_Bridge {
 	 * stored key is kept and nothing is written in plaintext.
 	 *
 	 * @since 1.1.0
-	 * @since x.x.x Keeps the stored key when a usable Secrets API does not store the new one.
+	 * @since 1.6.0 Keeps the stored key when a usable Secrets API does not store the new one.
 	 *
 	 * @param mixed $value     New value being written.
 	 * @param mixed $old_value The value currently stored in the option.
@@ -366,7 +366,7 @@ final class Secrets_Bridge {
 	/**
 	 * Returns whether the Secrets API can store and read secrets right now.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function is_secrets_api_usable(): bool {
 		if ( ! $this->is_secrets_manager_available() ) {
@@ -380,7 +380,7 @@ final class Secrets_Bridge {
 	/**
 	 * Recovers secrets whose root key is wrapped under the WordPress salts.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int Number of keys restored to plaintext.
 	 */
@@ -668,7 +668,7 @@ final class Secrets_Bridge {
 	/**
 	 * Warns that a key was not saved because the Secrets API did not store it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $secret_key Namespaced secret key.
 	 */

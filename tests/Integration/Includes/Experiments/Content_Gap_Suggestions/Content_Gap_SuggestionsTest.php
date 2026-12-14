@@ -16,14 +16,14 @@ use WordPress\AI\Features\Registry;
 /**
  * Content_Gap_Suggestions experiment test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -49,7 +49,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
@@ -63,7 +63,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the experiment reports correct metadata.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_experiment_registration(): void {
 		$experiment = new Content_Gap_Suggestions();
@@ -77,7 +77,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the experiment can be disabled via the filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_experiment_can_be_disabled_via_filter(): void {
 		add_filter( 'wpai_feature_content-gap-suggestions_enabled', '__return_false' );
@@ -91,7 +91,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the ability is registered under the expected name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_registers_ability(): void {
 		// The shared abilities registry persists across tests and other tests may
@@ -110,7 +110,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that enqueue_assets() skips non-dashboard admin screens.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_enqueue_assets_skips_non_dashboard_screens(): void {
 		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );
@@ -125,7 +125,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that enqueue_assets() skips users without manage_options.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_enqueue_assets_skips_users_without_manage_options(): void {
 		$subscriber_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
@@ -140,7 +140,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that enqueue_assets() enqueues and localizes data on the dashboard.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_enqueue_assets_localizes_dashboard_data(): void {
 		$admin_id = self::factory()->user->create( array( 'role' => 'administrator' ) );

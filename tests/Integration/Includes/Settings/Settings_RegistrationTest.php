@@ -186,7 +186,7 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 	 * the settings route is requested with different casing, since the REST
 	 * server matches routes case-insensitively.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_maybe_extend_adds_filter_on_mixed_case_settings_route(): void {
 		$registration = new Settings_Registration( new Registry() );
@@ -206,7 +206,7 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 	 * Tests that maybe_extend_revalidation_timeout() ignores routes that only
 	 * start with the settings route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_maybe_extend_ignores_routes_with_settings_prefix(): void {
 		$registration = new Settings_Registration( new Registry() );
