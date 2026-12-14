@@ -240,6 +240,34 @@ class AI_Request_Log_PageTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the usage limit notice is left out on this screen, which has its own usage card.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_on_load_hides_usage_limit_notice(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->manager->log(
+			array(
+				'type'          => 'ai_client',
+				'operation'     => 'openai:completions',
+				'provider'      => 'openai',
+				'tokens_input'  => 900,
+				'tokens_output' => 0,
+				'status'        => 'success',
+			)
+		);
+
+		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$monitor->register();
+
+		$this->assertStringContainsString( 'wpai-usage-limit-notice', get_echo( 'do_action', array( 'admin_notices' ) ) );
+
+		( new AI_Request_Log_Page( $this->manager, $monitor ) )->on_load();
+
+		$this->assertStringNotContainsString( 'wpai-usage-limit-notice', get_echo( 'do_action', array( 'admin_notices' ) ) );
+	}
+
+	/**
 	 * Tests that render_page() renders the root container for authorized users.
 	 *
 	 * @since 1.4.0

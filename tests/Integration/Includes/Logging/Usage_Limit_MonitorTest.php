@@ -11,6 +11,12 @@ use WP_UnitTestCase;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
 use WordPress\AI\Logging\Usage_Limit_Monitor;
+use WordPress\AiClient\Common\Exception\RuntimeException;
+use WordPress\AiClient\Common\Exception\TokenLimitReachedException;
+use WordPress\AiClient\Events\BeforeGenerateEmbeddingEvent;
+use WordPress\AiClient\Events\BeforeGenerateResultEvent;
+use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
+use WordPress\AiClient\Providers\Models\Enums\CapabilityEnum;
 
 /**
  * Usage_Limit_Monitor test case.
@@ -84,6 +90,15 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Builds a before-generate event for a text request.
+	 *
+	 * @return \WordPress\AiClient\Events\BeforeGenerateResultEvent
+	 */
+	private function get_result_event(): BeforeGenerateResultEvent {
+		return new BeforeGenerateResultEvent( array(), $this->createMock( ModelInterface::class ), CapabilityEnum::textGeneration() );
+	}
+
+	/**
 	 * Logs a request that used the given number of tokens.
 	 *
 	 * @param int $tokens Total tokens.
@@ -128,21 +143,6 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Registering with a limit hooks into logging and admin notices.
-	 */
-	public function test_register_adds_hooks_when_enabled(): void {
-		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
-		$monitor->register();
-
-		$this->assertSame( 10, has_action( 'wpai_request_logged', array( $monitor, 'handle_request_logged' ) ) );
-		$this->assertSame( 10, has_action( 'admin_notices', array( $monitor, 'render_admin_notice' ) ) );
-		$this->assertSame( 10, has_filter( 'wp_ai_client_prevent_prompt', array( $monitor, 'maybe_prevent_prompt' ) ) );
-
-		remove_action( 'wpai_request_logged', array( $monitor, 'handle_request_logged' ) );
-		remove_action( 'admin_notices', array( $monitor, 'render_admin_notice' ) );
-	}
-
-	/**
 	 * Usage counts only this calendar month.
 	 */
 	public function test_month_usage_excludes_previous_months(): void {
@@ -179,6 +179,44 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 
 		remove_action( 'wpai_request_logged', array( $monitor, 'handle_request_logged' ) );
 		remove_action( 'admin_notices', array( $monitor, 'render_admin_notice' ) );
+	}
+
+	/**
+	 * Topping up the cache keeps its original expiry, so busy sites still refresh it.
+	 */
+	public function test_month_usage_cache_expiry_is_not_extended_by_logged_requests(): void {
+		$monitor = new Usage_Limit_Monitor( $this->manager, 100000, 80 );
+		$monitor->register();
+
+		$this->log_tokens( 100 );
+		$this->assertSame( 100, $monitor->get_month_usage() );
+
+		$expires = get_transient( Usage_Limit_Monitor::USAGE_TRANSIENT )['expires'];
+		$this->assertGreaterThan( time(), $expires );
+
+		$this->log_tokens( 25 );
+
+		$cached = get_transient( Usage_Limit_Monitor::USAGE_TRANSIENT );
+		$this->assertSame( 125, $cached['tokens'] );
+		$this->assertSame( $expires, $cached['expires'], 'Logging a request should not push back the refresh.' );
+	}
+
+	/**
+	 * A cache past its stored expiry is recounted, even if the transient is still present.
+	 */
+	public function test_month_usage_recounts_stale_cache(): void {
+		$this->log_tokens( 40 );
+
+		set_transient(
+			Usage_Limit_Monitor::USAGE_TRANSIENT,
+			array(
+				'month'   => wp_date( 'Y-m' ),
+				'tokens'  => 99999,
+				'expires' => time() - 1,
+			)
+		);
+
+		$this->assertSame( 40, ( new Usage_Limit_Monitor( $this->manager, 1000, 80 ) )->get_month_usage() );
 	}
 
 	/**
@@ -243,7 +281,7 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 
 		$this->log_tokens( 200 );
 		$this->assertCount( 2, $this->emails );
-		$this->assertStringContainsString( 'limit reached', $this->emails[1]['subject'] );
+		$this->assertStringContainsString( 'limit exceeded', $this->emails[1]['subject'] );
 
 		$this->log_tokens( 200 );
 		$this->assertCount( 2, $this->emails, 'The limit email should only be sent once.' );
@@ -312,6 +350,23 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An email that fails to send is not recorded, so it is tried again.
+	 */
+	public function test_failed_email_is_retried(): void {
+		$this->log_tokens( 900 );
+		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+
+		add_filter( 'pre_wp_mail', '__return_false', 20 );
+		$this->assertFalse( $monitor->maybe_send_alert() );
+		remove_filter( 'pre_wp_mail', '__return_false', 20 );
+
+		$this->assertFalse( get_option( Usage_Limit_Monitor::ALERTS_OPTION ) );
+
+		$this->assertTrue( $monitor->maybe_send_alert() );
+		$this->assertSame( array( Usage_Limit_Monitor::STATE_WARNING ), get_option( Usage_Limit_Monitor::ALERTS_OPTION )['states'] );
+	}
+
+	/**
 	 * Recipients can be changed or removed by filter.
 	 */
 	public function test_email_recipients_are_filterable(): void {
@@ -361,7 +416,8 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 		$output = get_echo( array( new Usage_Limit_Monitor( $this->manager, 1000, 80 ), 'render_admin_notice' ) );
 
 		$this->assertStringContainsString( 'notice-error', $output );
-		$this->assertStringContainsString( 'reaching the monthly limit', $output );
+		$this->assertStringContainsString( 'exceeding the monthly limit', $output );
+		$this->assertStringNotContainsString( 'paused', $output );
 	}
 
 	/**
@@ -382,20 +438,24 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 	/**
 	 * Requests are not blocked at the limit by default.
 	 */
-	public function test_prompts_are_not_blocked_by_default(): void {
+	public function test_requests_are_not_blocked_by_default(): void {
 		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$monitor->register();
 		$this->log_tokens( 1500 );
 
 		$status = $monitor->get_status( true );
 		$this->assertSame( Usage_Limit_Monitor::STATE_EXCEEDED, $status['state'] );
 		$this->assertFalse( $status['blocking'] );
-		$this->assertFalse( $monitor->maybe_prevent_prompt( false ) );
+
+		// Neither blocker throws.
+		do_action( 'wp_ai_client_before_generate_result', $this->get_result_event() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+		$monitor->maybe_block_embedding();
 	}
 
 	/**
-	 * The blocking filter prevents prompts once the limit is reached.
+	 * The blocking filter stops generation requests once the limit is exceeded.
 	 */
-	public function test_prompts_are_blocked_at_limit_when_filter_enabled(): void {
+	public function test_generation_is_blocked_at_limit_when_filter_enabled(): void {
 		$received = null;
 		add_filter(
 			'wpai_usage_limit_block_requests',
@@ -408,19 +468,51 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 		);
 
 		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$monitor->register();
 		$this->log_tokens( 1000 );
 
 		$this->assertTrue( $monitor->get_status( true )['blocking'] );
-		$this->assertTrue( $monitor->maybe_prevent_prompt( false ) );
 		$this->assertIsArray( $received );
 		$this->assertSame( Usage_Limit_Monitor::STATE_EXCEEDED, $received['state'] );
 		$this->assertArrayNotHasKey( 'blocking', $received );
+
+		$this->expectException( TokenLimitReachedException::class );
+		$this->expectExceptionMessage( 'AI requests are paused until' );
+
+		do_action( 'wp_ai_client_before_generate_result', $this->get_result_event() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+	}
+
+	/**
+	 * The blocking filter stops embedding requests with an error that sync retries later.
+	 */
+	public function test_embeddings_are_blocked_at_limit_when_filter_enabled(): void {
+		if ( ! class_exists( BeforeGenerateEmbeddingEvent::class ) ) {
+			$this->markTestSkipped( 'Embedding events are not available.' );
+		}
+
+		add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
+
+		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$monitor->register();
+		$this->log_tokens( 1000 );
+
+		try {
+			do_action(
+				'wp_ai_client_before_generate_embedding', // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+				new BeforeGenerateEmbeddingEvent( array(), $this->createMock( ModelInterface::class ), CapabilityEnum::embeddingGeneration() )
+			);
+			$this->fail( 'The embedding request should have been blocked.' );
+		} catch ( RuntimeException $e ) {
+			// A token limit exception would make embedding sync fail the content instead of retrying it.
+			$this->assertNotInstanceOf( TokenLimitReachedException::class, $e );
+			$this->assertStringContainsString( 'AI requests are paused until', $e->getMessage() );
+		}
 	}
 
 	/**
 	 * The blocking filter has no effect below the limit and is not consulted.
 	 */
-	public function test_prompts_are_not_blocked_below_limit(): void {
+	public function test_requests_are_not_blocked_below_limit(): void {
 		$calls = 0;
 		add_filter(
 			'wpai_usage_limit_block_requests',
@@ -431,53 +523,43 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 		);
 
 		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$monitor->register();
 		$this->log_tokens( 900 );
 
 		$this->assertFalse( $monitor->get_status( true )['blocking'] );
-		$this->assertFalse( $monitor->maybe_prevent_prompt( false ) );
+
+		do_action( 'wp_ai_client_before_generate_result', $this->get_result_event() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+		$monitor->maybe_block_embedding();
+
 		$this->assertSame( 0, $calls );
 	}
 
 	/**
-	 * With no limit set, nothing is blocked and the core filter is not hooked.
+	 * With no limit set, nothing is blocked.
 	 */
-	public function test_prompts_are_not_blocked_without_limit(): void {
+	public function test_requests_are_not_blocked_without_limit(): void {
 		add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
 		$this->log_tokens( 5000 );
 
 		$monitor = new Usage_Limit_Monitor( $this->manager, 0, 80 );
 		$monitor->register();
 
-		$this->assertFalse( has_filter( 'wp_ai_client_prevent_prompt', array( $monitor, 'maybe_prevent_prompt' ) ) );
-		$this->assertFalse( $monitor->maybe_prevent_prompt( false ) );
+		$this->assertFalse( $monitor->get_status( true )['blocking'] );
+
+		$monitor->maybe_block_generation();
+		$monitor->maybe_block_embedding();
 	}
 
 	/**
-	 * A prompt prevented by another callback stays prevented.
+	 * Blocking leaves model support checks alone, so features do not report a missing provider.
 	 */
-	public function test_prevent_prompt_keeps_earlier_decision(): void {
-		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
-
-		$this->assertTrue( $monitor->maybe_prevent_prompt( true ) );
-	}
-
-	/**
-	 * The core prompt builder returns an error once blocking kicks in.
-	 */
-	public function test_core_prompt_builder_is_prevented(): void {
-		if ( ! function_exists( 'wp_ai_client_prompt' ) ) {
-			$this->markTestSkipped( 'The WordPress AI client is not available.' );
-		}
-
+	public function test_blocking_does_not_prevent_support_checks(): void {
 		add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
 		$this->log_tokens( 1000 );
 
 		( new Usage_Limit_Monitor( $this->manager, 1000, 80 ) )->register();
 
-		$result = wp_ai_client_prompt( 'Hello' )->generate_text();
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'prompt_prevented', $result->get_error_code() );
+		$this->assertFalse( apply_filters( 'wp_ai_client_prevent_prompt', false, null ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
 	}
 
 	/**

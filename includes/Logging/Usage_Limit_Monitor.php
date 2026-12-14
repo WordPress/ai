@@ -11,15 +11,17 @@ namespace WordPress\AI\Logging;
 
 use DateTimeImmutable;
 use DateTimeZone;
+use WordPress\AiClient\Common\Exception\RuntimeException;
+use WordPress\AiClient\Common\Exception\TokenLimitReachedException;
 
 defined( 'ABSPATH' ) || exit;
 
 /**
  * Tracks token usage for the current calendar month against a configured limit.
  *
- * When usage reaches the alert threshold or the limit, site administrators see an
- * admin notice and get one email per state per month. Requests are not blocked
- * unless the `wpai_usage_limit_block_requests` filter opts in.
+ * When usage reaches the alert threshold or exceeds the limit, site administrators
+ * see an admin notice and get one email per state per month. Requests are not
+ * blocked unless the `wpai_usage_limit_block_requests` filter opts in.
  *
  * @since x.x.x
  */
@@ -105,26 +107,51 @@ class Usage_Limit_Monitor {
 
 		add_action( 'wpai_request_logged', array( $this, 'handle_request_logged' ), 10, 2 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
-		add_filter( 'wp_ai_client_prevent_prompt', array( $this, 'maybe_prevent_prompt' ) );
+
+		// Early priority, so a blocked request is stopped before other listeners, such as logging, start tracking it.
+		add_action( 'wp_ai_client_before_generate_result', array( $this, 'maybe_block_generation' ), 1 );
+		add_action( 'wp_ai_client_before_generate_embedding', array( $this, 'maybe_block_embedding' ), 1 );
 	}
 
 	/**
-	 * Prevents AI prompts once the monthly limit is reached, if blocking is turned on.
+	 * Stops a generation request once the monthly limit is exceeded, if blocking is turned on.
 	 *
-	 * Hooked to core's `wp_ai_client_prevent_prompt` filter. Blocking is off by default
-	 * and is turned on with the `wpai_usage_limit_block_requests` filter.
+	 * Hooked to the AI client's before-generate event, which fires only when a request is
+	 * about to be sent, so model support and credential checks are not affected. The prompt
+	 * builder turns the exception into a `prompt_token_limit_reached` error.
 	 *
 	 * @since x.x.x
 	 *
-	 * @param bool|mixed $prevent Whether another callback already prevented the prompt.
-	 * @return bool Whether to prevent the prompt.
+	 * @throws \WordPress\AiClient\Common\Exception\TokenLimitReachedException When requests are blocked.
 	 */
-	public function maybe_prevent_prompt( $prevent ): bool {
-		if ( $prevent ) {
-			return true;
+	public function maybe_block_generation(): void {
+		$status = $this->get_status();
+
+		if ( ! $status['blocking'] ) {
+			return;
 		}
 
-		return $this->get_status()['blocking'];
+		throw new TokenLimitReachedException( esc_html( $this->get_blocked_message( $status ) ), $status['limit'] );
+	}
+
+	/**
+	 * Stops an embedding request once the monthly limit is exceeded, if blocking is turned on.
+	 *
+	 * Throws a runtime exception rather than a token limit one, so background embedding
+	 * sync treats it as temporary and retries the content later instead of failing it.
+	 *
+	 * @since x.x.x
+	 *
+	 * @throws \WordPress\AiClient\Common\Exception\RuntimeException When requests are blocked.
+	 */
+	public function maybe_block_embedding(): void {
+		$status = $this->get_status();
+
+		if ( ! $status['blocking'] ) {
+			return;
+		}
+
+		throw new RuntimeException( esc_html( $this->get_blocked_message( $status ) ) );
 	}
 
 	/**
@@ -148,11 +175,13 @@ class Usage_Limit_Monitor {
 	 */
 	public function handle_request_logged( string $log_id, array $data ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- Required by the action signature.
 		$tokens = isset( $data['tokens_total'] ) ? (int) $data['tokens_total'] : 0;
-		$cached = get_transient( self::USAGE_TRANSIENT );
+		$cached = $tokens > 0 ? $this->get_cached_usage() : null;
 
-		if ( $tokens > 0 && is_array( $cached ) && ( $cached['month'] ?? '' ) === $this->get_month_key() ) {
-			$cached['tokens'] = (int) ( $cached['tokens'] ?? 0 ) + $tokens;
-			set_transient( self::USAGE_TRANSIENT, $cached, self::USAGE_CACHE_EXPIRATION );
+		if ( null !== $cached ) {
+			$cached['tokens'] += $tokens;
+
+			// Keep the original expiry, so a steady flow of requests cannot keep the cache from refreshing.
+			set_transient( self::USAGE_TRANSIENT, $cached, max( 1, $cached['expires'] - time() ) );
 		}
 
 		$this->maybe_send_alert();
@@ -167,13 +196,11 @@ class Usage_Limit_Monitor {
 	 * @return int Tokens used this month.
 	 */
 	public function get_month_usage( bool $force_refresh = false ): int {
-		$month = $this->get_month_key();
-
 		if ( ! $force_refresh ) {
-			$cached = get_transient( self::USAGE_TRANSIENT );
+			$cached = $this->get_cached_usage();
 
-			if ( is_array( $cached ) && ( $cached['month'] ?? '' ) === $month ) {
-				return (int) ( $cached['tokens'] ?? 0 );
+			if ( null !== $cached ) {
+				return $cached['tokens'];
 			}
 		}
 
@@ -182,13 +209,42 @@ class Usage_Limit_Monitor {
 		set_transient(
 			self::USAGE_TRANSIENT,
 			array(
-				'month'  => $month,
-				'tokens' => $tokens,
+				'month'   => $this->get_month_key(),
+				'tokens'  => $tokens,
+				'expires' => time() + self::USAGE_CACHE_EXPIRATION,
 			),
 			self::USAGE_CACHE_EXPIRATION
 		);
 
 		return $tokens;
+	}
+
+	/**
+	 * Gets the cached usage for this month, if it has not expired.
+	 *
+	 * The expiry is stored with the value as well as on the transient, because topping
+	 * up the cache rewrites the transient and a persistent object cache may keep it longer.
+	 *
+	 * @return array{month: string, tokens: int, expires: int}|null Cached usage, or null when missing or stale.
+	 */
+	private function get_cached_usage(): ?array {
+		$cached = get_transient( self::USAGE_TRANSIENT );
+
+		if ( ! is_array( $cached ) || ( $cached['month'] ?? '' ) !== $this->get_month_key() ) {
+			return null;
+		}
+
+		$expires = (int) ( $cached['expires'] ?? 0 );
+
+		if ( $expires <= time() ) {
+			return null;
+		}
+
+		return array(
+			'month'   => (string) $cached['month'],
+			'tokens'  => (int) ( $cached['tokens'] ?? 0 ),
+			'expires' => $expires,
+		);
 	}
 
 	/**
@@ -225,9 +281,9 @@ class Usage_Limit_Monitor {
 			/**
 			 * Filters whether to block AI requests once the monthly token limit is reached.
 			 *
-			 * Off by default, so reaching the limit only sends warnings. When this returns true,
-			 * AI requests are prevented through core's `wp_ai_client_prevent_prompt` filter
-			 * until usage resets at the start of next month.
+			 * Off by default, so exceeding the limit only sends warnings. When this returns true,
+			 * AI generation and embedding requests fail with an error until usage resets at the
+			 * start of next month. Model support and credential checks are not affected.
 			 *
 			 * @since x.x.x
 			 *
@@ -256,26 +312,11 @@ class Usage_Limit_Monitor {
 
 		$month = $this->get_month_key();
 		$sent  = get_option( self::ALERTS_OPTION, array() );
-		$sent  = is_array( $sent ) && ( $sent['month'] ?? '' ) === $month && is_array( $sent['states'] ?? null ) ? $sent['states'] : array();
+		$sent  = is_array( $sent ) && ( $sent['month'] ?? '' ) === $month && is_array( $sent['states'] ?? null ) ? array_values( array_filter( $sent['states'], 'is_string' ) ) : array();
 
 		if ( in_array( $status['state'], $sent, true ) ) {
 			return false;
 		}
-
-		// Reaching the limit covers the warning too, so it is never sent afterwards.
-		$sent[] = $status['state'];
-		if ( self::STATE_EXCEEDED === $status['state'] ) {
-			$sent[] = self::STATE_WARNING;
-		}
-
-		update_option(
-			self::ALERTS_OPTION,
-			array(
-				'month'  => $month,
-				'states' => array_values( array_unique( $sent ) ),
-			),
-			false
-		);
 
 		/**
 		 * Filters whether to email administrators when AI token usage reaches the monthly limit or alert threshold.
@@ -286,6 +327,7 @@ class Usage_Limit_Monitor {
 		 * @param array<string, mixed> $status Usage status from Usage_Limit_Monitor::get_status().
 		 */
 		if ( ! apply_filters( 'wpai_usage_limit_send_email', true, $status ) ) {
+			$this->record_alert( $month, $sent, $status['state'] );
 			return false;
 		}
 
@@ -300,14 +342,49 @@ class Usage_Limit_Monitor {
 		$recipients = apply_filters( 'wpai_usage_limit_email_recipients', get_option( 'admin_email' ), $status );
 
 		if ( empty( $recipients ) ) {
+			$this->record_alert( $month, $sent, $status['state'] );
 			return false;
 		}
 
-		return wp_mail( $recipients, $this->get_email_subject( $status ), $this->get_email_message( $status ) ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_mail_wp_mail -- At most two emails per month.
+		$mailed = wp_mail( $recipients, $this->get_email_subject( $status ), $this->get_email_message( $status ) ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_mail_wp_mail -- At most two emails per month.
+
+		// Only a sent email counts, so a failed one is tried again on the next logged request.
+		if ( $mailed ) {
+			$this->record_alert( $month, $sent, $status['state'] );
+		}
+
+		return $mailed;
+	}
+
+	/**
+	 * Records that the alert for a state was handled this month.
+	 *
+	 * @param string       $month Month key.
+	 * @param list<string> $sent  States already handled this month.
+	 * @param string       $state State just handled.
+	 */
+	private function record_alert( string $month, array $sent, string $state ): void {
+		$sent[] = $state;
+
+		// Exceeding the limit covers the warning too, so it is never sent afterwards.
+		if ( self::STATE_EXCEEDED === $state ) {
+			$sent[] = self::STATE_WARNING;
+		}
+
+		update_option(
+			self::ALERTS_OPTION,
+			array(
+				'month'  => $month,
+				'states' => array_values( array_unique( $sent ) ),
+			),
+			false
+		);
 	}
 
 	/**
 	 * Shows a warning to administrators while usage is at or above the alert threshold.
+	 *
+	 * Not shown on the AI Request Logs screen, which has its own usage card.
 	 *
 	 * @since x.x.x
 	 */
@@ -350,17 +427,17 @@ class Usage_Limit_Monitor {
 		if ( self::STATE_EXCEEDED === $status['state'] && $status['blocking'] ) {
 			return sprintf(
 				/* translators: 1: Tokens used. 2: Monthly token limit. 3: Date usage resets. */
-				__( 'AI requests on this site have used %1$s tokens this month, reaching the monthly limit of %2$s tokens. AI requests are paused until %3$s.', 'ai' ),
+				__( 'AI requests on this site have used %1$s tokens this month, exceeding the monthly limit of %2$s tokens. AI requests are paused until %3$s.', 'ai' ),
 				number_format_i18n( $status['used'] ),
 				number_format_i18n( $status['limit'] ),
-				wp_date( (string) get_option( 'date_format' ), $this->get_next_month_start()->getTimestamp() )
+				$this->get_reset_date()
 			);
 		}
 
 		if ( self::STATE_EXCEEDED === $status['state'] ) {
 			return sprintf(
 				/* translators: 1: Tokens used. 2: Monthly token limit. */
-				__( 'AI requests on this site have used %1$s tokens this month, reaching the monthly limit of %2$s tokens. Requests are not blocked.', 'ai' ),
+				__( 'AI requests on this site have used %1$s tokens this month, exceeding the monthly limit of %2$s tokens.', 'ai' ),
 				number_format_i18n( $status['used'] ),
 				number_format_i18n( $status['limit'] )
 			);
@@ -376,6 +453,30 @@ class Usage_Limit_Monitor {
 	}
 
 	/**
+	 * Describes why a request was blocked, for the error the caller receives.
+	 *
+	 * @param array{limit: int, threshold: int, used: int, percent: int, state: string, resets_at: string, blocking: bool} $status Usage status.
+	 * @return string Message.
+	 */
+	private function get_blocked_message( array $status ): string {
+		return sprintf(
+			/* translators: 1: Monthly token limit. 2: Date usage resets. */
+			__( 'This site has exceeded its monthly AI limit of %1$s tokens. AI requests are paused until %2$s.', 'ai' ),
+			number_format_i18n( $status['limit'] ),
+			$this->get_reset_date()
+		);
+	}
+
+	/**
+	 * Gets the date usage resets, formatted for display.
+	 *
+	 * @return string Date.
+	 */
+	private function get_reset_date(): string {
+		return (string) wp_date( (string) get_option( 'date_format' ), $this->get_next_month_start()->getTimestamp() );
+	}
+
+	/**
 	 * Builds the alert email subject.
 	 *
 	 * @param array{limit: int, threshold: int, used: int, percent: int, state: string, resets_at: string, blocking: bool} $status Usage status.
@@ -386,7 +487,7 @@ class Usage_Limit_Monitor {
 
 		if ( self::STATE_EXCEEDED === $status['state'] ) {
 			/* translators: %s: Site title. */
-			return sprintf( __( '[%s] Monthly AI token limit reached', 'ai' ), $site );
+			return sprintf( __( '[%s] Monthly AI token limit exceeded', 'ai' ), $site );
 		}
 
 		/* translators: 1: Site title. 2: Percentage of the limit used. */
@@ -407,7 +508,7 @@ class Usage_Limit_Monitor {
 				sprintf(
 					/* translators: %s: Date the usage resets. */
 					__( 'Usage resets on %s.', 'ai' ),
-					wp_date( (string) get_option( 'date_format' ), $this->get_next_month_start()->getTimestamp() )
+					$this->get_reset_date()
 				),
 				sprintf(
 					/* translators: %s: URL of the AI request logs screen. */

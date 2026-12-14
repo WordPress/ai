@@ -70,6 +70,13 @@ class AI_Request_Log_Page {
 	 */
 	public function on_load(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+
+		if ( null === $this->usage_limit_monitor ) {
+			return;
+		}
+
+		// This screen shows usage in its own card, so the site-wide notice would only repeat it.
+		remove_action( 'admin_notices', array( $this->usage_limit_monitor, 'render_admin_notice' ) );
 	}
 
 	/**

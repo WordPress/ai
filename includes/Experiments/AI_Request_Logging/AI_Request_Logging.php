@@ -148,7 +148,7 @@ class AI_Request_Logging extends Abstract_Feature {
 				'id'          => 'alert_threshold',
 				'label'       => __( 'Alert threshold (%)', 'ai' ),
 				'type'        => 'integer',
-				'description' => __( 'Also warn when usage reaches this percentage of the monthly limit.', 'ai' ),
+				'description' => __( 'Warn when usage reaches this percentage of the monthly limit.', 'ai' ),
 				'default'     => self::DEFAULT_ALERT_THRESHOLD,
 				'isValid'     => array(
 					'min' => 1,

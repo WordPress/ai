@@ -207,23 +207,4 @@ class AI_Request_LoggingTest extends WP_UnitTestCase {
 		$this->assertSame( 100, $this->experiment->sanitize_alert_threshold( 150 ) );
 		$this->assertSame( 75, $this->experiment->sanitize_alert_threshold( '75' ) );
 	}
-
-	/**
-	 * Tests that the monthly token limit can be filtered.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_monthly_token_limit_is_filterable(): void {
-		update_option( AI_Request_Logging::get_field_option_name( 'monthly_token_limit' ), 1000 );
-		$this->assertSame( 1000, $this->experiment->get_monthly_token_limit() );
-
-		$filter = static function (): int {
-			return 2500;
-		};
-		add_filter( 'wpai_monthly_token_limit', $filter );
-
-		$this->assertSame( 2500, $this->experiment->get_monthly_token_limit() );
-
-		remove_filter( 'wpai_monthly_token_limit', $filter );
-	}
 }

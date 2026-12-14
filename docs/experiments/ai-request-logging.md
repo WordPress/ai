@@ -150,7 +150,11 @@ add_filter( 'wpai_monthly_token_limit', function() {
 Filters whether to email administrators when usage reaches the alert threshold or the monthly limit. Receives the usage status as the second argument. Return `false` to keep the admin notice but skip the email.
 
 ### `wpai_usage_limit_block_requests`
-Filters whether to block AI requests once this month's usage reaches the monthly limit. Defaults to `false`, so reaching the limit only sends warnings. Receives the usage status as the second argument. When it returns `true`, the monitor prevents prompts through core's `wp_ai_client_prevent_prompt` filter until usage resets at the start of next month: `generate_*` calls return a `prompt_prevented` `WP_Error` and `is_supported*` checks return `false`, so AI features show as unavailable.
+Filters whether to block AI requests once this month's usage exceeds the monthly limit. Defaults to `false`, so exceeding the limit only sends warnings. Receives the usage status as the second argument. When it returns `true`, the monitor stops requests from the `wp_ai_client_before_generate_result` and `wp_ai_client_before_generate_embedding` actions until usage resets at the start of next month:
+
+- `generate_*` calls on the prompt builder return a `prompt_token_limit_reached` `WP_Error` that says the monthly limit was exceeded and when requests resume.
+- Embedding requests fail with the same message. Background embedding sync treats this as a temporary failure and retries the content later.
+- `is_supported*` and credential checks are not affected, so AI features still show as available and fail with the limit message when used.
 
 ```php
 add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
@@ -167,7 +171,7 @@ The experiment has two settings under `Settings → AI`:
 - **Monthly token limit** (default `0`, off): the number of tokens AI requests may use in a calendar month, counted in the site's time zone.
 - **Alert threshold (%)** (default `80`): the percentage of the limit at which to start warning.
 
-`Usage_Limit_Monitor` sums `tokens_total` for the current month (cached for five minutes and topped up on `wpai_request_logged`). Once usage reaches the threshold, administrators see a warning notice in wp-admin; once it reaches the limit, the notice becomes an error. Each state is also emailed once per month, and reaching the limit first suppresses the threshold email. The **AI Request Logs** screen shows a meter with this month's usage, the threshold and the reset date. Requests are not blocked unless the `wpai_usage_limit_block_requests` filter turns blocking on, in which case the notice, email and meter say that AI requests are paused until the reset date.
+`Usage_Limit_Monitor` sums `tokens_total` for the current month (cached for five minutes and topped up on `wpai_request_logged`; topping up does not extend the five minutes). Once usage reaches the threshold, administrators see a warning notice in wp-admin; once it exceeds the limit, the notice becomes an error. The notice is not shown on the **AI Request Logs** screen, which has its own usage card. Each state is also emailed once per month, and exceeding the limit first suppresses the threshold email. An email that `wp_mail()` fails to send is tried again on the next logged request. The **AI Request Logs** screen shows a meter with this month's usage, the threshold and the reset date. Requests are not blocked unless the `wpai_usage_limit_block_requests` filter turns blocking on, in which case the notice, email and meter say that AI requests are paused until the reset date.
 
 ## Assets & Data Flow
 1. When `AI Request Logs` is visited, `Asset_Loader` enqueues `admin/ai-request-logs` (`src/admin/ai-request-logs/index.tsx`) plus its stylesheet. The localized payload (`window.AiRequestLogsSettings`) includes REST routes, a nonce, and initial state (summary and filter metadata).

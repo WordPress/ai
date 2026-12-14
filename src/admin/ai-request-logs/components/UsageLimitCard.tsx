@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { Card, CardBody, ExternalLink } from '@wordpress/components';
+import { Card, CardBody } from '@wordpress/components';
 import { dateI18n, getSettings } from '@wordpress/date';
 import { __, sprintf } from '@wordpress/i18n';
 
@@ -17,7 +17,7 @@ interface UsageLimitCardProps {
 const STATE_LABELS: Record< UsageLimitStatus[ 'state' ], string > = {
 	ok: __( 'Within limit', 'ai' ),
 	warning: __( 'Approaching limit', 'ai' ),
-	exceeded: __( 'Limit reached', 'ai' ),
+	exceeded: __( 'Limit exceeded', 'ai' ),
 };
 
 /**
@@ -92,9 +92,9 @@ const UsageLimitCard: React.FC< UsageLimitCardProps > = ( { usageLimit } ) => {
 							__( 'AI requests are paused until %s.', 'ai' ),
 							resetsOn
 						) }{ ' ' }
-					<ExternalLink href={ usageLimit.settings_url }>
+					<a href={ usageLimit.settings_url }>
 						{ __( 'Change limit', 'ai' ) }
-					</ExternalLink>
+					</a>
 				</p>
 			</CardBody>
 		</Card>
