@@ -22,6 +22,7 @@ defined( 'ABSPATH' ) || exit;
  * @since x.x.x
  */
 class Table_Caption_Generation extends Abstract_Feature {
+
 	/**
 	 * {@inheritDoc}
 	 *
@@ -95,9 +96,15 @@ class Table_Caption_Generation extends Abstract_Feature {
 	 */
 	public function enqueue_assets( string $hook_suffix ): void {
 		$screen = get_current_screen();
-		if ( ! in_array( $hook_suffix, array( 'post.php', 'post-new.php' ), true ) || ! $screen || ! $screen->is_block_editor() ) {
+
+		if (
+			! in_array( $hook_suffix, array( 'post.php', 'post-new.php' ), true ) ||
+			! $screen ||
+			! $screen->is_block_editor()
+		) {
 			return;
 		}
+
 		Asset_Loader::enqueue_script( 'table-caption-generation', 'experiments/table-caption-generation', array( 'include_core_abilities' => true ) );
 		Asset_Loader::enqueue_style( 'table-caption-generation', 'experiments/table-caption-generation' );
 		Asset_Loader::localize_script(

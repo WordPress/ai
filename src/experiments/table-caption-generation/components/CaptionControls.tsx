@@ -40,7 +40,6 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 		}
 	}, [ proposalSource, caption.isLoading, caption.error ] );
 
-	// Applying or discarding removes the focused button, so keep focus in the panel.
 	useEffect( () => {
 		if ( hadProposal.current && ! hasProposal ) {
 			generateButtonRef.current?.focus();
@@ -51,8 +50,10 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 	if ( ! caption.source ) {
 		return null;
 	}
+
 	const provider = getProviderData();
 	let generateLabel: string = __( 'Generate caption', 'ai' );
+
 	if ( caption.isLoading ) {
 		generateLabel = __( 'Generating caption…', 'ai' );
 	} else if ( caption.proposal || caption.source.caption.trim() ) {

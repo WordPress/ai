@@ -19,9 +19,6 @@ import type { CaptionProposal, TableData } from '../types';
 /**
  * Generates and applies one table's proposal, guarding request and editor state.
  *
- * A failed regeneration keeps the previous proposal. Unmounted controls ignore
- * late responses, and applying always rechecks the latest source and editability.
- *
  * @param clientId Table client ID.
  * @return Current source, proposal, request state, and review actions.
  */
@@ -53,10 +50,12 @@ export function useTableCaption( clientId: string ) {
 		if ( running.current ) {
 			return;
 		}
+
 		const current = getSnapshot( clientId );
 		if ( ! current ) {
 			return;
 		}
+
 		if ( ! current.postId ) {
 			setError(
 				__(
@@ -66,9 +65,11 @@ export function useTableCaption( clientId: string ) {
 			);
 			return;
 		}
+
 		running.current = true;
 		setIsLoading( true );
 		setError( '' );
+
 		try {
 			const result = await runAbility< string >(
 				'ai/table-caption-generation',
@@ -79,9 +80,11 @@ export function useTableCaption( clientId: string ) {
 					context: current.context,
 				}
 			);
+
 			if ( ! mounted.current ) {
 				return;
 			}
+
 			if ( typeof result !== 'string' || ! result.trim() ) {
 				throw new Error(
 					__(
@@ -90,6 +93,7 @@ export function useTableCaption( clientId: string ) {
 					)
 				);
 			}
+
 			setProposal( { text: result.trim(), source: current } );
 		} catch ( caught ) {
 			if ( mounted.current ) {
@@ -100,10 +104,12 @@ export function useTableCaption( clientId: string ) {
 						'ai'
 					)
 				);
+
 				setError( message );
 			}
 		} finally {
 			running.current = false;
+
 			if ( mounted.current ) {
 				setIsLoading( false );
 			}
@@ -125,14 +131,17 @@ export function useTableCaption( clientId: string ) {
 		if ( running.current || ! proposal?.text.trim() ) {
 			return;
 		}
+
 		if ( ! isSameSource( getSnapshot( clientId ), proposal.source ) ) {
 			const message = __(
 				'The table, caption, or surrounding context changed. Generate a new suggestion before applying it.',
 				'ai'
 			);
+
 			setError( message );
 			return;
 		}
+
 		updateBlockAttributes( clientId, {
 			caption: escapeEditableHTML( proposal.text.trim() ),
 		} );

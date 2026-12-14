@@ -23,6 +23,7 @@ import type { TableAttributes, TableData, TableSnapshot } from './types';
  */
 export function getTableContent( attributes: TableAttributes ): string {
 	const table: TableData = { head: [], body: [], foot: [] };
+
 	for ( const section of [ 'head', 'body', 'foot' ] as const ) {
 		table[ section ] = ( attributes[ section ] ?? [] ).map( ( row ) =>
 			row.cells.map( ( cell ) => ( {
@@ -38,6 +39,7 @@ export function getTableContent( attributes: TableAttributes ): string {
 			} ) )
 		);
 	}
+
 	return JSON.stringify( table );
 }
 
@@ -57,6 +59,7 @@ export function getSnapshot(
 	const { getBlockEditingMode } = editor as unknown as {
 		getBlockEditingMode: ( id: string ) => string;
 	};
+
 	if (
 		! block ||
 		block.name !== 'core/table' ||
@@ -69,7 +72,9 @@ export function getSnapshot(
 	) {
 		return null;
 	}
+
 	const post = getPostContentBlockContext( selectFn );
+
 	if (
 		post.isMissingPostContent ||
 		( post.rootClientId &&
@@ -77,6 +82,7 @@ export function getSnapshot(
 	) {
 		return null;
 	}
+
 	const attributes = block.attributes as TableAttributes;
 	const siblings = editor.getBlocks(
 		editor.getBlockRootClientId( clientId ) ?? undefined
@@ -90,6 +96,7 @@ export function getSnapshot(
 		.join( '\n' );
 	const postEditor = selectFn( editorStore );
 	const title = String( postEditor.getEditedPostAttribute( 'title' ) ?? '' );
+
 	return {
 		postId: postEditor.getCurrentPostId() as number,
 		table: getTableContent( attributes ),

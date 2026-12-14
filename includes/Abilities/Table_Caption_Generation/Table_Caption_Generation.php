@@ -22,6 +22,7 @@ use function WordPress\AI\sanitize_plain_text;
  * @since x.x.x
  */
 class Table_Caption_Generation extends Abstract_Ability {
+
 	/**
 	 * {@inheritDoc}
 	 *
@@ -129,16 +130,21 @@ class Table_Caption_Generation extends Abstract_Ability {
 	 */
 	protected function permission_callback( $input ) {
 		$post = get_post( $input['post_id'] );
+
 		if ( ! $post ) {
 			return new WP_Error( 'post_not_found', __( 'The post could not be found.', 'ai' ) );
 		}
+
 		if ( ! current_user_can( 'edit_post', $post->ID ) ) {
 			return new WP_Error( 'insufficient_permissions', __( 'You do not have permission to generate a caption for this post.', 'ai' ) );
 		}
+
 		$post_type = get_post_type_object( $post->post_type );
+
 		if ( ! $post_type || ! $post_type->show_in_rest || ! post_type_supports( $post->post_type, 'editor' ) ) {
 			return new WP_Error( 'unsupported_post_type', __( 'This post type does not support table caption generation.', 'ai' ) );
 		}
+
 		return true;
 	}
 
@@ -149,12 +155,15 @@ class Table_Caption_Generation extends Abstract_Ability {
 	 */
 	protected function execute_callback( $input ) {
 		$post = get_post( $input['post_id'] );
+
 		if ( ! $post ) {
 			return new WP_Error( 'post_not_found', __( 'The post no longer exists.', 'ai' ) );
 		}
+
 		$table = $input['table'];
 
 		$has_text = false;
+
 		foreach ( $table as &$rows ) {
 			foreach ( $rows as &$cells ) {
 				foreach ( $cells as &$cell ) {
@@ -165,7 +174,9 @@ class Table_Caption_Generation extends Abstract_Ability {
 			}
 			unset( $cells );
 		}
+
 		unset( $rows );
+
 		if ( ! $has_text ) {
 			return new WP_Error( 'empty_table', __( 'Add text to the table before generating a caption.', 'ai' ) );
 		}
@@ -183,17 +194,23 @@ class Table_Caption_Generation extends Abstract_Ability {
 		);
 		$prompt  = $this->filter_prompt( $prompt, $data );
 		$builder = $this->get_prompt_builder( $prompt );
+
 		if ( is_wp_error( $builder ) ) {
 			return $builder;
 		}
+
 		$result = $builder->generate_text();
+
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
+
 		$caption = trim( html_entity_decode( sanitize_plain_text( $result ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), " \t\n\r\0\x0B\"'" );
+
 		if ( '' === $caption ) {
 			return new WP_Error( 'no_results', __( 'No caption was generated. Please try again.', 'ai' ) );
 		}
+
 		return $caption;
 	}
 
@@ -208,6 +225,7 @@ class Table_Caption_Generation extends Abstract_Ability {
 	private function get_prompt_builder( string $prompt ) {
 		$builder = wp_ai_client_prompt( $prompt )->using_system_instruction( $this->get_system_instruction() );
 		$builder = $this->filter_prompt_builder( $builder, Experiment::class, array(), $prompt );
+
 		return $this->ensure_text_generation_supported( $builder, __( 'Connect a provider that supports text generation in Settings → Connectors.', 'ai' ) );
 	}
 }
