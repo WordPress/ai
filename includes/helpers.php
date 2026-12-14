@@ -397,6 +397,11 @@ function get_preferred_image_models(): array {
 			'google',
 			'gemini-nano-banana-2.1',
 		),
+		// Fallback until the Google provider detects nano-banana IDs as image models.
+		array(
+			'google',
+			'gemini-3.1-flash-image-preview',
+		),
 		array(
 			'openai',
 			'gpt-image-2.6-flare',
