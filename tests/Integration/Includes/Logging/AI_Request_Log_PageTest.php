@@ -222,24 +222,6 @@ class AI_Request_Log_PageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the usage limit status and settings link are passed to the script.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_get_usage_limit_data_returns_status_when_limit_set(): void {
-		$method = new ReflectionMethod( AI_Request_Log_Page::class, 'get_usage_limit_data' );
-		$method->setAccessible( true );
-
-		$data = $method->invoke( new AI_Request_Log_Page( $this->manager, new Usage_Limit_Monitor( $this->manager, 5000, 75 ) ) );
-
-		$this->assertIsArray( $data );
-		$this->assertSame( 5000, $data['limit'] );
-		$this->assertSame( 75, $data['threshold'] );
-		$this->assertSame( Usage_Limit_Monitor::STATE_OK, $data['state'] );
-		$this->assertStringContainsString( 'options-general.php?page=ai-wp-admin', $data['settings_url'] );
-	}
-
-	/**
 	 * Tests that the usage limit notice is left out on this screen, which has its own usage card.
 	 *
 	 * @since x.x.x

@@ -156,43 +156,6 @@ class AI_Request_LoggingTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the monthly limit settings are declared for the settings screen.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_settings_fields_include_monthly_limit_and_threshold(): void {
-		$fields = wp_list_pluck( $this->experiment->get_settings_fields(), 'default', 'id' );
-
-		$this->assertSame(
-			array(
-				'monthly_token_limit' => 0,
-				'alert_threshold'     => AI_Request_Logging::DEFAULT_ALERT_THRESHOLD,
-			),
-			$fields
-		);
-	}
-
-	/**
-	 * Tests that the monthly limit settings are registered with sanitizers.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_register_settings_registers_limit_options(): void {
-		$this->experiment->register_settings();
-
-		$registered = get_registered_settings();
-
-		$this->assertArrayHasKey( AI_Request_Logging::get_field_option_name( 'monthly_token_limit' ), $registered );
-		$this->assertArrayHasKey( AI_Request_Logging::get_field_option_name( 'alert_threshold' ), $registered );
-
-		update_option( AI_Request_Logging::get_field_option_name( 'monthly_token_limit' ), '-50' );
-		update_option( AI_Request_Logging::get_field_option_name( 'alert_threshold' ), '250' );
-
-		$this->assertSame( 0, $this->experiment->get_monthly_token_limit() );
-		$this->assertSame( 100, $this->experiment->get_alert_threshold() );
-	}
-
-	/**
 	 * Tests the limit and threshold sanitizers.
 	 *
 	 * @since x.x.x

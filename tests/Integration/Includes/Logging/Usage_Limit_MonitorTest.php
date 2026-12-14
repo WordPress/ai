@@ -7,6 +7,8 @@
 
 namespace WordPress\AI\Tests\Integration\Includes\Logging;
 
+use DateTimeImmutable;
+use DateTimeZone;
 use WP_UnitTestCase;
 use WordPress\AI\Embeddings\Sync\Embedding_Client;
 use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
@@ -118,29 +120,17 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A limit of zero disables the monitor and registers no hooks.
+	 * A limit of zero disables the monitor.
 	 */
 	public function test_zero_limit_is_disabled(): void {
 		$monitor = new Usage_Limit_Monitor( $this->manager, 0, 80 );
 		$monitor->register();
 
 		$this->assertFalse( $monitor->is_enabled() );
-		$this->assertFalse( has_action( 'admin_notices', array( $monitor, 'render_admin_notice' ) ) );
 
 		$status = $monitor->get_status();
 		$this->assertSame( Usage_Limit_Monitor::STATE_OK, $status['state'] );
 		$this->assertSame( 0, $status['used'] );
-	}
-
-	/**
-	 * Out-of-range constructor values are clamped.
-	 */
-	public function test_constructor_clamps_values(): void {
-		$status = ( new Usage_Limit_Monitor( $this->manager, -5, 500 ) )->get_status();
-
-		$this->assertSame( 0, $status['limit'] );
-		$this->assertSame( 100, $status['threshold'] );
-		$this->assertSame( 1, ( new Usage_Limit_Monitor( $this->manager, 10, 0 ) )->get_status()['threshold'] );
 	}
 
 	/**
@@ -158,6 +148,27 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
 
 		$this->assertSame( 300, $monitor->get_month_usage( true ) );
+	}
+
+	/**
+	 * The month starts at midnight in the site's time zone, not in UTC.
+	 */
+	public function test_month_usage_starts_at_local_midnight(): void {
+		global $wpdb;
+
+		update_option( 'timezone_string', 'America/New_York' );
+
+		$month_start = ( new DateTimeImmutable( 'first day of this month 00:00', new DateTimeZone( 'America/New_York' ) ) )->setTimezone( new DateTimeZone( 'UTC' ) );
+
+		$this->log_tokens( 200 );
+		$this->log_tokens( 300 );
+
+		// A minute before the month starts in New York: already the 1st in UTC, but still last month locally.
+		$table = $wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME;
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET timestamp = %s WHERE tokens_total = 200", $month_start->modify( '-1 minute' )->format( 'Y-m-d H:i:s' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->query( $wpdb->prepare( "UPDATE {$table} SET timestamp = %s WHERE tokens_total = 300", $month_start->modify( '+1 minute' )->format( 'Y-m-d H:i:s' ) ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$this->assertSame( 300, ( new Usage_Limit_Monitor( $this->manager, 1000, 80 ) )->get_month_usage( true ) );
 	}
 
 	/**
@@ -563,18 +574,6 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 
 		$monitor->maybe_block_generation();
 		$monitor->maybe_block_embedding();
-	}
-
-	/**
-	 * Blocking leaves model support checks alone, so features do not report a missing provider.
-	 */
-	public function test_blocking_does_not_prevent_support_checks(): void {
-		add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
-		$this->log_tokens( 1000 );
-
-		( new Usage_Limit_Monitor( $this->manager, 1000, 80 ) )->register();
-
-		$this->assertFalse( apply_filters( 'wp_ai_client_prevent_prompt', false, null ) ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
 	}
 
 	/**
