@@ -228,6 +228,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 
 		$this->assertSame(
 			array(
+				array( 'using_model_preference', \WordPress\AI\get_preferred_models_for_text_generation() ),
 				array( 'using_system_instruction', array( 'system' ) ),
 				array( 'using_max_tokens', array( Prompt_Model_Client::MAX_OUTPUT_TOKENS ) ),
 				array( 'using_abilities', array( 'ai/search-content' ) ),
