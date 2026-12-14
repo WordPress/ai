@@ -9,7 +9,7 @@ Provides an opt-in observability surface that records every AI request (provider
 - **Runs without a user action:** Doesn't call your AI provider
 - **When it runs:** Records every AI request that filters through the WP AI Client
 - **Sent to your AI provider:** Nothing
-- **Requests and data:** Keeps prompt and response previews until you delete them
+- **Requests and data:** Keeps prompt and response previews until you delete them. With a monthly token limit set, shows admin notices and emails the site admin as usage nears and passes it
 - **Good to know:** Logs include the user who made each request and are kept until you delete them from Tools > AI Request Logs.
 
 ## Key Hooks & Entry Points

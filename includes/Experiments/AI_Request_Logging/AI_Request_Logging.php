@@ -64,7 +64,7 @@ class AI_Request_Logging extends Abstract_Feature {
 				'trigger' => 'none',
 				'runs'    => __( 'Records every AI request that filters through the WP AI Client', 'ai' ),
 				'sends'   => __( 'Nothing', 'ai' ),
-				'details' => __( 'Keeps prompt and response previews until you delete them', 'ai' ),
+				'details' => __( 'Keeps prompt and response previews until you delete them. With a monthly token limit set, shows admin notices and emails the site admin as usage nears and passes it', 'ai' ),
 			),
 		);
 	}
