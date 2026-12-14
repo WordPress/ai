@@ -4,6 +4,7 @@
 import { Card, CardBody } from '@wordpress/components';
 import { dateI18n, getSettings } from '@wordpress/date';
 import { __, sprintf } from '@wordpress/i18n';
+import { Meter } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -19,6 +20,12 @@ const STATE_LABELS: Record< UsageLimitStatus[ 'state' ], string > = {
 	warning: __( 'Approaching limit', 'ai' ),
 	exceeded: __( 'Limit exceeded', 'ai' ),
 };
+
+const STATE_TONES = {
+	ok: 'success',
+	warning: 'warning',
+	exceeded: 'error',
+} as const;
 
 /**
  * Shows this month's token usage against the monthly limit.
@@ -52,28 +59,27 @@ const UsageLimitCard: React.FC< UsageLimitCardProps > = ( { usageLimit } ) => {
 							: STATE_LABELS[ state ] }
 					</span>
 				</div>
-				<div
+				<Meter.Root
 					className="ai-request-logs__usage-limit-meter"
-					role="meter"
 					aria-label={ __( 'Tokens used this month', 'ai' ) }
-					aria-valuemin={ 0 }
-					aria-valuemax={ limit }
-					aria-valuenow={ Math.min( used, limit ) }
-					aria-valuetext={ sprintf(
-						/* translators: 1: Percentage used. */
-						__( '%1$s%% used', 'ai' ),
-						percent.toLocaleString()
-					) }
+					value={ Math.min( used, limit ) }
+					max={ limit }
+					getAriaValueText={ () =>
+						sprintf(
+							/* translators: 1: Percentage used. */
+							__( '%1$s%% used', 'ai' ),
+							percent.toLocaleString()
+						)
+					}
 				>
-					<span
-						className="ai-request-logs__usage-limit-fill"
-						style={ { width: `${ Math.min( percent, 100 ) }%` } }
-					/>
-					<span
-						className="ai-request-logs__usage-limit-marker"
-						style={ { left: `${ threshold }%` } }
-					/>
-				</div>
+					<Meter.Track>
+						<Meter.Indicator tone={ STATE_TONES[ state ] } />
+						<span
+							className="ai-request-logs__usage-limit-marker"
+							style={ { left: `${ threshold }%` } }
+						/>
+					</Meter.Track>
+				</Meter.Root>
 				<p className="ai-request-logs__usage-limit-text">
 					{ sprintf(
 						/* translators: 1: Tokens used. 2: Monthly token limit. 3: Percentage used. 4: Date usage resets. */

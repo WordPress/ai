@@ -29,15 +29,15 @@
 }
 
 .ai-request-logs__usage-limit {
-	--wpai-usage-limit-color: #00a32a;
+	--wpai-usage-limit-color: var(--wpds-color-background-indicator-success, #005e12);
 	margin-top: 24px;
 
 	&.is-warning {
-		--wpai-usage-limit-color: #dba617;
+		--wpai-usage-limit-color: var(--wpds-color-background-indicator-warning, #6d4700);
 	}
 
 	&.is-exceeded {
-		--wpai-usage-limit-color: #d63638;
+		--wpai-usage-limit-color: var(--wpds-color-background-indicator-error, #9c0000);
 	}
 }
 
@@ -72,18 +72,7 @@
 }
 
 .ai-request-logs__usage-limit-meter {
-	position: relative;
-	height: 8px;
 	margin: 12px 0 8px;
-	border-radius: 4px;
-	background: #f0f0f0;
-	overflow: hidden;
-}
-
-.ai-request-logs__usage-limit-fill {
-	display: block;
-	height: 100%;
-	background: var(--wpai-usage-limit-color);
 }
 
 .ai-request-logs__usage-limit-marker {
@@ -92,8 +81,15 @@
 	bottom: 0;
 	width: 2px;
 	margin-left: -1px;
-	background: #1e1e1e;
+	background: var(--wpds-color-background-indicator-neutral, #1e1e1e);
 	opacity: 0.4;
+
+	// Past the threshold the marker sits on the filled bar, so it needs to be light to show.
+	.is-warning &,
+	.is-exceeded & {
+		background: var(--wpds-color-background-surface-neutral-strong, #fff);
+		opacity: 0.8;
+	}
 }
 
 .ai-request-logs__usage-limit-text {
