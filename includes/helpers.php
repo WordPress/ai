@@ -545,7 +545,7 @@ function format_guidelines_for_prompt( array $categories, ?string $block_name = 
  * @param array<int, array{string, string}> $fallback_models Optional. Default models to use when no override is set.
  * @return \WP_AI_Client_Prompt_Builder The configured prompt builder.
  */
-function set_provider_model_preference( \WP_AI_Client_Prompt_Builder $prompt_builder, string $feature_id, array $fallback_models = array() ): \WP_AI_Client_Prompt_Builder {
+function set_provider_model_preference( $prompt_builder, string $feature_id, array $fallback_models = array() ) {
 	$config   = get_feature_developer_model_config( $feature_id );
 	$provider = $config['provider'];
 	$model    = $config['model'];
