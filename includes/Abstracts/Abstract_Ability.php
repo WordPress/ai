@@ -378,32 +378,7 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * @return \WP_AI_Client_Prompt_Builder The prompt builder.
 	 */
 	protected function set_provider_model_preference( \WP_AI_Client_Prompt_Builder $prompt_builder, string $feature_class, array $fallback_models = array() ): \WP_AI_Client_Prompt_Builder {
-		$config   = get_feature_developer_model_config( $feature_class::get_id() );
-		$provider = $config['provider'];
-		$model    = $config['model'];
-
-		if ( $provider && $model ) {
-			try {
-				return $prompt_builder->using_model(
-					AiClient::defaultRegistry()->getProviderModel( $provider, $model )
-				);
-			} catch ( \Throwable $e ) {
-				// Saved model unavailable: fall through and keep the saved provider.
-				unset( $e );
-			}
-		}
-
-		if ( $provider ) {
-			$prompt_builder->using_provider( $provider );
-		}
-
-		if ( empty( $fallback_models ) ) {
-			$fallback_models = get_preferred_models_for_text_generation();
-		}
-
-		$prompt_builder->using_model_preference( ...$fallback_models );
-
-		return $prompt_builder;
+		return \WordPress\AI\set_provider_model_preference( $prompt_builder, $feature_class::get_id(), $fallback_models );
 	}
 
 	/**
