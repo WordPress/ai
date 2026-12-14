@@ -45,7 +45,6 @@ class Embedding_Client implements Embedding_Client_Interface {
 		}
 
 		try {
-			// Use the AI client's event dispatcher, so the `wp_ai_client_*_generate_embedding` hooks fire.
 			$builder = new EmbeddingBuilder( AiClient::defaultRegistry(), $inputs, AiClient::getEventDispatcher() );
 			$builder->usingProviderModel( $target->get_provider(), $target->get_model() );
 

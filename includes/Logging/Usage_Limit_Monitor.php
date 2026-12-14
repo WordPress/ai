@@ -96,8 +96,6 @@ class Usage_Limit_Monitor {
 	/**
 	 * Registers the hooks that keep usage current and show warnings.
 	 *
-	 * Does nothing when no limit is set.
-	 *
 	 * @since x.x.x
 	 */
 	public function register(): void {
@@ -108,17 +106,13 @@ class Usage_Limit_Monitor {
 		add_action( 'wpai_request_logged', array( $this, 'handle_request_logged' ), 10, 2 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
 
-		// Early priority, so a blocked request is stopped before other listeners, such as logging, start tracking it.
+		// Early priority, so a blocked request is stopped before other listeners start tracking it.
 		add_action( 'wp_ai_client_before_generate_result', array( $this, 'maybe_block_generation' ), 1 );
 		add_action( 'wp_ai_client_before_generate_embedding', array( $this, 'maybe_block_embedding' ), 1 );
 	}
 
 	/**
 	 * Stops a generation request once the monthly limit is exceeded, if blocking is turned on.
-	 *
-	 * Hooked to the AI client's before-generate event, which fires only when a request is
-	 * about to be sent, so model support and credential checks are not affected. The prompt
-	 * builder turns the exception into a `prompt_token_limit_reached` error.
 	 *
 	 * @since x.x.x
 	 *
@@ -180,7 +174,6 @@ class Usage_Limit_Monitor {
 		if ( null !== $cached ) {
 			$cached['tokens'] += $tokens;
 
-			// Keep the original expiry, so a steady flow of requests cannot keep the cache from refreshing.
 			set_transient( self::USAGE_TRANSIENT, $cached, max( 1, $cached['expires'] - time() ) );
 		}
 
@@ -221,9 +214,6 @@ class Usage_Limit_Monitor {
 
 	/**
 	 * Gets the cached usage for this month, if it has not expired.
-	 *
-	 * The expiry is stored with the value as well as on the transient, because topping
-	 * up the cache rewrites the transient and a persistent object cache may keep it longer.
 	 *
 	 * @return array{month: string, tokens: int, expires: int}|null Cached usage, or null when missing or stale.
 	 */
@@ -348,7 +338,6 @@ class Usage_Limit_Monitor {
 
 		$mailed = wp_mail( $recipients, $this->get_email_subject( $status ), $this->get_email_message( $status ) ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.wp_mail_wp_mail -- At most two emails per month.
 
-		// Only a sent email counts, so a failed one is tried again on the next logged request.
 		if ( $mailed ) {
 			$this->record_alert( $month, $sent, $status['state'] );
 		}
@@ -383,8 +372,6 @@ class Usage_Limit_Monitor {
 
 	/**
 	 * Shows a warning to administrators while usage is at or above the alert threshold.
-	 *
-	 * Not shown on the AI Request Logs screen, which has its own usage card.
 	 *
 	 * @since x.x.x
 	 */

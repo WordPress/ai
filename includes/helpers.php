@@ -1091,7 +1091,6 @@ function generate_embeddings( $input, array $args = array() ) {
 	}
 
 	try {
-		// Use the AI client's event dispatcher, so the `wp_ai_client_*_generate_embedding` hooks fire.
 		$builder = new EmbeddingBuilder( AiClient::defaultRegistry(), $input, AiClient::getEventDispatcher() );
 
 		if ( $model instanceof ModelInterface ) {
