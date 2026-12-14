@@ -21,6 +21,7 @@ import { Notice, Stack } from '@wordpress/ui';
  */
 import { useDeveloperFeatureSettings } from '../hooks/use-developer-feature-settings';
 import { useProviders } from '../hooks/use-providers';
+import { EmbeddingSyncPanel } from './EmbeddingSyncPanel';
 
 interface DeveloperSettingsProps {
 	featureId: string;
@@ -349,6 +350,19 @@ export function DeveloperSettings( {
 						) }
 					</Stack>
 				</Stack>
+			) }
+			{ isEmbedding && (
+				<EmbeddingSyncPanel
+					data={ {
+						[ `wpai_feature_${ featureId }_field_embedding` ]:
+							currentSettings,
+					} }
+					field={ { label: __( 'Embeddings', 'ai' ) } }
+					consumer={ featureId }
+					enabledField={ `wpai_feature_${ featureId }_enabled` }
+					modelField={ `wpai_feature_${ featureId }_field_embedding` }
+					contentType="posts"
+				/>
 			) }
 		</Stack>
 	);

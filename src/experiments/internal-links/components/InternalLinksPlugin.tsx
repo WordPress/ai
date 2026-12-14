@@ -38,19 +38,24 @@ export default function InternalLinksPlugin() {
 		? __( 'Suggesting links…', 'ai' )
 		: __( 'Suggest Internal Links', 'ai' );
 
-	const buttonDescription = isContentTooShort
-		? sprintf(
-				/* translators: %d: minimum number of characters required. */
-				__(
-					'Internal Link Suggestions will be available when the content has at least %d characters.',
-					'ai'
-				),
-				minContentLength
-		  )
-		: __(
-				'Analyses this content and suggests relevant internal links using existing text as anchor text.',
+	const embeddingsReady = !! window.aiInternalLinksData?.embeddingsReady;
+	let buttonDescription = window.aiInternalLinksData?.embeddingsNotice ?? '';
+
+	if ( isContentTooShort ) {
+		buttonDescription = sprintf(
+			/* translators: %d: minimum number of characters required. */
+			__(
+				'Internal Link Suggestions will be available when the content has at least %d characters.',
 				'ai'
-		  );
+			),
+			minContentLength
+		);
+	} else if ( embeddingsReady ) {
+		buttonDescription = __(
+			'Analyses this content and suggests relevant internal links using existing text as anchor text.',
+			'ai'
+		);
+	}
 
 	return (
 		<PluginPostStatusInfo>
@@ -62,7 +67,9 @@ export default function InternalLinksPlugin() {
 						icon={ isLoading ? <Spinner /> : link }
 						onClick={ fetchSuggestions }
 						isBusy={ isLoading }
-						disabled={ isLoading || isContentTooShort }
+						disabled={
+							isLoading || isContentTooShort || ! embeddingsReady
+						}
 						className="ai-internal-links__plugin-button"
 						__next40pxDefaultSize
 						aria-describedby={ descriptionId }

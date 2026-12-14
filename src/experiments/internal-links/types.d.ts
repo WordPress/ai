@@ -10,6 +10,8 @@ declare global {
 	interface Window {
 		aiInternalLinksData?: {
 			enabled: boolean;
+			embeddingsReady: boolean;
+			embeddingsNotice: string;
 			minContentLength: string;
 			maxSuggestions: string;
 		};

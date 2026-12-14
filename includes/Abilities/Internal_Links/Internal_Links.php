@@ -10,13 +10,14 @@ declare( strict_types=1 );
 namespace WordPress\AI\Abilities\Internal_Links;
 
 use InvalidArgumentException;
+use RuntimeException;
 use WP_Error;
-use WP_Query;
 use WordPress\AI\Abstracts\Abstract_Ability;
+use WordPress\AI\Embeddings\Similarity_Search;
+use WordPress\AI\Embeddings\Sync\Embedding_Sync;
 use WordPress\AI\Embeddings\Vector_Math;
 use WordPress\AI\Experiments\Internal_Links\Internal_Links as Internal_Links_Experiment;
 
-use function WordPress\AI\generate_embeddings;
 use function WordPress\AI\normalize_content;
 use function WordPress\AI\supports_embedding_generation;
 
@@ -30,9 +31,8 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Uses a two-phase approach to suggest internal links:
  *
- * 1. **Embedding retrieval** — Generates an embedding vector for the current
- *    post content and for each published post, then ranks them by cosine
- *    similarity to find the most semantically related candidates.
+ * 1. **Embedding retrieval** — Embeds the current editor content and searches
+ *    synchronized post and page embeddings for related candidates.
  *
  * 2. **LLM anchor selection** — Passes the top candidates to the AI and asks
  *    it to choose exact phrases from the post content as anchor text.
@@ -202,8 +202,15 @@ class Internal_Links extends Abstract_Ability {
 			return array( 'suggestions' => array() );
 		}
 
-		// Generate an embedding for the current post content.
-		$content_embedding = $this->get_embedding_for_text( $plain_text );
+		// Check the shared index before making a provider request.
+		$readiness = $this->get_embedding_readiness();
+
+		if ( ! $readiness['ready'] ) {
+			return new WP_Error( 'internal_links_embeddings_not_ready', esc_html( $readiness['notice'] ) );
+		}
+
+		// Embed the latest editor content, including unsaved changes.
+		$content_embedding = $this->get_embedding_for_text( $post_content, $post_id );
 
 		if ( is_wp_error( $content_embedding ) ) {
 			return $content_embedding;
@@ -307,148 +314,105 @@ class Internal_Links extends Abstract_Ability {
 	}
 
 	/**
-	 * Generates an embedding vector for a plain-text string.
-	 *
-	 * Uses the site's explicit embedding configuration rather than the text
-	 * generation model, so every vector is generated with the same model.
+	 * Returns whether candidate embeddings are available.
 	 *
 	 * @since x.x.x
 	 *
-	 * @param string $text The text to embed.
-	 * @return list<float>|\WP_Error The embedding vector, or WP_Error on failure.
+	 * @return array{ready: bool, notice: string} Readiness and a user-facing notice.
 	 */
-	public function get_embedding_for_text( string $text ) {
-		$config = get_option( Internal_Links_Experiment::get_field_option_name( 'embedding' ), array() );
+	public function get_embedding_readiness(): array {
+		return Internal_Links_Experiment::get_embedding_readiness();
+	}
 
-		if ( ! is_array( $config ) || empty( $config['provider'] ) || empty( $config['model'] ) ) {
+	/**
+	 * Embeds editor content using the background sync chunking and cache rules.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $text    Current editor content.
+	 * @param int    $post_id Optional. Post being edited. Default 0.
+	 * @return list<float>|\WP_Error Query vector or an embedding error.
+	 */
+	public function get_embedding_for_text( string $text, int $post_id = 0 ) {
+		$config = Internal_Links_Experiment::get_embedding_config();
+
+		if ( '' === $config['provider'] || '' === $config['model'] ) {
 			return new WP_Error(
 				'internal_links_embeddings_not_configured',
 				esc_html__( 'Choose an embedding provider and model for Internal Link Suggestions in Settings → AI before suggesting links.', 'ai' )
 			);
 		}
 
-		$result = generate_embeddings( $text, $config );
+		$vectors = ( new Post_Embeddings() )->get_vectors( $post_id > 0 ? get_post( $post_id ) : null, $text, $config['provider'], $config['model'] );
 
-		if ( is_wp_error( $result ) ) {
-			return $result;
+		if ( is_wp_error( $vectors ) ) {
+			return $vectors;
 		}
 
-		return $result->getEmbedding()->getValues();
+		try {
+			return Vector_Math::centroid( $vectors );
+		} catch ( InvalidArgumentException $e ) {
+			return new WP_Error( 'invalid_content_embedding', esc_html__( 'Unable to process this content. Please try again.', 'ai' ) );
+		}
 	}
 
 	/**
-	 * Finds the most semantically similar published posts to the given embedding.
-	 *
-	 * Fetches eligible published posts and pages in batches (excluding the current
-	 * post), generates an embedding for each one, ranks them by cosine similarity,
-	 * and returns the top EMBEDDING_CANDIDATE_LIMIT entries with url and title.
+	 * Searches stored embeddings and resolves eligible published link targets.
 	 *
 	 * @since x.x.x
 	 *
-	 * @param list<float> $content_embedding Embedding of the post being edited.
-	 * @param int         $exclude_post_id   ID of the post being edited (excluded from candidates).
-	 * @return list<array{url: string, title: string}>|\WP_Error Top candidates ordered by similarity, or an embedding generation error.
+	 * @param list<float> $content_embedding Embedding of the editor content.
+	 * @param int         $exclude_post_id   Post being edited, excluded from results.
+	 * @return list<array{url: string, title: string}>|\WP_Error Ranked candidates or a search error.
 	 *
-	 * @throws \InvalidArgumentException If the content embedding is invalid or zero.
+	 * @throws \InvalidArgumentException If the query vector is invalid or zero.
 	 */
 	public function find_similar_posts( array $content_embedding, int $exclude_post_id ) {
-		// Validate the query before skipping individual candidates with unusable vectors.
 		Vector_Math::cosine_similarity( $content_embedding, $content_embedding );
+		$config = Internal_Links_Experiment::get_embedding_config();
 
-		$batch_size = 50;
-		$page       = 1;
-		$scored     = array();
-
-		do {
-			$query = new WP_Query(
-				array(
-					'post_type'              => array( 'post', 'page' ),
-					'post_status'            => 'publish',
-					'has_password'           => false,
-					'posts_per_page'         => $batch_size,
-					'paged'                  => $page,
-					'orderby'                => 'ID',
-					'order'                  => 'ASC',
-					'post__not_in'           => $exclude_post_id ? array( $exclude_post_id ) : array(), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_post__not_in, WordPressVIPMinimum.Performance.WPQueryParams.PostNotIn_post__not_in
-					'no_found_rows'          => true,
-					'update_post_meta_cache' => false,
-					'update_post_term_cache' => false,
-				)
+		try {
+			// Leave room for the current post and targets awaiting index cleanup.
+			$scores = ( new Similarity_Search( Embedding_Sync::instance()->get_repository() ) )->search(
+				$content_embedding,
+				$config['provider'],
+				$config['model'],
+				'post',
+				array( 'post', 'page' ),
+				self::EMBEDDING_CANDIDATE_LIMIT + 10
 			);
-
-			foreach ( $query->posts as $post ) {
-				if ( ! $post instanceof \WP_Post || '' !== $post->post_password ) {
-					continue;
-				}
-
-				// Full post objects are already in the cache — no extra DB round-trips.
-				$title = $post->post_title;
-				$url   = get_permalink( $post );
-
-				if ( false === $url || '' === $title || '' === $url ) {
-					continue;
-				}
-
-				// Build the plain-text representation of this post for embedding.
-				$post_plain_text = normalize_content(
-					wp_strip_all_tags(
-						(string) apply_filters( 'the_content', $post->post_content ) // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-					)
-				);
-
-				if ( empty( $post_plain_text ) ) {
-					// Fall back to the title when the post has no content to embed.
-					$post_plain_text = sanitize_text_field( $title );
-				}
-
-				$embedding = $this->get_embedding_for_text( $post_plain_text );
-
-				if ( is_wp_error( $embedding ) ) {
-					// Stop provider requests and preserve the error for the editor.
-					return $embedding;
-				}
-
-				try {
-					$score = Vector_Math::cosine_similarity( $content_embedding, $embedding );
-				} catch ( InvalidArgumentException $e ) {
-					// Skip zero, invalid, or mismatched candidate vectors.
-					continue;
-				}
-
-				$scored[] = array(
-					'score' => $score,
-					'url'   => esc_url_raw( $url ),
-					'title' => sanitize_text_field( $title ),
-				);
-			}
-
-			++$page;
-		} while ( $query->post_count === $batch_size );
-
-		if ( empty( $scored ) ) {
-			return array();
+		} catch ( RuntimeException $e ) {
+			return new WP_Error( 'internal_links_search_failed', esc_html__( 'Unable to find related content. Please try again.', 'ai' ) );
 		}
 
-		// Sort descending by similarity score.
-		usort(
-			$scored,
-			static function ( array $a, array $b ): int {
-				return $b['score'] <=> $a['score'];
+		$candidates = array();
+		_prime_post_caches( array_keys( $scores ), false, false );
+
+		foreach ( array_keys( $scores ) as $candidate_id ) {
+			$post = get_post( $candidate_id );
+
+			// The index may briefly outlive a deleted, protected, or unpublished post.
+			if ( ! $post || $post->ID === $exclude_post_id || 'publish' !== $post->post_status || '' !== $post->post_password || ! in_array( $post->post_type, array( 'post', 'page' ), true ) ) {
+				continue;
 			}
-		);
 
-		// Return only the top candidates, without the internal score field.
-		$top = array_slice( $scored, 0, self::EMBEDDING_CANDIDATE_LIMIT );
+			$url = get_permalink( $post );
 
-		return array_map(
-			static function ( array $entry ): array {
-				return array(
-					'url'   => $entry['url'],
-					'title' => $entry['title'],
-				);
-			},
-			$top
-		);
+			if ( ! $url || '' === $post->post_title ) {
+				continue;
+			}
+
+			$candidates[] = array(
+				'url'   => esc_url_raw( $url ),
+				'title' => sanitize_text_field( $post->post_title ),
+			);
+
+			if ( count( $candidates ) >= self::EMBEDDING_CANDIDATE_LIMIT ) {
+				break;
+			}
+		}
+
+		return $candidates;
 	}
 
 	/**

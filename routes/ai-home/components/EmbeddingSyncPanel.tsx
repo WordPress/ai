@@ -6,7 +6,6 @@ import apiFetch from '@wordpress/api-fetch';
 import { Button, Spinner } from '@wordpress/components';
 import { store as coreStore } from '@wordpress/core-data';
 import { useSelect } from '@wordpress/data';
-import type { DataFormControlProps } from '@wordpress/dataviews/wp';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import type { RefObject } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -40,10 +39,13 @@ interface EmbeddingStatus {
 	cron_disabled: boolean;
 }
 
-type EmbeddingSyncPanelProps = DataFormControlProps< Settings > & {
+type EmbeddingSyncPanelProps = {
+	data: Settings;
+	field: { label?: string };
 	consumer: string;
 	enabledField: string;
-	methodField: string;
+	methodField?: string;
+	contentType?: 'terms' | 'posts';
 	modelField: string;
 };
 
@@ -108,6 +110,7 @@ type BackfillMethod = 'POST' | 'DELETE';
  * @param {Object}                  props.field        The display-only field.
  * @param {string}                  props.consumer     The embedding consumer ID.
  * @param {string}                  props.enabledField Option name of the feature's enabled toggle.
+ * @param {'terms'|'posts'}         props.contentType  Content described by the panel.
  * @param {string}                  props.methodField  Option name of the suggestion method field.
  * @param {string}                  props.modelField   Option name of the embedding model field.
  * @return {React.JSX.Element} The component.
@@ -117,8 +120,9 @@ export function EmbeddingSyncPanel( {
 	field,
 	consumer,
 	enabledField,
-	methodField,
+	methodField = '',
 	modelField,
+	contentType = 'terms',
 }: EmbeddingSyncPanelProps ): React.JSX.Element {
 	const { providers } = useProviders( EMBEDDING_CAPABILITY );
 
@@ -140,10 +144,12 @@ export function EmbeddingSyncPanel( {
 	const savedModel = normalizeEmbeddingModel( savedModelRaw );
 	const editedModel = normalizeEmbeddingModel( data[ modelField ] );
 	const isDirty =
-		data[ methodField ] !== savedMethod ||
+		( !! methodField && data[ methodField ] !== savedMethod ) ||
 		! isSameEmbeddingModel( editedModel, savedModel );
 	const isSavedReady =
-		savedMethod === EMBEDDINGS_METHOD && savedModel.model !== '';
+		( ! methodField || savedMethod === EMBEDDINGS_METHOD ) &&
+		savedModel.provider !== '' &&
+		savedModel.model !== '';
 
 	const [ status, setStatus ] = useState< EmbeddingStatus | null >( null );
 	const [ isLoading, setIsLoading ] = useState( false );
@@ -340,10 +346,16 @@ export function EmbeddingSyncPanel( {
 	} else if ( ! status ) {
 		// Saved and unchanged, but the server has no such consumer registered.
 		if ( ! fetchError ) {
-			message = __(
-				"Embeddings aren't active yet. Make sure Content Classification is enabled and saved, then reload this page.",
-				'ai'
-			);
+			message =
+				contentType === 'posts'
+					? __(
+							'Embeddings are not active yet. Save the feature settings, then reload this page.',
+							'ai'
+						)
+					: __(
+							"Embeddings aren't active yet. Make sure Content Classification is enabled and saved, then reload this page.",
+							'ai'
+						);
 			content = (
 				<PanelButton label={ __( 'Generate embeddings', 'ai' ) } />
 			);
@@ -371,17 +383,30 @@ export function EmbeddingSyncPanel( {
 				: 0,
 			status.totals.indexable
 		);
-		message = sprintf(
-			// translators: 1: Number of terms embedded so far. 2: Total number of terms.
-			_n(
-				'Generating embeddings: %1$d of %2$d term done.',
-				'Generating embeddings: %1$d of %2$d terms done.',
-				status.totals.indexable,
-				'ai'
-			),
-			processed,
-			status.totals.indexable
-		);
+		message =
+			contentType === 'posts'
+				? sprintf(
+						// translators: 1: Number of posts and pages embedded so far. 2: Total number of posts and pages.
+						_n(
+							'Generating embeddings: %1$d of %2$d post or page done.',
+							'Generating embeddings: %1$d of %2$d posts and pages done.',
+							status.totals.indexable,
+							'ai'
+						),
+						processed,
+						status.totals.indexable
+					)
+				: sprintf(
+						// translators: 1: Number of terms embedded so far. 2: Total number of terms.
+						_n(
+							'Generating embeddings: %1$d of %2$d term done.',
+							'Generating embeddings: %1$d of %2$d terms done.',
+							status.totals.indexable,
+							'ai'
+						),
+						processed,
+						status.totals.indexable
+					);
 		content = (
 			<>
 				{ isProcessingStale( status ) && (
@@ -407,16 +432,28 @@ export function EmbeddingSyncPanel( {
 		status.totals.indexable > 0 &&
 		status.totals.indexed >= status.totals.indexable
 	) {
-		message = sprintf(
-			// translators: %d: Number of terms.
-			_n(
-				'All %d term is embedded.',
-				'All %d terms are embedded.',
-				status.totals.indexable,
-				'ai'
-			),
-			status.totals.indexable
-		);
+		message =
+			contentType === 'posts'
+				? sprintf(
+						// translators: %d: Number of posts and pages.
+						_n(
+							'All %d post or page is embedded.',
+							'All %d posts and pages are embedded.',
+							status.totals.indexable,
+							'ai'
+						),
+						status.totals.indexable
+					)
+				: sprintf(
+						// translators: %d: Number of terms.
+						_n(
+							'All %d term is embedded.',
+							'All %d terms are embedded.',
+							status.totals.indexable,
+							'ai'
+						),
+						status.totals.indexable
+					);
 		content = (
 			<PanelButton
 				label={ __( 'Re-run', 'ai' ) }
@@ -427,24 +464,42 @@ export function EmbeddingSyncPanel( {
 			/>
 		);
 	} else {
-		message = sprintf(
-			// translators: 1: Number of terms embedded. 2: Total number of terms.
-			_n(
-				'%1$d of %2$d term embedded.',
-				'%1$d of %2$d terms embedded.',
-				status.totals.indexable,
-				'ai'
-			),
-			status.totals.indexed,
-			status.totals.indexable
-		);
+		message =
+			contentType === 'posts'
+				? sprintf(
+						// translators: 1: Number of posts and pages embedded. 2: Total number of posts and pages.
+						_n(
+							'%1$d of %2$d post or page embedded.',
+							'%1$d of %2$d posts and pages embedded.',
+							status.totals.indexable,
+							'ai'
+						),
+						status.totals.indexed,
+						status.totals.indexable
+					)
+				: sprintf(
+						// translators: 1: Number of terms embedded. 2: Total number of terms.
+						_n(
+							'%1$d of %2$d term embedded.',
+							'%1$d of %2$d terms embedded.',
+							status.totals.indexable,
+							'ai'
+						),
+						status.totals.indexed,
+						status.totals.indexable
+					);
 		content = (
 			<>
 				<p className="ai-embedding-sync-panel__help">
-					{ __(
-						'This runs in the background and sends each category and tag to your embedding provider, which may cost money. On sites with many terms it can take a while.',
-						'ai'
-					) }
+					{ contentType === 'posts'
+						? __(
+								'This runs in the background and sends post and page content to your embedding provider, which may cost money. On sites with many posts it can take a while.',
+								'ai'
+							)
+						: __(
+								'This runs in the background and sends each category and tag to your embedding provider, which may cost money. On sites with many terms it can take a while.',
+								'ai'
+							) }
 				</p>
 				<PanelButton
 					label={ __( 'Generate embeddings', 'ai' ) }
@@ -538,17 +593,31 @@ export function EmbeddingSyncPanel( {
 			>
 				<AlertDialog.Popup
 					title={ __( 'Generate embeddings', 'ai' ) }
-					description={ sprintf(
-						// translators: 1: Number of terms to embed. 2: Embedding provider name.
-						_n(
-							'Generate embeddings for %1$d term? This sends requests to %2$s in the background and may incur costs.',
-							'Generate embeddings for %1$d terms? This sends requests to %2$s in the background and may incur costs.',
-							remaining,
-							'ai'
-						),
-						remaining,
-						providerName
-					) }
+					description={
+						contentType === 'posts'
+							? sprintf(
+									// translators: 1: Number of posts and pages to embed. 2: Embedding provider name.
+									_n(
+										'Generate embeddings for %1$d post or page? This sends requests to %2$s in the background and may incur costs.',
+										'Generate embeddings for %1$d posts and pages? This sends requests to %2$s in the background and may incur costs.',
+										remaining,
+										'ai'
+									),
+									remaining,
+									providerName
+								)
+							: sprintf(
+									// translators: 1: Number of terms to embed. 2: Embedding provider name.
+									_n(
+										'Generate embeddings for %1$d term? This sends requests to %2$s in the background and may incur costs.',
+										'Generate embeddings for %1$d terms? This sends requests to %2$s in the background and may incur costs.',
+										remaining,
+										'ai'
+									),
+									remaining,
+									providerName
+								)
+					}
 					confirmButtonText={ __( 'Generate embeddings', 'ai' ) }
 					// The Generate button is replaced once the backfill starts,
 					// so return focus to whichever primary action is now shown.

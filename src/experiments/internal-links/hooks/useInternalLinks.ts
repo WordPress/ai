@@ -112,7 +112,7 @@ function buildAnchorRegex( anchorText: string ): RegExp {
 	const pattern =
 		escapedWords.length > 1
 			? escapedWords.join( TAG_GAP )
-			: escapedWords[ 0 ] ?? '';
+			: ( escapedWords[ 0 ] ?? '' );
 
 	return new RegExp( pattern, '' );
 }
@@ -223,7 +223,10 @@ export function useInternalLinks(): {
 			return;
 		}
 
-		if ( isContentTooShort ) {
+		if (
+			isContentTooShort ||
+			! window.aiInternalLinksData?.embeddingsReady
+		) {
 			return;
 		}
 
