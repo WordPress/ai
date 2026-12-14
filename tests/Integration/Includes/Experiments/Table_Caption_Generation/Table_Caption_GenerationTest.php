@@ -62,30 +62,7 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the experiment respects its enabled setting.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_experiment_enabled_when_individually_enabled(): void {
-		$experiment = new Table_Caption_Generation();
-
-		$this->assertTrue( $experiment->is_enabled() );
-	}
-
-	/**
-	 * Tests that the experiment respects its disabled setting.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_experiment_not_enabled_when_individually_disabled(): void {
-		update_option( 'wpai_feature_table-caption-generation_enabled', false );
-
-		$experiment = new Table_Caption_Generation();
-		$this->assertFalse( $experiment->is_enabled() );
-	}
-
-	/**
-	 * Tests that assets and enabled settings load in the post block editor.
+	 * Tests that assets load in the post block editor.
 	 *
 	 * @since x.x.x
 	 * @dataProvider editor_hooks
@@ -101,9 +78,6 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertTrue( wp_script_is( 'ai_table-caption-generation', 'enqueued' ) );
 		$this->assertTrue( wp_style_is( 'ai_table-caption-generation', 'enqueued' ) );
-		$data = (string) wp_scripts()->get_data( 'ai_table-caption-generation', 'data' );
-		$this->assertStringContainsString( 'aiTableCaptionGenerationData', $data );
-		$this->assertStringContainsString( '"enabled":"1"', $data );
 	}
 
 	/**

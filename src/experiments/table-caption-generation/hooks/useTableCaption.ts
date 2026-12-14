@@ -12,7 +12,6 @@ import { store as noticesStore } from '@wordpress/notices';
  * Internal dependencies
  */
 import { getErrorMessage } from '../../../utils/errors';
-import { isProviderAvailable } from '../../../utils/provider-status';
 import { runAbility } from '../../../utils/run-ability';
 import { getSnapshot, isSameSource } from '../utils';
 import type { CaptionProposal, TableData } from '../types';
@@ -62,15 +61,6 @@ export function useTableCaption( clientId: string ) {
 			setError(
 				__(
 					'Save the post as a draft before generating a caption.',
-					'ai'
-				)
-			);
-			return;
-		}
-		if ( ! isProviderAvailable() ) {
-			setError(
-				__(
-					'This feature requires an AI Connector to function properly.',
 					'ai'
 				)
 			);

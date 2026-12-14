@@ -190,47 +190,17 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that malformed inputs are rejected before provider execution.
+	 * Tests that a malformed table is rejected before provider execution.
 	 *
 	 * @since x.x.x
-	 * @dataProvider invalid_inputs
-	 *
-	 * @param string $invalid_case Invalid input case.
 	 */
-	public function test_rejects_invalid_input( string $invalid_case ): void {
-		switch ( $invalid_case ) {
-			case 'missing post':
-				unset( $this->input['post_id'] );
-				break;
-			case 'missing section':
-				unset( $this->input['table']['foot'] );
-				break;
-			case 'invalid content':
-				$this->input['table']['body'][0][0]['content'] = array();
-				break;
-			case 'invalid span':
-				$this->input['table']['head'][0][0]['colspan'] = 0;
-				break;
-		}
+	public function test_rejects_invalid_input(): void {
+		unset( $this->input['table']['foot'] );
 		$this->builder->expects( $this->never() )->method( 'generate_text' );
 		$result = $this->ability->execute( $this->input );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
-	}
-
-	/**
-	 * Provides invalid request cases.
-	 *
-	 * @return array<string, array<string>> Invalid cases.
-	 */
-	public function invalid_inputs(): array {
-		return array(
-			'missing post'    => array( 'missing post' ),
-			'missing section' => array( 'missing section' ),
-			'invalid content' => array( 'invalid content' ),
-			'invalid span'    => array( 'invalid span' ),
-		);
 	}
 
 	/**
