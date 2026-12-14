@@ -33,7 +33,9 @@
 	margin-top: 24px;
 
 	&.is-warning {
-		--wpai-usage-limit-color: var(--wpds-color-background-indicator-warning, #6d4700);
+		// The design system's warning indicator is a dark brown; use core's warning notice yellow instead.
+		--wpds-color-background-indicator-warning: #f0b849;
+		--wpai-usage-limit-color: var(--wpds-color-background-indicator-warning);
 	}
 
 	&.is-exceeded {
@@ -84,8 +86,11 @@
 	background: var(--wpds-color-background-indicator-neutral, #1e1e1e);
 	opacity: 0.4;
 
-	// Past the threshold the marker sits on the filled bar, so it needs to be light to show.
-	.is-warning &,
+	// Past the threshold the marker sits on the filled bar: dark on the yellow fill, light on the red one.
+	.is-warning & {
+		opacity: 0.6;
+	}
+
 	.is-exceeded & {
 		background: var(--wpds-color-background-surface-neutral-strong, #fff);
 		opacity: 0.8;
