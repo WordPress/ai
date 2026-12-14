@@ -391,16 +391,16 @@ function get_preferred_image_models(): array {
 	$preferred_models = array(
 		array(
 			'google',
-			'gemini-nano-banana-3',
+			'gemini-nano-banana-2.1',
 		),
 		array(
 			'google',
-			'gemini-nano-banana-2.1',
+			'gemini-nano-banana-3',
 		),
 		// Fallback until the Google provider detects nano-banana IDs as image models.
 		array(
 			'google',
-			'gemini-3.1-flash-image-preview',
+			'gemini-3.1-flash-image',
 		),
 		array(
 			'openai',

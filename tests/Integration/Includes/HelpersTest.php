@@ -1178,19 +1178,19 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[0], 'First model should be an array' );
 		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
 		$this->assertEquals( 'google', $result[0][0], 'First model provider should be google' );
-		$this->assertEquals( 'gemini-nano-banana-3', $result[0][1], 'First model name should be gemini-nano-banana-3' );
+		$this->assertEquals( 'gemini-nano-banana-2.1', $result[0][1], 'First model name should be gemini-nano-banana-2.1' );
 
 		// Check second model (google).
 		$this->assertIsArray( $result[1], 'Second model should be an array' );
 		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
 		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-nano-banana-2.1', $result[1][1], 'Second model name should be gemini-nano-banana-2.1' );
+		$this->assertEquals( 'gemini-nano-banana-3', $result[1][1], 'Second model name should be gemini-nano-banana-3' );
 
 		// Check third model (google).
 		$this->assertIsArray( $result[2], 'Third model should be an array' );
 		$this->assertCount( 2, $result[2], 'Third model should have 2 elements' );
 		$this->assertEquals( 'google', $result[2][0], 'Third model provider should be google' );
-		$this->assertEquals( 'gemini-3.1-flash-image-preview', $result[2][1], 'Third model name should be gemini-3.1-flash-image-preview' );
+		$this->assertEquals( 'gemini-3.1-flash-image', $result[2][1], 'Third model name should be gemini-3.1-flash-image' );
 
 		// Check fourth model (openai).
 		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
