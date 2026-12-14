@@ -131,7 +131,7 @@ class Usage_Limit_Monitor {
 			return;
 		}
 
-		throw new TokenLimitReachedException( esc_html( $this->get_blocked_message( $status ) ), $status['limit'] );
+		throw new TokenLimitReachedException( esc_html( $this->get_blocked_message( $status ) ), (int) $status['limit'] );
 	}
 
 	/**
