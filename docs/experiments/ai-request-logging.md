@@ -153,7 +153,7 @@ Filters whether to email administrators when usage reaches the alert threshold o
 Filters whether to block AI requests once this month's usage exceeds the monthly limit. Defaults to `false`, so exceeding the limit only sends warnings. Receives the usage status as the second argument. When it returns `true`, the monitor stops requests from the `wp_ai_client_before_generate_result` and `wp_ai_client_before_generate_embedding` actions until usage resets at the start of next month:
 
 - `generate_*` calls on the prompt builder return a `prompt_token_limit_reached` `WP_Error` that says the monthly limit was exceeded and when requests resume.
-- Embedding requests fail with the same message. Background embedding sync treats this as a temporary failure and retries the content later.
+- Embedding requests fail with the same message. Background embedding sync treats this as a provider error: it pauses the embedding model for an hour at a time and defers the queued content without using up its retry attempts, so syncing resumes once usage resets.
 - `is_supported*` and credential checks are not affected, so AI features still show as available and fail with the limit message when used.
 
 ```php

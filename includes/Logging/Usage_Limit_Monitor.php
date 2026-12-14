@@ -11,7 +11,7 @@ namespace WordPress\AI\Logging;
 
 use DateTimeImmutable;
 use DateTimeZone;
-use WordPress\AiClient\Common\Exception\RuntimeException;
+use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
 use WordPress\AiClient\Common\Exception\TokenLimitReachedException;
 
 defined( 'ABSPATH' ) || exit;
@@ -131,12 +131,12 @@ class Usage_Limit_Monitor {
 	/**
 	 * Stops an embedding request once the monthly limit is exceeded, if blocking is turned on.
 	 *
-	 * Throws a runtime exception rather than a token limit one, so background embedding
-	 * sync treats it as temporary and retries the content later instead of failing it.
+	 * Throws a provider-level sync error, so background embedding sync pauses the model and
+	 * defers its content instead of using up retry attempts and failing it.
 	 *
 	 * @since x.x.x
 	 *
-	 * @throws \WordPress\AiClient\Common\Exception\RuntimeException When requests are blocked.
+	 * @throws \WordPress\AI\Embeddings\Sync\Embedding_Client_Exception When requests are blocked.
 	 */
 	public function maybe_block_embedding(): void {
 		$status = $this->get_status();
@@ -145,7 +145,7 @@ class Usage_Limit_Monitor {
 			return;
 		}
 
-		throw new RuntimeException( esc_html( $this->get_blocked_message( $status ) ) );
+		throw new Embedding_Client_Exception( esc_html( $this->get_blocked_message( $status ) ), Embedding_Client_Exception::PROVIDER ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- The second argument is a class constant naming the failure type, not output.
 	}
 
 	/**

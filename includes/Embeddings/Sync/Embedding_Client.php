@@ -71,13 +71,20 @@ class Embedding_Client implements Embedding_Client_Interface {
 	 *
 	 * HTTP client and server exceptions carry the status code as their exception code. Retry-After
 	 * is not exposed by the SDK, so rate-limit delays are computed by {@see Provider_Backoff}.
+	 * An Embedding_Client_Exception thrown from an embedding event listener keeps its own class.
 	 *
 	 * @since 1.5.0
+	 * @since x.x.x Keeps the class of an Embedding_Client_Exception.
 	 *
 	 * @param \Throwable $error The failure.
 	 * @return string One of the Embedding_Client_Exception class constants.
 	 */
 	public static function classify( Throwable $error ): string {
+		// A listener on the AI client's embedding events, such as the usage limit monitor, chose the class itself.
+		if ( $error instanceof Embedding_Client_Exception ) {
+			return $error->get_error_class();
+		}
+
 		// ClientException extends the SDK's InvalidArgumentException, so it must be checked first.
 		if ( $error instanceof ClientException ) {
 			$status = (int) $error->getCode();

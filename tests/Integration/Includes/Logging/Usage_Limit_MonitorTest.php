@@ -8,10 +8,11 @@
 namespace WordPress\AI\Tests\Integration\Includes\Logging;
 
 use WP_UnitTestCase;
+use WordPress\AI\Embeddings\Sync\Embedding_Client;
+use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
 use WordPress\AI\Logging\Usage_Limit_Monitor;
-use WordPress\AiClient\Common\Exception\RuntimeException;
 use WordPress\AiClient\Common\Exception\TokenLimitReachedException;
 use WordPress\AiClient\Events\BeforeGenerateEmbeddingEvent;
 use WordPress\AiClient\Events\BeforeGenerateResultEvent;
@@ -483,7 +484,7 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The blocking filter stops embedding requests with an error that sync retries later.
+	 * The blocking filter stops embedding requests with a provider error, which sync defers instead of failing.
 	 */
 	public function test_embeddings_are_blocked_at_limit_when_filter_enabled(): void {
 		if ( ! class_exists( BeforeGenerateEmbeddingEvent::class ) ) {
@@ -502,9 +503,9 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 				new BeforeGenerateEmbeddingEvent( array(), $this->createMock( ModelInterface::class ), CapabilityEnum::embeddingGeneration() )
 			);
 			$this->fail( 'The embedding request should have been blocked.' );
-		} catch ( RuntimeException $e ) {
-			// A token limit exception would make embedding sync fail the content instead of retrying it.
-			$this->assertNotInstanceOf( TokenLimitReachedException::class, $e );
+		} catch ( Embedding_Client_Exception $e ) {
+			// Any other class would use up the content's sync attempts and mark it failed before usage resets.
+			$this->assertSame( Embedding_Client_Exception::PROVIDER, Embedding_Client::classify( $e ) );
 			$this->assertStringContainsString( 'AI requests are paused until', $e->getMessage() );
 		}
 	}
