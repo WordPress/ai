@@ -7,6 +7,7 @@
  */
 import {
 	Button,
+	ExternalLink,
 	CheckboxControl,
 	Notice,
 	Spinner,
@@ -300,16 +301,9 @@ function Outcomes( {
 			<h3 className="ai-workspace__proposal-title">{ heading }</h3>
 			<OutcomeRows items={ execution.items } />
 			{ list && (
-				<Button
-					variant="link"
-					href={ list.url }
-					target="_blank"
-					rel="noreferrer noopener"
-					icon={ external }
-					iconPosition="right"
-				>
+				<ExternalLink href={ list.url }>
 					{ list.label }
-				</Button>
+				</ExternalLink>
 			) }
 		</section>
 	);
