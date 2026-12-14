@@ -42,7 +42,7 @@ class Settings_Page {
 	/**
 	 * Roles pre-checked when access control is turned on for a feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -171,6 +171,30 @@ class Settings_Page {
 	}
 
 	/**
+	 * Gets a feature's developer-mode model picker lock.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param \WordPress\AI\Contracts\Feature $feature Feature instance.
+	 * @return array{field: string, equals: string, note: string}|null The lock, or null when the feature has none.
+	 */
+	private static function get_developer_lock( Feature $feature ): ?array {
+		if ( ! $feature instanceof Abstract_Feature ) {
+			return null;
+		}
+
+		$lock = $feature->get_developer_settings_lock();
+
+		if ( null === $lock ) {
+			return null;
+		}
+
+		$lock['field'] = $feature::get_field_option_name( $lock['field'] );
+
+		return $lock;
+	}
+
+	/**
 	 * Gets the documentation URL for one of the plugin's own features.
 	 *
 	 * @since 1.5.0
@@ -257,6 +281,7 @@ class Settings_Page {
 				'stability'             => $feature->get_stability(),
 				'image'                 => esc_url( $feature->get_image() ),
 				'capability'            => $feature->get_capability(),
+				'developerLock'         => self::get_developer_lock( $feature ),
 				'usage'                 => $feature instanceof Abstract_Feature ? $feature->get_usage() : array(),
 				'docsUrl'               => self::get_feature_docs_url( $feature ),
 				'supportsAccessControl' => $feature instanceof Abstract_Feature && $feature->supports_access_control(),
@@ -345,7 +370,7 @@ class Settings_Page {
 	/**
 	 * Returns the roles offered in access control settings.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array{id: string, name: string}> Role IDs and translated names.
 	 */

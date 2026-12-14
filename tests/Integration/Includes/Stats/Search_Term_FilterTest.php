@@ -13,14 +13,14 @@ use WordPress\AI\Stats\Search_Term_Filter;
 /**
  * Search_Term_Filter test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Search_Term_FilterTest extends WP_UnitTestCase {
 
 	/**
 	 * Terms below the minimum count are dropped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_drops_terms_below_min_count(): void {
 		$patterns = Search_Term_Filter::filter(
@@ -38,7 +38,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	/**
 	 * Terms that meet the minimum count are kept and normalized.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_keeps_and_normalizes_terms_at_min_count(): void {
 		$patterns = Search_Term_Filter::filter(
@@ -64,7 +64,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	/**
 	 * Case/whitespace variants of the same term are merged before the min-count check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_merges_case_and_whitespace_variants(): void {
 		$patterns = Search_Term_Filter::filter(
@@ -98,7 +98,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	/**
 	 * Terms that look like they contain an email address are never returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_drops_terms_containing_email_addresses(): void {
 		$patterns = Search_Term_Filter::filter(
@@ -116,7 +116,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	/**
 	 * Terms that look like they contain a long numeric ID are never returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_drops_terms_containing_long_digit_runs(): void {
 		$patterns = Search_Term_Filter::filter(
@@ -134,7 +134,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	/**
 	 * Results are sorted by count descending and limited.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_sorts_by_count_descending_and_limits(): void {
 		$patterns = Search_Term_Filter::filter(
@@ -164,7 +164,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	/**
 	 * Malformed entries are skipped without error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_skips_malformed_entries(): void {
 		$patterns = Search_Term_Filter::filter(
@@ -192,7 +192,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	/**
 	 * Formatted phone numbers, SSNs and card numbers are never returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_drops_formatted_phone_ssn_and_card_numbers(): void {
 		foreach ( array( 'call 123-123-1234', 'ssn 123-45-6789', 'card 4111-1111-1111-1111', 'card 4111 1111 1111 1111', '(123) 123.1234' ) as $term ) {
@@ -214,7 +214,7 @@ class Search_Term_FilterTest extends WP_UnitTestCase {
 	/**
 	 * Short numbers in normal queries are kept.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_keeps_terms_with_short_numbers(): void {
 		$patterns = Search_Term_Filter::filter(

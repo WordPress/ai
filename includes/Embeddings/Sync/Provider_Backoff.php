@@ -184,7 +184,7 @@ class Provider_Backoff {
 	/**
 	 * Clears every stored pause, including those of models no target uses any more.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int|null $now Optional. Unix time. Default now.
 	 * @return int|null Unix time the latest live pause would have ended, or null when none was live.
@@ -263,7 +263,7 @@ class Provider_Backoff {
 	/**
 	 * Returns the stored pauses: transient name to the Unix time each ends.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, int> The index.
 	 */
@@ -276,7 +276,7 @@ class Provider_Backoff {
 	/**
 	 * Saves the stored pauses, deleting the option once none are left.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, int> $index Transient name to the Unix time each pause ends.
 	 */

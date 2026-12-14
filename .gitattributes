@@ -26,6 +26,7 @@ package-lock.json export-ignore
 /composer.lock export-ignore
 /eslint.config.mjs export-ignore
 /tsconfig.json export-ignore
+/vitest.config.ts export-ignore
 /webpack.config.js export-ignore
 
 # Don't include the dotfiles for distribution.
@@ -33,6 +34,7 @@ package-lock.json export-ignore
 
 # Mark docs as documentation for GitHub Linguist.
 /docs/ linguist-documentation export-ignore
+/AGENTS.example.md export-ignore
 /CHANGELOG.md export-ignore
 /CONTRIBUTING.md linguist-documentation export-ignore
 /CREDITS.md linguist-documentation export-ignore

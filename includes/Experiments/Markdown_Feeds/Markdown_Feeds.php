@@ -86,7 +86,7 @@ class Markdown_Feeds extends Abstract_Feature {
 	 *
 	 * Names any active plugin that also serves Markdown.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function get_description(): string {
 		$description  = parent::get_description();
@@ -106,7 +106,7 @@ class Markdown_Feeds extends Abstract_Feature {
 	/**
 	 * Returns the names of active plugins that also serve Markdown.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> Plugin names.
 	 */
@@ -121,7 +121,7 @@ class Markdown_Feeds extends Abstract_Feature {
 		/**
 		 * Filters the plugins that also serve Markdown and may overlap with Markdown Feeds.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param array<string, string> $plugins Map of plugin file to plugin name.
 		 */

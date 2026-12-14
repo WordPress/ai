@@ -21,14 +21,14 @@ defined( 'ABSPATH' ) || exit;
  * raw personally-identifying data (IPs, user agents, full referrer URLs) -
  * only aggregate counts and query/term strings.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 interface Stats_Provider_Interface {
 
 	/**
 	 * Machine-readable identifier for this provider (e.g. 'jetpack-stats').
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return non-empty-string Provider identifier.
 	 */
@@ -37,7 +37,7 @@ interface Stats_Provider_Interface {
 	/**
 	 * Whether this provider's backing plugin is installed, active, and connected.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True if the provider can be queried right now.
 	 */
@@ -46,7 +46,7 @@ interface Stats_Provider_Interface {
 	/**
 	 * Returns search/referrer query terms associated with the site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array{limit?: int, days?: int} $args {
 	 *     Optional. Query arguments.

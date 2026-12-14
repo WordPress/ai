@@ -24,7 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * guarantee it, and the `wpai_stats_term_looks_identifying` filter lets
  * sites drop more terms.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Search_Term_Filter {
 
@@ -35,7 +35,7 @@ final class Search_Term_Filter {
 	 * provider, since a count of one is indistinguishable from a single
 	 * visitor's personal or identifying query.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	private const DEFAULT_MIN_COUNT = 2;
@@ -43,7 +43,7 @@ final class Search_Term_Filter {
 	/**
 	 * Filters and aggregates raw query terms into patterns.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<int, array{term: string, count: int}> $terms Raw query terms, as returned by a Stats_Provider_Interface.
 	 * @param array{min_count?: int, limit?: int}          $args  {
@@ -111,7 +111,7 @@ final class Search_Term_Filter {
 	/**
 	 * Normalizes a term for grouping: trims, lowercases, collapses whitespace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $term Raw term.
 	 * @return string Normalized term.
@@ -126,7 +126,7 @@ final class Search_Term_Filter {
 	/**
 	 * Heuristically flags terms that may contain personal or identifying data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $term Normalized term.
 	 * @return bool True if the term looks like it may be identifying and should be dropped.
@@ -160,7 +160,7 @@ final class Search_Term_Filter {
 		 *
 		 * Return true to force-drop a term the built-in heuristics missed.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool   $looks_identifying Whether the built-in heuristics flagged the term.
 		 * @param string $term              The normalized term being evaluated.

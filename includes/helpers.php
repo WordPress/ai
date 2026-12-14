@@ -135,7 +135,7 @@ function count_characters_excluding_spaces( string $text ): int {
 /**
  * Sanitizes text like sanitize_text_field(), keeping "%20" and similar, for text that is never URL-decoded.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @param mixed $text          The text to sanitize.
  * @param bool  $keep_newlines Optional. Whether to keep newlines, like sanitize_textarea_field(). Default false.
@@ -165,7 +165,7 @@ function sanitize_plain_text( $text, bool $keep_newlines = false ): string {
 /**
  * Sanitizes HTML like wp_kses_post(), keeping the `rgb()` and `rgba()` colors that core's CSS filter removes.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @param string $content The HTML to sanitize.
  * @return string The sanitized HTML.

@@ -20,14 +20,14 @@ use WordPress\AI\Access_Control\Feature_Access;
  * Extends Abstract_Ability so the `wp_ability_permission_result` polyfill
  * applies on WordPress versions that predate the core filter.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Access_Fixture_Ability extends Abstract_Ability {
 
 	/**
 	 * Permission results keyed by ability name. Unlisted abilities are allowed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var array<string, bool>
 	 */
 	public static array $permissions = array();
@@ -35,7 +35,7 @@ class Access_Fixture_Ability extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function input_schema(): array {
 		return array(
@@ -48,7 +48,7 @@ class Access_Fixture_Ability extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function output_schema(): array {
 		return array(
@@ -60,7 +60,7 @@ class Access_Fixture_Ability extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function execute_callback( $input ) {
 		return array( 'echo' => $input['value'] );
@@ -69,7 +69,7 @@ class Access_Fixture_Ability extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function permission_callback( $input ) {
 		return self::$permissions[ $this->get_name() ] ?? true;
@@ -78,7 +78,7 @@ class Access_Fixture_Ability extends Abstract_Ability {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function meta(): array {
 		return array();
@@ -88,7 +88,7 @@ class Access_Fixture_Ability extends Abstract_Ability {
 /**
  * Feature_Access test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Feature_AccessTest extends WP_UnitTestCase {
 

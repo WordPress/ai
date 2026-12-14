@@ -457,7 +457,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that normalize_content() keeps the text of adjacent elements apart.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_normalize_content_element_boundaries
 	 *
@@ -471,7 +471,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_normalize_content_keeps_element_text_apart().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, string}> Test cases.
 	 */
@@ -630,7 +630,7 @@ class HelpersTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_sanitize_plain_text
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed  $text          The text to sanitize.
 	 * @param bool   $keep_newlines Whether to keep newlines.
@@ -643,7 +643,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for sanitize_plain_text() test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{mixed, bool, string}>
 	 */
@@ -668,7 +668,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that sanitize_plain_text() matches the core functions for text without percent-encoded characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_sanitize_plain_text_matches_core_without_percent_encoding() {
 		$texts = array(
@@ -691,7 +691,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that sanitize_plain_text() runs the same filters as the core functions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_sanitize_plain_text_applies_core_filters() {
 		$calls = array();
@@ -731,7 +731,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that kses_post_keep_rgb_colors() keeps `rgb()` and `rgba()` colors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_markup_with_colors
 	 *
@@ -748,7 +748,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_kses_post_keep_rgb_colors_keeps_rgb_colors().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, string}> Test cases.
 	 */
@@ -763,7 +763,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that kses_post_keep_rgb_colors() still removes other CSS functions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_kses_post_keep_rgb_colors_removes_other_css_functions(): void {
 		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:expression(alert(1))">red tomatoes</span>' ) );
@@ -775,7 +775,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that a later `safecss_filter_attr_allow_css` filter can still reject the colors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_kses_post_keep_rgb_colors_lets_later_filters_reject_colors(): void {
 		add_filter( 'safecss_filter_attr_allow_css', '__return_false' );

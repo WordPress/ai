@@ -211,7 +211,7 @@ class Embedding_SyncTest extends WP_UnitTestCase {
 	/**
 	 * Tests that clearing pauses releases objects a model postponed after the consumer moved off that model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_clear_pauses_releases_objects_postponed_by_a_model_no_longer_targeted(): void {
 		register_embedding_consumer(
