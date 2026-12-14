@@ -98,10 +98,6 @@ class Table_Caption_Generation extends Abstract_Feature {
 		if ( ! in_array( $hook_suffix, array( 'post.php', 'post-new.php' ), true ) || ! $screen || ! $screen->is_block_editor() ) {
 			return;
 		}
-		$post_type = get_post_type_object( $screen->post_type );
-		if ( ! $post_type || ! $post_type->show_in_rest || ! post_type_supports( $screen->post_type, 'editor' ) ) {
-			return;
-		}
 		Asset_Loader::enqueue_script( 'table-caption-generation', 'experiments/table-caption-generation', array( 'include_core_abilities' => true ) );
 		Asset_Loader::enqueue_style( 'table-caption-generation', 'experiments/table-caption-generation' );
 		Asset_Loader::localize_script(

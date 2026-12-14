@@ -149,47 +149,4 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 			'classic editor' => array( 'post', 'post.php' ),
 		);
 	}
-
-	/**
-	 * Tests that unsupported post types do not load assets.
-	 *
-	 * @since x.x.x
-	 * @dataProvider unsupported_post_types
-	 *
-	 * @param bool  $show_in_rest Whether the post type is REST-enabled.
-	 * @param array $supports     Supported post type features.
-	 */
-	public function test_enqueue_assets_skips_unsupported_post_types( bool $show_in_rest, array $supports ): void {
-		register_post_type(
-			'caption_test',
-			array(
-				'show_in_rest' => $show_in_rest,
-				'supports'     => $supports,
-			)
-		);
-		try {
-			set_current_screen( 'caption_test' );
-			get_current_screen()->is_block_editor( true );
-
-			$experiment = new Table_Caption_Generation();
-			$experiment->enqueue_assets( 'post.php' );
-
-			$this->assertFalse( wp_script_is( 'ai_table-caption-generation', 'enqueued' ) );
-			$this->assertFalse( wp_style_is( 'ai_table-caption-generation', 'enqueued' ) );
-		} finally {
-			unregister_post_type( 'caption_test' );
-		}
-	}
-
-	/**
-	 * Provides post types without REST or editor support.
-	 *
-	 * @return array<string, array> Unsupported post type settings.
-	 */
-	public function unsupported_post_types(): array {
-		return array(
-			'no REST support'   => array( false, array( 'editor' ) ),
-			'no editor support' => array( true, array( 'title' ) ),
-		);
-	}
 }
