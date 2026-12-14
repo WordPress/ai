@@ -1091,7 +1091,7 @@ function generate_embeddings( $input, array $args = array() ) {
 	}
 
 	try {
-		$builder = new EmbeddingBuilder( AiClient::defaultRegistry(), $input );
+		$builder = new EmbeddingBuilder( AiClient::defaultRegistry(), $input, AiClient::getEventDispatcher() );
 
 		if ( $model instanceof ModelInterface ) {
 			$builder->usingModel( $model );
