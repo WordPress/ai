@@ -29,13 +29,24 @@ import { useTableCaption } from '../hooks/useTableCaption';
 export default function CaptionControls( { clientId }: { clientId: string } ) {
 	const caption = useTableCaption( clientId );
 	const textareaRef = useRef< HTMLTextAreaElement >( null );
+	const generateButtonRef = useRef< HTMLButtonElement >( null );
+	const hadProposal = useRef( false );
 	const proposalSource = caption.proposal?.source;
+	const hasProposal = caption.proposal !== null;
 
 	useEffect( () => {
 		if ( proposalSource && ! caption.isLoading && ! caption.error ) {
 			textareaRef.current?.focus();
 		}
 	}, [ proposalSource, caption.isLoading, caption.error ] );
+
+	// Applying or discarding removes the focused button, so keep focus in the panel.
+	useEffect( () => {
+		if ( hadProposal.current && ! hasProposal ) {
+			generateButtonRef.current?.focus();
+		}
+		hadProposal.current = hasProposal;
+	}, [ hasProposal ] );
 
 	if ( ! caption.source ) {
 		return null;
@@ -69,6 +80,7 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 					) }
 					<FlexItem>
 						<Button
+							ref={ generateButtonRef }
 							__next40pxDefaultSize
 							className="ai-table-caption-generation__generate"
 							type="button"

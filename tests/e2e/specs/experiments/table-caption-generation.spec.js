@@ -103,6 +103,12 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		await apply.click();
 
 		await expect( preview ).toHaveCount( 0 );
+		await expect(
+			page.getByRole( 'button', {
+				name: 'Regenerate caption',
+				exact: true,
+			} )
+		).toBeFocused();
 		await expect( caption ).toHaveText( edited );
 		await expect( table.locator( 'table' ) ).toHaveJSProperty(
 			'innerHTML',
