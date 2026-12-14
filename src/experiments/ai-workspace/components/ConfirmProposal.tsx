@@ -17,6 +17,7 @@ import { __, _n, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
+import { RenderedHtml } from './Markdown';
 import ProposedChange from './ProposedChange';
 import {
 	readFollowUp,
@@ -929,9 +930,7 @@ export default function ConfirmProposal( {
 					{ '' !== item.content && (
 						<details className="ai-workspace__proposal-preview">
 							<summary>{ __( 'Preview', 'ai' ) }</summary>
-							<p className="ai-workspace__proposal-value">
-								{ item.content }
-							</p>
+							<RenderedHtml source={ item.content } />
 						</details>
 					) }
 				</div>

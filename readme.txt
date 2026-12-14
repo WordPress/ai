@@ -1,7 +1,7 @@
 === AI ===
 Contributors:      wordpressdotorg, dkotter, jeffpaul
 Tags:              ai, artificial intelligence, experiments, abilities, mcp
-Tested up to:      7.1
+Tested up to:      7.2
 Stable tag:        1.6.0
 License:           GPL-2.0-or-later
 License URI:       https://spdx.org/licenses/GPL-2.0-or-later.html
@@ -64,6 +64,7 @@ Experiments marked "runs automatically" do their work without you clicking anyth
 * **Revision Change Summary** – Summarizes what changed between two revisions of a post in plain language, on the visual and classic revisions screens.
 * **Slug Generation** – Suggests SEO-friendly permalink slugs from the permalink popover or the pre-publish panel.
 * **Suggest Reply** – Adds a "Suggest Reply" action to the Comments screen and Activity widget to draft replies to comments.
+* **Table Caption Generation** – Suggests a concise caption for a Table block using its cells and nearby post content, for you to review and edit before applying.
 * **Text to Speech** – Generates an audio version of a post that visitors can listen to instead of reading.
 * **Title Generation** – Generates title suggestions for your posts.
 * **Type-ahead Text** (runs automatically) – Suggests text as you type in the Block Editor.
@@ -153,6 +154,10 @@ Experiments may change or be removed in any release, so we recommend trying them
 Some Experiments change your content without a preview after you click their button. For example, Editorial Updates rewrites blocks and saves the post, and Content Translation replaces block text in the editor. You can review or undo saved changes with revisions.
 
 In `Settings -> AI`, the info icon next to each Experiment's name shows when it runs and what it sends to your AI provider.
+
+= What data does the plugin send to AI providers, and does it support privacy requests? =
+
+Experiments and features send content to the AI provider(s) configured under `Settings -> Connectors` only once they are enabled. Some run when you ask for a suggestion; others, such as Comment Moderation and Type-ahead, run automatically. The plugin adds suggested text to `Settings -> Privacy -> Policy Guide`, and registers a personal data exporter and eraser for AI request logs under `Tools -> Export Personal Data` and `Tools -> Erase Personal Data`. The eraser anonymizes a user's log entries rather than deleting them, so site-wide token usage stays accurate. See the [privacy documentation](https://github.com/WordPress/ai/blob/develop/docs/PRIVACY.md) for what each experiment sends.
 
 = Which AI providers are supported? =
 
