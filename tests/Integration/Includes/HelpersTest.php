@@ -1070,13 +1070,13 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[0], 'First model should be an array' );
 		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
 		$this->assertEquals( 'anthropic', $result[0][0], 'First model provider should be anthropic' );
-		$this->assertEquals( 'claude-sonnet-5', $result[0][1], 'First model name should be claude-sonnet-5' );
+		$this->assertEquals( 'claude-sonnet-5-5', $result[0][1], 'First model name should be claude-sonnet-5-5' );
 
 		// Check second model (google).
 		$this->assertIsArray( $result[1], 'Second model should be an array' );
 		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
 		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3.6-flash', $result[1][1], 'Second model name should be gemini-3.6-flash' );
+		$this->assertEquals( 'gemini-4-hydrogen', $result[1][1], 'Second model name should be gemini-4-hydrogen' );
 
 		// Check third model (google).
 		$this->assertIsArray( $result[2], 'Third model should be an array' );
@@ -1088,13 +1088,13 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
 		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[3][0], 'Fourth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.6-luna', $result[3][1], 'Fourth model name should be gpt-5.6-luna' );
+		$this->assertEquals( 'gpt-6-luna', $result[3][1], 'Fourth model name should be gpt-6-luna' );
 
 		// Check fifth model (openai).
 		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
 		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.4-mini', $result[4][1], 'Fifth model name should be gpt-5.4-mini' );
+		$this->assertEquals( 'gpt-5.6-luna', $result[4][1], 'Fifth model name should be gpt-5.6-luna' );
 	}
 
 	/**
@@ -1172,43 +1172,31 @@ class HelpersTest extends WP_UnitTestCase {
 	public function test_get_preferred_image_models_returns_default_models() {
 		$result = \WordPress\AI\get_preferred_image_models();
 
-		$this->assertCount( 6, $result, 'Should have 6 preferred image models' );
+		$this->assertCount( 4, $result, 'Should have 4 preferred image models' );
 
 		// Check first model (google).
 		$this->assertIsArray( $result[0], 'First model should be an array' );
 		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
 		$this->assertEquals( 'google', $result[0][0], 'First model provider should be google' );
-		$this->assertEquals( 'gemini-3.1-flash-image-preview', $result[0][1], 'First model name should be gemini-3.1-flash-image-preview' );
+		$this->assertEquals( 'gemini-nano-banana-3', $result[0][1], 'First model name should be gemini-nano-banana-3' );
 
 		// Check second model (google).
 		$this->assertIsArray( $result[1], 'Second model should be an array' );
 		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
 		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3-pro-image-preview', $result[1][1], 'Second model name should be gemini-3-pro-image-preview' );
+		$this->assertEquals( 'gemini-nano-banana-2.1', $result[1][1], 'Second model name should be gemini-nano-banana-2.1' );
 
-		// Check third model (google).
+		// Check third model (openai).
 		$this->assertIsArray( $result[2], 'Third model should be an array' );
 		$this->assertCount( 2, $result[2], 'Third model should have 2 elements' );
-		$this->assertEquals( 'google', $result[2][0], 'Third model provider should be google' );
-		$this->assertEquals( 'gemini-2.5-flash-image', $result[2][1], 'Third model name should be gemini-2.5-flash-image' );
+		$this->assertEquals( 'openai', $result[2][0], 'Third model provider should be openai' );
+		$this->assertEquals( 'gpt-image-2.6-flare', $result[2][1], 'Third model name should be gpt-image-2.6-flare' );
 
-		// Check fourth model (google).
+		// Check fourth model (openai).
 		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
 		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
-		$this->assertEquals( 'google', $result[3][0], 'Fourth model provider should be google' );
-		$this->assertEquals( 'imagen-4.0-generate-001', $result[3][1], 'Fourth model name should be imagen-4.0-generate-001' );
-
-		// Check fifth model (openai).
-		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
-		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-image-2.6-flare', $result[4][1], 'Fifth model name should be gpt-image-2.6-flare' );
-
-		// Check sixth model (openai).
-		$this->assertIsArray( $result[5], 'Sixth model should be an array' );
-		$this->assertCount( 2, $result[5], 'Sixth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[5][0], 'Sixth model provider should be openai' );
-		$this->assertEquals( 'gpt-image-2.5-flare', $result[5][1], 'Sixth model name should be gpt-image-2.5-flare' );
+		$this->assertEquals( 'openai', $result[3][0], 'Fourth model provider should be openai' );
+		$this->assertEquals( 'gpt-image-2.5-flare', $result[3][1], 'Fourth model name should be gpt-image-2.5-flare' );
 	}
 
 	/**
@@ -1231,9 +1219,9 @@ class HelpersTest extends WP_UnitTestCase {
 
 		$result = \WordPress\AI\get_preferred_image_models();
 
-		$this->assertCount( 7, $result, 'Should have 7 models after filter' );
-		$this->assertEquals( 'custom', $result[6][0], 'Seventh model provider should be custom' );
-		$this->assertEquals( 'custom-image-model', $result[6][1], 'Seventh model name should be custom-image-model' );
+		$this->assertCount( 5, $result, 'Should have 5 models after filter' );
+		$this->assertEquals( 'custom', $result[4][0], 'Fifth model provider should be custom' );
+		$this->assertEquals( 'custom-image-model', $result[4][1], 'Fifth model name should be custom-image-model' );
 
 		remove_all_filters( 'wpai_preferred_image_models' );
 	}
@@ -1291,12 +1279,12 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[0], 'First model should be an array' );
 		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
 		$this->assertEquals( 'anthropic', $result[0][0], 'First model provider should be anthropic' );
-		$this->assertEquals( 'claude-sonnet-5', $result[0][1], 'First model name should be claude-sonnet-5' );
+		$this->assertEquals( 'claude-sonnet-5-5', $result[0][1], 'First model name should be claude-sonnet-5-5' );
 
 		$this->assertIsArray( $result[1], 'Second model should be an array' );
 		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
 		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3.6-flash', $result[1][1], 'Second model name should be gemini-3.6-flash' );
+		$this->assertEquals( 'gemini-4-hydrogen', $result[1][1], 'Second model name should be gemini-4-hydrogen' );
 
 		$this->assertIsArray( $result[2], 'Third model should be an array' );
 		$this->assertCount( 2, $result[2], 'Third model should have 2 elements' );
@@ -1306,12 +1294,12 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
 		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[3][0], 'Fourth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.6-luna', $result[3][1], 'Fourth model name should be gpt-5.6-luna' );
+		$this->assertEquals( 'gpt-6-luna', $result[3][1], 'Fourth model name should be gpt-6-luna' );
 
 		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
 		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.4-mini', $result[4][1], 'Fifth model name should be gpt-5.4-mini' );
+		$this->assertEquals( 'gpt-5.6-luna', $result[4][1], 'Fifth model name should be gpt-5.6-luna' );
 	}
 
 	/**
