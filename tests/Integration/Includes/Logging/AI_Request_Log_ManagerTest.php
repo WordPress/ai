@@ -46,7 +46,6 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 		global $wpdb;
 		$table = $wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME;
 		$wpdb->query( "DELETE FROM {$table} WHERE 1=1" ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQL.NotPrepared
-
 	}
 
 	/**
@@ -63,11 +62,21 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that log persists an entry.
+	 * Tests that log persists an entry with its context and fires the write action.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_log_persists_entry(): void {
+	public function test_log_persists_entry_and_fires_action(): void {
+		$captured = array();
+
+		// Removed by callback rather than with remove_all_actions(), since
+		// wpai_request_logged is a public hook other code may listen on.
+		$listener = static function ( $log_id, $data ) use ( &$captured ) {
+			$captured[] = array( $log_id, $data );
+		};
+
+		add_action( 'wpai_request_logged', $listener, 10, 2 );
+
 		$log_id = $this->manager->log(
 			array(
 				'type'          => 'ai_client',
@@ -79,12 +88,21 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 				'tokens_output' => 50,
 				'status'        => 'success',
 				'user_id'       => get_current_user_id(),
-				'context'       => array( 'ability' => 'ai/example' ),
+				'context'       => array(
+					'ability' => 'ai/example',
+					'source'  => array(
+						'type' => 'plugin',
+						'slug' => 'ai',
+						'name' => 'AI',
+						'file' => 'ai/includes/Abilities/Title_Generation/Title_Generation.php',
+					),
+				),
 			)
 		);
 
-		$this->assertNotFalse( $log_id );
-		$this->assertIsString( $log_id );
+		remove_action( 'wpai_request_logged', $listener, 10 );
+
+		$this->assertIsString( $log_id, 'log() should return the log ID.' );
 
 		global $wpdb;
 		$table = $wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME;
@@ -97,40 +115,19 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 			ARRAY_A
 		);
 
-		$this->assertIsArray( $row );
-		$this->assertSame( 'completion', $row['operation'] );
-		$this->assertSame( 'success', $row['status'] );
-		$this->assertSame( 250, (int) $row['tokens_total'] );
-	}
+		$this->assertIsArray( $row, 'The row should be stored.' );
+		$this->assertSame( 'completion', $row['operation'], 'The operation should be stored.' );
+		$this->assertSame( 'success', $row['status'], 'The status should be stored.' );
+		$this->assertSame( 250, (int) $row['tokens_total'], 'The token total should be stored.' );
 
-	/**
-	 * Tests that context source metadata is persisted and retrievable.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_log_persists_context_source_metadata(): void {
-		$log_id = $this->manager->log(
-			array(
-				'type'      => 'ai_client',
-				'operation' => 'openai:responses',
-				'status'    => 'success',
-				'context'   => array(
-					'source' => array(
-						'type' => 'plugin',
-						'slug' => 'ai',
-						'name' => 'AI',
-						'file' => 'ai/includes/Abilities/Title_Generation/Title_Generation.php',
-					),
-				),
-			)
-		);
+		$log = $this->manager->get_log( $log_id );
 
-		$log = $this->manager->get_log( (string) $log_id );
+		$this->assertSame( 'plugin', $log['context']['source']['type'], 'The context source type should be retrievable.' );
+		$this->assertSame( 'ai', $log['context']['source']['slug'], 'The context source slug should be retrievable.' );
 
-		$this->assertIsArray( $log );
-		$this->assertIsArray( $log['context'] );
-		$this->assertSame( 'plugin', $log['context']['source']['type'] );
-		$this->assertSame( 'ai', $log['context']['source']['slug'] );
+		$this->assertCount( 1, $captured, 'The write action should fire once.' );
+		$this->assertSame( $log_id, $captured[0][0], 'The write action should receive the log ID.' );
+		$this->assertSame( 'ai_client', $captured[0][1]['type'], 'The write action should receive the stored row.' );
 	}
 
 	/**
@@ -166,11 +163,27 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that search matches on request_preview content.
+	 * Tests that search matches request_preview content and falls back to LIKE for short terms.
 	 *
 	 * @since 1.0.0
 	 */
 	public function test_get_logs_search_matches_request_preview(): void {
+		$short_id = $this->manager->log(
+			array(
+				'type'      => 'ai_client',
+				'operation' => 'openai:responses',
+				'status'    => 'success',
+				'context'   => array(
+					'input_preview' => 'AI prompt about colors',
+				),
+			)
+		);
+
+		$result = $this->manager->get_logs( array( 'search' => 'AI' ) );
+
+		$this->assertSame( 1, $result['total'], 'Short terms should fall back to LIKE.' );
+		$this->assertSame( $short_id, $result['items'][0]['id'], 'Short-term search should return the matching log.' );
+
 		$matching_id = $this->manager->log(
 			array(
 				'type'      => 'ai_client',
@@ -194,87 +207,18 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$result = $this->manager->get_logs(
-			array(
-				'search' => 'llama',
-			)
-		);
+		$result = $this->manager->get_logs( array( 'search' => 'llama' ) );
 
-		$this->assertSame( 1, $result['total'] );
-		$this->assertSame( $matching_id, $result['items'][0]['id'] );
+		$this->assertSame( 1, $result['total'], 'Search should match the request preview.' );
+		$this->assertSame( $matching_id, $result['items'][0]['id'], 'Search should return the matching log.' );
 	}
 
 	/**
-	 * Tests that search falls back to LIKE for short terms.
+	 * Tests that retention defaults to forever, is filterable, and that cleanup_old_logs respects the default.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_get_logs_search_falls_back_for_short_terms(): void {
-		$matching_id = $this->manager->log(
-			array(
-				'type'      => 'ai_client',
-				'operation' => 'openai:responses',
-				'status'    => 'success',
-				'context'   => array(
-					'input_preview' => 'AI prompt about colors',
-				),
-			)
-		);
-
-		$result = $this->manager->get_logs(
-			array(
-				'search' => 'AI',
-			)
-		);
-
-		$this->assertSame( 1, $result['total'] );
-		$this->assertSame( $matching_id, $result['items'][0]['id'] );
-	}
-
-	/**
-	 * Tests that start/end timer returns a non-negative millisecond duration.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_timer_returns_non_negative_duration(): void {
-		$timer    = $this->manager->start_timer();
-		$duration = $this->manager->end_timer( $timer );
-
-		$this->assertIsInt( $duration );
-		$this->assertGreaterThanOrEqual( 0, $duration );
-	}
-
-	/**
-	 * Tests that get_retention_days returns 0 (forever) by default.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_retention_days_defaults_to_forever(): void {
-		$this->assertSame( 0, $this->manager->get_retention_days() );
-	}
-
-	/**
-	 * Tests that get_retention_days can be overridden via the wpai_request_log_retention_days filter.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_retention_days_is_filterable(): void {
-		add_filter(
-			'wpai_request_log_retention_days',
-			static function () {
-				return 14;
-			}
-		);
-
-		$this->assertSame( 14, $this->manager->get_retention_days() );
-	}
-
-	/**
-	 * Tests that cleanup_old_logs delegates to repository.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_cleanup_old_logs_returns_count(): void {
+	public function test_retention_days_and_cleanup_old_logs(): void {
 		$this->manager->log(
 			array(
 				'type'      => 'ai_client',
@@ -283,9 +227,17 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 			)
 		);
 
-		// Default retention is 0 (forever), so nothing should be deleted.
-		$deleted = $this->manager->cleanup_old_logs();
-		$this->assertSame( 0, $deleted );
+		$this->assertSame( 0, $this->manager->get_retention_days(), 'Retention should default to 0 (forever).' );
+		$this->assertSame( 0, $this->manager->cleanup_old_logs(), 'Nothing should be deleted with the default retention.' );
+
+		add_filter(
+			'wpai_request_log_retention_days',
+			static function () {
+				return 14;
+			}
+		);
+
+		$this->assertSame( 14, $this->manager->get_retention_days(), 'Retention should be filterable.' );
 	}
 
 	/**
@@ -298,12 +250,12 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	 */
 	public function test_purge_all_logs_returns_deleted_count(): void {
 			$this->manager->log(
-			array(
-				'type'      => 'ai_client',
-				'operation' => 'openai:completions',
-				'status'    => 'success',
-			)
-		);
+				array(
+					'type'      => 'ai_client',
+					'operation' => 'openai:completions',
+					'status'    => 'success',
+				)
+			);
 
 		$deleted = $this->manager->purge_all_logs();
 
@@ -334,11 +286,19 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that delete_logs_older_than only deletes entries older than the threshold.
+	 * Tests that delete_logs_older_than only deletes older entries, ignores the retention
+	 * filter, and invalidates caches when entries are deleted.
 	 *
 	 * @since 1.5.0
 	 */
 	public function test_delete_logs_older_than_deletes_only_older_entries(): void {
+		add_filter(
+			'wpai_request_log_retention_days',
+			static function () {
+				return 7;
+			}
+		);
+
 		$this->insert_log_days_ago( 400 );
 		$this->insert_log_days_ago( 100 );
 		$this->insert_log_days_ago( 60 );
@@ -351,75 +311,31 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 1, $this->manager->delete_logs_older_than( 365 ) );
-		$this->assertSame( 4, $this->manager->get_logs()['total'] );
+		set_transient( 'wpai_request_logs_summary_all', array( 'total_requests' => 99 ), 300 );
+		set_transient( 'wpai_request_logs_filter_options', array( 'providers' => array( 'stale' ) ), 300 );
 
-		$this->assertSame( 2, $this->manager->delete_logs_older_than( 30 ) );
-		$this->assertSame( 2, $this->manager->get_logs()['total'] );
+		$this->assertSame( 1, $this->manager->delete_logs_older_than( 365 ), 'Only entries older than 365 days should be deleted.' );
+		$this->assertFalse( get_transient( 'wpai_request_logs_summary_all' ), 'Deleting should invalidate the summary cache.' );
+		$this->assertFalse( get_transient( 'wpai_request_logs_filter_options' ), 'Deleting should invalidate the filter options cache.' );
+		$this->assertSame( 4, $this->manager->get_logs()['total'], 'Newer entries should remain.' );
+
+		$this->assertSame( 2, $this->manager->delete_logs_older_than( 30 ), 'Only entries older than 30 days should be deleted, ignoring the retention filter.' );
+		$this->assertSame( 2, $this->manager->get_logs()['total'], 'Entries within 30 days should remain.' );
 	}
 
 	/**
-	 * Tests that delete_logs_older_than returns 0 when no entries are old enough.
+	 * Tests that delete_logs_older_than returns 0 and keeps caches when no entries are old enough.
 	 *
 	 * @since 1.5.0
 	 */
 	public function test_delete_logs_older_than_returns_zero_when_nothing_is_old_enough(): void {
 		$this->insert_log_days_ago( 10 );
 
-		$this->assertSame( 0, $this->manager->delete_logs_older_than( 30 ) );
-		$this->assertSame( 1, $this->manager->get_logs()['total'] );
-	}
-
-	/**
-	 * Tests that delete_logs_older_than ignores the retention filter.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_delete_logs_older_than_ignores_retention_filter(): void {
-		add_filter(
-			'wpai_request_log_retention_days',
-			static function () {
-				return 7;
-			}
-		);
-
-		$this->insert_log_days_ago( 60 );
-		$this->insert_log_days_ago( 20 );
-
-		$this->assertSame( 1, $this->manager->delete_logs_older_than( 30 ) );
-		$this->assertSame( 1, $this->manager->get_logs()['total'] );
-	}
-
-	/**
-	 * Tests that delete_logs_older_than invalidates caches when entries are deleted.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_delete_logs_older_than_invalidates_caches(): void {
-		$this->insert_log_days_ago( 60 );
-
-		set_transient( 'wpai_request_logs_summary_all', array( 'total_requests' => 99 ), 300 );
-		set_transient( 'wpai_request_logs_filter_options', array( 'providers' => array( 'stale' ) ), 300 );
-
-		$this->assertSame( 1, $this->manager->delete_logs_older_than( 30 ) );
-
-		$this->assertFalse( get_transient( 'wpai_request_logs_summary_all' ) );
-		$this->assertFalse( get_transient( 'wpai_request_logs_filter_options' ) );
-	}
-
-	/**
-	 * Tests that delete_logs_older_than leaves caches alone when nothing is deleted.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_delete_logs_older_than_keeps_caches_when_nothing_deleted(): void {
-		$this->insert_log_days_ago( 10 );
-
 		set_transient( 'wpai_request_logs_summary_all', array( 'total_requests' => 99 ), 300 );
 
-		$this->assertSame( 0, $this->manager->delete_logs_older_than( 30 ) );
-
-		$this->assertSame( array( 'total_requests' => 99 ), get_transient( 'wpai_request_logs_summary_all' ) );
+		$this->assertSame( 0, $this->manager->delete_logs_older_than( 30 ), 'Nothing should be deleted.' );
+		$this->assertSame( 1, $this->manager->get_logs()['total'], 'The entry should remain.' );
+		$this->assertSame( array( 'total_requests' => 99 ), get_transient( 'wpai_request_logs_summary_all' ), 'Caches should be kept when nothing is deleted.' );
 	}
 
 	/**
@@ -458,45 +374,36 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that get_summary delegates to repository.
+	 * Tests the delegating accessors, summary and filter option structures, and the timer.
 	 *
 	 * @since 1.0.0
 	 */
-	public function test_get_summary_returns_expected_structure(): void {
+	public function test_delegates_return_expected_structures(): void {
+		$this->assertInstanceOf( AI_Request_Log_Schema::class, $this->manager->get_schema(), 'get_schema() should return the schema.' );
+		$this->assertInstanceOf( AI_Request_Log_Repository::class, $this->manager->get_repository(), 'get_repository() should return the repository.' );
+
 		$summary = $this->manager->get_summary( 'all' );
 
-		$this->assertArrayHasKey( 'total_requests', $summary );
-		$this->assertArrayHasKey( 'total_tokens', $summary );
-		$this->assertArrayHasKey( 'avg_duration_ms', $summary );
-		$this->assertArrayHasKey( 'success_rate', $summary );
-	}
+		$this->assertArrayHasKey( 'total_requests', $summary, 'Summary should include total_requests.' );
+		$this->assertArrayHasKey( 'total_tokens', $summary, 'Summary should include total_tokens.' );
+		$this->assertArrayHasKey( 'avg_duration_ms', $summary, 'Summary should include avg_duration_ms.' );
+		$this->assertArrayHasKey( 'success_rate', $summary, 'Summary should include success_rate.' );
 
-	/**
-	 * Tests that get_filter_options returns expected structure.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_get_filter_options_returns_expected_structure(): void {
 		$options = $this->manager->get_filter_options();
 
-		$this->assertArrayHasKey( 'types', $options );
-		$this->assertArrayHasKey( 'providers', $options );
-		$this->assertArrayHasKey( 'statuses', $options );
-		$this->assertArrayHasKey( 'operations', $options );
+		$this->assertArrayHasKey( 'types', $options, 'Filter options should include types.' );
+		$this->assertArrayHasKey( 'providers', $options, 'Filter options should include providers.' );
+		$this->assertArrayHasKey( 'statuses', $options, 'Filter options should include statuses.' );
+		$this->assertArrayHasKey( 'operations', $options, 'Filter options should include operations.' );
+
+		$duration = $this->manager->end_timer( $this->manager->start_timer() );
+
+		$this->assertIsInt( $duration, 'The timer should return an integer duration.' );
+		$this->assertGreaterThanOrEqual( 0, $duration, 'The timer should return a non-negative duration.' );
 	}
 
 	/**
-	 * Tests that accessor methods return the correct instances.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_accessors_return_correct_instances(): void {
-		$this->assertInstanceOf( AI_Request_Log_Schema::class, $this->manager->get_schema() );
-		$this->assertInstanceOf( AI_Request_Log_Repository::class, $this->manager->get_repository() );
-	}
-
-	/**
-	 * Tests that every supported type can be recorded.
+	 * Tests that every supported type can be recorded and matches the values the REST API advertises.
 	 *
 	 * @since 1.3.0
 	 */
@@ -512,72 +419,70 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 
 			$this->assertIsString( $log_id, "Type \"{$type}\" should be accepted." );
 		}
+
+		$controller = new AI_Request_Log_Controller( $this->manager );
+		$params     = $controller->get_collection_params();
+
+		$this->assertSame(
+			array_merge( array( '' ), AI_Request_Log_Manager::get_types() ),
+			$params['type']['enum'],
+			'The supported types should match the REST collection enum.'
+		);
 	}
 
 	/**
-	 * Tests that an unsupported type is rejected rather than written.
+	 * Tests that an invalid entry is rejected rather than written, and that the action does not fire.
 	 *
 	 * A row carrying a type outside the supported set can never be filtered
 	 * through the REST API, so it is refused at the point of writing.
 	 *
 	 * @since 1.3.0
+	 *
+	 * @dataProvider data_invalid_log_entries
+	 *
+	 * @param array<string, mixed> $data Invalid log data.
 	 */
-	public function test_log_rejects_unsupported_type(): void {
+	public function test_log_rejects_invalid_entry( array $data ): void {
 		$this->setExpectedIncorrectUsage( 'WordPress\AI\Logging\AI_Request_Log_Manager::log' );
 
-		$log_id = $this->manager->log(
-			array(
-				'type'      => 'not-a-real-type',
-				'operation' => 'example',
-				'status'    => 'success',
-			)
-		);
+		$fired = false;
 
-		$this->assertFalse( $log_id );
+		$listener = static function () use ( &$fired ) {
+			$fired = true;
+		};
+
+		add_action( 'wpai_request_logged', $listener );
+
+		$log_id = $this->manager->log( $data );
+
+		remove_action( 'wpai_request_logged', $listener );
+
+		$this->assertFalse( $log_id, 'The entry should be rejected.' );
+		$this->assertFalse( $fired, 'The write action should not fire for a rejected entry.' );
 	}
 
 	/**
-	 * Tests that a missing type is rejected.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_log_rejects_missing_type(): void {
-		$this->setExpectedIncorrectUsage( 'WordPress\AI\Logging\AI_Request_Log_Manager::log' );
-
-		$this->assertFalse(
-			$this->manager->log(
-				array(
-					'operation' => 'example',
-					'status'    => 'success',
-				)
-			)
-		);
-	}
-
-	/**
-	 * Tests that a missing required field is rejected.
-	 *
-	 * @since 1.3.0
-	 *
-	 * @dataProvider data_incomplete_log_entries
-	 *
-	 * @param array<string, mixed> $data Log data missing a required field.
-	 */
-	public function test_log_rejects_missing_required_field( array $data ): void {
-		$this->setExpectedIncorrectUsage( 'WordPress\AI\Logging\AI_Request_Log_Manager::log' );
-
-		$this->assertFalse( $this->manager->log( $data ) );
-	}
-
-	/**
-	 * Data provider for log entries missing a required field.
+	 * Data provider for invalid log entries.
 	 *
 	 * @since 1.3.0
 	 *
 	 * @return array<string, array{array<string, mixed>}> Test data.
 	 */
-	public function data_incomplete_log_entries(): array {
+	public function data_invalid_log_entries(): array {
 		return array(
+			'unsupported type'  => array(
+				array(
+					'type'      => 'not-a-real-type',
+					'operation' => 'example',
+					'status'    => 'success',
+				),
+			),
+			'missing type'      => array(
+				array(
+					'operation' => 'example',
+					'status'    => 'success',
+				),
+			),
 			'missing operation' => array(
 				array(
 					'type'   => 'mcp_tool',
@@ -604,81 +509,6 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 					'status'    => '',
 				),
 			),
-		);
-	}
-
-	/**
-	 * Tests that the write action fires with the log identifier and stored row.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_log_fires_action_on_write(): void {
-		$captured = array();
-
-		// Removed by callback rather than with remove_all_actions(), since
-		// wpai_request_logged is a public hook other code may listen on.
-		$listener = static function ( $log_id, $data ) use ( &$captured ) {
-			$captured[] = array( $log_id, $data );
-		};
-
-		add_action( 'wpai_request_logged', $listener, 10, 2 );
-
-		$log_id = $this->manager->log(
-			array(
-				'type'      => 'mcp_tool',
-				'operation' => 'example',
-				'status'    => 'success',
-			)
-		);
-
-		remove_action( 'wpai_request_logged', $listener, 10 );
-
-		$this->assertCount( 1, $captured );
-		$this->assertSame( $log_id, $captured[0][0] );
-		$this->assertSame( 'mcp_tool', $captured[0][1]['type'] );
-	}
-
-	/**
-	 * Tests that the action does not fire when the entry is rejected.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_log_does_not_fire_action_when_rejected(): void {
-		$this->setExpectedIncorrectUsage( 'WordPress\AI\Logging\AI_Request_Log_Manager::log' );
-
-		$fired = false;
-
-		$listener = static function () use ( &$fired ) {
-			$fired = true;
-		};
-
-		add_action( 'wpai_request_logged', $listener );
-
-		$this->manager->log(
-			array(
-				'type'      => 'nope',
-				'operation' => 'example',
-				'status'    => 'success',
-			)
-		);
-
-		remove_action( 'wpai_request_logged', $listener );
-
-		$this->assertFalse( $fired );
-	}
-
-	/**
-	 * Tests that the supported types cover the values the REST API advertises.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_get_types_matches_rest_collection_enum(): void {
-		$controller = new AI_Request_Log_Controller( $this->manager );
-		$params     = $controller->get_collection_params();
-
-		$this->assertSame(
-			array_merge( array( '' ), AI_Request_Log_Manager::get_types() ),
-			$params['type']['enum']
 		);
 	}
 }
