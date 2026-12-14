@@ -221,6 +221,20 @@ class Usage_Limit_MonitorTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Deleting logs clears the cached usage, so the next check recounts.
+	 */
+	public function test_month_usage_recounts_after_logs_are_deleted(): void {
+		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+
+		$this->log_tokens( 1200 );
+		$this->assertSame( 1200, $monitor->get_month_usage() );
+
+		$this->manager->delete_logs_older_than( 0 );
+
+		$this->assertSame( 0, $monitor->get_month_usage(), 'Deleting logs should not leave a stale total, such as one that keeps blocking requests.' );
+	}
+
+	/**
 	 * A cache from a previous month is ignored.
 	 */
 	public function test_month_usage_ignores_cache_from_other_month(): void {

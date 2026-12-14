@@ -160,7 +160,7 @@ Filters whether to block AI requests once this month's usage exceeds the monthly
 add_filter( 'wpai_usage_limit_block_requests', '__return_true' );
 ```
 
-Blocking is a soft cap: usage is cached for up to five minutes and the request that crosses the limit still completes, so usage can end slightly above the limit. Only logged requests count toward the limit.
+Blocking is a soft cap: usage is cached for up to five minutes and the request that crosses the limit still completes, so usage can end slightly above the limit. Only logged requests count toward the limit, and usage is counted from the logs themselves: deleting logs from this month, or a `wpai_request_log_retention_days` value under a month, lowers the counted usage and can lift a block.
 
 ### `wpai_usage_limit_email_recipients`
 Filters who receives usage limit emails. Defaults to the site admin email. Receives the usage status as the second argument.

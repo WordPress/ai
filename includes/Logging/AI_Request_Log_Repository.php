@@ -574,10 +574,12 @@ class AI_Request_Log_Repository {
 	 * Invalidates all caches.
 	 *
 	 * @since 1.0.0
+	 * @since x.x.x Also clears the cached monthly token usage, so deleting logs updates the usage limit.
 	 */
 	public function invalidate_caches(): void {
 		$this->invalidate_filter_cache();
 		$this->invalidate_summary_cache();
+		delete_transient( Usage_Limit_Monitor::USAGE_TRANSIENT );
 	}
 
 	/**
