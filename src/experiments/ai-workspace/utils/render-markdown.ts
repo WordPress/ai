@@ -1,8 +1,8 @@
 /**
- * A restricted-subset markdown renderer for assistant output; a security boundary that never produces HTML strings.
+ * A restricted-subset markdown renderer for assistant output.
  *
- * Raw HTML stays text. Images are never fetched (zero-click exfiltration).
- * Off-host or non-http(s) links are inert, so a link cannot carry retrieved content off-site.
+ * Raw HTML stays text. Images are never fetched. Off-host or non-http(s)
+ * links are inert, so a link cannot carry retrieved content off-site.
  */
 
 /**
@@ -327,10 +327,16 @@ function parseInline( text: string, options: InlineOptions ): InlineNode[] {
 			}
 		}
 
-		if (
-			'*' === char ||
-			( '_' === char && ! isWordCharacter( text[ index - 1 ] ) )
-		) {
+		// An underscore run inside a word stays text, as in CommonMark.
+		if ( '_' === char && isWordCharacter( text[ index - 1 ] ) ) {
+			while ( '_' === text.charAt( index ) ) {
+				buffer += '_';
+				index++;
+			}
+			continue;
+		}
+
+		if ( '*' === char || '_' === char ) {
 			const emphasized = matchEmphasis( text, index, char, options );
 
 			if ( emphasized ) {
@@ -396,7 +402,11 @@ function matchEmphasis(
 ): { node: InlineNode; end: number } | null {
 	const strong = delimiter + delimiter;
 
-	if ( text.startsWith( strong, start ) ) {
+	// As in CommonMark, a delimiter followed by whitespace opens nothing.
+	if (
+		text.startsWith( strong, start ) &&
+		! /\s/.test( text.charAt( start + 2 ) )
+	) {
 		const close = findClosingDelimiter( text, strong, start + 2 );
 
 		if ( close > start + 2 ) {
@@ -415,7 +425,7 @@ function matchEmphasis(
 
 	const close = findClosingDelimiter( text, delimiter, start + 1 );
 
-	if ( close > start + 1 ) {
+	if ( close > start + 1 && ! /\s/.test( text.charAt( start + 1 ) ) ) {
 		return {
 			node: {
 				type: 'emphasis',
@@ -442,8 +452,9 @@ function isWordCharacter( char: string | undefined ): boolean {
 }
 
 /**
- * Finds the delimiter that closes an emphasis. As in CommonMark, an underscore
- * inside a word (as in `wp_insert_post`) neither opens nor closes one.
+ * Finds the delimiter that closes an emphasis. As in CommonMark, a delimiter
+ * after whitespace does not close one, and an underscore inside a word
+ * neither opens nor closes one.
  *
  * @param text      The inline source.
  * @param delimiter The delimiter: `*`, `_`, `**` or `__`.
@@ -459,8 +470,9 @@ function findClosingDelimiter(
 
 	while (
 		close !== -1 &&
-		'_' === delimiter[ 0 ] &&
-		isWordCharacter( text[ close + delimiter.length ] )
+		( /\s/.test( text.charAt( close - 1 ) ) ||
+			( '_' === delimiter[ 0 ] &&
+				isWordCharacter( text[ close + delimiter.length ] ) ) )
 	) {
 		close = text.indexOf( delimiter, close + 1 );
 	}
@@ -569,7 +581,7 @@ function normalizeDestination( destination: string ): string {
 }
 
 /**
- * Decides whether a destination may be live: only http(s) on the allowed host, since an off-site link can exfiltrate data.
+ * Decides whether a destination may be live: only http(s) on the allowed host.
  *
  * @param destination The destination.
  * @param allowedHost The host whose links may be live.

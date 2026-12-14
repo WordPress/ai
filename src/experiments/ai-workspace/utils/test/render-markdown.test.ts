@@ -371,6 +371,13 @@ describe( 'AI Workspace markdown renderer', () => {
 			)
 		).toEqual( [ { type: 'text', value: 'Call wp_insert_post() now' } ] );
 		expect(
+			inlineNodes(
+				renderMarkdown( 'block__element and block__other', OPTIONS )
+			)
+		).toEqual( [
+			{ type: 'text', value: 'block__element and block__other' },
+		] );
+		expect(
 			renderMarkdown( '_snake_case_ and __a_b__', OPTIONS )[ 0 ]
 		).toHaveProperty( 'children', [
 			{
@@ -381,6 +388,31 @@ describe( 'AI Workspace markdown renderer', () => {
 			{
 				type: 'strong',
 				children: [ { type: 'text', value: 'a_b' } ],
+			},
+		] );
+	} );
+
+	test( 'keeps an asterisk next to whitespace as text', () => {
+		expect(
+			inlineNodes(
+				renderMarkdown(
+					'[*.php and *.js files](https://evil.test/)',
+					OPTIONS
+				)
+			)[ 0 ]
+		).toEqual( {
+			type: 'link',
+			label: '*.php and *.js files',
+			destination: 'https://evil.test/',
+			inert: true,
+		} );
+		expect(
+			renderMarkdown( '2 * 3 * 4 and *a b*', OPTIONS )[ 0 ]
+		).toHaveProperty( 'children', [
+			{ type: 'text', value: '2 * 3 * 4 and ' },
+			{
+				type: 'emphasis',
+				children: [ { type: 'text', value: 'a b' } ],
 			},
 		] );
 	} );
