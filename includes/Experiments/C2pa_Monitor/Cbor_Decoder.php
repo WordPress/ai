@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Indefinite-length items are unused by C2PA and rejected.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Cbor_Decoder {
 	/**
@@ -69,7 +69,7 @@ class Cbor_Decoder {
 	/**
 	 * Decodes the first CBOR data item in $bytes[$offset, $offset + $length).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string   $bytes  Buffer holding the CBOR item.
 	 * @param int      $offset Offset of the item.
@@ -97,7 +97,7 @@ class Cbor_Decoder {
 	/**
 	 * Reads one data item at the cursor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $depth Current nesting depth.
 	 * @return mixed
@@ -168,7 +168,7 @@ class Cbor_Decoder {
 	/**
 	 * Reads a major type 7 simple value or float.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $info Additional information bits of the initial byte.
 	 * @return bool|float|null
@@ -207,7 +207,7 @@ class Cbor_Decoder {
 	/**
 	 * Reads the argument that follows an initial byte.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $info Additional information bits of the initial byte.
 	 * @return int|float
@@ -241,7 +241,7 @@ class Cbor_Decoder {
 	/**
 	 * Reads a length or count, rejecting values larger than the remaining bytes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $info          Additional information bits of the initial byte.
 	 * @param int $min_item_size Minimum bytes each counted unit occupies.
@@ -262,7 +262,7 @@ class Cbor_Decoder {
 	/**
 	 * Consumes $length bytes at the cursor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $length Bytes to consume.
 	 * @return string
@@ -286,7 +286,7 @@ class Cbor_Decoder {
 	 * On 32-bit PHP, unpack( 'N' ) returns values of 2^31 and above as negative
 	 * integers; those are returned as floats instead, so lengths never go negative.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int|float
 	 *
@@ -301,7 +301,7 @@ class Cbor_Decoder {
 	/**
 	 * Consumes $length bytes at the cursor and unpacks them with $format.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $format unpack() format code for a single value.
 	 * @param int    $length Bytes to consume.
@@ -321,7 +321,7 @@ class Cbor_Decoder {
 	/**
 	 * Converts an IEEE 754 half-precision value to a float.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $half 16-bit encoded value.
 	 * @return float

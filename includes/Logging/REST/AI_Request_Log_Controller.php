@@ -270,7 +270,7 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 			'status'           => array(
 				'description' => __( 'Filter by status.', 'ai' ),
 				'type'        => 'string',
-				'enum'        => array( '', 'success', 'error', 'timeout', 'failed' ),
+				'enum'        => array( '', 'success', 'error', 'timeout', 'denied', 'failed' ),
 				'default'     => '',
 			),
 			'source'           => array(

@@ -45,7 +45,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Content Authenticity Initiative Verify tool URL.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -293,7 +293,7 @@ class C2pa_Monitor extends Abstract_Feature {
 	/**
 	 * Returns the CAI Verify tool URL for an attachment.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $post_id The attachment post ID.
 	 * @return string The CAI Verify tool URL.
@@ -322,7 +322,7 @@ class C2pa_Monitor extends Abstract_Feature {
 		 * return a URL that loads without authentication and serves the original
 		 * uploaded bytes, or the tool will report that no credentials were found.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param string       $public_url   The publicly reachable attachment URL, or an empty string.
 		 * @param int          $post_id      The attachment post ID.

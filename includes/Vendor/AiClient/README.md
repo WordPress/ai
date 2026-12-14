@@ -111,4 +111,7 @@ it under both features' `classes`; because the whole overlay is pinned to a sing
 consistent snapshot, a class is never needed in two incompatible versions at once. Pin to the SDK
 version the target environments bundle to avoid drift with the environment's unchanged classes.
 
-These files are exempt from PHPCS/PHPStan (`phpcs.xml.dist` and `phpstan.neon.dist` exclude `includes/Vendor/`). The loader itself, `includes/SDK_Overlay.php`, is first-party code and is fully linted and analysed.
+These files are exempt from PHPCS/PHPStan (`phpcs.xml.dist` and `phpstan.neon.dist` exclude
+`includes/Vendor/`). They are also excluded from coverage reporting, for the same reason: upstream
+code carries paths this plugin never calls, so scoring it misreports how well *this* plugin is
+tested. The loader itself, `includes/SDK_Overlay.php`, is first-party code and is fully linted and analysed.

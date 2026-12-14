@@ -22,7 +22,7 @@ class Image_GenerationTest extends WP_UnitTestCase {
 	/**
 	 * The feature instance under test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Features\Image_Generation\Image_Generation
 	 */

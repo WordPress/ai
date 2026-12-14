@@ -14,6 +14,7 @@ namespace WordPress\AI\Settings;
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Features\Registry;
+use WordPress\AI\REST\Embeddings_Controller;
 use WordPress\AI\REST\Models_Controller;
 use WordPress\AI\REST\Settings_IO_Controller;
 
@@ -45,7 +46,7 @@ class Settings_Registration {
 	/**
 	 * The option group for per-feature access control settings.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -87,6 +88,9 @@ class Settings_Registration {
 
 		// Initialize the provider/model discovery REST endpoint.
 		( new Models_Controller() )->init();
+
+		// Initialize the embedding sync status/backfill REST endpoints.
+		( new Embeddings_Controller() )->init();
 
 		// Initialize the settings import/export REST endpoints.
 		( new Settings_IO_Controller() )->init();
@@ -216,7 +220,7 @@ class Settings_Registration {
 	/**
 	 * Registers the access control settings for one feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $feature_id The feature ID.
 	 */

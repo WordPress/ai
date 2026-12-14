@@ -1551,7 +1551,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	 * A disk read skips the web server's access rules, so a URL must not grant more
 	 * than passing the same attachment by ID would.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_image_url_reads_disk_only_for_editable_attachments(): void {
 		$png_path = __DIR__ . '/../../../data/sample.png';

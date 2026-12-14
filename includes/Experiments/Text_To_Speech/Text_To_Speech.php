@@ -72,7 +72,7 @@ class Text_To_Speech extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_assets' ), 5 );
@@ -177,7 +177,7 @@ class Text_To_Speech extends Abstract_Feature {
 	 * Keeps a post's audio out of the Media Library until anyone may read the post.
 	 *
 	 * @since 1.5.0
-	 * @since x.x.x Runs on `wp_after_insert_post` and follows the post status too.
+	 * @since 1.6.0 Runs on `wp_after_insert_post` and follows the post status too.
 	 *
 	 * @param int $post_id The post ID.
 	 */

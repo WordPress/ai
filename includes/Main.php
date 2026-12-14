@@ -23,9 +23,13 @@ use WordPress\AI\CLI\Embedding_Sync_Command;
 use WordPress\AI\CLI\Embeddings_Command;
 use WordPress\AI\Connectors\Featured_Connectors;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
+use WordPress\AI\Experiments\AI_Workspace\Conversation_Privacy;
+use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\Experiments;
 use WordPress\AI\Features\Loader;
 use WordPress\AI\Features\Registry;
+use WordPress\AI\Onboarding\Onboarding;
+use WordPress\AI\Privacy\Privacy;
 use WordPress\AI\Settings\Settings_Page;
 use WordPress\AI\Settings\Settings_Registration;
 
@@ -97,11 +101,20 @@ final class Main {
 		// Keep the detected SEO plugin cache fresh regardless of experiment state.
 		SEO_Integration::register_cache_invalidation();
 
+		// Keep AI Workspace chats private to their owner regardless of experiment state.
+		Conversation_Store::register_lifecycle_hooks();
+
+		// Export and erase AI Workspace chats with personal data regardless of experiment state.
+		Conversation_Privacy::register();
+
 		// List featured Connector plugins on the Connectors screen.
 		( new Featured_Connectors() )->init();
 
 		// Restrict features, and the abilities they register, to chosen roles and users.
 		( new Feature_Access() )->init();
+
+		// Register suggested privacy policy text and the personal data exporter and eraser.
+		( new Privacy() )->init();
 
 		// Add plugin action links to plugins screen.
 		add_filter( 'plugin_action_links_' . plugin_basename( WPAI_PLUGIN_FILE ), array( $this, 'plugin_action_links' ) );
@@ -137,6 +150,9 @@ final class Main {
 
 			// Initialize settings registration.
 			( new Settings_Registration( $registry ) )->init();
+
+			// Register the Get started guide's settings, page data and notices.
+			( new Onboarding( $registry ) )->init();
 
 			// Register the AI settings page, dashboard widgets, and Tools card.
 			if ( is_admin() ) {

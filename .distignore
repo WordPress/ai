@@ -12,6 +12,7 @@
 
 # Files
 .*
+AGENTS.example.md
 ai.zip
 CHANGELOG.md
 CODE_OF_CONDUCT.md
@@ -30,4 +31,12 @@ README.md
 ROADMAP.md
 SECURITY.md
 tsconfig.json
+vitest.config.ts
 webpack.config.js
+
+# Development files in the bundled wordpress/abilities package.
+# Remove once the package stops shipping them: https://github.com/WordPress/abilities/issues/56
+/vendor/wordpress/abilities/*.md
+/vendor/wordpress/abilities/bin
+/vendor/wordpress/abilities/tests
+/vendor/wordpress/abilities/tools

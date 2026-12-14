@@ -351,3 +351,74 @@ test.describe( 'Block Container Label Generation Experiment', () => {
 		await modal.getByRole( 'button', { name: 'Cancel' } ).click();
 	} );
 } );
+
+test.describe( 'Block Container Label Generation Experiment in Template Mode', () => {
+	test.beforeAll( async ( { requestUtils } ) => {
+		await requestUtils.activateTheme( 'twentytwentyfive' );
+	} );
+
+	test.beforeEach( async ( { requestUtils } ) => {
+		await seedCredentials( requestUtils );
+
+		// "Show template" persists the rendering mode in user preferences.
+		// Reset before each test so it starts in post-only mode regardless
+		// of state leaked from previous tests or test files in the shard.
+		await requestUtils.resetPreferences();
+	} );
+
+	test.afterAll( async ( { requestUtils } ) => {
+		await requestUtils.activateTheme( 'twentytwentyone' );
+		await requestUtils.resetPreferences();
+	} );
+
+	test( 'Generates block labels when "Show template" is enabled', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await enableExperiment(
+			admin,
+			page,
+			'Block Container Label Generation'
+		);
+
+		await admin.createNewPost( {
+			title: 'Show Template Block Label Generation Test',
+		} );
+		await insertGroupWithParagraph( editor, LONG_TEXT );
+
+		// Enable the template mode.
+		await page.getByRole( 'button', { name: 'View', exact: true } ).click();
+		await page
+			.getByRole( 'menuitemcheckbox', { name: 'Show template' } )
+			.click();
+		await page.keyboard.press( 'Escape' );
+
+		// Wait for the post blocks to render inside `core/post-content`.
+		const groupBlock = editor.canvas
+			.getByRole( 'document', { name: 'Block: Content' } )
+			.getByRole( 'document', { name: 'Block: Group', exact: true } );
+		await expect( groupBlock ).toBeVisible();
+
+		// Select the group so List View expands the template tree down to its row.
+		await editor.selectBlocks( groupBlock );
+		await openListView( page );
+
+		const generateButton = page.getByRole( 'button', {
+			name: 'Generate Block Labels',
+			exact: true,
+		} );
+
+		await expect( generateButton ).toBeVisible();
+		await expect( generateButton ).toBeEnabled();
+
+		await generateButton.click();
+
+		// Ensure the generated label appears for the nested group in List View.
+		const groupRow = page
+			.getByRole( 'treegrid', { name: 'Block navigation structure' } )
+			.getByRole( 'link', { name: SUGGESTION, exact: true } );
+
+		await expect( groupRow ).toBeVisible();
+	} );
+} );

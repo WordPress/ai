@@ -113,7 +113,7 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * versions that predate it (< 7.1), so authorization layers hooked to it
 	 * apply on every supported version. Remove once the minimum is 7.1.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The input data for permission checking.
 	 * @return bool|\WP_Error Whether the ability has the necessary permission.
@@ -366,6 +366,10 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * to the prompt builder. Falls back to the supplied model preference list when no override
 	 * is saved.
 	 *
+	 * If the saved model can't be loaded (e.g. its provider plugin was deactivated), the saved
+	 * provider is still enforced, so the request never moves to a different provider: it uses
+	 * another model of that provider, or fails with a WP_Error when the provider is gone.
+	 *
 	 * @since 0.9.0
 	 *
 	 * @param \WP_AI_Client_Prompt_Builder $prompt_builder The prompt builder.
@@ -379,20 +383,25 @@ abstract class Abstract_Ability extends WP_Ability {
 		$model    = $config['model'];
 
 		if ( $provider && $model ) {
-			$prompt_builder->using_model(
-				AiClient::defaultRegistry()->getProviderModel( $provider, $model )
-			);
-		} else {
-			if ( $provider ) {
-				$prompt_builder->using_provider( $provider );
+			try {
+				return $prompt_builder->using_model(
+					AiClient::defaultRegistry()->getProviderModel( $provider, $model )
+				);
+			} catch ( \Throwable $e ) {
+				// Saved model unavailable: fall through and keep the saved provider.
+				unset( $e );
 			}
-
-			if ( empty( $fallback_models ) ) {
-				$fallback_models = get_preferred_models_for_text_generation();
-			}
-
-			$prompt_builder->using_model_preference( ...$fallback_models );
 		}
+
+		if ( $provider ) {
+			$prompt_builder->using_provider( $provider );
+		}
+
+		if ( empty( $fallback_models ) ) {
+			$fallback_models = get_preferred_models_for_text_generation();
+		}
+
+		$prompt_builder->using_model_preference( ...$fallback_models );
 
 		return $prompt_builder;
 	}
@@ -405,6 +414,8 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * @param string $prompt       The prompt string.
 	 * @param mixed  ...$filter_args Additional arguments to pass to the filter.
 	 * @return string The filtered prompt string.
+	 *
+	 * @no-named-arguments
 	 */
 	protected function filter_prompt( string $prompt, ...$filter_args ): string {
 		/**
@@ -428,6 +439,8 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * @param array<int, array{string, string}> $fallback_models Optional fallback models for the developer override.
 	 * @param mixed                             ...$filter_args  Additional arguments to pass to the builder filter.
 	 * @return \WP_AI_Client_Prompt_Builder The prompt builder.
+	 *
+	 * @no-named-arguments
 	 */
 	protected function filter_prompt_builder( \WP_AI_Client_Prompt_Builder $prompt_builder, ?string $feature_class = null, array $fallback_models = array(), ...$filter_args ): \WP_AI_Client_Prompt_Builder {
 		if ( $feature_class ) {

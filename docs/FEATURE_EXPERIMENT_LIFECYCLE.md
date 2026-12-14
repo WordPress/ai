@@ -33,7 +33,7 @@ An Experiment may be promoted to a Feature when it demonstrates:
 - **Technical reliability** — Errors are handled gracefully and performance is acceptable.
 - **Maintainability** — Contributors are confident supporting it long-term.
 
-When promoting, update the stability type from `experimental` to `stable`, move the code from the `Experiments` directory to the `Features` directory, move the settings into the Features section of the AI settings UI, remove experimental labeling, review for backward compatibility or data migrations, and update documentation and release notes accordingly.
+When promoting, update the stability type from `experimental` to `stable`, move the code from the `Experiments` directory to the `Features` directory, move the settings into the Features section of the AI settings UI, remove experimental labeling, review for backward compatibility or data migrations, and update documentation and release notes accordingly.  Check the Get started guide as well: Wapuu suggests the first use case that holds a stable Feature, so a promotion can change which use case is suggested.
 
 Promotion is expected to be one-way.  Reclassifying a Feature back to an Experiment should be rare and avoided.
 
@@ -58,6 +58,7 @@ A good proposal usually includes:
 * Clear scope boundaries (what is in and out of scope)
 * Low-fidelity mockups, diagrams, or written flows where applicable
 * Known risks, unknowns, or open questions
+* Where it would sit in the [Get started guide](GETTING_STARTED.md#the-get-started-guide): inside an existing use case, as a new use case, or outside the guide
 
 At this stage, rough clarity is more important than completeness.  The goal is to decide whether the idea is worth experimenting on at all. [Here's an example of a particularly detailed proposal issue](https://github.com/WordPress/ai/issues/10).
 
@@ -81,6 +82,7 @@ Expectations for Experiments at this stage:
 * Failure modes are considered and handled safely
 * Minimal documentation is added to explain how the Experiment works (examples in `docs/experiments`), including an "At a Glance" section
 * `load_metadata()` declares `usage` describing when the Experiment runs, what it sends to the AI provider, and how many requests it makes, so site owners can see this in Settings > AI before enabling it
+* Its place in the Get started guide is settled and implemented: an existing use case, an unticked add-on if it runs on its own, a new use case, or deliberately left out (see [Decide Where It Sits in the Get Started Guide](DEVELOPER_GUIDE.md#step-5-decide-where-it-sits-in-the-get-started-guide))
 
 Experiments are expected to evolve.  Early implementations do not need to be production-ready, but they should be reviewable, testable, and understandable by others.
 

@@ -2,6 +2,8 @@
  * WordPress dependencies
  */
 import { Button, Modal, Notice } from '@wordpress/components';
+import { select } from '@wordpress/data';
+import { store as editorStore } from '@wordpress/editor';
 import { __ } from '@wordpress/i18n';
 import { image } from '@wordpress/icons';
 import { useEffect, useRef } from '@wordpress/element';
@@ -101,11 +103,20 @@ export function GenerateImageInlineModal( {
 		setProgress( __( 'Uploading image…', 'ai' ) );
 
 		try {
+			// Account for templates and template parts keeping their numeric ID in `wp_id`.
+			const currentPost = select( editorStore ).getCurrentPost() as {
+				id?: number | string;
+				wp_id?: number;
+			};
 			const uploaded: UploadedImage = await uploadImage(
 				activeEntry.generatedData,
 				{
 					onProgress: setProgress,
 					altTextEnabled: aiImageGenerationData?.altTextEnabled,
+					postId:
+						typeof currentPost?.id === 'number'
+							? currentPost.id
+							: currentPost?.wp_id,
 				}
 			);
 

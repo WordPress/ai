@@ -11,7 +11,7 @@
  * Plugin Name:       AI
  * Plugin URI:        https://github.com/WordPress/ai
  * Description:       Opt-in AI features and experiments for WordPress. Experiments may change or be removed in any release, so try them on a staging site first. Requires an AI Connector plugin.
- * Version:           1.5.0
+ * Version:           1.6.0
  * Requires at least: 7.0.3
  * Requires PHP:      7.4
  * Author:            WordPress.org Contributors
@@ -43,7 +43,7 @@ function constants(): void {
 	 * Plugin version.
 	 */
 	if ( ! defined( 'WPAI_VERSION' ) ) {
-		define( 'WPAI_VERSION', '1.5.0' );
+		define( 'WPAI_VERSION', '1.6.0' );
 	}
 
 	/**
@@ -67,12 +67,37 @@ function constants(): void {
 		define( 'WPAI_DEFAULT_ABILITY_CATEGORY', 'ai-experiments' );
 	}
 
+	/**
+	 * Whether the Composer-bundled `wordpress/abilities` package is available.
+	 *
+	 * Release archives ship the package inside `vendor/`, but a bare source
+	 * checkout does not until dependencies are installed. Consumers use this
+	 * instead of assuming the package's classes exist.
+	 */
+	if ( ! defined( 'WPAI_WORDPRESS_ABILITIES_AVAILABLE' ) ) {
+		define(
+			'WPAI_WORDPRESS_ABILITIES_AVAILABLE',
+			file_exists( WPAI_PLUGIN_DIR . 'vendor/wordpress/abilities/wordpress-abilities-loader.php' )
+		);
+	}
+
 	// Define other plugin constants here as needed.
 }
 constants();
 
 // Load the autoloader.
 require_once WPAI_PLUGIN_DIR . 'includes/autoload.php';
+
+// Register the Composer-bundled `wordpress/abilities` package for newest-copy
+// arbitration. Must precede any use of package classes; the loader only
+// records the copy and resolves the winner lazily, so other plugins bundling
+// (possibly older) copies arbitrate safely at the first class resolution.
+// Skipped when the package is absent so a bare source checkout still loads;
+// `WPAI_WORDPRESS_ABILITIES_AVAILABLE` reports the outcome.
+if ( WPAI_WORDPRESS_ABILITIES_AVAILABLE ) { // @phpstan-ignore if.alwaysTrue (The package is absent from a source checkout until dependencies are installed.)
+	require_once WPAI_PLUGIN_DIR . 'vendor/wordpress/abilities/wordpress-abilities-loader.php';
+	wordpress_abilities_register( '0.2.0', WPAI_PLUGIN_DIR . 'vendor/wordpress/abilities' );
+}
 
 // Register the vendored PHP AI Client SDK overlay before any AI operation runs.
 \WordPress\AI\SDK_Overlay::register();

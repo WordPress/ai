@@ -18,6 +18,7 @@ import type {
 } from '@wordpress/dataviews/wp';
 import { DataForm } from '@wordpress/dataviews/wp';
 import { useCallback, useMemo, useRef, useState } from '@wordpress/element';
+import type { ComponentType } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
 import {
 	check as checkIcon,
@@ -31,12 +32,19 @@ import { store as noticesStore } from '@wordpress/notices';
  * Internal dependencies
  */
 import AIIcon from './ai-icon';
-import { DeveloperSettings } from './components/DeveloperSettings';
+import { EmbeddingModelField } from './components/EmbeddingModelField';
+import { EmbeddingSyncPanel } from './components/EmbeddingSyncPanel';
+import {
+	DeveloperSettings,
+	useIsDeveloperLocked,
+} from './components/DeveloperSettings';
+import type { DeveloperLock } from './components/DeveloperSettings';
 import {
 	AccessControlSettings,
 	AccessRestrictedNotice,
 } from './components/AccessControlSettings';
 import { FeatureToggle } from './components/FeatureToggle';
+import { GetStarted } from './components/GetStarted';
 import {
 	FeatureToggleControl,
 	parseFeatureUsage,
@@ -61,6 +69,15 @@ import {
 import { RolesUsersProvider } from './hooks/use-roles-users';
 import type { Role } from './hooks/use-roles-users';
 import { useSettingsImportExport } from './hooks/use-settings-import-export';
+import {
+	COMPLETED_SETTING,
+	GUIDE_FEATURES_SETTING,
+	USE_CASES_SETTING,
+	parseOnboardingData,
+	releaseToolsSwitchedByHand,
+	toStringList,
+} from './onboarding';
+import type { OnboardingData } from './onboarding';
 import './style.scss';
 
 type AISettings = Record< string, boolean >;
@@ -78,6 +95,10 @@ interface SettingsFieldData {
 	default?: unknown;
 	elements?: Array< { value: string; label: string } >;
 	isValid?: Record< string, number >;
+	visibleWhen?: { field: string; equals: string };
+	disabledWhen?: { field: string; equals: string; note?: string };
+	edit?: 'embedding-model' | 'embedding-sync';
+	props?: Record< string, string >;
 }
 
 interface FeatureData {
@@ -90,6 +111,7 @@ interface FeatureData {
 	stability: string;
 	image: string;
 	capability: string;
+	developerLock: DeveloperLock | null;
 	usage: FeatureUsage | null;
 	docsUrl: string;
 	supportsAccessControl: boolean;
@@ -103,7 +125,10 @@ interface PageData {
 	features: FeatureData[];
 	roles: Role[];
 	defaultAccessRoles: string[];
+	onboarding: OnboardingData | null;
 }
+
+const ALL_SETTINGS_ID = 'ai-all-settings';
 
 // Feature toggles only; access control toggles also end in `_enabled`.
 const FEATURE_SETTING_PATTERN =
@@ -128,6 +153,21 @@ function isSettingsField( value: unknown ): value is SettingsFieldData {
 	// eslint-disable-next-line dot-notation
 	const id = value[ 'id' ];
 	return typeof id === 'string' && id !== '';
+}
+
+function parseDeveloperLock( value: unknown ): DeveloperLock | null {
+	if ( ! isRecord( value ) ) {
+		return null;
+	}
+
+	const lock = value as Partial< DeveloperLock >;
+	const field = toStringValue( lock.field );
+	const equals = toStringValue( lock.equals );
+	if ( ! field || ! equals ) {
+		return null;
+	}
+
+	return { field, equals, note: toStringValue( lock.note ) };
 }
 
 function parseFeatureGroup( value: unknown ): FeatureGroupData | null {
@@ -177,6 +217,7 @@ function parseFeature( value: unknown ): FeatureData | null {
 		stability: toStringValue( feature.stability ) || 'experimental',
 		image: toStringValue( feature.image ),
 		capability: toStringValue( feature.capability ) || 'text_generation',
+		developerLock: parseDeveloperLock( feature.developerLock ),
 		usage: parseFeatureUsage( feature.usage ),
 		docsUrl: toStringValue( feature.docsUrl ),
 		supportsAccessControl: feature.supportsAccessControl === true,
@@ -238,6 +279,7 @@ function getPageData(): PageData {
 		features: [],
 		roles: [],
 		defaultAccessRoles: [],
+		onboarding: null,
 	};
 
 	try {
@@ -278,6 +320,7 @@ function getPageData(): PageData {
 						( id ): id is string => typeof id === 'string'
 					)
 				: [],
+			onboarding: parseOnboardingData( pageData.onboarding ),
 		};
 	} catch {
 		return fallback;
@@ -447,9 +490,66 @@ function SectionActions( {
 	);
 }
 
+type FeatureSettings = Record< string, unknown >;
+
+/**
+ * Field `edit` names whose component only displays state. Their field IDs
+ * have no registered option, so they are never saved or tracked as dirty.
+ */
+const DISPLAY_ONLY_EDITS = new Set< string >( [ 'embedding-sync' ] );
+
+/**
+ * Closed map of custom field controls a PHP settings field can request via
+ * `edit`. Each entry builds the DataForm `Edit` component for one field.
+ * Unknown names are ignored. This is deliberately not a public extension API.
+ */
+const FIELD_EDIT_COMPONENTS: Record<
+	NonNullable< SettingsFieldData[ 'edit' ] >,
+	(
+		field: SettingsFieldData,
+		siblings: SettingsFieldData[]
+	) => ComponentType< DataFormControlProps< FeatureSettings > >
+> = {
+	'embedding-model': () => EmbeddingModelField,
+	'embedding-sync': ( field, siblings ) => {
+		// eslint-disable-next-line dot-notation
+		const consumer = field.props?.[ 'consumer' ] ?? '';
+		// eslint-disable-next-line dot-notation
+		const enabledField = field.props?.[ 'enabledField' ] ?? '';
+		const methodField = field.visibleWhen?.field ?? '';
+		const modelField =
+			siblings.find( ( sibling ) => sibling.edit === 'embedding-model' )
+				?.id ?? '';
+
+		return function EmbeddingSyncControl(
+			props: DataFormControlProps< FeatureSettings >
+		) {
+			return (
+				<EmbeddingSyncPanel
+					{ ...props }
+					consumer={ consumer }
+					enabledField={ enabledField }
+					methodField={ methodField }
+					modelField={ modelField }
+				/>
+			);
+		};
+	},
+};
+
+function isConditionMet(
+	item: FeatureSettings,
+	condition: { field: string; equals: string }
+): boolean {
+	return item[ condition.field ] === condition.equals;
+}
+
 function InlineFeatureSettings( { feature }: { feature: FeatureData } ) {
 	const fieldIds = useMemo(
-		() => feature.settingsFields.map( ( f ) => f.id ),
+		() =>
+			feature.settingsFields
+				.filter( ( f ) => ! DISPLAY_ONLY_EDITS.has( f.edit ?? '' ) )
+				.map( ( f ) => f.id ),
 		[ feature.settingsFields ]
 	);
 
@@ -496,13 +596,71 @@ function InlineFeatureSettings( { feature }: { feature: FeatureData } ) {
 		return base;
 	}, [ feature.settingsFields, editedRecord ] );
 
-	const fields = useMemo< Field< Record< string, unknown > >[] >(
+	// Built separately from `fields` so the custom controls keep a stable
+	// component identity (and their state) while the edited data changes.
+	const editComponents = useMemo( () => {
+		const map = new Map<
+			string,
+			ComponentType< DataFormControlProps< FeatureSettings > >
+		>();
+		for ( const field of feature.settingsFields ) {
+			// Own keys only, so prototype names like `constructor` can't resolve.
+			const build =
+				field.edit &&
+				Object.prototype.hasOwnProperty.call(
+					FIELD_EDIT_COMPONENTS,
+					field.edit
+				)
+					? FIELD_EDIT_COMPONENTS[ field.edit ]
+					: undefined;
+			if ( build ) {
+				map.set( field.id, build( field, feature.settingsFields ) );
+			}
+		}
+		return map;
+	}, [ feature.settingsFields ] );
+
+	const fields = useMemo< Field< FeatureSettings >[] >(
 		() =>
 			feature.settingsFields.map(
-				( { default: _, ...fieldProps } ) =>
-					fieldProps as Field< Record< string, unknown > >
+				( {
+					default: _default,
+					visibleWhen,
+					disabledWhen,
+					edit: _edit,
+					props: _props,
+					...fieldProps
+				} ) => {
+					const field = fieldProps as Field< FeatureSettings >;
+
+					const Edit = editComponents.get( fieldProps.id );
+					if ( Edit ) {
+						field.Edit = Edit;
+					}
+
+					if ( visibleWhen ) {
+						field.isVisible = ( item ) =>
+							isConditionMet( item, visibleWhen );
+					}
+
+					if ( disabledWhen ) {
+						field.isDisabled = ( { item } ) =>
+							isConditionMet( item, disabledWhen );
+
+						// Fields are rebuilt from the edited data, so the note
+						// only shows while the field is disabled.
+						if (
+							disabledWhen.note &&
+							isConditionMet( data, disabledWhen )
+						) {
+							field.description = disabledWhen.note;
+						}
+					}
+
+					return field;
+				}
 			),
-		[ feature.settingsFields ]
+		[ feature.settingsFields, editComponents, data ]
 	);
 
 	const form = useMemo< Form >(
@@ -603,6 +761,7 @@ function FeatureToggleWithSettings( {
 	const isDeveloperMode = useDeveloperModeContext();
 	const isAccessControlMode = useAccessControlModeContext();
 	const { isAdvancedSettingsEnabled } = useAdvancedSettingsContext();
+	const isDeveloperLocked = useIsDeveloperLocked( feature?.developerLock );
 
 	return (
 		<div className="ai-feature-toggle-with-settings">
@@ -630,6 +789,8 @@ function FeatureToggleWithSettings( {
 				<DeveloperSettings
 					featureId={ feature.id }
 					capability={ feature.capability }
+					disabled={ isDeveloperLocked }
+					disabledNote={ feature.developerLock?.note }
 				/>
 			) }
 		</div>
@@ -650,6 +811,7 @@ function VisualCardToggle( {
 	const feature = VISUAL_CARD_FEATURES.get( field.id );
 	const checked = !! field.getValue( { item: data } );
 	const isDeveloperMode = useDeveloperModeContext();
+	const isDeveloperLocked = useIsDeveloperLocked( feature?.developerLock );
 	const isAccessControlMode = useAccessControlModeContext();
 
 	return (
@@ -683,6 +845,8 @@ function VisualCardToggle( {
 					<DeveloperSettings
 						featureId={ feature.id }
 						capability={ feature.capability }
+						disabled={ isDeveloperLocked }
+						disabledNote={ feature.developerLock?.note }
 					/>
 				) }
 			</Card.Content>
@@ -758,6 +922,7 @@ function AISettingsPage() {
 					stability: 'experimental',
 					image: '',
 					capability: 'text_generation',
+					developerLock: null,
 					usage: null,
 					docsUrl: '',
 					supportsAccessControl: false,
@@ -792,21 +957,46 @@ function AISettingsPage() {
 		return aiSettings;
 	}, [ aiSettingKeys, editedRecord ] );
 
+	const onboarding = PAGE_DATA.onboarding;
+	const guideFeaturesValue = editedRecord?.[ GUIDE_FEATURES_SETTING ];
+	const guideFeatureIds = useMemo(
+		() =>
+			Array.isArray( guideFeaturesValue )
+				? toStringList( guideFeaturesValue )
+				: ( onboarding?.guideFeatures ?? [] ),
+		[ onboarding, guideFeaturesValue ]
+	);
+
 	const handleChange = useCallback(
-		async ( edits: Record< string, unknown > ) => {
+		async (
+			changes: Record< string, unknown >,
+			options?: { message?: string }
+		): Promise< boolean > => {
+			// The guide passes its own message, or an empty one to save quietly.
+			const message =
+				options?.message ??
+				buildToggleMessage( changes, featureDefinitions );
+
+			// A tool switched by hand is the owner's choice from then on, so
+			// it is saved together with the guide's shorter list of its own.
+			const edits = releaseToolsSwitchedByHand(
+				changes,
+				guideFeatureIds
+			);
 			const keys = Object.keys( edits );
 
 			// Optimistic update — the UI reflects the new value immediately.
 			// @ts-expect-error -- core-data types don't expose editEntityRecord for 'root'/'site' args.
 			editEntityRecord( 'root', 'site', undefined, edits );
 
-			const message = buildToggleMessage( edits, featureDefinitions );
-
 			try {
 				await saveSpecifiedEdits( 'root', 'site', undefined, keys, {
 					throwOnError: true,
 				} );
-				createSuccessNotice( message, { type: 'snackbar' } );
+				if ( message ) {
+					createSuccessNotice( message, { type: 'snackbar' } );
+				}
+				return true;
 			} catch {
 				// Revert only the toggled keys to their server-side values.
 				const serverRecord = registry
@@ -822,6 +1012,7 @@ function AISettingsPage() {
 				createErrorNotice( __( 'Failed to save settings.', 'ai' ), {
 					type: 'snackbar',
 				} );
+				return false;
 			}
 		},
 		[
@@ -830,9 +1021,59 @@ function AISettingsPage() {
 			createSuccessNotice,
 			createErrorNotice,
 			featureDefinitions,
+			guideFeatureIds,
 			registry,
 		]
 	);
+
+	const onboardingSelectedValue = editedRecord?.[ USE_CASES_SETTING ];
+	const onboardingSelected = useMemo(
+		() =>
+			Array.isArray( onboardingSelectedValue )
+				? toStringList( onboardingSelectedValue )
+				: ( onboarding?.selected ?? [] ),
+		[ onboarding, onboardingSelectedValue ]
+	);
+	// A setting saved as false comes back from the REST API as null, which
+	// still means "not finished". The value from PHP only stands in until
+	// the site settings have loaded, since it can be out of date after that.
+	const onboardingCompletedValue = editedRecord?.[ COMPLETED_SETTING ];
+	const onboardingCompleted = Boolean(
+		onboardingCompletedValue === undefined
+			? onboarding?.completed
+			: onboardingCompletedValue
+	);
+	const enabledFeatureCount = useMemo( () => {
+		if ( ! editedRecord ) {
+			return onboarding?.enabledCount ?? 0;
+		}
+		return Object.values( data ).filter( Boolean ).length;
+	}, [ data, editedRecord, onboarding ] );
+
+	// A toggle reads as off until the site settings have loaded, and an edit
+	// made before then leaves the record holding only that edit. The list
+	// from PHP stands in for each setting the record does not have yet, so
+	// a use case saved straight away still knows which tools were already
+	// on, and the guide's count of them does not drop to nothing.
+	const enabledFeatureIds = useMemo( () => {
+		const enabledAtLoad = onboarding?.enabledFeatures ?? [];
+
+		return featureDefinitions
+			.filter( ( feature ) => {
+				const value = editedRecord?.[ feature.settingName ];
+
+				return value === undefined
+					? enabledAtLoad.includes( feature.id )
+					: Boolean( value );
+			} )
+			.map( ( feature ) => feature.id );
+	}, [ editedRecord, featureDefinitions, onboarding ] );
+
+	const showAllSettings = useCallback( () => {
+		const allSettings = document.getElementById( ALL_SETTINGS_ID );
+		allSettings?.scrollIntoView( { behavior: 'smooth', block: 'start' } );
+		allSettings?.focus( { preventScroll: true } );
+	}, [] );
 
 	const fields = useMemo< Field< AISettings >[] >( () => {
 		const sectionActionsFields: Field< AISettings >[] = [];
@@ -884,6 +1125,7 @@ function AISettingsPage() {
 			} else {
 				const featureId = feature.id;
 				const featureCapability = feature.capability;
+				const featureDeveloperLock = feature.developerLock;
 				const featureUsage = feature.usage;
 				const featureDocsUrl = feature.docsUrl;
 				const featureSupportsAccessControl =
@@ -893,6 +1135,7 @@ function AISettingsPage() {
 						{ ...props }
 						featureId={ featureId }
 						capability={ featureCapability }
+						developerLock={ featureDeveloperLock }
 						usage={ featureUsage }
 						docsUrl={ featureDocsUrl }
 						supportsAccessControl={ featureSupportsAccessControl }
@@ -998,6 +1241,29 @@ function AISettingsPage() {
 			fields: sectionFields,
 		};
 	}, [ featureDefinitions, featureGroups ] );
+
+	const providerNotice = ! PAGE_DATA.hasValidCredentials ? (
+		<Notice.Root intent={ PAGE_DATA.hasCredentials ? 'warning' : 'error' }>
+			<Notice.Description>
+				{ ! PAGE_DATA.hasCredentials
+					? __(
+							'The AI plugin requires a valid AI Connector to function properly. Verify you have one or more AI Connectors configured.',
+							'ai'
+						)
+					: __(
+							"Your configured AI Connectors don't support text generation, which most AI features require.",
+							'ai'
+						) }
+			</Notice.Description>
+			{ PAGE_DATA.connectorsUrl && (
+				<Notice.Actions>
+					<Notice.ActionLink href={ PAGE_DATA.connectorsUrl }>
+						{ __( 'Manage Connectors', 'ai' ) }
+					</Notice.ActionLink>
+				</Notice.Actions>
+			) }
+		</Notice.Root>
+	) : null;
 
 	return (
 		<AdvancedSettingsContext.Provider value={ advancedSettings }>
@@ -1180,40 +1446,29 @@ function AISettingsPage() {
 								direction="column"
 								gap="md"
 							>
-								{ ! PAGE_DATA.hasValidCredentials && (
-									<Notice.Root
-										intent={
+								{ onboarding ? (
+									<GetStarted
+										onboarding={ onboarding }
+										hasCredentials={
 											PAGE_DATA.hasCredentials
-												? 'warning'
-												: 'error'
 										}
-									>
-										<Notice.Description>
-											{ ! PAGE_DATA.hasCredentials
-												? __(
-														'The AI plugin requires a valid AI Connector to function properly. Verify you have one or more AI Connectors configured.',
-														'ai'
-													)
-												: __(
-														"Your configured AI Connectors don't support text generation, which most AI features require.",
-														'ai'
-													) }
-										</Notice.Description>
-										{ PAGE_DATA.connectorsUrl && (
-											<Notice.Actions>
-												<Notice.ActionLink
-													href={
-														PAGE_DATA.connectorsUrl
-													}
-												>
-													{ __(
-														'Manage Connectors',
-														'ai'
-													) }
-												</Notice.ActionLink>
-											</Notice.Actions>
-										) }
-									</Notice.Root>
+										hasValidCredentials={
+											PAGE_DATA.hasValidCredentials
+										}
+										connectorsUrl={
+											PAGE_DATA.connectorsUrl
+										}
+										selected={ onboardingSelected }
+										completed={ onboardingCompleted }
+										enabledCount={ enabledFeatureCount }
+										enabledFeatureIds={ enabledFeatureIds }
+										guideFeatureIds={ guideFeatureIds }
+										onSave={ handleChange }
+										onShowAllSettings={ showAllSettings }
+										collapsedNotice={ providerNotice }
+									/>
+								) : (
+									providerNotice
 								) }
 								{ isLoading ? (
 									<Stack
@@ -1224,12 +1479,18 @@ function AISettingsPage() {
 										<Spinner />
 									</Stack>
 								) : (
-									<DataForm< AISettings >
-										data={ data }
-										fields={ fields }
-										form={ form }
-										onChange={ handleChange }
-									/>
+									<div
+										id={ ALL_SETTINGS_ID }
+										className="ai-settings-page__all-settings"
+										tabIndex={ -1 }
+									>
+										<DataForm< AISettings >
+											data={ data }
+											fields={ fields }
+											form={ form }
+											onChange={ handleChange }
+										/>
+									</div>
 								) }
 							</Stack>
 						</Page>
