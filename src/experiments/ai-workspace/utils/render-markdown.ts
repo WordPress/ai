@@ -327,7 +327,10 @@ function parseInline( text: string, options: InlineOptions ): InlineNode[] {
 			}
 		}
 
-		if ( '*' === char || '_' === char ) {
+		if (
+			'*' === char ||
+			( '_' === char && ! isWordCharacter( text[ index - 1 ] ) )
+		) {
 			const emphasized = matchEmphasis( text, index, char, options );
 
 			if ( emphasized ) {
@@ -394,7 +397,7 @@ function matchEmphasis(
 	const strong = delimiter + delimiter;
 
 	if ( text.startsWith( strong, start ) ) {
-		const close = text.indexOf( strong, start + 2 );
+		const close = findClosingDelimiter( text, strong, start + 2 );
 
 		if ( close > start + 2 ) {
 			return {
@@ -410,7 +413,7 @@ function matchEmphasis(
 		}
 	}
 
-	const close = text.indexOf( delimiter, start + 1 );
+	const close = findClosingDelimiter( text, delimiter, start + 1 );
 
 	if ( close > start + 1 ) {
 		return {
@@ -426,6 +429,43 @@ function matchEmphasis(
 	}
 
 	return null;
+}
+
+/**
+ * Whether a character is a letter or a digit.
+ *
+ * @param char The character, or undefined outside the text.
+ * @return True for a letter or a digit.
+ */
+function isWordCharacter( char: string | undefined ): boolean {
+	return undefined !== char && /[\p{L}\p{N}]/u.test( char );
+}
+
+/**
+ * Finds the delimiter that closes an emphasis. As in CommonMark, an underscore
+ * inside a word (as in `wp_insert_post`) neither opens nor closes one.
+ *
+ * @param text      The inline source.
+ * @param delimiter The delimiter: `*`, `_`, `**` or `__`.
+ * @param from      Index to search from.
+ * @return The index of the closing delimiter, or -1.
+ */
+function findClosingDelimiter(
+	text: string,
+	delimiter: string,
+	from: number
+): number {
+	let close = text.indexOf( delimiter, from );
+
+	while (
+		close !== -1 &&
+		'_' === delimiter[ 0 ] &&
+		isWordCharacter( text[ close + delimiter.length ] )
+	) {
+		close = text.indexOf( delimiter, close + 1 );
+	}
+
+	return close;
 }
 
 /**

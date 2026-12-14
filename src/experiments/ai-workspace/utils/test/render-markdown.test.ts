@@ -345,6 +345,46 @@ describe( 'AI Workspace markdown renderer', () => {
 		expect( JSON.stringify( node ) ).not.toContain( '"/x/"' );
 	} );
 
+	test( 'keeps underscores inside a word as text', () => {
+		const [ live, inert ] = inlineNodes(
+			renderMarkdown(
+				'[wp_insert_post()](/f/) [my_file_name.php](https://evil.test/)',
+				OPTIONS
+			)
+		).filter( ( node ) => 'link' === node.type );
+
+		expect( live ).toEqual( {
+			type: 'link',
+			label: 'wp_insert_post()',
+			destination: '/f/',
+			inert: false,
+		} );
+		expect( inert ).toEqual( {
+			type: 'link',
+			label: 'my_file_name.php',
+			destination: 'https://evil.test/',
+			inert: true,
+		} );
+		expect(
+			inlineNodes(
+				renderMarkdown( 'Call wp_insert_post() now', OPTIONS )
+			)
+		).toEqual( [ { type: 'text', value: 'Call wp_insert_post() now' } ] );
+		expect(
+			renderMarkdown( '_snake_case_ and __a_b__', OPTIONS )[ 0 ]
+		).toHaveProperty( 'children', [
+			{
+				type: 'emphasis',
+				children: [ { type: 'text', value: 'snake_case' } ],
+			},
+			{ type: 'text', value: ' and ' },
+			{
+				type: 'strong',
+				children: [ { type: 'text', value: 'a_b' } ],
+			},
+		] );
+	} );
+
 	test( 'treats every link as inert when no host is allowed', () => {
 		const node = inlineNodes(
 			renderMarkdown( '[go](https://example.test/a)', {
