@@ -124,9 +124,12 @@ test.describe( 'AI Workspace template proposals', () => {
 			page.locator( '.ai-workspace__turn' ).nth( 1 )
 		).toContainText( 'Your 404 template is in place.', { timeout: 30000 } );
 
-		await open.click();
-		await expect( page ).toHaveURL( /site-editor\.php/ );
-		await expect( page ).toHaveTitle( /^Page not found ‹ Template/, {
+		const [ newPage ] = await Promise.all( [
+			page.context().waitForEvent( 'page' ),
+			open.click(),
+		] );
+		await expect( newPage ).toHaveURL( /site-editor\.php/ );
+		await expect( newPage ).toHaveTitle( /^Page not found ‹ Template/, {
 			timeout: 30000,
 		} );
 	} );
