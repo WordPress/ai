@@ -11,6 +11,7 @@ import {
 	CheckboxControl,
 	Notice,
 	Spinner,
+	VisuallyHidden,
 } from '@wordpress/components';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
@@ -133,7 +134,7 @@ function OutcomeRows( { items }: { items: ProposalItemOutcome[] } ) {
 							iconPosition="right"
 							label={ sprintf(
 								/* translators: %s: the item's title. */
-								__( 'Open “%s”', 'ai' ),
+								__( 'Open “%s” (opens in a new tab)', 'ai' ),
 								item.title
 							) }
 							showTooltip={ false }
@@ -213,6 +214,12 @@ function UpdateOutcomes( {
 								iconPosition="right"
 							>
 								{ openChangeLabel( item ) }
+								<VisuallyHidden as="span">
+									{
+										/* translators: accessibility text */
+										__( '(opens in a new tab)', 'ai' )
+									}
+								</VisuallyHidden>
 							</Button>
 						) }
 					</li>
@@ -286,6 +293,12 @@ function Outcomes( {
 						iconPosition="right"
 					>
 						{ openLabel( only ) }
+						<VisuallyHidden as="span">
+							{
+								/* translators: accessibility text */
+								__( '(opens in a new tab)', 'ai' )
+							}
+						</VisuallyHidden>
 					</Button>
 				</div>
 				{ others.length > 0 && <OutcomeRows items={ others } /> }

@@ -114,7 +114,7 @@ export default function ResultsTable( { result }: { result: PostResultSet } ) {
 					const target = items[ 0 ]?.edit_link;
 
 					if ( target ) {
-						window.location.assign( target );
+						window.open( target, '_blank', 'noopener,noreferrer' );
 					}
 				},
 			},
