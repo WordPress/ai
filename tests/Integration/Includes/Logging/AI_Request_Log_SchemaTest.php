@@ -350,4 +350,60 @@ class AI_Request_Log_SchemaTest extends WP_UnitTestCase {
 		$this->assertSame( 'source VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL', $utf8 );
 		$this->assertSame( 'source VARCHAR(191) DEFAULT NULL', $latin1 );
 	}
+
+	/**
+	 * Tests that the source column check skips the database once the schema version is recorded.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_has_source_column_skips_query_when_schema_is_current(): void {
+		global $wpdb;
+
+		$this->schema->maybe_upgrade_table();
+		$this->clear_source_column_cache();
+
+		$queries = $wpdb->num_queries;
+
+		$this->assertTrue( $this->schema->has_source_column() );
+		$this->assertSame( $queries, $wpdb->num_queries );
+
+		update_option( 'wpai_request_logs_schema_version', '1', false );
+		$this->clear_source_column_cache();
+
+		$this->assertTrue( $this->schema->has_source_column() );
+		$this->assertGreaterThan( $queries, $wpdb->num_queries );
+	}
+
+	/**
+	 * Tests that checking the source column keeps the existing error suppression setting.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_has_source_column_restores_error_suppression(): void {
+		global $wpdb;
+
+		$this->schema->maybe_upgrade_table();
+
+		$previous = $wpdb->suppress_errors( true );
+		$this->schema->has_source_column( true );
+		$suppressed = $wpdb->suppress_errors( false );
+		$this->schema->has_source_column( true );
+		$not_suppressed = $wpdb->suppress_errors( $previous );
+
+		$this->assertTrue( $suppressed );
+		$this->assertFalse( $not_suppressed );
+	}
+
+	/**
+	 * Clears the cached result of the source column check.
+	 */
+	private function clear_source_column_cache(): void {
+		$property = new \ReflectionProperty( AI_Request_Log_Schema::class, 'source_column_cache' );
+
+		if ( PHP_VERSION_ID < 80100 ) {
+			$property->setAccessible( true );
+		}
+
+		$property->setValue( null, array() );
+	}
 }

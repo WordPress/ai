@@ -200,6 +200,19 @@ test.describe( 'AI Request Logging Experiment', () => {
 		await expect(
 			logs.getByText( 'Failed requests from AI', { exact: true } )
 		).toBeVisible();
+		// Like the source, the failed filter from the source panel is not kept after a reload.
+		await expect
+			.poll( () =>
+				page.evaluate(
+					() =>
+						JSON.parse(
+							window.localStorage.getItem(
+								'ai.requestLogs.query'
+							)
+						)?.status
+				)
+			)
+			.toBe( '' );
 
 		const requestsResponse = page.waitForResponse( ( response ) =>
 			isSourceRequest( response, null )

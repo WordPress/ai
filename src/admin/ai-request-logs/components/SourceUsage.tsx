@@ -1,9 +1,10 @@
 /**
  * WordPress dependencies
  */
-import { Button, Card, CardBody } from '@wordpress/components';
+import { Button } from '@wordpress/components';
 import { useInstanceId } from '@wordpress/compose';
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { Card, CollapsibleCard } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -45,23 +46,25 @@ const SourceUsage: React.FC< SourceUsageProps > = ( {
 	}
 
 	return (
-		<Card className="ai-request-logs__card ai-request-logs__source-usage">
-			<details>
-				<summary className="ai-request-logs__source-toggle">
-					<h2 id={ `${ headingId }-heading` }>
-						{ __( 'Usage by source', 'ai' ) }
-					</h2>
-				</summary>
-				<CardBody>
-					<p
-						id={ `${ headingId }-description` }
-						className="ai-request-logs__source-description"
-					>
-						{ __(
-							'Top 20 plugins, themes, and other sources by tokens used in the selected period. Requests without a detected source, including those logged before source tracking was added, are listed as Unattributed.',
-							'ai'
-						) }
-					</p>
+		<CollapsibleCard.Root className="ai-request-logs__source-usage">
+			<CollapsibleCard.Header
+				render={ <h2 id={ `${ headingId }-heading` } /> }
+			>
+				<Card.Title render={ <span /> }>
+					{ __( 'Usage by source', 'ai' ) }
+				</Card.Title>
+			</CollapsibleCard.Header>
+			<CollapsibleCard.Content>
+				<p
+					id={ `${ headingId }-description` }
+					className="ai-request-logs__source-description"
+				>
+					{ __(
+						'Top 20 plugins, themes, and other sources by tokens used in the selected period. Requests without a detected source, including those logged before source tracking was added, are listed as Unattributed.',
+						'ai'
+					) }
+				</p>
+				<div className="ai-request-logs__source-table-wrap">
 					<table
 						className="ai-request-logs__source-table"
 						aria-labelledby={ `${ headingId }-heading` }
@@ -149,9 +152,9 @@ const SourceUsage: React.FC< SourceUsageProps > = ( {
 							} ) }
 						</tbody>
 					</table>
-				</CardBody>
-			</details>
-		</Card>
+				</div>
+			</CollapsibleCard.Content>
+		</CollapsibleCard.Root>
 	);
 };
 

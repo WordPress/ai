@@ -138,6 +138,8 @@ const App: React.FC = () => {
 		useState< LogsQuery >( getInitialLogsQuery );
 	const [ sourceFilter, setSourceFilter ] =
 		useState< SourceUsageEntry | null >( null );
+	// Whether the source panel's failed count set the status filter.
+	const [ sourceFailed, setSourceFailed ] = useState( false );
 	const sourceKey = sourceFilter
 		? ( sourceFilter.source ?? 'unattributed' )
 		: '';
@@ -158,15 +160,21 @@ const App: React.FC = () => {
 	const [ purging, setPurging ] = useState( false );
 
 	useEffect( () => {
+		// Like the source filter, the failed filter set from the source panel is not kept across page loads.
+		const persistedQuery =
+			sourceFailed && logsQuery.status === 'failed'
+				? { ...logsQuery, status: '' }
+				: logsQuery;
+
 		try {
 			window.localStorage.setItem(
 				LOGS_QUERY_STORAGE_KEY,
-				JSON.stringify( logsQuery )
+				JSON.stringify( persistedQuery )
 			);
 		} catch {
 			// Ignore localStorage persistence failures.
 		}
-	}, [ logsQuery ] );
+	}, [ logsQuery, sourceFailed ] );
 
 	const fetchSummary = useCallback( async ( period: SummaryPeriod ) => {
 		setSummaryLoading( true );
@@ -309,6 +317,7 @@ const App: React.FC = () => {
 		failed: boolean
 	) => {
 		setSourceFilter( source );
+		setSourceFailed( failed );
 		setLogsQuery( ( previous ) => ( {
 			...getDefaultLogsQuery(),
 			perPage: previous.perPage,
@@ -322,6 +331,7 @@ const App: React.FC = () => {
 
 	const handleClearSource = () => {
 		setSourceFilter( null );
+		setSourceFailed( false );
 		setLogsQuery( ( previous ) => ( {
 			...previous,
 			page: 1,

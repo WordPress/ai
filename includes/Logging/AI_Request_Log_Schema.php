@@ -104,13 +104,21 @@ class AI_Request_Log_Schema {
 
 		$table_name = $this->get_table_name();
 
-		if ( ! $force_refresh && isset( self::$source_column_cache[ $table_name ] ) ) {
-			return self::$source_column_cache[ $table_name ];
+		if ( ! $force_refresh ) {
+			if ( isset( self::$source_column_cache[ $table_name ] ) ) {
+				return self::$source_column_cache[ $table_name ];
+			}
+
+			// The version is only saved once the column exists, so skip the query.
+			if ( self::SCHEMA_VERSION === get_option( self::SCHEMA_VERSION_OPTION, '' ) ) {
+				self::$source_column_cache[ $table_name ] = true;
+				return true;
+			}
 		}
 
-		$wpdb->suppress_errors( true );
-		$column = $wpdb->get_var( "SHOW COLUMNS FROM {$table_name} LIKE 'source'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->suppress_errors( false );
+		$suppress_errors = $wpdb->suppress_errors( true );
+		$column          = $wpdb->get_var( "SHOW COLUMNS FROM {$table_name} LIKE 'source'" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+		$wpdb->suppress_errors( $suppress_errors );
 
 		self::$source_column_cache[ $table_name ] = 'source' === $column;
 
@@ -302,9 +310,9 @@ class AI_Request_Log_Schema {
 			return;
 		}
 
-		$wpdb->suppress_errors( true );
+		$suppress_errors = $wpdb->suppress_errors( true );
 		$wpdb->query( "ALTER TABLE {$table_name} ADD FULLTEXT INDEX ft_search (operation, request_preview, response_preview)" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$wpdb->suppress_errors( false );
+		$wpdb->suppress_errors( $suppress_errors );
 	}
 
 	/**

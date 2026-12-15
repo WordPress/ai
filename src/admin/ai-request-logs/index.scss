@@ -132,21 +132,10 @@
 
 .ai-request-logs__source-usage {
 	margin-bottom: 24px;
-
-	.components-card__body {
-		overflow-x: auto;
-	}
 }
 
-.ai-request-logs__source-toggle {
-	padding: 16px 24px;
-	cursor: pointer;
-
-	h2 {
-		display: inline;
-		margin: 0;
-		font-size: 14px;
-	}
+.ai-request-logs__source-table-wrap {
+	overflow-x: auto;
 }
 
 .ai-request-logs__source-description {
