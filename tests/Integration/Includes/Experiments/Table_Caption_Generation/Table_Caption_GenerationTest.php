@@ -1,0 +1,126 @@
+<?php
+/**
+ * Integration tests for the Table_Caption_Generation experiment class.
+ *
+ * @package WordPress\AI\Tests\Integration\Experiments\Table_Caption_Generation
+ */
+
+namespace WordPress\AI\Tests\Integration\Experiments\Table_Caption_Generation;
+
+use WP_UnitTestCase;
+use WordPress\AI\Experiments\Table_Caption_Generation\Table_Caption_Generation;
+use WordPress\AI\Features\Loader;
+use WordPress\AI\Features\Registry;
+
+/**
+ * Table_Caption_Generation experiment test case.
+ *
+ * @since x.x.x
+ */
+class Table_Caption_GenerationTest extends WP_UnitTestCase {
+
+	/**
+	 * Sets up the enabled experiment and an administrator.
+	 *
+	 * @since x.x.x
+	 */
+	public function setUp(): void {
+		parent::setUp();
+
+		update_option( 'wp_ai_client_provider_credentials', array( 'openai' => 'test-api-key' ) );
+		add_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
+		add_filter( 'wpai_has_ai_credentials', '__return_true' );
+		update_option( 'wpai_feature_table-caption-generation_enabled', true );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$registry = new Registry();
+		$loader   = new Loader( $registry );
+		$loader->init();
+
+		$this->assertInstanceOf( Table_Caption_Generation::class, $registry->get_feature( 'table-caption-generation' ) );
+	}
+
+	/**
+	 * Restores user, screen, and asset state.
+	 *
+	 * @since x.x.x
+	 */
+	public function tearDown(): void {
+		wp_set_current_user( 0 );
+		set_current_screen( 'front' );
+		unset( $GLOBALS['current_screen'] );
+		wp_dequeue_script( 'ai_table-caption-generation' );
+		wp_deregister_script( 'ai_table-caption-generation' );
+		wp_dequeue_style( 'ai_table-caption-generation' );
+		wp_deregister_style( 'ai_table-caption-generation' );
+		delete_option( 'wpai_feature_table-caption-generation_enabled' );
+		delete_option( 'wp_ai_client_provider_credentials' );
+		remove_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
+		remove_filter( 'wpai_has_ai_credentials', '__return_true' );
+
+		parent::tearDown();
+	}
+
+	/**
+	 * Tests that assets load in the post block editor.
+	 *
+	 * @since x.x.x
+	 * @dataProvider editor_hooks
+	 *
+	 * @param string $hook_suffix Admin page hook.
+	 */
+	public function test_enqueue_assets_in_block_editor( string $hook_suffix ): void {
+		set_current_screen( 'post' );
+		get_current_screen()->is_block_editor( true );
+
+		$experiment = new Table_Caption_Generation();
+		$experiment->enqueue_assets( $hook_suffix );
+
+		$this->assertTrue( wp_script_is( 'ai_table-caption-generation', 'enqueued' ) );
+		$this->assertTrue( wp_style_is( 'ai_table-caption-generation', 'enqueued' ) );
+	}
+
+	/**
+	 * Provides existing and new post editor hooks.
+	 *
+	 * @return array<string, array<string>> Editor hooks.
+	 */
+	public function editor_hooks(): array {
+		return array(
+			'existing post' => array( 'post.php' ),
+			'new post'      => array( 'post-new.php' ),
+		);
+	}
+
+	/**
+	 * Tests that unrelated screens and the classic editor do not load assets.
+	 *
+	 * @since x.x.x
+	 * @dataProvider non_block_editor_screens
+	 *
+	 * @param string $screen_id   Screen ID.
+	 * @param string $hook_suffix Admin page hook.
+	 */
+	public function test_enqueue_assets_skips_non_block_editor_screens( string $screen_id, string $hook_suffix ): void {
+		set_current_screen( $screen_id );
+		get_current_screen()->is_block_editor( false );
+
+		$experiment = new Table_Caption_Generation();
+		$experiment->enqueue_assets( $hook_suffix );
+
+		$this->assertFalse( wp_script_is( 'ai_table-caption-generation', 'enqueued' ) );
+		$this->assertFalse( wp_style_is( 'ai_table-caption-generation', 'enqueued' ) );
+	}
+
+	/**
+	 * Provides screens outside the post block editor.
+	 *
+	 * @return array<string, array<string>> Non-block-editor screens.
+	 */
+	public function non_block_editor_screens(): array {
+		return array(
+			'settings'       => array( 'options-general', 'options-general.php' ),
+			'classic editor' => array( 'post', 'post.php' ),
+		);
+	}
+}

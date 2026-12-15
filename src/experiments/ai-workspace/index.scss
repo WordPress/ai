@@ -478,8 +478,13 @@ body.ai-workspace-frame {
 		margin-block: 0;
 	}
 
-	> * + * {
+	> * + *,
+	> * + p {
 		margin-block-start: var(--wpds-dimension-gap-md);
+	}
+
+	p + p {
+		margin-block-start: 10px;
 	}
 }
 

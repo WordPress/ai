@@ -195,10 +195,11 @@ class Sync_QueueTest extends WP_UnitTestCase {
 	 * @since 1.5.0
 	 */
 	public function test_failed_rows_are_counted_skipped_and_retryable(): void {
-		$this->queue->enqueue( 'post', 5 );
-		$this->queue->enqueue( 'post', 6 );
+		$now = time();
+		$this->queue->enqueue( 'post', 5, $now );
+		$this->queue->enqueue( 'post', 6, $now );
 
-		$this->assertTrue( $this->queue->fail( $this->queue->claim_due( 1 )[0], 'Bad Request (400)' ) );
+		$this->assertTrue( $this->queue->fail( $this->queue->claim_due( 1, $now )[0], 'Bad Request (400)' ) );
 		$this->assertSame(
 			array(
 				'pending' => 1,
@@ -206,9 +207,9 @@ class Sync_QueueTest extends WP_UnitTestCase {
 			),
 			$this->queue->count_by_status()
 		);
-		$this->assertCount( 1, $this->queue->claim_due( 10 ) );
+		$this->assertCount( 1, $this->queue->claim_due( 10, $now ) );
 
-		$this->assertSame( 1, $this->queue->retry_failed() );
+		$this->assertSame( 1, $this->queue->retry_failed( $now ) );
 		$this->assertSame(
 			array(
 				'pending' => 2,
@@ -217,8 +218,8 @@ class Sync_QueueTest extends WP_UnitTestCase {
 			$this->queue->count_by_status()
 		);
 
-		$this->queue->fail( $this->queue->claim_due( 1 )[0], 'Bad Request (400)' );
-		$this->queue->enqueue( 'post', 5 );
+		$this->queue->fail( $this->queue->claim_due( 1, $now )[0], 'Bad Request (400)' );
+		$this->queue->enqueue( 'post', 5, $now );
 
 		$this->assertSame(
 			array(

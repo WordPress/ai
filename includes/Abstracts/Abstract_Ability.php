@@ -414,6 +414,8 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * @param string $prompt       The prompt string.
 	 * @param mixed  ...$filter_args Additional arguments to pass to the filter.
 	 * @return string The filtered prompt string.
+	 *
+	 * @no-named-arguments
 	 */
 	protected function filter_prompt( string $prompt, ...$filter_args ): string {
 		/**
@@ -437,6 +439,8 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * @param array<int, array{string, string}> $fallback_models Optional fallback models for the developer override.
 	 * @param mixed                             ...$filter_args  Additional arguments to pass to the builder filter.
 	 * @return \WP_AI_Client_Prompt_Builder The prompt builder.
+	 *
+	 * @no-named-arguments
 	 */
 	protected function filter_prompt_builder( \WP_AI_Client_Prompt_Builder $prompt_builder, ?string $feature_class = null, array $fallback_models = array(), ...$filter_args ): \WP_AI_Client_Prompt_Builder {
 		if ( $feature_class ) {
