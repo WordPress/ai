@@ -301,9 +301,7 @@ function Outcomes( {
 			<h3 className="ai-workspace__proposal-title">{ heading }</h3>
 			<OutcomeRows items={ execution.items } />
 			{ list && (
-				<ExternalLink href={ list.url }>
-					{ list.label }
-				</ExternalLink>
+				<ExternalLink href={ list.url }>{ list.label }</ExternalLink>
 			) }
 		</section>
 	);
