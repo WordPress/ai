@@ -291,6 +291,7 @@ Proposes new values for fields of posts that already exist: one item is one fiel
 - **Refuses to rewrite content kses would damage.** If a post's current content holds markup `wp_kses_post()` would strip (an iframe or embed saved with `unfiltered_html`), a content change for it is refused, so approving can't silently remove it from a live post. Title and excerpt changes for that post still work.
 - **Changes only the approved field.** Every other text column is written back exactly as stored, so `wp_update_post()` re-running the save filters can't alter them.
 - **Can change a published post.** The card says the change is live as soon as it is approved.
+- **Keeps a revision of the post as it was.** Before the write it saves the post as a revision, when the post type keeps revisions, so Revisions can restore the replaced value. If the person approving can't post unfiltered HTML and kses would strip markup from the copy's title, excerpt or content (an iframe, say), no revision is saved, since restoring it would damage the post. The revision is attributed to the person who approved; with `WP_POST_REVISIONS` set to 1 the revision saved after the write replaces it.
 
 ### `ai/propose-site-identity`
 
