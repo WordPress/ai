@@ -71,12 +71,20 @@ test.describe( 'AI Workspace navigation', () => {
 			]
 		).toBe( 2 );
 
-		await link.click();
+		const [ newPage ] = await Promise.all( [
+			page.context().waitForEvent( 'page' ),
+			link.click(),
+		] );
 
-		await expect( page ).toHaveURL( /\/wp-admin\/options-general\.php$/ );
+		await expect( newPage ).toHaveURL(
+			/\/wp-admin\/options-general\.php$/
+		);
 		await expect(
-			page.getByRole( 'heading', { name: 'General Settings', level: 1 } )
+			newPage.getByRole( 'heading', {
+				name: 'General Settings',
+				level: 1,
+			} )
 		).toBeVisible();
-		await expect( page.getByLabel( 'Timezone' ) ).toBeVisible();
+		await expect( newPage.getByLabel( 'Timezone' ) ).toBeVisible();
 	} );
 } );
