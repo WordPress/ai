@@ -11,6 +11,10 @@ use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Internal_Links\Internal_Links;
 use WordPress\AI\Abstracts\Abstract_Feature;
+use WordPress\AI\Embeddings\Embedding_Record;
+use WordPress\AI\Embeddings\Sync\Embedding_Sync;
+use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Fake_Embedding_Client;
+use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Sync_Tables_Trait;
 
 /**
  * Test experiment for Internal_Links Ability tests.
@@ -51,6 +55,18 @@ class Test_Internal_Links_Experiment extends Abstract_Feature {
  * @since x.x.x
  */
 class Internal_LinksTest extends WP_UnitTestCase {
+	use Sync_Tables_Trait;
+
+	/** Creates the index tables before test transactions begin. */
+	public static function wpSetUpBeforeClass(): void {
+		self::create_sync_tables();
+	}
+
+	/** Removes the index tables after the tests. */
+	public static function wpTearDownAfterClass(): void {
+		self::drop_sync_tables();
+	}
+
 	/**
 	 * Internal_Links ability instance.
 	 *
@@ -73,6 +89,14 @@ class Internal_LinksTest extends WP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
+		Embedding_Sync::set_instance( new Embedding_Sync( null, new Fake_Embedding_Client() ) );
+		update_option(
+			'wpai_feature_internal-links_field_embedding',
+			array(
+				'provider' => 'openai',
+				'model'    => 'text-embedding-3-small',
+			)
+		);
 		$this->experiment = new Test_Internal_Links_Experiment();
 		$this->ability    = new Internal_Links(
 			'ai/internal-links',
@@ -89,6 +113,8 @@ class Internal_LinksTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function tearDown(): void {
+		Embedding_Sync::set_instance( null );
+		delete_option( 'wpai_feature_internal-links_field_embedding' );
 		wp_set_current_user( 0 );
 		remove_all_filters( 'wpai_internal_links_prompt_builder' );
 		parent::tearDown();
@@ -237,21 +263,16 @@ class Internal_LinksTest extends WP_UnitTestCase {
 			$this->markTestSkipped( 'Embedding generation is not available; text-generation-missing path cannot be reached.' );
 		}
 
-		$ability = $this->getMockBuilder( Internal_Links::class )
-			->setConstructorArgs(
+		$ability = $this->mock_generation_ability();
+		$ability->expects( $this->once() )->method( 'get_embedding_for_text' )->willReturn( array( 1.0, 0.0 ) );
+		$ability->method( 'find_similar_posts' )->willReturn(
+			array(
 				array(
-					'ai/internal-links',
-					array(
-						'label'       => $this->experiment->get_label(),
-						'description' => $this->experiment->get_description(),
-					),
-				)
+					'url'   => 'https://example.com/other/',
+					'title' => 'Other Post',
+				),
 			)
-			->onlyMethods( array( 'get_embedding_for_text' ) )
-			->getMock();
-		$ability->expects( $this->exactly( 2 ) )
-			->method( 'get_embedding_for_text' )
-			->willReturn( array( 1.0, 0.0 ) );
+		);
 
 		$prompt_builder = $this->getMockBuilder( \WP_AI_Client_Prompt_Builder::class )
 			->disableOriginalConstructor()
@@ -269,12 +290,6 @@ class Internal_LinksTest extends WP_UnitTestCase {
 		);
 
 		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-		self::factory()->post->create(
-			array(
-				'post_status' => 'publish',
-				'post_title'  => 'Other Post',
-			)
-		);
 
 		$reflection = new \ReflectionClass( $ability );
 		$method     = $reflection->getMethod( 'execute_callback' );
@@ -378,48 +393,32 @@ class Internal_LinksTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function test_find_similar_posts_excludes_current_post() {
-		$ability = $this->getMockBuilder( Internal_Links::class )
-			->setConstructorArgs(
+		$current = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$other   = self::factory()->post->create(
+			array(
+				'post_status' => 'publish',
+				'post_title'  => 'Other Published Post',
+			)
+		);
+		$client  = Embedding_Sync::instance()->get_client();
+
+		foreach ( array( $current, $other ) as $id ) {
+			Embedding_Sync::instance()->get_repository()->save(
+				new Embedding_Record( 'post', $id, 'openai', 'text-embedding-3-small', array( 1.0, 0.0 ), 0, '', 0, 'post' )
+			);
+		}
+
+		$this->assertSame(
+			array(
 				array(
-					'ai/internal-links',
-					array(
-						'label'       => $this->experiment->get_label(),
-						'description' => $this->experiment->get_description(),
-					),
-				)
-			)
-			->onlyMethods( array( 'get_embedding_for_text' ) )
-			->getMock();
-		$ability->expects( $this->once() )
-			->method( 'get_embedding_for_text' )
-			->with( 'Some content about WordPress development.' )
-			->willReturn( array( 1.0, 0.0 ) );
-
-		self::factory()->post->create(
-			array(
-				'post_status'  => 'publish',
-				'post_title'   => 'Other Published Post',
-				'post_content' => 'Some content about WordPress development.',
-			)
+					'url'   => get_permalink( $other ),
+					'title' => 'Other Published Post',
+				),
+			),
+			$this->ability->find_similar_posts( array( 1.0, 0.0 ), $current )
 		);
-		$current_post_id = self::factory()->post->create(
-			array(
-				'post_status'  => 'publish',
-				'post_title'   => 'Current Post',
-				'post_content' => 'Exploring WordPress development patterns.',
-			)
-		);
-
-		// Use a simple unit vector as the content embedding to avoid a real API call here.
-		$content_embedding = array( 1.0, 0.0 );
-
-		$candidates = $ability->find_similar_posts( $content_embedding, $current_post_id );
-
-		$this->assertIsArray( $candidates );
-		$titles = array_column( $candidates, 'title' );
-
-		$this->assertContains( 'Other Published Post', $titles, 'Published candidates must be included.' );
-		$this->assertNotContains( 'Current Post', $titles, 'Current post must not appear in its own candidates.' );
+		$this->assertInstanceOf( Fake_Embedding_Client::class, $client );
+		$this->assertSame( array(), $client->calls, 'Candidate retrieval must use stored vectors without provider requests.' );
 	}
 
 	/**
@@ -536,9 +535,19 @@ class Internal_LinksTest extends WP_UnitTestCase {
 		$this->assertSame( 'internal_links_embeddings_not_configured', $result->get_error_code() );
 	}
 
+	/** Tests that an empty index returns the setup error before calling a provider. */
+	public function test_generation_requires_indexed_targets(): void {
+		$result = $this->execute_generation( $this->ability );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'internal_links_embeddings_not_ready', $result->get_error_code() );
+		$client = Embedding_Sync::instance()->get_client();
+		$this->assertInstanceOf( Fake_Embedding_Client::class, $client );
+		$this->assertSame( array(), $client->calls );
+	}
+
 	/** Creates an ability whose provider calls can be stubbed. */
 	private function mock_generation_ability() {
-		return $this->getMockBuilder( Internal_Links::class )
+		$ability = $this->getMockBuilder( Internal_Links::class )
 			->setConstructorArgs(
 				array(
 					'ai/internal-links',
@@ -548,7 +557,14 @@ class Internal_LinksTest extends WP_UnitTestCase {
 					),
 				)
 			)
-			->onlyMethods( array( 'get_embedding_for_text', 'find_similar_posts' ) )->getMock();
+			->onlyMethods( array( 'get_embedding_readiness', 'get_embedding_for_text', 'find_similar_posts' ) )->getMock();
+		$ability->method( 'get_embedding_readiness' )->willReturn(
+			array(
+				'ready'  => true,
+				'notice' => '',
+			)
+		);
+		return $ability;
 	}
 
 	/** Invokes the callback with a small, fixed post. */
