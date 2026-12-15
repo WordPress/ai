@@ -217,6 +217,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 * @return \WP_AI_Client_Prompt_Builder The configured builder.
 	 */
 	protected function prepare_builder( $builder, array $ability_names, string $system_instruction ) {
+		$builder = \WordPress\AI\set_provider_model_preference( $builder, AI_Workspace::get_id() );
 		$builder = $builder->using_system_instruction( $system_instruction );
 		$builder = $builder->using_max_tokens( self::max_output_tokens() );
 

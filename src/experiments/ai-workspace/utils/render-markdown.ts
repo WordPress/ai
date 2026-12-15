@@ -1,8 +1,8 @@
 /**
- * A restricted-subset markdown renderer for assistant output; a security boundary that never produces HTML strings.
+ * A restricted-subset markdown renderer for assistant output.
  *
- * Raw HTML stays text. Images are never fetched (zero-click exfiltration).
- * Off-host or non-http(s) links are inert, so a link cannot carry retrieved content off-site.
+ * Raw HTML stays text. Images are never fetched. Off-host or non-http(s)
+ * links are inert, so a link cannot carry retrieved content off-site.
  */
 
 /**
@@ -20,7 +20,15 @@ export type InlineNode =
 	| { type: 'strong'; children: InlineNode[] }
 	| { type: 'emphasis'; children: InlineNode[] }
 	| { type: 'code'; value: string }
-	| { type: 'link'; label: string; destination: string; inert: boolean }
+	| {
+			type: 'link';
+			// The text of the label, without its formatting.
+			label: string;
+			destination: string;
+			inert: boolean;
+			// The formatted label, only when it is more than text.
+			children?: InlineNode[];
+	  }
 	| { type: 'image'; alt: string; destination: string }
 	// Live-site markup described as text, never drawn; only `renderHtml()` emits it.
 	| {
@@ -228,13 +236,21 @@ function parseBlocks( lines: string[], options: MarkdownOptions ): BlockNode[] {
 }
 
 /**
+ * Options for parsing a run of inline markdown.
+ */
+interface InlineOptions extends MarkdownOptions {
+	/** Whether the run is the label of a link, which cannot hold another link. */
+	inLink?: boolean;
+}
+
+/**
  * Parses one run of inline markdown.
  *
  * @param text    The inline source.
  * @param options Renderer options.
  * @return The inline nodes.
  */
-function parseInline( text: string, options: MarkdownOptions ): InlineNode[] {
+function parseInline( text: string, options: InlineOptions ): InlineNode[] {
 	const nodes: InlineNode[] = [];
 	let buffer = '';
 	let index = 0;
@@ -282,23 +298,42 @@ function parseInline( text: string, options: MarkdownOptions ): InlineNode[] {
 			}
 		}
 
-		if ( '[' === char ) {
+		if ( '[' === char && ! options.inLink ) {
 			const link = matchBracketed( text, index );
 
 			if ( link ) {
 				flush();
+				const labelNodes = parseInline( link.source, {
+					...options,
+					inLink: true,
+				} );
+				const isPlain =
+					labelNodes.length === 0 ||
+					( labelNodes.length === 1 &&
+						'text' === labelNodes[ 0 ]?.type );
+
 				nodes.push( {
 					type: 'link',
-					label: link.label,
+					label: inlineText( labelNodes ),
 					destination: link.destination,
 					inert: ! isLiveDestination(
 						link.destination,
 						options.allowedHost
 					),
+					...( isPlain ? {} : { children: labelNodes } ),
 				} );
 				index = link.end;
 				continue;
 			}
+		}
+
+		// An underscore run inside a word stays text, as in CommonMark.
+		if ( '_' === char && isWordCharacter( text[ index - 1 ] ) ) {
+			while ( '_' === text.charAt( index ) ) {
+				buffer += '_';
+				index++;
+			}
+			continue;
 		}
 
 		if ( '*' === char || '_' === char ) {
@@ -322,6 +357,35 @@ function parseInline( text: string, options: MarkdownOptions ): InlineNode[] {
 }
 
 /**
+ * The text of inline nodes, without their formatting.
+ *
+ * @param nodes The inline nodes.
+ * @return The text.
+ */
+function inlineText( nodes: InlineNode[] ): string {
+	return nodes
+		.map( ( node ) => {
+			switch ( node.type ) {
+				case 'text':
+				case 'code':
+					return node.value;
+				case 'break':
+					return ' ';
+				case 'strong':
+				case 'emphasis':
+					return inlineText( node.children );
+				case 'link':
+					return node.label;
+				case 'image':
+					return node.alt;
+				default:
+					return '';
+			}
+		} )
+		.join( '' );
+}
+
+/**
  * Matches bold or italic starting at a delimiter.
  *
  * @param text      The inline source.
@@ -334,12 +398,16 @@ function matchEmphasis(
 	text: string,
 	start: number,
 	delimiter: string,
-	options: MarkdownOptions
+	options: InlineOptions
 ): { node: InlineNode; end: number } | null {
 	const strong = delimiter + delimiter;
 
-	if ( text.startsWith( strong, start ) ) {
-		const close = text.indexOf( strong, start + 2 );
+	// As in CommonMark, a delimiter followed by whitespace opens nothing.
+	if (
+		text.startsWith( strong, start ) &&
+		! /\s/.test( text.charAt( start + 2 ) )
+	) {
+		const close = findClosingDelimiter( text, strong, start + 2 );
 
 		if ( close > start + 2 ) {
 			return {
@@ -355,9 +423,9 @@ function matchEmphasis(
 		}
 	}
 
-	const close = text.indexOf( delimiter, start + 1 );
+	const close = findClosingDelimiter( text, delimiter, start + 1 );
 
-	if ( close > start + 1 ) {
+	if ( close > start + 1 && ! /\s/.test( text.charAt( start + 1 ) ) ) {
 		return {
 			node: {
 				type: 'emphasis',
@@ -374,6 +442,45 @@ function matchEmphasis(
 }
 
 /**
+ * Whether a character is a letter or a digit.
+ *
+ * @param char The character, or undefined outside the text.
+ * @return True for a letter or a digit.
+ */
+function isWordCharacter( char: string | undefined ): boolean {
+	return undefined !== char && /[\p{L}\p{N}]/u.test( char );
+}
+
+/**
+ * Finds the delimiter that closes an emphasis. As in CommonMark, a delimiter
+ * after whitespace does not close one, and an underscore inside a word
+ * neither opens nor closes one.
+ *
+ * @param text      The inline source.
+ * @param delimiter The delimiter: `*`, `_`, `**` or `__`.
+ * @param from      Index to search from.
+ * @return The index of the closing delimiter, or -1.
+ */
+function findClosingDelimiter(
+	text: string,
+	delimiter: string,
+	from: number
+): number {
+	let close = text.indexOf( delimiter, from );
+
+	while (
+		close !== -1 &&
+		( /\s/.test( text.charAt( close - 1 ) ) ||
+			( '_' === delimiter[ 0 ] &&
+				isWordCharacter( text[ close + delimiter.length ] ) ) )
+	) {
+		close = text.indexOf( delimiter, close + 1 );
+	}
+
+	return close;
+}
+
+/**
  * Matches an inline `[label](destination)` construct; reference-style links stay literal text.
  *
  * @param text  The inline source.
@@ -383,10 +490,12 @@ function matchEmphasis(
 function matchBracketed(
 	text: string,
 	start: number
-): { label: string; destination: string; end: number } | null {
+): { label: string; source: string; destination: string; end: number } | null {
 	let index = start + 1;
 	let depth = 1;
 	let label = '';
+	// The label as written, escapes included, for parsing it as inline markdown.
+	let source = '';
 
 	while ( index < text.length && depth > 0 ) {
 		const char = text.charAt( index );
@@ -403,6 +512,7 @@ function matchBracketed(
 			depth--;
 
 			if ( 0 === depth ) {
+				source = text.slice( start + 1, index );
 				index++;
 				break;
 			}
@@ -444,6 +554,7 @@ function matchBracketed(
 
 	return {
 		label,
+		source,
 		destination: normalizeDestination( destination ),
 		end: index,
 	};
@@ -470,7 +581,7 @@ function normalizeDestination( destination: string ): string {
 }
 
 /**
- * Decides whether a destination may be live: only http(s) on the allowed host, since an off-site link can exfiltrate data.
+ * Decides whether a destination may be live: only http(s) on the allowed host.
  *
  * @param destination The destination.
  * @param allowedHost The host whose links may be live.
