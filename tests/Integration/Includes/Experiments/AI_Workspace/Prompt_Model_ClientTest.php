@@ -238,6 +238,23 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A provider saved for AI Workspace in developer mode applies to its rounds.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_round_uses_the_provider_saved_for_the_workspace(): void {
+		update_option( 'wpai_feature_ai-workspace_field_developer', array( 'provider' => 'google' ) );
+
+		$builder = new Recording_Prompt_Builder();
+		$client  = new Builder_Exposing_Model_Client();
+
+		$client->prepare( $builder, array(), 'system' );
+
+		$this->assertSame( array( 'using_provider', array( 'google' ) ), $builder->calls[0] );
+		$this->assertSame( 'using_model_preference', $builder->calls[1][0] );
+	}
+
+	/**
 	 * The timeout raise is removed once the round's request is built.
 	 *
 	 * @since 1.6.0
@@ -314,7 +331,7 @@ class Canned_Stream_Driver implements Stream_Driver_Interface {
  *
  * @since 1.6.0
  */
-class Recording_Prompt_Builder {
+class Recording_Prompt_Builder extends \WP_AI_Client_Prompt_Builder {
 
 	/**
 	 * The calls made, as method name and arguments.
@@ -322,6 +339,23 @@ class Recording_Prompt_Builder {
 	 * @var list<array{0: string, 1: array<int, mixed>}>
 	 */
 	public $calls = array();
+
+	/**
+	 * Skips the core builder's setup; every call is only recorded.
+	 */
+	public function __construct() {
+		// Intentionally does not call the parent constructor.
+	}
+
+	/**
+	 * Records the declared abilities; core declares this method rather than routing it through __call().
+	 *
+	 * @param string|\WP_Ability ...$abilities The abilities.
+	 * @return self The builder.
+	 */
+	public function using_abilities( ...$abilities ): self {
+		return $this->__call( 'using_abilities', $abilities );
+	}
 
 	/**
 	 * Records a builder call.

@@ -360,11 +360,7 @@ abstract class Abstract_Ability extends WP_Ability {
 	 *
 	 * Reads the developer-configured provider/model for the given feature class and applies it
 	 * to the prompt builder. Falls back to the supplied model preference list when no override
-	 * is saved.
-	 *
-	 * If the saved model can't be loaded (e.g. its provider plugin was deactivated), the saved
-	 * provider is still enforced, so the request never moves to a different provider: it uses
-	 * another model of that provider, or fails with a WP_Error when the provider is gone.
+	 * is saved. See {@see \WordPress\AI\set_provider_model_preference()}.
 	 *
 	 * @since 0.9.0
 	 *

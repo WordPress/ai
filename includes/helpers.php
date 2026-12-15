@@ -538,6 +538,10 @@ function format_guidelines_for_prompt( array $categories, ?string $block_name = 
 /**
  * Applies the saved developer provider/model configuration or preferred text models to a prompt builder.
  *
+ * If the saved model can't be loaded (e.g. its provider plugin was deactivated), the saved
+ * provider is still enforced, so the request never moves to a different provider: it uses
+ * another model of that provider, or fails with a WP_Error when the provider is gone.
+ *
  * @since x.x.x
  *
  * @param \WP_AI_Client_Prompt_Builder      $prompt_builder  The prompt builder.
@@ -545,7 +549,7 @@ function format_guidelines_for_prompt( array $categories, ?string $block_name = 
  * @param array<int, array{string, string}> $fallback_models Optional. Default models to use when no override is set.
  * @return \WP_AI_Client_Prompt_Builder The configured prompt builder.
  */
-function set_provider_model_preference( $prompt_builder, string $feature_id, array $fallback_models = array() ) {
+function set_provider_model_preference( \WP_AI_Client_Prompt_Builder $prompt_builder, string $feature_id, array $fallback_models = array() ): \WP_AI_Client_Prompt_Builder {
 	$config   = get_feature_developer_model_config( $feature_id );
 	$provider = $config['provider'];
 	$model    = $config['model'];
