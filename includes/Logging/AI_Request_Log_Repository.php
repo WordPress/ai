@@ -1002,7 +1002,7 @@ class AI_Request_Log_Repository {
 	/**
 	 * Builds the indexed source key (`type:slug`) from a log's context.
 	 *
-	 * Keys longer than the column are shortened on a character boundary and made unique with a hash.
+	 * Keys longer than the column return null, so the request is logged as unattributed.
 	 *
 	 * @since x.x.x
 	 *
@@ -1025,20 +1025,8 @@ class AI_Request_Log_Repository {
 
 		$key = $type . ':' . $slug;
 
-		if ( strlen( $key ) <= self::SOURCE_KEY_MAX_BYTES ) {
-			return $key;
-		}
-
-		// Leave room for "~" and a 32-character hash.
-		$max_prefix = self::SOURCE_KEY_MAX_BYTES - 33;
-		$prefix     = mb_substr( $key, 0, $max_prefix, 'UTF-8' );
-		$length     = strlen( $prefix );
-		while ( $length > $max_prefix ) {
-			$prefix = mb_substr( $prefix, 0, -1, 'UTF-8' );
-			$length = strlen( $prefix );
-		}
-
-		return $prefix . '~' . md5( $key );
+		// A key too long for the column is left unattributed rather than truncated, so the insert can't fail.
+		return strlen( $key ) <= self::SOURCE_KEY_MAX_BYTES ? $key : null;
 	}
 
 	/**
