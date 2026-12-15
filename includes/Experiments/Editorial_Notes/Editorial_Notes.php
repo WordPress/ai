@@ -179,8 +179,6 @@ class Editorial_Notes extends Abstract_Feature {
 	/**
 	 * Checks whether the current user lacks the email address Core requires to create a Note.
 	 *
-	 * Core applies the "Comment author must fill out name and email" setting to Notes too.
-	 *
 	 * @since x.x.x
 	 *
 	 * @return bool True if the setting is on and the current user has no email address.
