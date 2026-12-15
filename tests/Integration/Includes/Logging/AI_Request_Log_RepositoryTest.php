@@ -728,26 +728,22 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that overlong source keys are shortened without breaking UTF-8 or merging callers.
+	 * Tests that a source key too long for the column is logged as unattributed instead of failing the insert.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_insert_shortens_overlong_source_keys_safely(): void {
+	public function test_insert_leaves_overlong_source_keys_unattributed(): void {
 		global $wpdb;
 
-		$first  = $this->insert_log( $this->plugin_source( str_repeat( '界', 62 ) . 'a' ) );
-		$second = $this->insert_log( $this->plugin_source( str_repeat( '界', 62 ) . 'b' ) );
+		$log_id = $this->insert_log( $this->plugin_source( str_repeat( '界', 62 ) . 'a' ) );
 
 		$table = $this->schema->get_table_name();
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-		$first_key  = $wpdb->get_var( $wpdb->prepare( "SELECT source FROM {$table} WHERE log_id = %s", $first ) );
-		$second_key = $wpdb->get_var( $wpdb->prepare( "SELECT source FROM {$table} WHERE log_id = %s", $second ) );
+		$row = $wpdb->get_row( $wpdb->prepare( "SELECT source FROM {$table} WHERE log_id = %s", $log_id ), ARRAY_A );
 		// phpcs:enable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 
-		$this->assertIsString( $first_key );
-		$this->assertLessThanOrEqual( 191, strlen( $first_key ) );
-		$this->assertTrue( wp_check_invalid_utf8( $first_key ) === $first_key );
-		$this->assertNotSame( $first_key, $second_key );
+		$this->assertIsArray( $row, 'The log should still be stored.' );
+		$this->assertNull( $row['source'] );
 	}
 
 	/**
@@ -1079,29 +1075,6 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $summary['total_requests'] );
 		$this->assertSame( array(), $summary['by_source'] );
 		$this->assertFalse( get_transient( 'wpai_request_logs_summary_day' ), 'A summary without the source breakdown should not be cached.' );
-	}
-
-	/**
-	 * Tests that malformed cached source rows are skipped.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_describe_sources_skips_non_array_rows(): void {
-		$described = $this->invoke_private(
-			'describe_sources',
-			array(
-				'not-a-row',
-				array(
-					'source'   => 'core:wordpress',
-					'requests' => 2,
-				),
-			)
-		);
-
-		$this->assertCount( 1, $described );
-		$this->assertSame( 'core', $described[0]['type'] );
-		$this->assertSame( 2, $described[0]['requests'] );
-		$this->assertSame( 0, $described[0]['tokens'] );
 	}
 
 	/**

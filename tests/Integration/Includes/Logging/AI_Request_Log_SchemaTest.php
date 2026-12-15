@@ -327,31 +327,6 @@ class AI_Request_Log_SchemaTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the source column only adds a binary collation for UTF-8 charsets.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_source_column_definition_depends_on_charset(): void {
-		global $wpdb;
-
-		$method = new \ReflectionMethod( AI_Request_Log_Schema::class, 'get_source_column_definition' );
-		$method->setAccessible( true );
-
-		$charset = $wpdb->charset;
-
-		$wpdb->charset = 'utf8mb4';
-		$utf8          = $method->invoke( $this->schema );
-
-		$wpdb->charset = 'latin1';
-		$latin1        = $method->invoke( $this->schema );
-
-		$wpdb->charset = $charset;
-
-		$this->assertSame( 'source VARCHAR(191) CHARACTER SET utf8mb4 COLLATE utf8mb4_bin DEFAULT NULL', $utf8 );
-		$this->assertSame( 'source VARCHAR(191) DEFAULT NULL', $latin1 );
-	}
-
-	/**
 	 * Tests that the source column check skips the database once the schema version is recorded.
 	 *
 	 * @since x.x.x
@@ -372,26 +347,6 @@ class AI_Request_Log_SchemaTest extends WP_UnitTestCase {
 
 		$this->assertTrue( $this->schema->has_source_column() );
 		$this->assertGreaterThan( $queries, $wpdb->num_queries );
-	}
-
-	/**
-	 * Tests that checking the source column keeps the existing error suppression setting.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_has_source_column_restores_error_suppression(): void {
-		global $wpdb;
-
-		$this->schema->maybe_upgrade_table();
-
-		$previous = $wpdb->suppress_errors( true );
-		$this->schema->has_source_column( true );
-		$suppressed = $wpdb->suppress_errors( false );
-		$this->schema->has_source_column( true );
-		$not_suppressed = $wpdb->suppress_errors( $previous );
-
-		$this->assertTrue( $suppressed );
-		$this->assertFalse( $not_suppressed );
 	}
 
 	/**

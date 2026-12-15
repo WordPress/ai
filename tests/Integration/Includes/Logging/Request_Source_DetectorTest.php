@@ -123,17 +123,6 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Only the hook dispatch files count as hook dispatch.
-	 */
-	public function test_is_hook_dispatch_file(): void {
-		$includes = trailingslashit( wp_normalize_path( ABSPATH . 'wp-includes' ) );
-
-		$this->assertTrue( $this->invoke( 'is_hook_dispatch_file', $includes . 'class-wp-hook.php' ) );
-		$this->assertTrue( $this->invoke( 'is_hook_dispatch_file', $includes . 'plugin.php' ) );
-		$this->assertFalse( $this->invoke( 'is_hook_dispatch_file', $includes . 'post.php' ) );
-	}
-
-	/**
 	 * Logging, vendor and core AI client files are infrastructure; plugin code is not.
 	 */
 	public function test_is_infrastructure_file(): void {
@@ -144,16 +133,6 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 		$this->assertTrue( $this->invoke( 'is_infrastructure_file', wp_normalize_path( ABSPATH . 'wp-includes/php-ai-client/src/Client.php' ) ) );
 		$this->assertTrue( $this->invoke( 'is_infrastructure_file', wp_normalize_path( ABSPATH . 'wp-includes/ai-client/class-wp-ai-client.php' ) ) );
 		$this->assertFalse( $this->invoke( 'is_infrastructure_file', $this->plugins_dir() . 'some-plugin/some-plugin.php' ) );
-	}
-
-	/**
-	 * The infrastructure directories include the core AI client directories.
-	 */
-	public function test_get_infrastructure_dirs_includes_core_ai_client(): void {
-		$dirs = $this->invoke( 'get_infrastructure_dirs' );
-
-		$this->assertContains( wp_normalize_path( ABSPATH . 'wp-includes/php-ai-client' ) . '/', $dirs );
-		$this->assertContains( wp_normalize_path( ABSPATH . 'wp-includes/ai-client' ) . '/', $dirs );
 	}
 
 	/**

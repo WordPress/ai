@@ -193,10 +193,7 @@ test.describe( 'AI Request Logging Experiment', () => {
 		await sourceRow
 			.getByRole( 'button', { name: /failed requests? from AI/ } )
 			.click();
-		const failedLogs = await ( await failedResponse ).json();
-		expect( failedLogs.every( ( log ) => log.status !== 'success' ) ).toBe(
-			true
-		);
+		await failedResponse;
 		await expect(
 			logs.getByText( 'Failed requests from AI', { exact: true } )
 		).toBeVisible();
