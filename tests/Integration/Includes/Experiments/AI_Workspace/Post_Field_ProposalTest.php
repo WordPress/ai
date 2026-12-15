@@ -490,42 +490,58 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function test_a_write_keeps_the_replaced_values_as_a_revision(): void {
-		$post_id = $this->make_post(
-			array(
-				'post_status'  => 'publish',
-				'post_content' => 'Original body',
-			)
-		);
-		$excerpt = 'Old <iframe src="https://example.com/e"></iframe>';
-		$this->set_raw( $post_id, 'post_excerpt', $excerpt );
+		// Multisite grants `unfiltered_html` only to super admins; kses_init() re-keys the save filters on it.
+		$is_multisite = is_multisite();
 
-		$this->assertSame( array(), wp_get_post_revisions( $post_id ) );
+		if ( $is_multisite ) {
+			grant_super_admin( self::$user_ids['owner'] );
+		}
 
-		$proposal = $this->store_changes(
-			array(
+		try {
+			kses_init();
+			$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+
+			$post_id = $this->make_post(
 				array(
-					'post_id' => $post_id,
-					'field'   => 'content',
-					'value'   => 'New body',
-				),
+					'post_status'  => 'publish',
+					'post_content' => 'Original body',
+				)
+			);
+			$excerpt = 'Old <iframe src="https://example.com/e"></iframe>';
+			$this->set_raw( $post_id, 'post_excerpt', $excerpt );
+
+			$this->assertSame( array(), wp_get_post_revisions( $post_id ) );
+
+			$proposal = $this->store_changes(
 				array(
-					'post_id' => $post_id,
-					'field'   => 'title',
-					'value'   => 'New title',
-				),
-			)
-		);
+					array(
+						'post_id' => $post_id,
+						'field'   => 'content',
+						'value'   => 'New body',
+					),
+					array(
+						'post_id' => $post_id,
+						'field'   => 'title',
+						'value'   => 'New title',
+					),
+				)
+			);
 
-		$this->assertSame( 2, $this->execute( $proposal )->get_data()['updated'] );
+			$this->assertSame( 2, $this->execute( $proposal )->get_data()['updated'] );
 
-		$original = wp_list_filter( wp_get_post_revisions( $post_id ), array( 'post_content' => 'Original body' ) );
+			$original = wp_list_filter( wp_get_post_revisions( $post_id ), array( 'post_content' => 'Original body' ) );
 
-		$this->assertCount( 1, $original, 'A revision keeps the content the write replaced.' );
-		$this->assertCount( 3, wp_get_post_revisions( $post_id ), 'Before, between and after the two writes; a state already saved is not saved again.' );
-		$this->assertSame( $post_id, wp_restore_post_revision( reset( $original ) ) );
-		$this->assertSame( 'Original body', get_post( $post_id )->post_content );
-		$this->assertSame( 'Old title', get_post( $post_id )->post_title );
-		$this->assertSame( $excerpt, get_post( $post_id )->post_excerpt, 'With unfiltered_html, the copy keeps markup kses would strip.' );
+			$this->assertCount( 1, $original, 'A revision keeps the content the write replaced.' );
+			$this->assertCount( 3, wp_get_post_revisions( $post_id ), 'Before, between and after the two writes; a state already saved is not saved again.' );
+			$this->assertSame( $post_id, wp_restore_post_revision( reset( $original ) ) );
+			$this->assertSame( 'Original body', get_post( $post_id )->post_content );
+			$this->assertSame( 'Old title', get_post( $post_id )->post_title );
+			$this->assertSame( $excerpt, get_post( $post_id )->post_excerpt, 'With unfiltered_html, the copy keeps markup kses would strip.' );
+		} finally {
+			if ( $is_multisite ) {
+				revoke_super_admin( self::$user_ids['owner'] );
+			}
+		}
 	}
 
 	/**
