@@ -9,6 +9,7 @@ import { store as editorStore } from '@wordpress/editor';
  * Internal dependencies
  */
 import {
+	flattenBlocks,
 	getBlockHTML,
 	getPostContentBlockContext,
 	getRichTextHTML,
@@ -91,7 +92,10 @@ export function getSnapshot(
 		( sibling ) => sibling.clientId === clientId
 	);
 	const context = [ siblings[ index - 1 ], siblings[ index + 1 ] ]
-		.map( ( sibling ) => ( sibling ? getBlockHTML( sibling ) : '' ) )
+		.flatMap( ( sibling ) =>
+			sibling ? flattenBlocks( [ sibling ] ) : []
+		)
+		.map( getBlockHTML )
 		.filter( Boolean )
 		.join( '\n' );
 	const postEditor = selectFn( editorStore );

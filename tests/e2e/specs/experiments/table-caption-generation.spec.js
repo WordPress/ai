@@ -27,8 +27,15 @@ const SUGGESTION =
 async function openTable( admin, editor, empty = false ) {
 	await admin.createNewPost( { title: 'Table caption generation test' } );
 	await editor.insertBlock( {
-		name: 'core/paragraph',
-		attributes: { content: 'Monthly hosting prices are in US dollars.' },
+		name: 'core/list',
+		innerBlocks: [
+			{
+				name: 'core/list-item',
+				attributes: {
+					content: 'Monthly hosting prices are in US dollars.',
+				},
+			},
+		],
 	} );
 	await editor.insertBlock( {
 		name: 'core/table',
@@ -82,9 +89,19 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		const table = await openTable( admin, editor );
 		const markup = await table.locator( 'table' ).innerHTML();
 		const caption = table.locator( 'figcaption' );
+		const captionRequest = page.waitForRequest(
+			( request ) =>
+				request.method() === 'POST' &&
+				decodeURIComponent( request.url() ).includes(
+					'/ai/table-caption-generation/run'
+				)
+		);
 		await page
 			.getByRole( 'button', { name: 'Regenerate caption', exact: true } )
 			.click();
+		expect( ( await captionRequest ).postDataJSON().input.context ).toBe(
+			'Monthly hosting prices are in US dollars.'
+		);
 
 		const preview = page.getByRole( 'textbox', {
 			name: 'Suggested caption',
