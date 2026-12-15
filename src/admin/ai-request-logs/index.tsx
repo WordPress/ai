@@ -37,6 +37,7 @@ import {
 import SettingsPanel from './components/SettingsPanel';
 import SourceUsage from './components/SourceUsage';
 import SummaryCards from './components/SummaryCards';
+import UsageLimitCard from './components/UsageLimitCard';
 import type {
 	FilterOptions,
 	LocalizedSettings,
@@ -423,6 +424,10 @@ const App: React.FC = () => {
 					<Notice status="error" onRemove={ () => setError( null ) }>
 						{ error }
 					</Notice>
+				) }
+
+				{ settings.usageLimit && (
+					<UsageLimitCard usageLimit={ settings.usageLimit } />
 				) }
 
 				<SummaryCards summary={ summary } loading={ summaryLoading } />

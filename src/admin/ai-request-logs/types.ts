@@ -89,6 +89,17 @@ export interface LogsQuery {
 	fields: string[];
 }
 
+export interface UsageLimitStatus {
+	limit: number;
+	threshold: number;
+	used: number;
+	percent: number;
+	state: 'ok' | 'warning' | 'exceeded';
+	resets_at: string;
+	blocking: boolean;
+	settings_url: string;
+}
+
 export interface LocalizedSettings {
 	rest: {
 		nonce: string;
@@ -103,6 +114,7 @@ export interface LocalizedSettings {
 		summary: LogSummary;
 		filters: FilterOptions;
 	};
+	usageLimit: UsageLimitStatus | null;
 	connectorsUrl: string;
 	providerMetadata: ProviderMetadataMap;
 }
