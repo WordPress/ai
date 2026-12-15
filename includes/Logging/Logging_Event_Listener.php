@@ -139,7 +139,6 @@ class Logging_Event_Listener {
 			$tokens  = $event->getResult()->getTokenUsage();
 			$context = array( 'logged_via' => 'generation_event' );
 
-			// The after-event runs inside the generation call, so the caller is still on the stack.
 			$source = $this->source_detector->detect( true );
 			if ( null !== $source ) {
 				$context['source'] = $source;

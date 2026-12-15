@@ -333,7 +333,6 @@ class AI_Request_Log_Repository {
 		$result        = $this->aggregate_summary_rows( ( $rows ? $rows : array() ) );
 		$source_counts = $this->get_source_counts( $date_condition );
 
-		// Cache counts only: display names are translated per user, and a failed breakdown is retried.
 		$result['by_source'] = $source_counts ?? array();
 		if ( null !== $source_counts ) {
 			set_transient( $cache_key, $result, self::SUMMARY_CACHE_EXPIRATION );
@@ -1001,8 +1000,6 @@ class AI_Request_Log_Repository {
 
 	/**
 	 * Builds the indexed source key (`type:slug`) from a log's context.
-	 *
-	 * Keys longer than the column return null, so the request is logged as unattributed.
 	 *
 	 * @since x.x.x
 	 *

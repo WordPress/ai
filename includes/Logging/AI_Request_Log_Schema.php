@@ -128,8 +128,6 @@ class AI_Request_Log_Schema {
 	/**
 	 * Returns the `source` column definition.
 	 *
-	 * Uses a binary collation so sources that differ only by case or accents are not merged.
-	 *
 	 * @since x.x.x
 	 *
 	 * @return string Column definition for CREATE TABLE and ALTER TABLE statements.

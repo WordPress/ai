@@ -138,7 +138,6 @@ const App: React.FC = () => {
 		useState< LogsQuery >( getInitialLogsQuery );
 	const [ sourceFilter, setSourceFilter ] =
 		useState< SourceUsageEntry | null >( null );
-	// Whether the source panel's failed count set the status filter.
 	const [ sourceFailed, setSourceFailed ] = useState( false );
 	const sourceKey = sourceFilter
 		? ( sourceFilter.source ?? 'unattributed' )
@@ -160,7 +159,6 @@ const App: React.FC = () => {
 	const [ purging, setPurging ] = useState( false );
 
 	useEffect( () => {
-		// Like the source filter, the failed filter set from the source panel is not kept across page loads.
 		const persistedQuery =
 			sourceFailed && logsQuery.status === 'failed'
 				? { ...logsQuery, status: '' }
