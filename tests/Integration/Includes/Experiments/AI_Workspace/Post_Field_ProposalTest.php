@@ -300,11 +300,13 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A title change on a draft the person can edit is written and reported in full.
+	 * Approved changes are written and reported in full: a title on a draft, a title on a published post
+	 * whose card says it is live (a draft's does not), two fields of one post without the first making the
+	 * second stale, a person's edit in place of the model's value, and a title with a backslash.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_a_title_change_on_a_draft_is_written(): void {
+	public function test_approved_changes_are_written_and_reported(): void {
 		$post_id  = $this->make_post();
 		$proposal = $this->store_changes(
 			array(
@@ -317,6 +319,10 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( hash( 'sha256', 'Old title' ), $proposal['items'][0][ Proposal_Kind::SNAPSHOT_FIELD ], 'The item carries a hash of the title it was proposed against.' );
+
+		$draft_presented = $this->present( $proposal['id'] );
+
+		$this->assertFalse( $draft_presented['items'][0]['live'], 'A draft is not live.' );
 
 		$response = $this->execute( $proposal );
 		$data     = $response->get_data();
@@ -338,26 +344,6 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $reported['updated'] );
 		$this->assertSame( 'title', $reported['items'][0]['field'] );
 		$this->assertSame( 'New title', $reported['items'][0]['value'], 'The model is told the title it wrote, in full.' );
-	}
-
-	/**
-	 * A title change on a published post is written, and the card says it is live; a draft's card does not.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_title_change_on_a_published_post_is_marked_live(): void {
-		$draft          = $this->store_changes(
-			array(
-				array(
-					'post_id' => $this->make_post(),
-					'field'   => 'excerpt',
-					'value'   => 'New excerpt',
-				),
-			)
-		);
-		$draft_proposal = $this->present( $draft['id'] );
-
-		$this->assertFalse( $draft_proposal['items'][0]['live'], 'A draft is not live.' );
 
 		$post_id  = $this->make_post( array( 'post_status' => 'publish' ) );
 		$proposal = $this->store_changes(
@@ -376,7 +362,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 
 		$item = $presented['items'][0];
 
-		$this->assertTrue( $item['live'] );
+		$this->assertTrue( $item['live'], 'A published post is live.' );
 		$this->assertSame( 'publish', $item['status'] );
 		$this->assertSame( 'Old title', $item['current'] );
 		$this->assertSame( 'Old title', $item['title'] );
@@ -389,14 +375,78 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
 		$this->assertSame( 'Live title', get_post( $post_id )->post_title );
 		$this->assertSame( 'publish', get_post_status( $post_id ) );
+
+		$post_id  = $this->make_post();
+		$proposal = $this->store_changes(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'title',
+					'value'   => 'Both title',
+				),
+				array(
+					'post_id' => $post_id,
+					'field'   => 'excerpt',
+					'value'   => 'Both excerpt',
+				),
+			)
+		);
+
+		$data = $this->execute( $proposal )->get_data();
+
+		$this->assertSame( 2, $data['updated'], 'Two fields of one post both write.' );
+		$this->assertSame( 0, $data['stale'], 'The first write does not make the second stale.' );
+
+		$post = get_post( $post_id );
+		$this->assertSame( 'Both title', $post->post_title );
+		$this->assertSame( 'Both excerpt', $post->post_excerpt );
+
+		$reported = $this->reported_result();
+		$this->assertSame( 'Both excerpt', $reported['items'][1]['value'], 'The model is told the excerpt it wrote, in full.' );
+
+		$post_id  = $this->make_post();
+		$proposal = $this->store_changes(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'title',
+					'value'   => 'Model title',
+				),
+			)
+		);
+		$key      = $proposal['items'][0]['key'];
+
+		$data = $this->execute( $proposal, array( $key => array( 'value' => 'Person title' ) ) )->get_data();
+
+		$this->assertSame( 1, $data['updated'] );
+		$this->assertSame( 'Person title', $data['items'][0]['value'], 'A valid edit is what gets written.' );
+		$this->assertSame( 'Person title', get_post( $post_id )->post_title );
+		$this->assertSame( 'Person title', $this->reported_result()['items'][0]['value'], 'A valid edit is what gets reported.' );
+
+		$post_id  = $this->make_post();
+		$proposal = $this->store_changes(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'title',
+					'value'   => 'C:\\Users\\wapuu',
+				),
+			)
+		);
+
+		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
+		$this->assertSame( 'C:\\Users\\wapuu', get_post( $post_id )->post_title, 'A title with a backslash is written exactly as approved.' );
 	}
 
 	/**
-	 * An excerpt that already has the new value is reported unchanged and left untouched.
+	 * A change that cannot apply is reported and the post left alone: an excerpt already at the new value is
+	 * unchanged; a title someone changed after the proposal is stale, even when the model supplied a
+	 * snapshot of its own; a post another user is editing is locked; and a user who lost `edit_post` before
+	 * approval is denied.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_an_excerpt_already_at_the_new_value_is_unchanged(): void {
+	public function test_changes_that_cannot_apply_are_reported_and_left_alone(): void {
 		$post_id = $this->make_post( array( 'post_excerpt' => 'Same excerpt' ) );
 		$this->set_raw( $post_id, 'post_modified', '2020-01-01 00:00:00' );
 		$this->set_raw( $post_id, 'post_modified_gmt', '2020-01-01 00:00:00' );
@@ -416,14 +466,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $data['unchanged'] );
 		$this->assertSame( 0, $data['updated'] );
 		$this->assertSame( '2020-01-01 00:00:00', get_post( $post_id )->post_modified, 'Nothing was written.' );
-	}
 
-	/**
-	 * A title someone else changed after the proposal is reported stale and survives.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_title_changed_since_the_proposal_is_stale(): void {
 		$post_id  = $this->make_post();
 		$proposal = $this->store_changes(
 			array(
@@ -446,50 +489,31 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $data['stale'] );
 		$this->assertSame( 'stale', $data['items'][0]['outcome'] );
-		$this->assertSame( 'Someone else title', get_post( $post_id )->post_title );
-	}
+		$this->assertSame( 'Someone else title', get_post( $post_id )->post_title, 'A title changed since the proposal survives.' );
 
-	/**
-	 * Two fields of one post both write; the first write does not make the second stale.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_two_fields_of_one_post_both_write(): void {
 		$post_id  = $this->make_post();
 		$proposal = $this->store_changes(
 			array(
 				array(
-					'post_id' => $post_id,
-					'field'   => 'title',
-					'value'   => 'Both title',
-				),
-				array(
-					'post_id' => $post_id,
-					'field'   => 'excerpt',
-					'value'   => 'Both excerpt',
+					'post_id'                     => $post_id,
+					'field'                       => 'title',
+					'value'                       => 'New title',
+					Proposal_Kind::SNAPSHOT_FIELD => hash( 'sha256', 'Something else' ),
 				),
 			)
 		);
 
+		$this->assertSame( hash( 'sha256', 'Old title' ), $proposal['items'][0][ Proposal_Kind::SNAPSHOT_FIELD ], 'A model-supplied snapshot is ignored; the stored one is the server\'s.' );
+
+		// Someone changes the title before approval; the server's snapshot catches it.
+		$this->set_raw( $post_id, 'post_title', 'Something else' );
+
 		$data = $this->execute( $proposal )->get_data();
 
-		$this->assertSame( 2, $data['updated'] );
-		$this->assertSame( 0, $data['stale'] );
+		$this->assertSame( 0, $data['updated'] );
+		$this->assertSame( 1, $data['stale'] );
+		$this->assertSame( 'Something else', get_post( $post_id )->post_title );
 
-		$post = get_post( $post_id );
-		$this->assertSame( 'Both title', $post->post_title );
-		$this->assertSame( 'Both excerpt', $post->post_excerpt );
-
-		$reported = $this->reported_result();
-		$this->assertSame( 'Both excerpt', $reported['items'][1]['value'], 'The model is told the excerpt it wrote, in full.' );
-	}
-
-	/**
-	 * A post another user is editing is reported locked and left alone.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_post_locked_by_another_user_is_locked(): void {
 		$post_id  = $this->make_post();
 		$proposal = $this->store_changes(
 			array(
@@ -506,15 +530,8 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		$data = $this->execute( $proposal )->get_data();
 
 		$this->assertSame( 1, $data['locked'] );
-		$this->assertSame( 'Old title', get_post( $post_id )->post_title );
-	}
+		$this->assertSame( 'Old title', get_post( $post_id )->post_title, 'A post another user is editing is left alone.' );
 
-	/**
-	 * A user who loses `edit_post` between propose and approve is denied.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_losing_edit_post_before_approval_is_denied(): void {
 		$post_id  = $this->make_post();
 		$proposal = $this->store_changes(
 			array(
@@ -540,81 +557,17 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		$data = $this->execute( $proposal )->get_data();
 
 		$this->assertSame( 1, $data['denied'] );
-		$this->assertSame( 'Old title', get_post( $post_id )->post_title );
+		$this->assertSame( 'Old title', get_post( $post_id )->post_title, 'A user who lost edit_post before approval is denied.' );
 	}
 
 	/**
-	 * A post the person cannot edit is refused at propose time.
+	 * Proposing refuses a title with markup or over the cap, the same field of one post twice, a trashed
+	 * post, a revision, a missing post, a field the post type or the writer does not support, a post the
+	 * person cannot edit, a call outside a turn, and a caller without `edit_posts`.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_a_post_the_person_cannot_edit_is_refused(): void {
-		$post_id = $this->make_post();
-
-		add_filter(
-			'map_meta_cap',
-			static function ( $caps, $cap, $user_id, $args ) use ( $post_id ) {
-				unset( $user_id );
-
-				return 'edit_post' === $cap && isset( $args[0] ) && (int) $args[0] === $post_id ? array( 'do_not_allow' ) : $caps;
-			},
-			10,
-			4
-		);
-
-		$result = $this->propose(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'title',
-					'value'   => 'Nope',
-				),
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_post_change_denied', $result->get_error_code() );
-	}
-
-	/**
-	 * Script in proposed content is stripped when it is stored, for an administrator too.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_script_in_content_is_stripped_for_an_administrator(): void {
-		$post_id  = $this->make_post();
-		$proposal = $this->store_changes(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'content',
-					'value'   => '<!-- wp:paragraph --><p>Safe.</p><!-- /wp:paragraph --><script>alert(1)</script>',
-				),
-			)
-		);
-
-		$this->assertStringNotContainsString( '<script', $proposal['items'][0]['value'] );
-
-		$data = $this->execute( $proposal )->get_data();
-
-		$this->assertSame( 1, $data['updated'] );
-
-		$content = get_post( $post_id )->post_content;
-		$this->assertStringNotContainsString( '<script', $content );
-		$this->assertStringContainsString( '<p>Safe.</p>', $content );
-
-		$reported = $this->reported_result();
-		$this->assertSame( 'content', $reported['items'][0]['field'] );
-		$this->assertArrayNotHasKey( 'value', $reported['items'][0], 'Content is not repeated back to the model.' );
-		$this->assertSame( mb_strlen( $content ), $reported['items'][0]['length'] );
-	}
-
-	/**
-	 * A title with markup is refused for an administrator, script or event handler alike.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_title_with_markup_is_refused_for_an_administrator(): void {
+	public function test_proposing_refuses_invalid_items_and_callers(): void {
 		$post_id = $this->make_post();
 
 		foreach ( array( 'Hi <script>alert(1)</script>', '<img src="x" onerror="alert(1)">Hi', '<b>Bold</b>' ) as $title ) {
@@ -633,18 +586,11 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( 'Old title', get_post( $post_id )->post_title );
-	}
 
-	/**
-	 * A title over the length cap is refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_title_over_the_cap_is_refused(): void {
 		$result = $this->propose(
 			array(
 				array(
-					'post_id' => $this->make_post(),
+					'post_id' => $post_id,
 					'field'   => 'title',
 					'value'   => str_repeat( 'a', Post_Field_Writer::TITLE_MAX_LENGTH + 1 ),
 				),
@@ -652,190 +598,9 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		);
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_post_change_title_too_long', $result->get_error_code() );
-	}
+		$this->assertSame( 'workspace_post_change_title_too_long', $result->get_error_code(), 'A title over the length cap is refused.' );
 
-	/**
-	 * Content holding an iframe is refused; the same post's title and excerpt still change.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_content_with_an_iframe_is_refused_but_other_fields_work(): void {
-		$post_id = $this->make_post();
-		$this->set_raw( $post_id, 'post_content', '<p>Watch:</p><iframe src="https://example.com/embed"></iframe>' );
-
-		$result = $this->propose(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'content',
-					'value'   => '<p>Rewritten.</p>',
-				),
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_post_change_unsafe_content', $result->get_error_code() );
-
-		$proposal = $this->store_changes(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'title',
-					'value'   => 'Iframe post',
-				),
-				array(
-					'post_id' => $post_id,
-					'field'   => 'excerpt',
-					'value'   => 'Iframe excerpt',
-				),
-			)
-		);
-
-		$this->assertSame( 2, $this->execute( $proposal )->get_data()['updated'] );
-		$this->assertStringContainsString( '<iframe', get_post( $post_id )->post_content, 'The embed survives.' );
-	}
-
-	/**
-	 * Proposes a content change for a post holding the given raw content.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param string $content The post's raw content, written past the save filters.
-	 * @return mixed The ability result.
-	 */
-	private function propose_content_for( string $content ) {
-		$post_id = $this->make_post();
-		$this->set_raw( $post_id, 'post_content', $content );
-
-		return $this->propose(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'content',
-					'value'   => '<!-- wp:paragraph --><p>Rewritten.</p><!-- /wp:paragraph -->',
-				),
-			)
-		);
-	}
-
-	/**
-	 * Block editor markup that kses only re-serializes, removing nothing.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{0: string}> The stored content.
-	 */
-	public function data_content_kses_only_reserializes(): array {
-		return array(
-			'image block'     => array(
-				'<!-- wp:image {"id":5,"sizeSlug":"large","linkDestination":"none"} -->' . "\n"
-				. '<figure class="wp-block-image size-large"><img src="https://example.com/a.jpg?w=1&h=2" alt="A photo" class="wp-image-5"/></figure>' . "\n"
-				. '<!-- /wp:image -->',
-			),
-			'separator block' => array(
-				'<!-- wp:paragraph --><p>Before &amp; after.</p><!-- /wp:paragraph -->' . "\n\n"
-				. '<!-- wp:separator -->' . "\n"
-				. '<hr class="wp-block-separator has-alpha-channel-opacity"/>' . "\n"
-				. '<!-- /wp:separator -->' . "\n\n"
-				. '<!-- wp:group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|50"}}}} --><div class="wp-block-group" style="padding-top:var(--wp--preset--spacing--50); color: #000;"><p>a < b</p></div><!-- /wp:group -->',
-			),
-		);
-	}
-
-	/**
-	 * Content that kses only re-serializes accepts a content change.
-	 *
-	 * @dataProvider data_content_kses_only_reserializes
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param string $content The post's stored content.
-	 */
-	public function test_content_kses_only_reserializes_accepts_a_change( string $content ): void {
-		$result = $this->propose_content_for( $content );
-
-		$this->assertIsArray( $result, 'The post should accept a content change.' );
-		$this->assertSame( 1, $result['item_count'] );
-	}
-
-	/**
-	 * Content that kses would strip something from is still refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_content_kses_would_strip_from_is_refused(): void {
-		$cases = array(
-			'onclick'  => '<!-- wp:paragraph --><p onclick="alert(1)">Click.</p><!-- /wp:paragraph -->',
-			'script'   => '<p>Hi</p><script>alert(1)</script>',
-			'protocol' => '<p><a href="javascript:alert(1)">Link</a></p>',
-			'embed'    => '<p>Watch:</p><embed src="https://example.com/movie.swf">',
-			'style'    => '<p style="color: red; behavior: url(x.htc)">Styled.</p>',
-		);
-
-		foreach ( $cases as $label => $content ) {
-			$result = $this->propose_content_for( $content );
-
-			$this->assertWPError( $result, $label );
-			$this->assertSame( 'workspace_post_change_unsafe_content', $result->get_error_code(), $label );
-		}
-	}
-
-	/**
-	 * A blank title or blank content is refused; an empty excerpt is allowed.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_blank_title_and_content_are_refused_but_an_empty_excerpt_is_allowed(): void {
-		$post_id = $this->make_post();
-
-		// `<script></script>` is a value kses reduces to nothing.
-		$cases = array(
-			array( 'title', '   ' ),
-			array( 'content', '   ' ),
-			array( 'content', '<script></script>' ),
-			array( 'content', " <script></script>\n" ),
-		);
-
-		foreach ( $cases as $case ) {
-			$result = $this->propose(
-				array(
-					array(
-						'post_id' => $post_id,
-						'field'   => $case[0],
-						'value'   => $case[1],
-					),
-				)
-			);
-
-			$this->assertWPError( $result, $case[0] . ': ' . $case[1] );
-			$this->assertSame( 'workspace_post_change_empty', $result->get_error_code(), $case[0] . ': ' . $case[1] );
-		}
-
-		$proposal = $this->store_changes(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'excerpt',
-					'value'   => '',
-				),
-			)
-		);
-
-		$this->assertSame( '', $proposal['items'][0]['value'] );
-		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
-		$this->assertSame( '', get_post( $post_id )->post_excerpt );
-	}
-
-	/**
-	 * The same field of the same post may be proposed only once.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_duplicate_field_of_one_post_is_refused(): void {
-		$post_id = $this->make_post();
-		$other   = $this->make_post();
-
+		$other  = $this->make_post();
 		$result = $this->propose(
 			array(
 				array(
@@ -852,7 +617,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		);
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_post_change_duplicate_field', $result->get_error_code() );
+		$this->assertSame( 'workspace_post_change_duplicate_field', $result->get_error_code(), 'The same field of the same post may be proposed only once.' );
 		$this->assertSame( 400, $result->get_error_data()['status'] );
 
 		// One field each of two posts, and two fields of one post, are fine.
@@ -877,44 +642,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 				)
 			)
 		);
-	}
 
-	/**
-	 * A snapshot supplied with a proposed item is ignored; the stored one is the server's.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_model_supplied_snapshot_is_ignored(): void {
-		$post_id  = $this->make_post();
-		$proposal = $this->store_changes(
-			array(
-				array(
-					'post_id'                     => $post_id,
-					'field'                       => 'title',
-					'value'                       => 'New title',
-					Proposal_Kind::SNAPSHOT_FIELD => hash( 'sha256', 'Something else' ),
-				),
-			)
-		);
-
-		$this->assertSame( hash( 'sha256', 'Old title' ), $proposal['items'][0][ Proposal_Kind::SNAPSHOT_FIELD ] );
-
-		// Someone changes the title before approval; the server's snapshot catches it.
-		$this->set_raw( $post_id, 'post_title', 'Something else' );
-
-		$data = $this->execute( $proposal )->get_data();
-
-		$this->assertSame( 0, $data['updated'] );
-		$this->assertSame( 1, $data['stale'] );
-		$this->assertSame( 'Something else', get_post( $post_id )->post_title );
-	}
-
-	/**
-	 * A trashed post, a revision and a field the post type does not support are refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_trashed_posts_revisions_and_unsupported_fields_are_refused(): void {
 		$trashed = $this->make_post();
 		wp_trash_post( $trashed );
 
@@ -955,7 +683,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		}
 
 		// The writer refuses other fields too, not just the tool's schema.
-		$other = ( new Post_Field_Writer() )->normalize_item(
+		$invalid_field = ( new Post_Field_Writer() )->normalize_item(
 			array(
 				'post_id' => $page,
 				'field'   => 'slug',
@@ -963,68 +691,14 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertWPError( $other );
-		$this->assertSame( 'workspace_post_change_invalid_field', $other->get_error_code() );
-	}
+		$this->assertWPError( $invalid_field );
+		$this->assertSame( 'workspace_post_change_invalid_field', $invalid_field->get_error_code() );
 
-	/**
-	 * A valid edit is what gets written and reported.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_valid_edit_is_written_and_reported(): void {
-		$post_id  = $this->make_post();
-		$proposal = $this->store_changes(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'title',
-					'value'   => 'Model title',
-				),
-			)
-		);
-		$key      = $proposal['items'][0]['key'];
-
-		$data = $this->execute( $proposal, array( $key => array( 'value' => 'Person title' ) ) )->get_data();
-
-		$this->assertSame( 1, $data['updated'] );
-		$this->assertSame( 'Person title', $data['items'][0]['value'] );
-		$this->assertSame( 'Person title', get_post( $post_id )->post_title );
-		$this->assertSame( 'Person title', $this->reported_result()['items'][0]['value'] );
-	}
-
-	/**
-	 * A title with a backslash is written exactly as approved.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_title_with_a_backslash_survives_the_write(): void {
-		$post_id  = $this->make_post();
-		$proposal = $this->store_changes(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'title',
-					'value'   => 'C:\\Users\\wapuu',
-				),
-			)
-		);
-
-		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
-		$this->assertSame( 'C:\\Users\\wapuu', get_post( $post_id )->post_title );
-	}
-
-	/**
-	 * Proposing needs a workspace turn.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_proposing_needs_a_turn(): void {
 		$result = wp_get_ability( Propose_Post_Changes::ABILITY )->execute(
 			array(
 				'items' => array(
 					array(
-						'post_id' => $this->make_post(),
+						'post_id' => $post_id,
 						'field'   => 'title',
 						'value'   => 'Outside',
 					),
@@ -1033,7 +707,254 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		);
 
 		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_context_required', $result->get_error_code() );
+		$this->assertSame( 'workspace_context_required', $result->get_error_code(), 'Proposing needs a workspace turn.' );
+
+		$uneditable = $this->make_post();
+
+		add_filter(
+			'map_meta_cap',
+			static function ( $caps, $cap, $user_id, $args ) use ( $uneditable ) {
+				unset( $user_id );
+
+				return 'edit_post' === $cap && isset( $args[0] ) && (int) $args[0] === $uneditable ? array( 'do_not_allow' ) : $caps;
+			},
+			10,
+			4
+		);
+
+		$result = $this->propose(
+			array(
+				array(
+					'post_id' => $uneditable,
+					'field'   => 'title',
+					'value'   => 'Nope',
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_post_change_denied', $result->get_error_code(), 'A post the person cannot edit is refused at propose time.' );
+
+		$items = array(
+			array(
+				'post_id' => $post_id,
+				'field'   => 'title',
+				'value'   => 'Refused',
+			),
+		);
+
+		foreach ( array( 0, self::factory()->user->create( array( 'role' => 'subscriber' ) ) ) as $user_id ) {
+			wp_set_current_user( $user_id );
+
+			$result = $this->propose( $items );
+
+			$this->assertWPError( $result );
+			$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), 'A logged-out visitor or a user without edit_posts is refused inside a turn.' );
+		}
+	}
+
+	/**
+	 * Script in proposed content is stripped when it is stored, for an administrator too, and content is not
+	 * repeated back to the model; a content update records the post, the field and the outcome, never the
+	 * content (R14).
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_content_is_stripped_of_script_and_never_recorded(): void {
+		$post_id = $this->make_post( array( 'post_content' => '<!-- wp:paragraph --><p>Private old body.</p><!-- /wp:paragraph -->' ) );
+
+		$events = array();
+		add_action(
+			Agent_Audit::ACTION,
+			static function ( string $operation, string $status, array $context ) use ( &$events ): void {
+				$events[] = array(
+					'operation' => $operation,
+					'status'    => $status,
+					'context'   => $context,
+				);
+			},
+			10,
+			3
+		);
+
+		$proposal = $this->store_changes(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'content',
+					'value'   => '<!-- wp:paragraph --><p>Private new body.</p><!-- /wp:paragraph --><script>alert(1)</script>',
+				),
+			)
+		);
+
+		$this->assertStringNotContainsString( '<script', $proposal['items'][0]['value'] );
+
+		$response = $this->execute( $proposal );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 1, $response->get_data()['updated'] );
+
+		$content = get_post( $post_id )->post_content;
+		$this->assertStringNotContainsString( '<script', $content );
+		$this->assertStringContainsString( '<p>Private new body.</p>', $content );
+
+		$reported = $this->reported_result();
+		$this->assertSame( 'content', $reported['items'][0]['field'] );
+		$this->assertArrayNotHasKey( 'value', $reported['items'][0], 'Content is not repeated back to the model.' );
+		$this->assertSame( mb_strlen( $content ), $reported['items'][0]['length'] );
+
+		$writes = array_values(
+			array_filter(
+				$events,
+				static function ( array $event ): bool {
+					return Post_Field_Writer::LOG_OPERATION === $event['operation'];
+				}
+			)
+		);
+
+		$this->assertCount( 1, $writes );
+		$this->assertSame( 'success', $writes[0]['status'] );
+		$this->assertSame( 'content', $writes[0]['context']['proposal']['field'] );
+		$this->assertSame( $post_id, $writes[0]['context']['proposal']['post_id'] );
+		$this->assertStringNotContainsString( 'Private', (string) wp_json_encode( $events ), 'No event carries the old or new content.' );
+	}
+
+	/**
+	 * Proposes a content change for a post holding the given raw content.
+	 *
+	 * @since 1.6.0
+	 *
+	 * @param string $content The post's raw content, written past the save filters.
+	 * @return mixed The ability result.
+	 */
+	private function propose_content_for( string $content ) {
+		$post_id = $this->make_post();
+		$this->set_raw( $post_id, 'post_content', $content );
+
+		return $this->propose(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'content',
+					'value'   => '<!-- wp:paragraph --><p>Rewritten.</p><!-- /wp:paragraph -->',
+				),
+			)
+		);
+	}
+
+	/**
+	 * Content changes are refused for a post whose stored content kses would strip something from (an iframe
+	 * among them, while the same post's title and excerpt still change), accepted where kses only
+	 * re-serializes, and a blank title or blank content is refused while an empty excerpt is allowed.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_content_changes_follow_what_kses_would_do(): void {
+		$post_id = $this->make_post();
+		$this->set_raw( $post_id, 'post_content', '<p>Watch:</p><iframe src="https://example.com/embed"></iframe>' );
+
+		$result = $this->propose(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'content',
+					'value'   => '<p>Rewritten.</p>',
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_post_change_unsafe_content', $result->get_error_code(), 'Content holding an iframe is refused.' );
+
+		$proposal = $this->store_changes(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'title',
+					'value'   => 'Iframe post',
+				),
+				array(
+					'post_id' => $post_id,
+					'field'   => 'excerpt',
+					'value'   => 'Iframe excerpt',
+				),
+			)
+		);
+
+		$this->assertSame( 2, $this->execute( $proposal )->get_data()['updated'] );
+		$this->assertStringContainsString( '<iframe', get_post( $post_id )->post_content, 'The embed survives.' );
+
+		$strips = array(
+			'onclick'  => '<!-- wp:paragraph --><p onclick="alert(1)">Click.</p><!-- /wp:paragraph -->',
+			'script'   => '<p>Hi</p><script>alert(1)</script>',
+			'protocol' => '<p><a href="javascript:alert(1)">Link</a></p>',
+			'embed'    => '<p>Watch:</p><embed src="https://example.com/movie.swf">',
+			'style'    => '<p style="color: red; behavior: url(x.htc)">Styled.</p>',
+		);
+
+		foreach ( $strips as $label => $content ) {
+			$result = $this->propose_content_for( $content );
+
+			$this->assertWPError( $result, $label );
+			$this->assertSame( 'workspace_post_change_unsafe_content', $result->get_error_code(), $label );
+		}
+
+		$reserializes = array(
+			'image block'     => '<!-- wp:image {"id":5,"sizeSlug":"large","linkDestination":"none"} -->' . "\n"
+				. '<figure class="wp-block-image size-large"><img src="https://example.com/a.jpg?w=1&h=2" alt="A photo" class="wp-image-5"/></figure>' . "\n"
+				. '<!-- /wp:image -->',
+			'separator block' => '<!-- wp:paragraph --><p>Before &amp; after.</p><!-- /wp:paragraph -->' . "\n\n"
+				. '<!-- wp:separator -->' . "\n"
+				. '<hr class="wp-block-separator has-alpha-channel-opacity"/>' . "\n"
+				. '<!-- /wp:separator -->' . "\n\n"
+				. '<!-- wp:group {"style":{"spacing":{"padding":{"top":"var:preset|spacing|50"}}}} --><div class="wp-block-group" style="padding-top:var(--wp--preset--spacing--50); color: #000;"><p>a < b</p></div><!-- /wp:group -->',
+		);
+
+		foreach ( $reserializes as $label => $content ) {
+			$result = $this->propose_content_for( $content );
+
+			$this->assertIsArray( $result, sprintf( 'A post whose %s kses only re-serializes should accept a content change.', $label ) );
+			$this->assertSame( 1, $result['item_count'], $label );
+		}
+
+		$post_id = $this->make_post();
+
+		// `<script></script>` is a value kses reduces to nothing.
+		$blanks = array(
+			array( 'title', '   ' ),
+			array( 'content', '   ' ),
+			array( 'content', '<script></script>' ),
+			array( 'content', " <script></script>\n" ),
+		);
+
+		foreach ( $blanks as $case ) {
+			$result = $this->propose(
+				array(
+					array(
+						'post_id' => $post_id,
+						'field'   => $case[0],
+						'value'   => $case[1],
+					),
+				)
+			);
+
+			$this->assertWPError( $result, $case[0] . ': ' . $case[1] );
+			$this->assertSame( 'workspace_post_change_empty', $result->get_error_code(), $case[0] . ': ' . $case[1] );
+		}
+
+		$proposal = $this->store_changes(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'excerpt',
+					'value'   => '',
+				),
+			)
+		);
+
+		$this->assertSame( '', $proposal['items'][0]['value'] );
+		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
+		$this->assertSame( '', get_post( $post_id )->post_excerpt, 'An empty excerpt is allowed.' );
 	}
 
 	/**
@@ -1138,26 +1059,28 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Content proposed after the post changed since the model read it is refused.
+	 * Content proposed after the post changed since the model read it is refused; content proposed from an
+	 * unchanged read, or with no read this turn, is accepted; and a read from an earlier turn does not carry
+	 * over.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_content_proposed_after_the_post_changed_since_it_was_read_is_refused(): void {
-		$post_id = $this->make_post();
+	public function test_content_is_refused_only_when_the_post_changed_since_it_was_read_this_turn(): void {
+		$changed = $this->make_post();
 
 		Turn_Context::enter( self::CONVERSATION, get_current_user_id() );
 
 		try {
-			$this->read_raw( $post_id );
+			$this->read_raw( $changed );
 
 			// Someone saves the post between the read and the proposal.
-			$this->set_raw( $post_id, 'post_content', '<!-- wp:paragraph --><p>Edited by a person.</p><!-- /wp:paragraph -->' );
+			$this->set_raw( $changed, 'post_content', '<!-- wp:paragraph --><p>Edited by a person.</p><!-- /wp:paragraph -->' );
 
 			$result = wp_get_ability( Propose_Post_Changes::ABILITY )->execute(
 				array(
 					'items' => array(
 						array(
-							'post_id' => $post_id,
+							'post_id' => $changed,
 							'field'   => 'content',
 							'value'   => '<!-- wp:paragraph --><p>Rewritten.</p><!-- /wp:paragraph -->',
 						),
@@ -1170,14 +1093,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'workspace_post_change_content_changed', $result->get_error_code() );
-	}
 
-	/**
-	 * Content proposed from an unchanged read, or with no read this turn, is accepted.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_content_proposed_from_a_current_read_or_without_one_is_accepted(): void {
 		$read     = $this->make_post();
 		$not_read = $this->make_post();
 
@@ -1223,79 +1139,5 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		);
 
 		$this->assertIsArray( $later );
-	}
-
-	/**
-	 * A content update records the post, the field and the outcome, never the content (R14).
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_content_update_records_the_field_not_the_content(): void {
-		$post_id = $this->make_post( array( 'post_content' => '<!-- wp:paragraph --><p>Private old body.</p><!-- /wp:paragraph -->' ) );
-
-		$events = array();
-		add_action(
-			Agent_Audit::ACTION,
-			static function ( string $operation, string $status, array $context ) use ( &$events ): void {
-				$events[] = array(
-					'operation' => $operation,
-					'status'    => $status,
-					'context'   => $context,
-				);
-			},
-			10,
-			3
-		);
-
-		$proposal = $this->store_changes(
-			array(
-				array(
-					'post_id' => $post_id,
-					'field'   => 'content',
-					'value'   => '<!-- wp:paragraph --><p>Private new body.</p><!-- /wp:paragraph -->',
-				),
-			)
-		);
-
-		$this->assertSame( 200, $this->execute( $proposal )->get_status() );
-
-		$writes = array_values(
-			array_filter(
-				$events,
-				static function ( array $event ): bool {
-					return Post_Field_Writer::LOG_OPERATION === $event['operation'];
-				}
-			)
-		);
-
-		$this->assertCount( 1, $writes );
-		$this->assertSame( 'success', $writes[0]['status'] );
-		$this->assertSame( 'content', $writes[0]['context']['proposal']['field'] );
-		$this->assertSame( $post_id, $writes[0]['context']['proposal']['post_id'] );
-		$this->assertStringNotContainsString( 'Private', (string) wp_json_encode( $events ), 'No event carries the old or new content.' );
-	}
-
-	/**
-	 * A logged-out visitor or a user without edit_posts is refused inside a turn.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_proposing_needs_edit_posts(): void {
-		$items = array(
-			array(
-				'post_id' => $this->make_post(),
-				'field'   => 'title',
-				'value'   => 'Refused',
-			),
-		);
-
-		foreach ( array( 0, self::factory()->user->create( array( 'role' => 'subscriber' ) ) ) as $user_id ) {
-			wp_set_current_user( $user_id );
-
-			$result = $this->propose( $items );
-
-			$this->assertWPError( $result );
-			$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
-		}
 	}
 }

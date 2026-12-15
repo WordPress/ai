@@ -43,54 +43,28 @@ class Admin_PageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A 2,000-character query is cut to 500 characters.
+	 * A query is cut to the cap and reduced to plain text, one with no usable text gives no seed, and the
+	 * prompt wins over a post handoff when both are present.
+	 *
+	 * Each `seed_for()` call resets the script registries and clears the query it set, so the steps start
+	 * from the same state.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_prompt_seed_is_cut_to_the_cap() {
+	public function test_prompt_seed_is_capped_plain_text_absent_or_preferred_over_a_post() {
 		$seed = $this->seed_for( array( Admin_Page::PROMPT_QUERY_ARG => str_repeat( 'é', 2000 ) ) );
 
-		$this->assertSame( 500, mb_strlen( $seed['prompt'] ) );
-		$this->assertSame( str_repeat( 'é', 500 ), $seed['prompt'] );
-	}
+		$this->assertSame( 500, mb_strlen( $seed['prompt'] ), 'A 2,000-character query is cut to 500 characters.' );
+		$this->assertSame( str_repeat( 'é', 500 ), $seed['prompt'], 'The cut keeps the first 500 characters.' );
 
-	/**
-	 * A query with markup arrives as plain text on one line.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_prompt_seed_is_plain_text() {
 		$seed = $this->seed_for( array( Admin_Page::PROMPT_QUERY_ARG => "<script>alert(1)</script>posts with <b>no</b>\nfeatured image" ) );
 
-		$this->assertSame( 'posts with no featured image', $seed['prompt'] );
-	}
+		$this->assertSame( 'posts with no featured image', $seed['prompt'], 'A query with markup arrives as plain text on one line.' );
 
-	/**
-	 * An empty or whitespace query gives no seed.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_empty_or_whitespace_prompt_gives_no_seed() {
-		foreach ( array( '', "   \n\t ", '<b></b>' ) as $query ) {
+		foreach ( array( '', "   \n\t ", '<b></b>', array( 'one', 'two' ) ) as $query ) {
 			$this->assertNull( $this->seed_for( array( Admin_Page::PROMPT_QUERY_ARG => $query ) ), sprintf( 'Query %s must give no seed.', wp_json_encode( $query ) ) );
 		}
-	}
 
-	/**
-	 * A query that is not a string gives no seed.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_non_string_prompt_gives_no_seed() {
-		$this->assertNull( $this->seed_for( array( Admin_Page::PROMPT_QUERY_ARG => array( 'one', 'two' ) ) ) );
-	}
-
-	/**
-	 * The prompt wins over a post handoff when both are present.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_prompt_seed_takes_precedence_over_a_post_seed() {
 		$post_id = $this->factory->post->create( array( 'post_title' => 'A handed-off post' ) );
 
 		$seed = $this->seed_for(
@@ -100,7 +74,7 @@ class Admin_PageTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 'prompt', $seed['status'] );
+		$this->assertSame( 'prompt', $seed['status'], 'The prompt wins over a post handoff.' );
 		$this->assertSame( 'list my drafts', $seed['prompt'] );
 		$this->assertSame( 0, $seed['postId'] );
 		$this->assertSame( '', $seed['title'] );

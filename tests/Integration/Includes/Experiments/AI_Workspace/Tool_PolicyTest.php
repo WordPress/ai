@@ -98,43 +98,17 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The probe reports unsupported when filtered discovery is unavailable.
+	 * The channel's explicit opt-out beats a general `public` flag of true, its opt-in beats a general flag of
+	 * false, a generally public ability is admitted without ever naming the channel, and a public ability
+	 * with an unsafe effect class is still not admitted.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_probe_reports_unsupported_when_discovery_takes_no_arguments(): void {
-		$policy = $this->policy_probing( __NAMESPACE__ . '\\wpai_test_zero_parameter_abilities' );
-
-		$this->assertFalse(
-			$policy->supports_filtered_discovery(),
-			'A discovery function that accepts no arguments must not be reported as supporting filtering.'
-		);
-	}
-
-	/**
-	 * The probe reports supported when the discovery function accepts arguments.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_probe_reports_supported_when_discovery_accepts_arguments(): void {
-		$policy = $this->policy_probing( __NAMESPACE__ . '\\wpai_test_filtered_abilities' );
-
-		$this->assertTrue(
-			$policy->supports_filtered_discovery(),
-			'A discovery function that accepts an arguments array must be reported as supporting filtering.'
-		);
-	}
-
-	/**
-	 * The channel's explicit opt-out beats a general `public` flag of true.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_channel_opt_out_beats_a_true_general_public_flag(): void {
+	public function test_channel_declaration_outranks_the_general_public_flag(): void {
 		$this->require_filtered_discovery();
 		$this->login_as_administrator();
 
-		$ability = $this->register_fixture(
+		$opted_out = $this->register_fixture(
 			'wpai-test/opted-out',
 			array(
 				'public'                  => true,
@@ -142,33 +116,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 				'annotations'             => $this->safe_annotations(),
 			)
 		);
-
-		$this->assertFalse(
-			( new Tool_Policy() )->is_declared( $ability ),
-			'An ability that is generally public but sets the ai-workspace channel to false must not be declared: the channel’s own key outranks the general flag.'
-		);
-		$this->assertNotContains(
-			'wpai-test/opted-out',
-			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'An ability whose author opted the ai-workspace channel out must not be declared to the model, however public it is elsewhere.'
-		);
-		$this->assertSame(
-			Tool_Policy::REASON_NOT_PUBLIC,
-			( new Tool_Policy() )->get_exclusion_reason( $ability ),
-			'A channel opt-out must be explained as not public for the assistant, rather than blamed on the effect class or the reader’s capabilities.'
-		);
-	}
-
-	/**
-	 * The channel's explicit opt-in beats a general `public` flag of false.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_channel_opt_in_beats_a_false_general_public_flag(): void {
-		$this->require_filtered_discovery();
-		$this->login_as_administrator();
-
-		$ability = $this->register_fixture(
+		$opted_in  = $this->register_fixture(
 			'wpai-test/opted-in',
 			array(
 				'public'                  => false,
@@ -176,154 +124,114 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 				'annotations'             => $this->safe_annotations(),
 			)
 		);
-
-		$this->assertTrue(
-			( new Tool_Policy() )->is_declared( $ability ),
-			'An ability that is not generally public but sets the ai-workspace channel to true must be declared: the channel’s own key outranks the general flag.'
-		);
-		$this->assertContains(
-			'wpai-test/opted-in',
-			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'An author who opted the ai-workspace channel in must reach the surface without also having to make the ability generally public.'
-		);
-	}
-
-	/**
-	 * A generally public ability is admitted without ever naming the channel.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_general_public_flag_admits_an_ability_that_never_names_the_channel(): void {
-		$this->require_filtered_discovery();
-		$this->login_as_administrator();
-
-		$ability = $this->register_fixture(
+		$inherits  = $this->register_fixture(
 			'wpai-test/inherits-public',
 			array(
 				'public'      => true,
 				'annotations' => $this->safe_annotations(),
 			)
 		);
-
-		$this->assertArrayNotHasKey(
-			self::DECLARATION_CHANNEL,
-			$ability->get_meta(),
-			'The fixture must not name the ai-workspace channel, or it proves nothing about inheritance.'
-		);
-		$this->assertTrue(
-			( new Tool_Policy() )->is_declared( $ability ),
-			'An ability marked meta.public true must inherit eligibility for this channel without naming it.'
-		);
-		$this->assertContains(
-			'wpai-test/inherits-public',
-			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'An ability that is generally public and whose annotations are safe must reach the surface through inheritance alone.'
-		);
-	}
-
-	/**
-	 * A public ability with an unsafe effect class is still not admitted.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_public_ability_with_an_unsafe_effect_class_is_not_admitted(): void {
-		$this->require_filtered_discovery();
-		$this->login_as_administrator();
-
-		$ability_name = 'wpai-test/public-unannotated';
-		$ability      = $this->register_fixture(
-			$ability_name,
+		$unsafe    = $this->register_fixture(
+			'wpai-test/public-unannotated',
 			array(
 				'public'      => true,
 				'annotations' => array(),
 			)
 		);
 
+		$policy = new Tool_Policy();
+		$names  = ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE );
+
+		$this->assertFalse(
+			$policy->is_declared( $opted_out ),
+			'An ability that is generally public but sets the ai-workspace channel to false must not be declared: the channel’s own key outranks the general flag.'
+		);
+		$this->assertNotContains(
+			'wpai-test/opted-out',
+			$names,
+			'An ability whose author opted the ai-workspace channel out must not be declared to the model, however public it is elsewhere.'
+		);
+		$this->assertSame(
+			Tool_Policy::REASON_NOT_PUBLIC,
+			$policy->get_exclusion_reason( $opted_out ),
+			'A channel opt-out must be explained as not public for the assistant, rather than blamed on the effect class or the reader’s capabilities.'
+		);
+
 		$this->assertTrue(
-			( new Tool_Policy() )->is_declared( $ability ),
+			$policy->is_declared( $opted_in ),
+			'An ability that is not generally public but sets the ai-workspace channel to true must be declared: the channel’s own key outranks the general flag.'
+		);
+		$this->assertContains(
+			'wpai-test/opted-in',
+			$names,
+			'An author who opted the ai-workspace channel in must reach the surface without also having to make the ability generally public.'
+		);
+
+		$this->assertArrayNotHasKey(
+			self::DECLARATION_CHANNEL,
+			$inherits->get_meta(),
+			'The fixture must not name the ai-workspace channel, or it proves nothing about inheritance.'
+		);
+		$this->assertTrue(
+			$policy->is_declared( $inherits ),
+			'An ability marked meta.public true must inherit eligibility for this channel without naming it.'
+		);
+		$this->assertContains(
+			'wpai-test/inherits-public',
+			$names,
+			'An ability that is generally public and whose annotations are safe must reach the surface through inheritance alone.'
+		);
+
+		$this->assertTrue(
+			$policy->is_declared( $unsafe ),
 			'The fixture must be declared, or the effect class is not what is being tested.'
 		);
 		$this->assertNotContains(
-			$ability_name,
-			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
+			'wpai-test/public-unannotated',
+			$names,
 			'A public ability carrying no annotations at all must not be admitted, or every public ability on the site would be callable by the model.'
 		);
 		$this->assertSame(
 			Tool_Policy::REASON_EFFECT_CLASS,
-			( new Tool_Policy() )->get_exclusion_reason( $ability ),
+			$policy->get_exclusion_reason( $unsafe ),
 			'A public ability held back by its effect class must be told so, rather than being sent to re-check an exposure flag that is already correct.'
 		);
 	}
 
 	/**
-	 * Loosely truthy channel declarations do not match.
+	 * The discovery probe reports support only when the discovery function accepts arguments; loosely
+	 * truthy channel declarations do not match; the effect-class predicate admits only read-only, additive,
+	 * closed-world abilities; and the shipped withheld list names the core abilities that read sensitive data.
+	 *
+	 * The probe checks run first: they are pure, and this test never skips, so they always run.
 	 *
 	 * @since 1.6.0
-	 *
-	 * @dataProvider data_loose_declarations
-	 *
-	 * @param mixed  $value      The declaration value to store.
-	 * @param string $ability_id The fixture ability name to register.
 	 */
-	public function test_loose_declarations_do_not_match( $value, string $ability_id ): void {
-		$ability = $this->register_fixture( $ability_id, array( self::DECLARATION_CHANNEL => array( 'public' => $value ) ) );
-		$policy  = new Tool_Policy();
-
+	public function test_declarations_and_effect_classes_are_strict_and_sensitive_core_abilities_withheld(): void {
 		$this->assertFalse(
-			$policy->is_declared( $ability ),
-			'A declaration that is not strictly boolean true must not be admitted by policy.'
+			$this->policy_probing( __NAMESPACE__ . '\\wpai_test_zero_parameter_abilities' )->supports_filtered_discovery(),
+			'A discovery function that accepts no arguments must not be reported as supporting filtering.'
 		);
-	}
-
-	/**
-	 * Data provider for loosely truthy declaration values.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{mixed, string}> Provider data.
-	 */
-	public function data_loose_declarations(): array {
-		return array(
-			'integer one' => array( 1, 'wpai-test/loose-int' ),
-			'string true' => array( 'true', 'wpai-test/loose-string' ),
+		$this->assertTrue(
+			$this->policy_probing( __NAMESPACE__ . '\\wpai_test_filtered_abilities' )->supports_filtered_discovery(),
+			'A discovery function that accepts an arguments array must be reported as supporting filtering.'
 		);
-	}
 
-	/**
-	 * The effect-class predicate admits only read-only, additive, closed-world abilities.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @dataProvider data_effect_class_annotations
-	 *
-	 * @param array<string, mixed> $annotations The annotations to register.
-	 * @param bool                 $expected    Whether the predicate should admit.
-	 * @param string               $ability_id  The fixture ability name to register.
-	 * @param string               $message     The assertion message.
-	 */
-	public function test_effect_class_predicate( array $annotations, bool $expected, string $ability_id, string $message ): void {
-		$ability = $this->register_fixture( $ability_id, array( 'annotations' => $annotations ) );
+		$policy = new Tool_Policy();
 
-		$this->assertSame(
-			$expected,
-			( new Tool_Policy() )->has_admissible_effect_class( $ability ),
-			$message
-		);
-	}
+		foreach ( array(
+			'wpai-test/loose-int'    => 1,
+			'wpai-test/loose-string' => 'true',
+		) as $ability_id => $value ) {
+			$ability = $this->register_fixture( $ability_id, array( self::DECLARATION_CHANNEL => array( 'public' => $value ) ) );
 
-	/**
-	 * Data provider for the effect-class predicate.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{array<string, mixed>, bool, string, string}> Provider data.
-	 */
-	public function data_effect_class_annotations(): array {
-		$safe = array(
-			'readonly'    => true,
-			'destructive' => false,
-			'open_world'  => false,
-		);
+			$this->assertFalse(
+				$policy->is_declared( $ability ),
+				sprintf( 'A declaration that is not strictly boolean true (%s) must not be admitted by policy.', $ability_id )
+			);
+		}
+
+		$safe = $this->safe_annotations();
 
 		$without = static function ( string $key ) use ( $safe ): array {
 			unset( $safe[ $key ] );
@@ -331,25 +239,57 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 			return $safe;
 		};
 
-		return array(
-			'all three asserted safely' => array( $safe, true, 'wpai-test/effect-safe', 'An ability asserting readonly true, destructive false and open_world false must be admitted.' ),
-			'readonly absent'           => array( $without( 'readonly' ), false, 'wpai-test/effect-no-readonly', 'An ability that does not assert readonly must be rejected.' ),
-			'destructive absent'        => array( $without( 'destructive' ), false, 'wpai-test/effect-no-destructive', 'An ability that does not assert destructive false must be rejected.' ),
-			'open_world absent'         => array( $without( 'open_world' ), false, 'wpai-test/effect-no-open-world', 'An ability that does not assert open_world false must be rejected.' ),
-			'readonly false'            => array( array_merge( $safe, array( 'readonly' => false ) ), false, 'wpai-test/effect-writes', 'A write-capable ability must be rejected.' ),
-			'destructive true'          => array( array_merge( $safe, array( 'destructive' => true ) ), false, 'wpai-test/effect-destructive', 'A destructive ability must be rejected.' ),
-			'open_world true'           => array( array_merge( $safe, array( 'open_world' => true ) ), false, 'wpai-test/effect-open-world', 'An ability that may reach external systems must be rejected.' ),
-			'readonly loosely true'     => array( array_merge( $safe, array( 'readonly' => 1 ) ), false, 'wpai-test/effect-loose', 'A loosely truthy readonly annotation must be rejected.' ),
-			'no annotations at all'     => array( array(), false, 'wpai-test/effect-none', 'An ability with no annotations must be rejected.' ),
+		$cases = array(
+			array( $safe, true, 'wpai-test/effect-safe', 'An ability asserting readonly true, destructive false and open_world false must be admitted.' ),
+			array( $without( 'readonly' ), false, 'wpai-test/effect-no-readonly', 'An ability that does not assert readonly must be rejected.' ),
+			array( $without( 'destructive' ), false, 'wpai-test/effect-no-destructive', 'An ability that does not assert destructive false must be rejected.' ),
+			array( $without( 'open_world' ), false, 'wpai-test/effect-no-open-world', 'An ability that does not assert open_world false must be rejected.' ),
+			array( array_merge( $safe, array( 'readonly' => false ) ), false, 'wpai-test/effect-writes', 'A write-capable ability must be rejected.' ),
+			array( array_merge( $safe, array( 'destructive' => true ) ), false, 'wpai-test/effect-destructive', 'A destructive ability must be rejected.' ),
+			array( array_merge( $safe, array( 'open_world' => true ) ), false, 'wpai-test/effect-open-world', 'An ability that may reach external systems must be rejected.' ),
+			array( array_merge( $safe, array( 'readonly' => 1 ) ), false, 'wpai-test/effect-loose', 'A loosely truthy readonly annotation must be rejected.' ),
+			array( array(), false, 'wpai-test/effect-none', 'An ability with no annotations must be rejected.' ),
 		);
+
+		foreach ( $cases as [ $annotations, $expected, $ability_id, $message ] ) {
+			$ability = $this->register_fixture( $ability_id, array( 'annotations' => $annotations ) );
+
+			$this->assertSame( $expected, $policy->has_admissible_effect_class( $ability ), $message );
+		}
+
+		foreach ( array( 'core/get-user-info', 'core/users-query', 'core/read-users', 'core/settings-get', 'core/read-settings', 'core/get-environment-info', 'core/get-site-info' ) as $ability_name ) {
+			$this->assertTrue(
+				$policy->is_withheld( $ability_name ),
+				sprintf( '%s reads sensitive data and must be withheld by default. A rename upstream leaves a hole here until the new name is added, so both sides of core/read-users to core/users-query are listed.', $ability_name )
+			);
+		}
 	}
 
 	/**
-	 * Removing an ability as owner drops it from the next turn's surface.
+	 * A stored exclusion for an ability that is gone is not reported but survives; removing an ability as
+	 * owner drops it from the next turn's surface; and returning it puts it back.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_owner_exclusion_removes_the_ability_from_the_next_turn(): void {
+	public function test_owner_exclusion_removes_and_restores_the_ability(): void {
+		update_option(
+			Tool_Policy::OWNER_EXCLUSIONS_OPTION,
+			array( 'wpai-test/never-registered', 42, '' ),
+			false
+		);
+
+		$this->assertSame(
+			array(),
+			( new Tool_Policy() )->get_owner_excluded_names(),
+			'A stored name that no longer resolves to a registered ability must not be reported to the owner.'
+		);
+		$this->assertTrue(
+			( new Tool_Policy() )->is_owner_excluded( 'wpai-test/never-registered' ),
+			'The stored decision must survive the ability going away, so reactivating its plugin does not silently re-admit it.'
+		);
+
+		delete_option( Tool_Policy::OWNER_EXCLUSIONS_OPTION );
+
 		$this->require_filtered_discovery();
 		$this->login_as_administrator();
 
@@ -382,70 +322,46 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 			( new Tool_Policy() )->get_exclusion_reason( $ability ),
 			'An ability the owner removed must say so, rather than blaming the author’s declaration.'
 		);
-	}
-
-	/**
-	 * Returning a removed ability puts it back on the surface.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_restoring_an_ability_returns_it_to_the_surface(): void {
-		$this->require_filtered_discovery();
-		$this->login_as_administrator();
-
-		$this->register_fixture(
-			'wpai-test/reason-restored',
-			array(
-				self::DECLARATION_CHANNEL => array( 'public' => true ),
-				'annotations'             => $this->safe_annotations(),
-			)
-		);
-
-		$policy = new Tool_Policy();
-		$policy->exclude_from_surface( 'wpai-test/reason-restored' );
 
 		$this->assertTrue(
-			$policy->restore_to_surface( 'wpai-test/reason-restored' ),
+			( new Tool_Policy() )->restore_to_surface( 'wpai-test/reason-narrowed' ),
 			'Returning an ability the owner had removed must persist.'
 		);
 		$this->assertContains(
-			'wpai-test/reason-restored',
+			'wpai-test/reason-narrowed',
 			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
 			'An ability the owner returned must be declared to the model again.'
 		);
 	}
 
 	/**
-	 * A stored exclusion for an ability that is gone is not reported.
+	 * Each exclusion reason names its real cause: a filter-added ability dropped for its effect class is told
+	 * so, an ability site code removed says so, a withheld ability is refused however impeccably it annotates
+	 * itself, and an admissible ability held only by the release gate is not a rejection.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_owner_exclusions_are_validated_against_the_registry_on_read(): void {
-		update_option(
-			Tool_Policy::OWNER_EXCLUSIONS_OPTION,
-			array( 'wpai-test/never-registered', 42, '' ),
-			false
+	public function test_exclusion_reasons_name_the_real_cause(): void {
+		$this->login_as_administrator();
+
+		$writer = $this->register_fixture(
+			'wpai-test/reason-filter-writer',
+			array(
+				'annotations' => array_merge( $this->safe_annotations(), array( 'readonly' => false ) ),
+			)
 		);
+
+		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'add_filter_writer_candidate' ) );
 
 		$this->assertSame(
-			array(),
-			( new Tool_Policy() )->get_owner_excluded_names(),
-			'A stored name that no longer resolves to a registered ability must not be reported to the owner.'
+			Tool_Policy::REASON_EFFECT_CLASS,
+			( new Tool_Policy() )->get_exclusion_reason( $writer ),
+			'An ability site code added and the effect-class check dropped must blame the effect class, not a declaration nobody claimed to have written.'
 		);
-		$this->assertTrue(
-			( new Tool_Policy() )->is_owner_excluded( 'wpai-test/never-registered' ),
-			'The stored decision must survive the ability going away, so reactivating its plugin does not silently re-admit it.'
-		);
-	}
 
-	/**
-	 * An ability site code removed says so, rather than blaming the reader.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_filter_removal_is_reported_as_a_removal_by_site_code(): void {
+		remove_filter( 'wpai_workspace_tool_candidates', array( $this, 'add_filter_writer_candidate' ) );
+
 		$this->require_filtered_discovery();
-		$this->login_as_administrator();
 
 		$ability = $this->register_fixture(
 			'wpai-test/reason-filtered',
@@ -457,7 +373,7 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 
 		$this->assertNull(
 			( new Tool_Policy() )->get_exclusion_reason( $ability ),
-			'The fixture must be on the surface before a filter removing it can prove anything.'
+			'With the gate open the fixture must be on the surface, otherwise the assertions below prove nothing.'
 		);
 
 		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'remove_filtered_candidate' ) );
@@ -469,6 +385,50 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 		);
 
 		remove_filter( 'wpai_workspace_tool_candidates', array( $this, 'remove_filtered_candidate' ) );
+
+		$withheld = $this->register_fixture(
+			'wpai-test/withheld',
+			array(
+				'ai-workspace' => array( 'public' => true ),
+				'annotations'  => $this->safe_annotations(),
+			)
+		);
+
+		$withhold = static function () {
+			return array( 'wpai-test/withheld' );
+		};
+
+		add_filter( 'wpai_workspace_withheld_abilities', $withhold );
+
+		$policy = new Tool_Policy();
+
+		$this->assertTrue(
+			$policy->is_declared( $withheld ),
+			'The fixture must be declared, so the refusal is provably the withheld list and not the declaration.'
+		);
+		$this->assertTrue(
+			$policy->has_admissible_effect_class( $withheld ),
+			'The fixture must pass the effect class, so the refusal is provably the withheld list and not the annotations.'
+		);
+		$this->assertNotContains(
+			'wpai-test/withheld',
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
+			'An ability on the withheld list must never reach the model, whatever it declares about itself.'
+		);
+		$this->assertSame(
+			Tool_Policy::REASON_WITHHELD,
+			$policy->get_exclusion_reason( $withheld ),
+			'A withheld ability must say so, rather than blaming a declaration or an annotation that is in fact correct.'
+		);
+
+		remove_filter( 'wpai_workspace_withheld_abilities', $withhold );
+		remove_filter( 'wpai_workspace_tool_admission_enabled', '__return_true' );
+
+		$this->assertSame(
+			Tool_Policy::REASON_AWAITING_ENABLE,
+			( new Tool_Policy() )->get_exclusion_reason( $ability ),
+			'An ability that declared correctly and is only held back by the release gate must be reported as eligible, not as rejected.'
+		);
 	}
 
 	/**
@@ -486,32 +446,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A filter-added ability dropped for its effect class is told so.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_filter_added_ability_dropped_on_the_effect_class_reports_the_effect_class(): void {
-		$this->login_as_administrator();
-
-		$ability = $this->register_fixture(
-			'wpai-test/reason-filter-writer',
-			array(
-				'annotations' => array_merge( $this->safe_annotations(), array( 'readonly' => false ) ),
-			)
-		);
-
-		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'add_filter_writer_candidate' ) );
-
-		$this->assertSame(
-			Tool_Policy::REASON_EFFECT_CLASS,
-			( new Tool_Policy() )->get_exclusion_reason( $ability ),
-			'An ability site code added and the effect-class check dropped must blame the effect class, not a declaration nobody claimed to have written.'
-		);
-
-		remove_filter( 'wpai_workspace_tool_candidates', array( $this, 'add_filter_writer_candidate' ) );
-	}
-
-	/**
 	 * Adds the mutating fixture to the workspace candidate map.
 	 *
 	 * @since 1.6.0
@@ -523,37 +457,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 		$candidates['wpai-test/reason-filter-writer'] = '';
 
 		return $candidates;
-	}
-
-	/**
-	 * An admissible ability held only by the release gate is not a rejection.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_gated_admission_reports_an_ability_as_awaiting_the_gate(): void {
-		$this->require_filtered_discovery();
-		$this->login_as_administrator();
-
-		$ability = $this->register_fixture(
-			'wpai-test/reason-awaiting',
-			array(
-				self::DECLARATION_CHANNEL => array( 'public' => true ),
-				'annotations'             => $this->safe_annotations(),
-			)
-		);
-
-		$this->assertNull(
-			( new Tool_Policy() )->get_exclusion_reason( $ability ),
-			'With the gate open the fixture must be on the surface, otherwise the gated assertion below proves nothing.'
-		);
-
-		remove_filter( 'wpai_workspace_tool_admission_enabled', '__return_true' );
-
-		$this->assertSame(
-			Tool_Policy::REASON_AWAITING_ENABLE,
-			( new Tool_Policy() )->get_exclusion_reason( $ability ),
-			'An ability that declared correctly and is only held back by the release gate must be reported as eligible, not as rejected.'
-		);
 	}
 
 	/**
@@ -648,67 +551,6 @@ class Tool_PolicyTest extends WP_UnitTestCase {
 				return $this->function_name;
 			}
 		};
-	}
-
-	/**
-	 * A withheld ability is refused however impeccably it annotates itself.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_withheld_ability_is_refused_despite_perfect_annotations(): void {
-		$this->require_filtered_discovery();
-
-		$ability = $this->register_fixture(
-			'wpai-test/withheld',
-			array(
-				'ai-workspace' => array( 'public' => true ),
-				'annotations'  => $this->safe_annotations(),
-			)
-		);
-
-		add_filter(
-			'wpai_workspace_withheld_abilities',
-			static function () {
-				return array( 'wpai-test/withheld' );
-			}
-		);
-
-		$policy = new Tool_Policy();
-
-		$this->assertTrue(
-			$policy->is_declared( $ability ),
-			'The fixture must be declared, so the refusal is provably the withheld list and not the declaration.'
-		);
-		$this->assertTrue(
-			$policy->has_admissible_effect_class( $ability ),
-			'The fixture must pass the effect class, so the refusal is provably the withheld list and not the annotations.'
-		);
-		$this->assertNotContains(
-			'wpai-test/withheld',
-			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_SITE ),
-			'An ability on the withheld list must never reach the model, whatever it declares about itself.'
-		);
-		$this->assertSame(
-			Tool_Policy::REASON_WITHHELD,
-			$policy->get_exclusion_reason( $ability ),
-			'A withheld ability must say so, rather than blaming a declaration or an annotation that is in fact correct.'
-		);
-	}
-
-	/**
-	 * The shipped list names the core abilities that read sensitive data.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_shipped_withheld_list_covers_the_sensitive_core_abilities(): void {
-		$policy = new Tool_Policy();
-
-		foreach ( array( 'core/get-user-info', 'core/users-query', 'core/read-users', 'core/settings-get', 'core/read-settings', 'core/get-environment-info', 'core/get-site-info' ) as $ability_name ) {
-			$this->assertTrue(
-				$policy->is_withheld( $ability_name ),
-				sprintf( '%s reads sensitive data and must be withheld by default. A rename upstream leaves a hole here until the new name is added, so both sides of core/read-users to core/users-query are listed.', $ability_name )
-			);
-		}
 	}
 
 	/**

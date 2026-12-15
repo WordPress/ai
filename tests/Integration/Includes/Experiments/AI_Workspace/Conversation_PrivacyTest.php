@@ -151,13 +151,14 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Exporting returns every chat, archived ones included, with each turn's prompt and reply.
+	 * Exporting returns every chat, archived ones included, with each turn's prompt and reply; a dismissed
+	 * question is not a turn, so it is left out and the turns stay numbered in order.
 	 *
 	 * @since 1.6.0
 	 */
 	public function test_export_returns_every_chat_with_its_prompts_and_replies(): void {
-		$owner    = self::$user_ids['owner'];
-		$active   = $this->save_chat(
+		$owner     = self::$user_ids['owner'];
+		$active    = $this->save_chat(
 			$owner,
 			array(
 				array(
@@ -177,13 +178,32 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 				),
 			)
 		);
-		$archived = $this->save_chat( $owner, null, true );
+		$archived  = $this->save_chat( $owner, null, true );
+		$dismissed = $this->save_chat(
+			$owner,
+			array(
+				array(
+					'prompt' => 'Plan a series',
+					'text'   => 'How would you like to go on?',
+					'status' => 'awaiting_user',
+				),
+				array(
+					'prompt' => '',
+					'text'   => '',
+					'status' => 'dismissed',
+				),
+				array(
+					'prompt' => 'Make it four parts',
+					'text'   => 'Got it.',
+				),
+			)
+		);
 		$this->save_chat( self::$user_ids['peer'] );
 
 		$export = $this->privacy_callback( 'wp_privacy_personal_data_exporters' )( 'owner@example.org', 1 );
 
 		$this->assertTrue( $export['done'] );
-		$this->assertCount( 2, $export['data'] );
+		$this->assertCount( 3, $export['data'], 'Only the owner\'s chats are exported.' );
 
 		$by_id = array();
 		foreach ( $export['data'] as $item ) {
@@ -205,64 +225,11 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'a tool result', (string) wp_json_encode( $export ), 'Tool results are left out.' );
 
 		$this->assertSame( 'Yes', $by_id[ 'wpai-chat-' . $archived['id'] ]['Archived'] );
-	}
 
-	/**
-	 * A dismissed question is not a turn, so it is left out and the turns stay numbered in order.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_export_skips_dismissed_questions(): void {
-		$chat = $this->save_chat(
-			self::$user_ids['owner'],
-			array(
-				array(
-					'prompt' => 'Plan a series',
-					'text'   => 'How would you like to go on?',
-					'status' => 'awaiting_user',
-				),
-				array(
-					'prompt' => '',
-					'text'   => '',
-					'status' => 'dismissed',
-				),
-				array(
-					'prompt' => 'Make it four parts',
-					'text'   => 'Got it.',
-				),
-			)
-		);
+		$fields = $by_id[ 'wpai-chat-' . $dismissed['id'] ];
 
-		$export = $this->privacy_callback( 'wp_privacy_personal_data_exporters' )( 'owner@example.org', 1 );
-		$fields = array();
-
-		foreach ( $export['data'] as $item ) {
-			if ( 'wpai-chat-' . $chat['id'] !== $item['item_id'] ) {
-				continue;
-			}
-
-			$fields = $this->fields( $item );
-		}
-
-		$this->assertSame( 'Make it four parts', $fields['Turn 2: your message'] ?? null );
-		$this->assertArrayNotHasKey( 'Turn 3: your message', $fields );
-	}
-
-	/**
-	 * With the experiment off, archived chats are exported too.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_export_with_the_experiment_off_includes_archived_chats(): void {
-		$owner = self::$user_ids['owner'];
-		$this->save_chat( $owner );
-		$this->save_chat( $owner, null, true );
-
-		$this->unregister_chat_types();
-
-		$export = $this->privacy_callback( 'wp_privacy_personal_data_exporters' )( 'owner@example.org', 1 );
-
-		$this->assertCount( 2, $export['data'] );
+		$this->assertSame( 'Make it four parts', $fields['Turn 2: your message'] ?? null, 'A dismissed question is skipped in the numbering.' );
+		$this->assertArrayNotHasKey( 'Turn 3: your message', $fields, 'A dismissed question is not a turn.' );
 	}
 
 	/**
@@ -289,11 +256,12 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Erasing removes every chat the person owns, archived ones included, and no one else's.
+	 * With the experiment off, archived chats are exported too, and erasing removes every chat the person
+	 * owns, archived ones included, and no one else's. An unknown email exports and erases nothing.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_erase_removes_the_persons_chats_only(): void {
+	public function test_with_the_experiment_off_export_and_erase_cover_the_persons_chats_only(): void {
 		$owner = self::$user_ids['owner'];
 		$peer  = self::$user_ids['peer'];
 		$this->save_chat( $owner );
@@ -302,7 +270,28 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 
 		$this->unregister_chat_types();
 
-		$result = $this->privacy_callback( 'wp_privacy_personal_data_erasers' )( 'owner@example.org', 1 );
+		$exporter = $this->privacy_callback( 'wp_privacy_personal_data_exporters' );
+		$eraser   = $this->privacy_callback( 'wp_privacy_personal_data_erasers' );
+
+		$this->assertCount( 2, $exporter( 'owner@example.org', 1 )['data'], 'Archived chats are exported with the experiment off.' );
+
+		$unknown_export = $exporter( 'nobody@example.org', 1 );
+		$unknown_erase  = $eraser( 'nobody@example.org', 1 );
+
+		$this->assertSame(
+			array(
+				'data' => array(),
+				'done' => true,
+			),
+			$unknown_export,
+			'An unknown email exports nothing.'
+		);
+		$this->assertFalse( $unknown_erase['items_removed'], 'An unknown email erases nothing.' );
+		$this->assertFalse( $unknown_erase['items_retained'] );
+		$this->assertTrue( $unknown_erase['done'] );
+		$this->assertSame( 2, $this->chat_count( $owner ), 'An unknown email leaves the owner\'s chats.' );
+
+		$result = $eraser( 'owner@example.org', 1 );
 
 		$this->assertTrue( $result['items_removed'] );
 		$this->assertFalse( $result['items_retained'] );
@@ -310,32 +299,8 @@ class Conversation_PrivacyTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $this->chat_count( $owner ) );
 		$this->assertSame( 1, $this->chat_count( $peer ), 'Another user\'s chats are untouched.' );
 
-		$again = $this->privacy_callback( 'wp_privacy_personal_data_erasers' )( 'owner@example.org', 1 );
+		$again = $eraser( 'owner@example.org', 1 );
 
 		$this->assertFalse( $again['items_removed'], 'Nothing is left to remove.' );
-	}
-
-	/**
-	 * An email with no matching user exports nothing and erases nothing.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_an_unknown_email_exports_and_erases_nothing(): void {
-		$this->save_chat( self::$user_ids['owner'] );
-
-		$export = $this->privacy_callback( 'wp_privacy_personal_data_exporters' )( 'nobody@example.org', 1 );
-		$erase  = $this->privacy_callback( 'wp_privacy_personal_data_erasers' )( 'nobody@example.org', 1 );
-
-		$this->assertSame(
-			array(
-				'data' => array(),
-				'done' => true,
-			),
-			$export
-		);
-		$this->assertFalse( $erase['items_removed'] );
-		$this->assertFalse( $erase['items_retained'] );
-		$this->assertTrue( $erase['done'] );
-		$this->assertSame( 1, $this->chat_count( self::$user_ids['owner'] ) );
 	}
 }

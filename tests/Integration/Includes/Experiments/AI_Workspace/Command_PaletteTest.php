@@ -68,41 +68,38 @@ class Command_PaletteTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Logs in a new user with the given role.
+	 * Logs in a new user with the given role, on fresh registries, and runs the palette enqueue.
 	 *
 	 * @since 1.6.0
 	 *
 	 * @param string $role The role.
 	 */
-	private function log_in_as( string $role ): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
-	}
+	private function enqueue_as( string $role ): void {
+		$GLOBALS['wp_scripts'] = new WP_Scripts(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Fresh registries for each role.
+		$GLOBALS['wp_styles']  = new WP_Styles(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Fresh registries for each role.
 
-	/**
-	 * A subscriber gets no AI suggestions, so the loader is not loaded for them.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_loader_is_not_enqueued_for_a_subscriber() {
-		$this->log_in_as( 'subscriber' );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => $role ) ) );
 		wp_enqueue_script( 'wp-commands' );
 
 		( new AI_Workspace() )->enqueue_command_palette_assets();
+	}
+
+	/**
+	 * A subscriber gets no loader, an editor gets suggestions but no Ask AI row, and a workspace user is offered Ask AI.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_loader_and_ask_ai_follow_the_users_role() {
+		$this->enqueue_as( 'subscriber' );
 
 		$this->assertFalse( wp_script_is( self::HANDLE, 'enqueued' ), 'Should not enqueue the script for a subscriber.' );
 		$this->assertFalse( wp_style_is( self::HANDLE, 'enqueued' ), 'Should not enqueue the style for a subscriber.' );
-	}
 
-	/**
-	 * A user who can open the workspace is offered the Ask AI row, with where it leads.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_loader_offers_ask_ai_to_a_workspace_user() {
-		$this->log_in_as( 'administrator' );
-		wp_enqueue_script( 'wp-commands' );
+		$this->enqueue_as( 'editor' );
 
-		( new AI_Workspace() )->enqueue_command_palette_assets();
+		$this->assertSame( array( 'askAi' => null ), $this->read_loader_data(), 'An editor is not told where the workspace is.' );
+
+		$this->enqueue_as( 'administrator' );
 
 		$this->assertSame(
 			array(
@@ -112,22 +109,9 @@ class Command_PaletteTest extends WP_UnitTestCase {
 					'promptMaxLength' => 500,
 				),
 			),
-			$this->read_loader_data()
+			$this->read_loader_data(),
+			'A workspace user is offered the Ask AI row, with where it leads.'
 		);
-	}
-
-	/**
-	 * An editor gets AI suggestions but no Ask AI row, and is not told where the workspace is.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_loader_does_not_offer_ask_ai_to_an_editor() {
-		$this->log_in_as( 'editor' );
-		wp_enqueue_script( 'wp-commands' );
-
-		( new AI_Workspace() )->enqueue_command_palette_assets();
-
-		$this->assertSame( array( 'askAi' => null ), $this->read_loader_data() );
 	}
 
 	/**

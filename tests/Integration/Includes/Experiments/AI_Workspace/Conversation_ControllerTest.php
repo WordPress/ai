@@ -124,38 +124,12 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The list holds only the caller's active chats unless archived ones are asked for.
+	 * The list pages through chats, most recently active first, and holds only the caller's active chats
+	 * unless archived ones are asked for.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_list_excludes_archived_chats_unless_asked(): void {
-		$owner = self::$user_ids['owner'];
-		wp_set_current_user( $owner );
-
-		$active   = $this->save_chat( $owner, 'Active one' );
-		$archived = $this->save_chat( $owner, 'Archived one' );
-		$this->save_chat( self::$user_ids['peer'], 'Someone else' );
-
-		( new Conversation_Store() )->set_archived( $archived, $owner, true );
-
-		$default = $this->request( 'GET', '' );
-
-		$this->assertSame( 200, $default->get_status() );
-		$this->assertSame( array( $active ), wp_list_pluck( $default->get_data()['conversations'], 'id' ) );
-		$this->assertSame( '1', $default->get_headers()['X-WP-Total'] );
-
-		$with_archived = $this->request( 'GET', '', array( 'archived' => 'true' ) );
-
-		$this->assertSame( array( $archived ), wp_list_pluck( $with_archived->get_data()['conversations'], 'id' ) );
-		$this->assertTrue( $with_archived->get_data()['conversations'][0]['archived'] );
-	}
-
-	/**
-	 * The list pages through chats, most recently active first.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_list_pages_most_recent_first(): void {
+	public function test_list_pages_most_recent_first_and_excludes_archived_chats_unless_asked(): void {
 		global $wpdb;
 
 		$owner = self::$user_ids['owner'];
@@ -187,7 +161,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 
 		$first = $this->request( 'GET', '', array( 'per_page' => 2 ) );
 
-		$this->assertSame( array( $ids[1], $ids[2] ), wp_list_pluck( $first->get_data()['conversations'], 'id' ) );
+		$this->assertSame( array( $ids[1], $ids[2] ), wp_list_pluck( $first->get_data()['conversations'], 'id' ), 'The first page holds the most recently active chats.' );
 		$this->assertSame( 2, $first->get_data()['total_pages'] );
 
 		$second = $this->request(
@@ -199,11 +173,31 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array( $ids[0] ), wp_list_pluck( $second->get_data()['conversations'], 'id' ) );
+		$this->assertSame( array( $ids[0] ), wp_list_pluck( $second->get_data()['conversations'], 'id' ), 'The second page holds the oldest chat.' );
+
+		$peer = self::$user_ids['peer'];
+		wp_set_current_user( $peer );
+
+		$active   = $this->save_chat( $peer, 'Active one' );
+		$archived = $this->save_chat( $peer, 'Archived one' );
+
+		( new Conversation_Store() )->set_archived( $archived, $peer, true );
+
+		$default = $this->request( 'GET', '' );
+
+		$this->assertSame( 200, $default->get_status() );
+		$this->assertSame( array( $active ), wp_list_pluck( $default->get_data()['conversations'], 'id' ), 'Only the caller\'s active chats are listed by default.' );
+		$this->assertSame( '1', $default->get_headers()['X-WP-Total'] );
+
+		$with_archived = $this->request( 'GET', '', array( 'archived' => 'true' ) );
+
+		$this->assertSame( array( $archived ), wp_list_pluck( $with_archived->get_data()['conversations'], 'id' ), 'Archived chats are listed when asked for.' );
+		$this->assertTrue( $with_archived->get_data()['conversations'][0]['archived'] );
 	}
 
 	/**
-	 * Opening a chat returns its entries and any reported proposal outcome.
+	 * Opening a chat returns its entries and any reported proposal outcome; a discarded proposal is returned
+	 * marked as one; and a written item carries its post's current type, status and edit link.
 	 *
 	 * @since 1.6.0
 	 */
@@ -253,16 +247,6 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'Draft one', $data['entries'][0]['prompt'] );
 		$this->assertSame( array( $outcome['wp_write_result'] ), $data['write_results'] );
 		$this->assertArrayNotHasKey( 'messages', $data );
-	}
-
-	/**
-	 * Reopening a chat whose proposal was discarded returns the discard, marked as one.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_write_results_include_a_discarded_proposal(): void {
-		$owner = self::$user_ids['owner'];
-		wp_set_current_user( $owner );
 
 		$discard = array(
 			'wp_proposal_discarded' => array(
@@ -312,16 +296,6 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'discarded', $results[0]['items'][0]['outcome'] );
 		$this->assertSame( 'An idea', $results[0]['items'][0]['title'] );
 		$this->assertSame( '', $results[0]['items'][0]['edit_link'] );
-	}
-
-	/**
-	 * A written item carries its post's current type, status and edit link.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_write_results_link_to_the_posts_they_wrote(): void {
-		$owner = self::$user_ids['owner'];
-		wp_set_current_user( $owner );
 
 		$draft = self::factory()->post->create(
 			array(
@@ -332,7 +306,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$gone  = self::factory()->post->create();
 		wp_delete_post( $gone, true );
 
-		$outcome = array(
+		$written = array(
 			'wp_write_result' => array(
 				'proposal_id' => 'p-2',
 				'created'     => 2,
@@ -362,7 +336,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 					'parts' => array(
 						array(
 							'type' => 'text',
-							'text' => (string) wp_json_encode( $outcome ),
+							'text' => (string) wp_json_encode( $written ),
 						),
 					),
 				),
@@ -378,12 +352,14 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Nobody but the owner can open, rename, archive or delete a chat, and they are told it is not there.
+	 * Nobody but the owner can open, rename, archive, delete or dismiss a question in a chat, and they are
+	 * told it is not there.
 	 *
 	 * @since 1.6.0
 	 */
 	public function test_another_users_chat_is_not_found(): void {
-		$id = $this->save_chat( self::$user_ids['owner'] );
+		$id       = $this->save_chat( self::$user_ids['owner'] );
+		$question = $this->save_question_chat( self::$user_ids['owner'] );
 
 		wp_set_current_user( self::$user_ids['peer'] );
 
@@ -391,19 +367,22 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $this->request( 'POST', '/' . $id, array( 'name' => 'Mine now' ) )->get_status() );
 		$this->assertSame( 404, $this->request( 'POST', '/' . $id, array( 'archived' => true ) )->get_status() );
 		$this->assertSame( 404, $this->request( 'DELETE', '/' . $id )->get_status() );
+		$this->assertSame( 404, $this->request( 'POST', '/' . $question . '/dismiss', array( 'turn_id' => self::QUESTION_TURN ) )->get_status(), 'Dismissing a question in another user\'s chat is not found.' );
 
 		$stored = ( new Conversation_Store() )->get( $id, self::$user_ids['owner'] );
 
 		$this->assertSame( 'Hello', $stored['name'] );
 		$this->assertFalse( $stored['archived'] );
+		$this->assertCount( 1, ( new Conversation_Store() )->get( $question, self::$user_ids['owner'] )['entries'], 'The other user\'s question chat is left unchanged.' );
 	}
 
 	/**
-	 * Rename trims and strips markup, and refuses an empty name.
+	 * Rename trims and strips markup; an empty name, an empty request and an overlong name are refused; and
+	 * delete removes the chat for good.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_rename_sanitizes_and_refuses_an_empty_name(): void {
+	public function test_update_sanitizes_and_refuses_bad_requests_and_delete_removes_the_chat(): void {
 		$owner = self::$user_ids['owner'];
 		wp_set_current_user( $owner );
 
@@ -419,19 +398,6 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 400, $empty->get_status() );
 		$this->assertSame( 'workspace_conversation_empty_name', $empty->get_data()['code'] );
 		$this->assertSame( 'Launch plan', ( new Conversation_Store() )->get( $id, $owner )['name'] );
-	}
-
-	/**
-	 * An update with nothing to change, or a name over the limit, is refused.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_update_refuses_an_empty_request_and_an_overlong_name(): void {
-		$owner = self::$user_ids['owner'];
-		wp_set_current_user( $owner );
-
-		$id     = $this->save_chat( $owner );
-		$before = ( new Conversation_Store() )->get( $id, $owner )['name'];
 
 		$nothing = $this->request( 'POST', '/' . $id );
 
@@ -441,19 +407,8 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$long = $this->request( 'POST', '/' . $id, array( 'name' => str_repeat( 'a', Conversation_Store::MAX_NAME_LENGTH + 1 ) ) );
 
 		$this->assertSame( 400, $long->get_status() );
-		$this->assertSame( $before, ( new Conversation_Store() )->get( $id, $owner )['name'] );
-	}
+		$this->assertSame( 'Launch plan', ( new Conversation_Store() )->get( $id, $owner )['name'], 'An overlong name leaves the stored name alone.' );
 
-	/**
-	 * Delete removes the chat for good, and opening it again is not found.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_delete_removes_the_chat(): void {
-		$owner = self::$user_ids['owner'];
-		wp_set_current_user( $owner );
-
-		$id      = $this->save_chat( $owner );
 		$post_id = get_posts( // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.get_posts_get_posts -- A test fixture lookup.
 			array(
 				'post_type' => Conversation_Store::POST_TYPE,
@@ -517,11 +472,13 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Dismissing the open question stores a dismissed entry for it and leaves the model messages alone.
+	 * Dismissing the open question stores a dismissed entry for it and leaves the model messages alone;
+	 * follow-up turns after a question leave it open; and a question that is no longer open is refused with
+	 * a conflict, storing nothing.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_dismiss_stores_a_dismissed_entry(): void {
+	public function test_dismiss_closes_only_an_open_question(): void {
 		$owner = self::$user_ids['owner'];
 		wp_set_current_user( $owner );
 
@@ -542,16 +499,6 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( '', $stored['entries'][1]['prompt'] );
 		$this->assertSame( $before['messages'], $stored['messages'], 'A dismissal is not sent to the model.' );
 		$this->assertEmpty( $stored[ Conversation_Store::FOLLOW_UP_OWED ] ?? false, 'A dismissal owes no follow-up turn.' );
-	}
-
-	/**
-	 * Follow-up turns after a question leave it open, so it can still be dismissed.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_dismiss_accepts_a_question_followed_only_by_follow_ups(): void {
-		$owner = self::$user_ids['owner'];
-		wp_set_current_user( $owner );
 
 		$id = $this->save_question_chat(
 			$owner,
@@ -565,18 +512,13 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( 200, $this->request( 'POST', '/' . $id . '/dismiss', array( 'turn_id' => self::QUESTION_TURN ) )->get_status() );
-	}
+		$this->assertSame(
+			200,
+			$this->request( 'POST', '/' . $id . '/dismiss', array( 'turn_id' => self::QUESTION_TURN ) )->get_status(),
+			'Follow-up turns after a question leave it open, so it can still be dismissed.'
+		);
 
-	/**
-	 * Returns the ways a question can be no longer open.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, array{0: list<array<string, mixed>>, 1: string}> Entries after the question, and the turn ID dismissed.
-	 */
-	public function data_closed_questions(): array {
-		return array(
+		$closed = array(
 			'already answered'  => array(
 				array(
 					array(
@@ -602,69 +544,29 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 			),
 			'another turn'      => array( array(), '9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b' ),
 		);
+
+		foreach ( $closed as $label => [ $after, $turn_id ] ) {
+			$id       = $this->save_question_chat( $owner, $after );
+			$before   = ( new Conversation_Store() )->get( $id, $owner );
+			$response = $this->request( 'POST', '/' . $id . '/dismiss', array( 'turn_id' => $turn_id ) );
+
+			$this->assertSame( 409, $response->get_status(), sprintf( 'A question %s must be refused with a conflict.', $label ) );
+			$this->assertSame( 'workspace_question_not_open', $response->get_data()['code'], $label );
+			$this->assertSame( $before['entries'], ( new Conversation_Store() )->get( $id, $owner )['entries'], sprintf( 'Nothing is stored for a question %s.', $label ) );
+		}
 	}
 
 	/**
-	 * A question that is no longer open is refused with a conflict, and nothing is stored.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @dataProvider data_closed_questions
-	 *
-	 * @param list<array<string, mixed>> $after   Entries stored after the question.
-	 * @param string                     $turn_id The turn ID dismissed.
-	 */
-	public function test_dismiss_refuses_a_question_that_is_not_open( array $after, string $turn_id ): void {
-		$owner = self::$user_ids['owner'];
-		wp_set_current_user( $owner );
-
-		$id       = $this->save_question_chat( $owner, $after );
-		$before   = ( new Conversation_Store() )->get( $id, $owner );
-		$response = $this->request( 'POST', '/' . $id . '/dismiss', array( 'turn_id' => $turn_id ) );
-
-		$this->assertSame( 409, $response->get_status() );
-		$this->assertSame( 'workspace_question_not_open', $response->get_data()['code'] );
-		$this->assertSame( $before['entries'], ( new Conversation_Store() )->get( $id, $owner )['entries'] );
-	}
-
-	/**
-	 * Dismissing a question in another user's chat is not found, and leaves the chat unchanged.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_dismiss_in_another_users_chat_is_not_found(): void {
-		$owner = self::$user_ids['owner'];
-		$id    = $this->save_question_chat( $owner );
-
-		wp_set_current_user( self::$user_ids['peer'] );
-
-		$response = $this->request( 'POST', '/' . $id . '/dismiss', array( 'turn_id' => self::QUESTION_TURN ) );
-
-		$this->assertSame( 404, $response->get_status() );
-		$this->assertCount( 1, ( new Conversation_Store() )->get( $id, $owner )['entries'] );
-	}
-
-	/**
-	 * A subscriber cannot dismiss a question.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_dismiss_refuses_insufficient_capability(): void {
-		$id = $this->save_question_chat( self::$user_ids['owner'] );
-
-		wp_set_current_user( self::$user_ids['subscriber'] );
-
-		$this->assertSame( 403, $this->request( 'POST', '/' . $id . '/dismiss', array( 'turn_id' => self::QUESTION_TURN ) )->get_status() );
-	}
-
-	/**
-	 * Subscribers and logged-out visitors cannot reach the routes.
+	 * Subscribers cannot reach the routes or dismiss a question, and logged-out visitors cannot reach them.
 	 *
 	 * @since 1.6.0
 	 */
 	public function test_routes_refuse_insufficient_capability(): void {
+		$id = $this->save_question_chat( self::$user_ids['owner'] );
+
 		wp_set_current_user( self::$user_ids['subscriber'] );
 		$this->assertSame( 403, $this->request( 'GET', '' )->get_status() );
+		$this->assertSame( 403, $this->request( 'POST', '/' . $id . '/dismiss', array( 'turn_id' => self::QUESTION_TURN ) )->get_status(), 'A subscriber cannot dismiss a question.' );
 
 		wp_set_current_user( 0 );
 		$this->assertSame( 401, $this->request( 'GET', '' )->get_status() );

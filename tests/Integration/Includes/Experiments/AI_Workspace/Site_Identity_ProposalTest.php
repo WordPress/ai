@@ -269,7 +269,8 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Changing the tagline as an administrator writes it, reports `updated`, and tells the model.
+	 * Changing the tagline as an administrator writes it, reports `updated`, and tells the model; a value
+	 * holding HTML is stored as plain text; and the site title cannot be emptied while the tagline can be.
 	 *
 	 * @since 1.6.0
 	 */
@@ -294,6 +295,30 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 		$this->assertSame( 1, $reported['updated'] );
 		$this->assertSame( 'blogdescription', $reported['items'][0]['field'] );
 		$this->assertSame( 'Notes on gardening and slow cooking', $reported['items'][0]['value'], 'The model is told the tagline it wrote.' );
+
+		$proposal = $this->store_tagline( 'Notes on <b>slow</b> cooking<script>alert(1)</script>' );
+
+		$this->assertSame( 'Notes on slow cooking', $proposal['items'][0]['value'], 'The card is shown the plain text that will be written.' );
+
+		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
+		$this->assertSame( 'Notes on slow cooking', get_option( 'blogdescription' ), 'HTML is stripped before writing.' );
+
+		$result = $this->propose(
+			array(
+				array(
+					'option' => 'blogname',
+					'value'  => '  <b></b> ',
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_site_identity_empty', $result->get_error_code(), 'The site title cannot be emptied.' );
+
+		$proposal = $this->store_tagline( '' );
+
+		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
+		$this->assertSame( '', get_option( 'blogdescription' ), 'The tagline can be emptied.' );
 	}
 
 	/**
@@ -338,11 +363,31 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Any option other than the site title or tagline is refused, at propose time and by the writer.
+	 * Proposing needs a workspace turn and `manage_options`, and the tool is withheld from MCP and REST.
+	 * Any option other than the site title or tagline, a value over its option's cap, and an option named
+	 * twice are refused; an editor's item is denied by the writer too.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_any_other_option_is_refused(): void {
+	public function test_invalid_or_unauthorized_proposals_are_refused(): void {
+		$result = wp_get_ability( Propose_Site_Identity::ABILITY )->execute(
+			array(
+				'items' => array(
+					array(
+						'option' => 'blogdescription',
+						'value'  => 'Outside',
+					),
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_context_required', $result->get_error_code(), 'Proposing needs a workspace turn.' );
+
+		$meta = wp_get_ability( Propose_Site_Identity::ABILITY )->get_meta();
+		$this->assertFalse( $meta['mcp']['public'], 'The tool is withheld from MCP.' );
+		$this->assertFalse( $meta['show_in_rest'], 'The tool is withheld from REST.' );
+
 		foreach ( array( 'siteurl', 'admin_email', 'users_can_register', 'default_role' ) as $option ) {
 			$result = $this->propose(
 				array(
@@ -368,26 +413,71 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( 'subscriber', get_option( 'default_role' ) );
-	}
 
-	/**
-	 * An editor, who lacks `manage_options`, cannot propose a site title or tagline.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_an_editor_cannot_propose(): void {
-		wp_set_current_user( self::$user_ids['editor'] );
+		$caps = array(
+			'blogname'        => Site_Identity_Writer::TITLE_MAX_LENGTH,
+			'blogdescription' => Site_Identity_Writer::TAGLINE_MAX_LENGTH,
+		);
 
-		$this->assertWPError(
-			$this->propose(
+		foreach ( $caps as $option => $cap ) {
+			$result = $this->propose(
 				array(
 					array(
-						'option' => 'blogdescription',
-						'value'  => 'Editor tagline',
+						'option' => $option,
+						'value'  => str_repeat( 'a', $cap + 1 ),
 					),
 				)
+			);
+
+			$this->assertWPError( $result, $option );
+			$this->assertSame( 'workspace_site_identity_too_long', $result->get_error_code(), $option . ' over the cap is refused rather than truncated.' );
+
+			$this->assertIsArray(
+				$this->propose(
+					array(
+						array(
+							'option' => $option,
+							'value'  => str_repeat( 'a', $cap ),
+						),
+					)
+				),
+				$option . ' at the cap is accepted.'
+			);
+		}
+
+		$this->assertSame( 'Old Site', get_option( 'blogname' ) );
+
+		$result = $this->propose(
+			array(
+				array(
+					'option' => 'blogdescription',
+					'value'  => 'First',
+				),
+				array(
+					'option' => 'blogdescription',
+					'value'  => 'Second',
+				),
 			)
 		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_site_identity_duplicate_option', $result->get_error_code(), 'A proposal names each option at most once.' );
+
+		$items = array(
+			array(
+				'option' => 'blogdescription',
+				'value'  => 'Refused',
+			),
+		);
+
+		foreach ( array( 0, self::$user_ids['editor'] ) as $user_id ) {
+			wp_set_current_user( $user_id );
+
+			$result = $this->propose( $items );
+
+			$this->assertWPError( $result );
+			$this->assertSame( 'ability_invalid_permissions', $result->get_error_code(), sprintf( 'User %d without manage_options is refused.', $user_id ) );
+		}
 
 		$normalized = ( new Site_Identity_Writer() )->normalize_item(
 			array(
@@ -397,7 +487,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 		);
 
 		$this->assertWPError( $normalized );
-		$this->assertSame( 'workspace_site_identity_denied', $normalized->get_error_code() );
+		$this->assertSame( 'workspace_site_identity_denied', $normalized->get_error_code(), 'The writer denies an editor too.' );
 		$this->assertSame( 'Just another site', get_option( 'blogdescription' ) );
 	}
 
@@ -432,11 +522,13 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A tagline already equal to the new value is reported unchanged, not as an error.
+	 * A tagline already equal to the new value is reported unchanged, not as an error; a title with an
+	 * ampersand, which core stores escaped, compares equal as stored; and a tagline changed in Settings after
+	 * the proposal is reported stale, and the Settings value survives.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_a_tagline_already_at_the_new_value_is_unchanged(): void {
+	public function test_unchanged_and_stale_values_are_not_written(): void {
 		$proposal = $this->store_tagline( 'Just another site' );
 
 		$writes = 0;
@@ -447,19 +539,14 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 
 		$data = $this->execute( $proposal )->get_data();
 
+		remove_action( 'update_option_blogdescription', $count );
+
 		$this->assertSame( 1, $data['unchanged'] );
 		$this->assertSame( 0, $data['updated'] );
 		$this->assertSame( 0, $data['failed'] );
 		$this->assertSame( 'unchanged', $data['items'][0]['outcome'] );
 		$this->assertSame( 0, $writes, 'Nothing was written.' );
-	}
 
-	/**
-	 * A title with an ampersand, which core stores escaped, round-trips as plain text and compares equal.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_title_with_an_ampersand_is_compared_as_stored(): void {
 		update_option( 'blogname', 'Tom & Jerry' );
 
 		$this->assertSame( 'Tom &amp; Jerry', get_option( 'blogname' ), 'Core stores the title escaped.' );
@@ -474,7 +561,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 'Tom & Jerry', $this->present( $proposal['id'] )['items'][0]['current'], 'The card shows the title as Settings does.' );
-		$this->assertSame( 1, $this->execute( $proposal )->get_data()['unchanged'] );
+		$this->assertSame( 1, $this->execute( $proposal )->get_data()['unchanged'], 'An escaped title compares equal.' );
 
 		$proposal = $this->store_changes(
 			array(
@@ -487,14 +574,7 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
 		$this->assertSame( 'Tom & Jerry\'s', wp_specialchars_decode( get_option( 'blogname' ), ENT_QUOTES ) );
-	}
 
-	/**
-	 * A tagline changed in Settings after the proposal is reported stale, and the Settings value survives.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_tagline_changed_in_settings_since_the_proposal_is_stale(): void {
 		$proposal = $this->store_tagline( 'Agent tagline' );
 
 		update_option( 'blogdescription', 'Settings tagline' );
@@ -503,157 +583,6 @@ class Site_Identity_ProposalTest extends WP_UnitTestCase {
 
 		$this->assertSame( 1, $data['stale'] );
 		$this->assertSame( 'stale', $data['items'][0]['outcome'] );
-		$this->assertSame( 'Settings tagline', get_option( 'blogdescription' ) );
-	}
-
-	/**
-	 * A value holding HTML is stored as plain text, its tags stripped.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_value_with_html_is_stored_as_plain_text(): void {
-		$proposal = $this->store_tagline( 'Notes on <b>slow</b> cooking<script>alert(1)</script>' );
-
-		$this->assertSame( 'Notes on slow cooking', $proposal['items'][0]['value'], 'The card is shown the plain text that will be written.' );
-
-		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
-		$this->assertSame( 'Notes on slow cooking', get_option( 'blogdescription' ) );
-	}
-
-	/**
-	 * A value over its option's cap is refused rather than truncated; one at the cap is accepted.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_a_value_over_the_cap_is_refused(): void {
-		$caps = array(
-			'blogname'        => Site_Identity_Writer::TITLE_MAX_LENGTH,
-			'blogdescription' => Site_Identity_Writer::TAGLINE_MAX_LENGTH,
-		);
-
-		foreach ( $caps as $option => $cap ) {
-			$result = $this->propose(
-				array(
-					array(
-						'option' => $option,
-						'value'  => str_repeat( 'a', $cap + 1 ),
-					),
-				)
-			);
-
-			$this->assertWPError( $result, $option );
-			$this->assertSame( 'workspace_site_identity_too_long', $result->get_error_code(), $option );
-
-			$this->assertIsArray(
-				$this->propose(
-					array(
-						array(
-							'option' => $option,
-							'value'  => str_repeat( 'a', $cap ),
-						),
-					)
-				),
-				$option
-			);
-		}
-
-		$this->assertSame( 'Old Site', get_option( 'blogname' ) );
-	}
-
-	/**
-	 * The site title cannot be emptied; the tagline can be.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_an_empty_title_is_refused_but_an_empty_tagline_is_not(): void {
-		$result = $this->propose(
-			array(
-				array(
-					'option' => 'blogname',
-					'value'  => '  <b></b> ',
-				),
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_site_identity_empty', $result->get_error_code() );
-
-		$proposal = $this->store_tagline( '' );
-
-		$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
-		$this->assertSame( '', get_option( 'blogdescription' ) );
-	}
-
-	/**
-	 * A proposal names each option at most once.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_each_option_is_proposed_at_most_once(): void {
-		$result = $this->propose(
-			array(
-				array(
-					'option' => 'blogdescription',
-					'value'  => 'First',
-				),
-				array(
-					'option' => 'blogdescription',
-					'value'  => 'Second',
-				),
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_site_identity_duplicate_option', $result->get_error_code() );
-
-		$this->assertSame( 'Just another site', get_option( 'blogdescription' ) );
-	}
-
-	/**
-	 * Proposing needs a workspace turn, and the tool is withheld from MCP and REST.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_proposing_needs_a_turn_and_is_withheld_from_mcp_and_rest(): void {
-		$result = wp_get_ability( Propose_Site_Identity::ABILITY )->execute(
-			array(
-				'items' => array(
-					array(
-						'option' => 'blogdescription',
-						'value'  => 'Outside',
-					),
-				),
-			)
-		);
-
-		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_context_required', $result->get_error_code() );
-
-		$meta = wp_get_ability( Propose_Site_Identity::ABILITY )->get_meta();
-		$this->assertFalse( $meta['mcp']['public'] );
-		$this->assertFalse( $meta['show_in_rest'] );
-	}
-
-	/**
-	 * A logged-out visitor or a user without manage_options is refused inside a turn.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_proposing_needs_manage_options(): void {
-		$items = array(
-			array(
-				'option' => 'blogdescription',
-				'value'  => 'Refused',
-			),
-		);
-
-		foreach ( array( 0, self::$user_ids['editor'] ) as $user_id ) {
-			wp_set_current_user( $user_id );
-
-			$result = $this->propose( $items );
-
-			$this->assertWPError( $result );
-			$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
-		}
+		$this->assertSame( 'Settings tagline', get_option( 'blogdescription' ), 'The Settings value survives.' );
 	}
 }

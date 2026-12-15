@@ -132,39 +132,27 @@ class Function_Calling_SupportTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An unauthenticated connector reports no support and its model list is never read.
+	 * The filter can override detection; an unauthenticated connector reports no support without listing
+	 * models, and an authenticated one with a function-calling model reports support.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_unauthenticated_connector_reports_no_support_without_listing_models(): void {
-		$this->register_connector();
-
-		$this->assertFalse( Function_Calling_Support::is_available() );
-		$this->assertSame( 0, Function_Calling_Test_Provider::$list_calls );
-	}
-
-	/**
-	 * An authenticated connector with a function-calling model reports support.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_authenticated_connector_with_function_calling_model_reports_support(): void {
-		$this->register_connector();
-		update_option( self::SETTING_NAME, 'test-api-key' );
-
-		$this->assertTrue( Function_Calling_Support::is_available() );
-		$this->assertSame( 1, Function_Calling_Test_Provider::$list_calls );
-	}
-
-	/**
-	 * The filter can override the detected support.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_filter_overrides_detected_support(): void {
+	public function test_support_follows_authentication_and_the_filter(): void {
 		add_filter( 'wpai_has_function_calling_support', '__return_true' );
 
-		$this->assertTrue( Function_Calling_Support::is_available() );
+		$this->assertTrue( Function_Calling_Support::is_available(), 'The filter can override the detected support.' );
+
+		remove_filter( 'wpai_has_function_calling_support', '__return_true' );
+
+		$this->register_connector();
+
+		$this->assertFalse( Function_Calling_Support::is_available(), 'An unauthenticated connector reports no support.' );
+		$this->assertSame( 0, Function_Calling_Test_Provider::$list_calls, 'An unauthenticated connector\'s model list is never read.' );
+
+		update_option( self::SETTING_NAME, 'test-api-key' );
+
+		$this->assertTrue( Function_Calling_Support::is_available(), 'An authenticated connector with a function-calling model reports support.' );
+		$this->assertSame( 1, Function_Calling_Test_Provider::$list_calls, 'The model list is read once.' );
 	}
 
 	/**
