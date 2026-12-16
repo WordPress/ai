@@ -68,27 +68,21 @@ class Connector_ApprovalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment metadata is registered correctly.
+	 * Test that the experiment metadata is registered correctly, and the experiment can be disabled via
+	 * feature filter.
 	 *
 	 * @since 1.0.0
 	 */
 	public function test_experiment_registration() {
-		$this->assertSame( 'connector-approval', $this->experiment->get_id() );
-		$this->assertSame( 'Connector Approval', $this->experiment->get_label() );
-		$this->assertSame( Experiment_Category::ADMIN, $this->experiment->get_category() );
-		$this->assertTrue( $this->experiment->is_enabled() );
-	}
+		$this->assertSame( 'connector-approval', $this->experiment->get_id(), 'Experiment ID.' );
+		$this->assertSame( 'Connector Approval', $this->experiment->get_label(), 'Experiment label.' );
+		$this->assertSame( Experiment_Category::ADMIN, $this->experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $this->experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Test that the experiment can be disabled via feature filter.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_experiment_can_be_disabled_via_filter() {
 		add_filter( 'wpai_feature_connector-approval_enabled', '__return_false' );
 
 		$experiment = new Connector_Approval();
-		$this->assertFalse( $experiment->is_enabled() );
+		$this->assertFalse( $experiment->is_enabled(), 'The experiment can be disabled via filter.' );
 
 		remove_all_filters( 'wpai_feature_connector-approval_enabled' );
 	}

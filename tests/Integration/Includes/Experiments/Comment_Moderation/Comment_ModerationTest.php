@@ -107,59 +107,41 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment is registered correctly.
+	 * Test that the experiment is registered correctly and register() adds the expected hooks.
 	 *
 	 * @since 0.9.0
 	 */
 	public function test_experiment_registration() {
 		$experiment = new Comment_Moderation();
 
-		$this->assertSame( 'comment-moderation', $experiment->get_id() );
-		$this->assertSame( 'Comment Moderation', $experiment->get_label() );
-		$this->assertSame( Experiment_Category::ADMIN, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertSame( 'comment-moderation', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertSame( 'Comment Moderation', $experiment->get_label(), 'Experiment label.' );
+		$this->assertSame( Experiment_Category::ADMIN, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Test that register() adds expected hooks.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_register_adds_expected_hooks() {
-		$experiment = new Comment_Moderation();
 		$experiment->register();
 		$experiment->register_ui();
 
-		$this->assertIsInt( has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ) );
-		$this->assertIsInt( has_action( 'wp_insert_comment', array( $experiment, 'moderate_comment' ) ) );
-		$this->assertIsInt( has_filter( 'manage_edit-comments_columns', array( $experiment, 'add_columns' ) ) );
-		$this->assertIsInt( has_action( 'manage_comments_custom_column', array( $experiment, 'render_column' ) ) );
-		$this->assertIsInt( has_filter( 'bulk_actions-edit-comments', array( $experiment, 'add_bulk_actions' ) ) );
-		$this->assertIsInt( has_filter( 'handle_bulk_actions-edit-comments', array( $experiment, 'handle_bulk_action' ) ) );
-		$this->assertIsInt( has_action( 'admin_notices', array( $experiment, 'show_bulk_action_notice' ) ) );
-		$this->assertIsInt( has_filter( 'removable_query_args', array( $experiment, 'register_removable_query_args' ) ) );
-		$this->assertIsInt( has_action( 'load-edit-comments.php', array( $experiment, 'remove_bulk_notice_query_args' ) ) );
-		$this->assertIsInt( has_action( 'load-edit-comments.php', array( $experiment, 'handle_inline_action' ) ) );
-		$this->assertIsInt( has_action( 'admin_enqueue_scripts', array( $experiment, 'enqueue_assets' ) ) );
-		$this->assertIsInt( has_action( 'admin_head-edit-comments.php', array( $experiment, 'add_inline_styles' ) ) );
+		$this->assertIsInt( has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ), 'Abilities hook.' );
+		$this->assertIsInt( has_action( 'wp_insert_comment', array( $experiment, 'moderate_comment' ) ), 'Comment insert hook.' );
+		$this->assertIsInt( has_filter( 'manage_edit-comments_columns', array( $experiment, 'add_columns' ) ), 'Columns filter.' );
+		$this->assertIsInt( has_action( 'manage_comments_custom_column', array( $experiment, 'render_column' ) ), 'Column render hook.' );
+		$this->assertIsInt( has_filter( 'bulk_actions-edit-comments', array( $experiment, 'add_bulk_actions' ) ), 'Bulk actions filter.' );
+		$this->assertIsInt( has_filter( 'handle_bulk_actions-edit-comments', array( $experiment, 'handle_bulk_action' ) ), 'Bulk action handler.' );
+		$this->assertIsInt( has_action( 'admin_notices', array( $experiment, 'show_bulk_action_notice' ) ), 'Notice hook.' );
+		$this->assertIsInt( has_filter( 'removable_query_args', array( $experiment, 'register_removable_query_args' ) ), 'Removable query args filter.' );
+		$this->assertIsInt( has_action( 'load-edit-comments.php', array( $experiment, 'remove_bulk_notice_query_args' ) ), 'Request URI scrub hook.' );
+		$this->assertIsInt( has_action( 'load-edit-comments.php', array( $experiment, 'handle_inline_action' ) ), 'Inline action hook.' );
+		$this->assertIsInt( has_action( 'admin_enqueue_scripts', array( $experiment, 'enqueue_assets' ) ), 'Assets hook.' );
+		$this->assertIsInt( has_action( 'admin_head-edit-comments.php', array( $experiment, 'add_inline_styles' ) ), 'Inline styles hook.' );
 	}
 
 	/**
-	 * Test that register_abilities() registers comment analysis ability.
+	 * Test add_columns() inserts the sentiment, toxicity and value score columns after comment, and
+	 * add_sortable_columns() marks the value score column as sortable.
 	 *
 	 * @since 0.9.0
-	 */
-	public function test_register_abilities_registers_comment_analysis() {
-		$experiment = new Comment_Moderation();
-		$experiment->register();
-
-		$this->assertIsInt( has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ) );
-	}
-
-	/**
-	 * Test add_columns() inserts sentiment and toxicity columns after comment.
-	 *
-	 * @since 0.9.0
+	 * @since 1.4.0 Covers the value score column.
 	 */
 	public function test_add_columns_inserts_custom_columns_after_comment() {
 		$experiment = new Comment_Moderation();
@@ -172,111 +154,84 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertArrayHasKey( 'wpai_sentiment', $columns );
-		$this->assertArrayHasKey( 'wpai_toxicity', $columns );
+		$this->assertArrayHasKey( 'wpai_sentiment', $columns, 'Sentiment column.' );
+		$this->assertArrayHasKey( 'wpai_toxicity', $columns, 'Toxicity column.' );
+		$this->assertArrayHasKey( 'wpai_value_score', $columns, 'Value score column.' );
 
 		$keys = array_keys( $columns );
-		$this->assertSame( 'comment', $keys[2] );
-		$this->assertSame( 'wpai_sentiment', $keys[3] );
-		$this->assertSame( 'wpai_toxicity', $keys[4] );
+		$this->assertSame( 'comment', $keys[2], 'Comment column stays in place.' );
+		$this->assertSame( 'wpai_sentiment', $keys[3], 'Sentiment follows comment.' );
+		$this->assertSame( 'wpai_toxicity', $keys[4], 'Toxicity follows sentiment.' );
+		$this->assertSame( 'wpai_value_score', $keys[5], 'Value score follows toxicity.' );
+
+		$sortable = $experiment->add_sortable_columns( array() );
+
+		$this->assertArrayHasKey( 'wpai_value_score', $sortable, 'Value score is sortable.' );
+		$this->assertSame( 'wpai_value_score', $sortable['wpai_value_score'], 'Value score sorts by its own key.' );
 	}
 
 	/**
-	 * Test add_bulk_actions() adds expected action.
+	 * Test add_bulk_actions() and add_inline_action() offer the analysis to moderators, with a
+	 * nonce-protected inline link, and add_bulk_actions() does not offer it to users who cannot moderate.
 	 *
 	 * @since 0.9.0
+	 * @since 1.5.0 Covers users without moderate_comments.
 	 */
-	public function test_add_bulk_actions_adds_analyze_with_ai() {
+	public function test_bulk_and_inline_actions_offer_analysis_to_moderators() {
 		$experiment = new Comment_Moderation();
 		$actions    = $experiment->add_bulk_actions( array( 'delete' => 'Move to Trash' ) );
 
-		$this->assertArrayHasKey( 'wpai_analyze', $actions );
-		$this->assertSame( 'Analyze Sentiment, Toxicity, and Value', $actions['wpai_analyze'] );
-	}
+		$this->assertArrayHasKey( 'wpai_analyze', $actions, 'The bulk action is offered.' );
+		$this->assertSame( 'Analyze Sentiment, Toxicity, and Value', $actions['wpai_analyze'], 'The bulk action label.' );
 
-	/**
-	 * Test add_bulk_actions() does not offer the action to users who cannot moderate.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_add_bulk_actions_omits_analyze_for_users_without_moderate_comments() {
+		$comment_id = $this->create_comment_without_hooks();
+		$actions    = $experiment->add_inline_action( array(), get_comment( $comment_id ) );
+
+		$this->assertArrayHasKey( 'wpai_analyze', $actions, 'The inline action is offered.' );
+		$this->assertStringContainsString( 'wpai_analyze_comment=' . $comment_id, $actions['wpai_analyze'], 'The inline link targets the comment.' );
+		$this->assertStringContainsString( '_wpnonce=', $actions['wpai_analyze'], 'The inline link carries a nonce.' );
+		$this->assertStringContainsString( 'Analyze Sentiment, Toxicity, and Value', $actions['wpai_analyze'], 'The inline link label.' );
+
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
 
-		$experiment = new Comment_Moderation();
-		$actions    = $experiment->add_bulk_actions( array() );
-
-		$this->assertSame( array(), $actions );
+		$this->assertSame( array(), $experiment->add_bulk_actions( array() ), 'The bulk action is not offered to users who cannot moderate.' );
 	}
 
 	/**
-	 * Test add_inline_action() adds a nonce-protected link for a comment.
+	 * Test handle_bulk_action() ignores unrelated actions, marks selected comments as pending once each,
+	 * and rejects users without the moderate_comments capability.
 	 *
 	 * @since 0.9.0
-	 */
-	public function test_add_inline_action_adds_nonce_protected_link() {
-		$comment_id = $this->create_comment_without_hooks();
-		$comment    = get_comment( $comment_id );
-		$experiment = new Comment_Moderation();
-
-		$actions = $experiment->add_inline_action( array(), $comment );
-
-		$this->assertArrayHasKey( 'wpai_analyze', $actions );
-		$this->assertStringContainsString( 'wpai_analyze_comment=' . $comment_id, $actions['wpai_analyze'] );
-		$this->assertStringContainsString( '_wpnonce=', $actions['wpai_analyze'] );
-		$this->assertStringContainsString( 'Analyze Sentiment, Toxicity, and Value', $actions['wpai_analyze'] );
-	}
-
-	/**
-	 * Test handle_bulk_action() ignores unrelated actions.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_handle_bulk_action_ignores_other_actions() {
-		$experiment = new Comment_Moderation();
-		$redirect   = 'https://example.com/wp-admin/edit-comments.php';
-		$result     = $experiment->handle_bulk_action( $redirect, 'delete', array( 1, 2 ) );
-
-		$this->assertSame( $redirect, $result );
-	}
-
-	/**
-	 * Test handle_bulk_action() marks selected comments as pending.
-	 *
-	 * @since 0.9.0
+	 * @since 1.4.0 Covers duplicate comment IDs.
+	 * @since 1.5.0 Covers users without moderate_comments.
 	 */
 	public function test_handle_bulk_action_marks_comments_pending_and_adds_query_arg() {
-		wp_set_current_user( $this->admin_user_id );
-		$comment_id = $this->create_comment_without_hooks();
 		$experiment = new Comment_Moderation();
 		$redirect   = 'https://example.com/wp-admin/edit-comments.php';
 
-		$result = $experiment->handle_bulk_action( $redirect, 'wpai_analyze', array( $comment_id ) );
+		$this->assertSame( $redirect, $experiment->handle_bulk_action( $redirect, 'delete', array( 1, 2 ) ), 'Unrelated actions are ignored.' );
 
-		$this->assertStringContainsString( 'wpai_analysis_queued=1', $result );
+		$comment_id = $this->create_comment_without_hooks();
+
+		$result = $experiment->handle_bulk_action( $redirect, 'wpai_analyze', array( $comment_id, $comment_id, $comment_id ) );
+
+		$this->assertStringContainsString( 'wpai_analysis_queued=1', $result, 'Duplicate IDs are queued once.' );
+		$this->assertStringNotContainsString( 'wpai_analysis_truncated', $result, 'Duplicates do not count toward truncation.' );
 		$this->assertSame(
 			Comment_Moderation::STATUS_PENDING,
-			get_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true )
+			get_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true ),
+			'The comment is marked pending.'
 		);
-	}
 
-	/**
-	 * Test handle_bulk_action() rejects users without the moderate_comments capability.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_handle_bulk_action_denies_users_without_moderate_comments() {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'contributor' ) ) );
 
-		$comment_id = $this->create_comment_without_hooks();
-		$experiment = new Comment_Moderation();
-		$redirect   = 'https://example.com/wp-admin/edit-comments.php';
-
-		$result = $experiment->handle_bulk_action( $redirect, 'wpai_analyze', array( $comment_id ) );
+		$other_id = $this->create_comment_without_hooks();
+		$result   = $experiment->handle_bulk_action( $redirect, 'wpai_analyze', array( $other_id ) );
 
 		$this->assertSame( $redirect, $result, 'The redirect URL should be returned untouched.' );
 		$this->assertSame(
 			'',
-			get_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true ),
+			get_comment_meta( $other_id, Comment_Moderation::META_ANALYSIS_STATUS, true ),
 			'A user without moderate_comments must not be able to queue a comment for analysis.'
 		);
 	}
@@ -302,7 +257,7 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 			$moderator_id = self::factory()->user->create( array( 'role' => 'wpai_test_moderator' ) );
 			$other_id     = self::factory()->user->create( array( 'role' => 'author' ) );
 
-			$own_comment_id = $this->create_comment_without_hooks(
+			$own_comment_id   = $this->create_comment_without_hooks(
 				self::factory()->post->create(
 					array(
 						'post_author' => $moderator_id,
@@ -353,80 +308,12 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the bulk action bounds how many comments it queues.
+	 * Test that the bulk action bounds how many comments it queues, and that invalid comment IDs do not
+	 * consume queue slots before the cap applies.
 	 *
 	 * Each queued comment costs one billed model call once it is analyzed, so the
 	 * batch is bounded by the shared bulk action limit and the overflow is
 	 * reported back through the notice.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_handle_bulk_action_caps_batch_size() {
-		wp_set_current_user( $this->admin_user_id );
-
-		$cap = static function (): int {
-			return 2;
-		};
-
-		add_filter( 'wpai_bulk_action_max_items', $cap );
-
-		try {
-			$comment_ids = array(
-				$this->create_comment_without_hooks(),
-				$this->create_comment_without_hooks(),
-				$this->create_comment_without_hooks(),
-			);
-
-			$experiment = new Comment_Moderation();
-			$result     = $experiment->handle_bulk_action(
-				'https://example.com/wp-admin/edit-comments.php',
-				'wpai_analyze',
-				$comment_ids
-			);
-
-			$this->assertStringContainsString( 'wpai_analysis_queued=2', $result );
-			$this->assertStringContainsString( 'wpai_analysis_truncated=1', $result );
-
-			$this->assertSame(
-				Comment_Moderation::STATUS_PENDING,
-				get_comment_meta( $comment_ids[0], Comment_Moderation::META_ANALYSIS_STATUS, true )
-			);
-			$this->assertSame(
-				Comment_Moderation::STATUS_PENDING,
-				get_comment_meta( $comment_ids[1], Comment_Moderation::META_ANALYSIS_STATUS, true )
-			);
-			$this->assertSame(
-				'',
-				get_comment_meta( $comment_ids[2], Comment_Moderation::META_ANALYSIS_STATUS, true )
-			);
-		} finally {
-			remove_filter( 'wpai_bulk_action_max_items', $cap );
-		}
-	}
-
-	/**
-	 * Test that duplicate comment IDs are only queued once.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_handle_bulk_action_deduplicates_comment_ids() {
-		wp_set_current_user( $this->admin_user_id );
-
-		$comment_id = $this->create_comment_without_hooks();
-		$experiment = new Comment_Moderation();
-
-		$result = $experiment->handle_bulk_action(
-			'https://example.com/wp-admin/edit-comments.php',
-			'wpai_analyze',
-			array( $comment_id, $comment_id, $comment_id )
-		);
-
-		$this->assertStringContainsString( 'wpai_analysis_queued=1', $result );
-		$this->assertStringNotContainsString( 'wpai_analysis_truncated', $result );
-	}
-
-	/**
-	 * Test that invalid comment IDs do not consume queue slots before the cap applies.
 	 *
 	 * @since 1.4.0
 	 */
@@ -475,74 +362,109 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the notice reports dropped comments even when none were queued.
+	 * Test handle_bulk_action() redirects with the no_provider arg when credentials are missing.
 	 *
-	 * The notice should not hide a truncation warning if no comments were queued.
+	 * handle_inline_action() delegates to handle_bulk_action(), then calls wp_safe_redirect() and exit,
+	 * so the underlying handle_bulk_action() path it uses is tested here.
 	 *
-	 * @since 1.4.0
+	 * @since 1.0.0
 	 */
-	public function test_show_bulk_action_notice_reports_truncation_without_queued() {
+	public function test_handle_bulk_action_from_inline_returns_no_provider_redirect() {
+		remove_filter( 'wpai_has_ai_credentials', '__return_true' );
+
+		$experiment = new Comment_Moderation();
+		$comment_id = $this->create_comment_without_hooks();
+
+		$redirect = 'https://example.com/wp-admin/edit-comments.php';
+		$result   = $experiment->handle_bulk_action( $redirect, 'wpai_analyze', array( $comment_id ) );
+
+		$this->assertStringContainsString( 'wpai_no_provider=1', $result );
+		$this->assertStringNotContainsString( 'wpai_analysis_queued', $result );
+
+		$comment_meta = get_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true );
+		$this->assertEmpty( $comment_meta, 'No analysis metadata should be set when credentials are missing.' );
+	}
+
+	/**
+	 * Test show_bulk_action_notice() for each query arg combination: a success notice for a valid queued
+	 * count, nothing for an invalid count, a truncation warning even when none were queued, and a
+	 * provider error with a connectors link when no provider is configured.
+	 *
+	 * @since 0.9.0
+	 * @since 1.0.0 Covers the no-provider notice.
+	 * @since 1.4.0 Covers the truncation warning.
+	 */
+	public function test_show_bulk_action_notice() {
 		$original_get = $_GET; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
-
-		try {
-			$_GET['wpai_analysis_queued']    = '0';
-			$_GET['wpai_analysis_truncated'] = '3';
-
-			$experiment = new Comment_Moderation();
-
+		$experiment   = new Comment_Moderation();
+		$render       = static function () use ( $experiment ): string {
 			ob_start();
 			$experiment->show_bulk_action_notice();
-			$output = ob_get_clean();
+			return (string) ob_get_clean();
+		};
 
-			$this->assertStringContainsString( 'notice-warning', $output );
-			$this->assertStringNotContainsString( '0 comments queued for analysis.', $output );
-			$this->assertStringContainsString( 'batch limit was reached', $output );
+		try {
+			$_GET['wpai_analysis_queued'] = '2';
+			$output                       = $render();
+
+			$this->assertStringContainsString( 'notice-success', $output, 'A valid count renders a success notice.' );
+			$this->assertStringContainsString( '2 comments queued for analysis.', $output, 'The notice states the count.' );
+
+			$_GET['wpai_analysis_queued'] = '0';
+
+			$this->assertSame( '', $render(), 'An invalid count renders nothing.' );
+
+			$_GET['wpai_analysis_truncated'] = '3';
+			$output                          = $render();
+
+			$this->assertStringContainsString( 'notice-warning', $output, 'Truncation renders a warning even with nothing queued.' );
+			$this->assertStringNotContainsString( '0 comments queued for analysis.', $output, 'No queued count is stated.' );
+			$this->assertStringContainsString( 'batch limit was reached', $output, 'The warning explains the batch limit.' );
+
+			$_GET                     = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
+			$_GET['wpai_no_provider'] = '1';
+			$output                   = $render();
+
+			$this->assertStringContainsString( 'notice-error', $output, 'No provider renders an error notice.' );
+			$this->assertStringContainsString( 'options-connectors.php', $output, 'The notice links to the connectors screen.' );
+			$this->assertStringContainsString( 'Settings', $output, 'The link is labelled Settings.' );
 		} finally {
 			$_GET = $original_get; // phpcs:ignore WordPress.Security.NonceVerification.Recommended
 		}
 	}
 
 	/**
-	 * Test that the bulk notice trigger params are registered as removable query args.
+	 * Test that the bulk notice trigger params are registered as removable query args, and that the
+	 * request URI scrub removes them.
 	 *
 	 * Core cleans removable args out of the address bar, so a reload of the
-	 * results page does not re-show the notice.
+	 * results page does not re-show the notice. Sort header links are built from the request URI and
+	 * only strip `paged`, so leaving the params in place re-shows the notice on every sort click.
+	 * The notice reads the params from `$_GET`, which the scrub leaves intact.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_bulk_notice_params_are_removable_query_args(): void {
+	public function test_bulk_notice_params_are_removed_from_urls(): void {
 		$experiment = new Comment_Moderation();
 		$experiment->register();
 
 		$removable = wp_removable_query_args();
 
-		$this->assertContains( 'wpai_analysis_queued', $removable );
-		$this->assertContains( 'wpai_analysis_truncated', $removable );
-		$this->assertContains( 'wpai_no_provider', $removable );
-	}
+		$this->assertContains( 'wpai_analysis_queued', $removable, 'The queued arg is removable.' );
+		$this->assertContains( 'wpai_analysis_truncated', $removable, 'The truncated arg is removable.' );
+		$this->assertContains( 'wpai_no_provider', $removable, 'The no-provider arg is removable.' );
 
-	/**
-	 * Test that the request URI scrub removes the bulk notice params.
-	 *
-	 * Sort header links are built from the request URI and only strip `paged`,
-	 * so leaving the params in place re-shows the notice on every sort click.
-	 * The notice reads the params from `$_GET`, which the scrub leaves intact.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_remove_bulk_notice_query_args_scrubs_request_uri(): void {
 		$original_request_uri = $_SERVER['REQUEST_URI'] ?? ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
 		try {
 			$_SERVER['REQUEST_URI'] = '/wp-admin/edit-comments.php?paged=2&wpai_analysis_queued=3&wpai_analysis_truncated=1&wpai_no_provider=1&orderby=date'; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
 
-			$experiment = new Comment_Moderation();
 			$experiment->remove_bulk_notice_query_args();
 
 			// phpcs:disable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Asserting on the raw value.
-			$this->assertStringNotContainsString( 'wpai_analysis_queued', $_SERVER['REQUEST_URI'] );
-			$this->assertStringNotContainsString( 'wpai_analysis_truncated', $_SERVER['REQUEST_URI'] );
-			$this->assertStringNotContainsString( 'wpai_no_provider', $_SERVER['REQUEST_URI'] );
+			$this->assertStringNotContainsString( 'wpai_analysis_queued', $_SERVER['REQUEST_URI'], 'The queued arg is scrubbed.' );
+			$this->assertStringNotContainsString( 'wpai_analysis_truncated', $_SERVER['REQUEST_URI'], 'The truncated arg is scrubbed.' );
+			$this->assertStringNotContainsString( 'wpai_no_provider', $_SERVER['REQUEST_URI'], 'The no-provider arg is scrubbed.' );
 			$this->assertStringContainsString( 'paged=2', $_SERVER['REQUEST_URI'], 'Unrelated query args must survive the scrub.' );
 			$this->assertStringContainsString( 'orderby=date', $_SERVER['REQUEST_URI'], 'Unrelated query args must survive the scrub.' );
 			// phpcs:enable WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
@@ -640,11 +562,12 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test moderate_comment() skips guest comments automatically on creation when moderate_guests is disabled.
+	 * Test moderate_comment() skips guest comments automatically on creation while moderate_guests is
+	 * disabled, still analyzes logged-in users' comments, and analyzes guest comments once it is enabled.
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_moderate_comment_skips_anonymous_comments_when_moderate_guests_disabled() {
+	public function test_moderate_comment_follows_the_moderate_guests_setting() {
 		update_option( 'wpai_feature_comment-moderation_field_moderate_guests', false );
 
 		$post_id = self::factory()->post->create();
@@ -691,36 +614,19 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 			get_comment_meta( $user_comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true ),
 			'Logged-in user comment should be analyzed.'
 		);
-	}
 
-	/**
-	 * Test moderate_comment() analyzes guest comments automatically on creation when moderate_guests is enabled.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_moderate_comment_analyzes_anonymous_comments_when_moderate_guests_enabled() {
+		// Guest comment should be analyzed once the toggle is enabled.
 		update_option( 'wpai_feature_comment-moderation_field_moderate_guests', true );
 
-		$post_id = self::factory()->post->create();
-
-		// Guest comment (user_id => 0) should be analyzed.
-		$guest_comment_data = array(
-			'comment_post_ID'      => $post_id,
-			'comment_author'       => 'Anonymous Author',
-			'comment_author_email' => 'anonymous@example.com',
-			'comment_author_url'   => '',
-			'comment_content'      => 'Guest comment content',
-			'comment_approved'     => '1',
-			'user_id'              => 0,
-		);
+		$guest_comment_data['comment_content'] = 'Another guest comment content';
 
 		add_filter( 'wpai_comment_analysis_result', array( $this, 'filter_comment_analysis_result' ) );
-		$guest_comment_id = wp_new_comment( $guest_comment_data );
+		$second_guest_comment_id = wp_new_comment( $guest_comment_data );
 		remove_filter( 'wpai_comment_analysis_result', array( $this, 'filter_comment_analysis_result' ) );
 
 		$this->assertSame(
 			Comment_Moderation::STATUS_COMPLETE,
-			get_comment_meta( $guest_comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true ),
+			get_comment_meta( $second_guest_comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true ),
 			'Anonymous comment should be analyzed when moderate_guests toggle is enabled.'
 		);
 	}
@@ -766,46 +672,36 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test moderate_comment() treats an empty comment type as a regular comment.
+	 * Test moderate_comment() treats an empty comment type as a regular comment, and that the moderated
+	 * comment types can be extended by filter.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_moderate_comment_analyzes_comments_with_empty_type() {
-		$comment_id = $this->create_comment_without_hooks( 0, '' );
-		$experiment = new Comment_Moderation();
-
-		add_filter( 'wpai_comment_analysis_result', array( $this, 'filter_comment_analysis_result' ) );
-		$experiment->moderate_comment( $comment_id );
-		remove_filter( 'wpai_comment_analysis_result', array( $this, 'filter_comment_analysis_result' ) );
-
-		$this->assertSame(
-			Comment_Moderation::STATUS_COMPLETE,
-			get_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true )
-		);
-	}
-
-	/**
-	 * Test the moderated comment types can be extended by filter.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_moderate_comment_types_are_filterable() {
-		$comment_id = $this->create_comment_without_hooks( 0, 'review' );
-		$experiment = new Comment_Moderation();
-		$add_review = static function ( array $comment_types ): array {
+	public function test_moderate_comment_analyzes_empty_and_filtered_comment_types() {
+		$empty_type_id = $this->create_comment_without_hooks( 0, '' );
+		$review_id     = $this->create_comment_without_hooks( 0, 'review' );
+		$experiment    = new Comment_Moderation();
+		$add_review    = static function ( array $comment_types ): array {
 			$comment_types[] = 'review';
 			return $comment_types;
 		};
 
 		add_filter( 'wpai_comment_moderation_comment_types', $add_review );
 		add_filter( 'wpai_comment_analysis_result', array( $this, 'filter_comment_analysis_result' ) );
-		$experiment->moderate_comment( $comment_id );
+		$experiment->moderate_comment( $empty_type_id );
+		$experiment->moderate_comment( $review_id );
 		remove_filter( 'wpai_comment_analysis_result', array( $this, 'filter_comment_analysis_result' ) );
 		remove_filter( 'wpai_comment_moderation_comment_types', $add_review );
 
 		$this->assertSame(
 			Comment_Moderation::STATUS_COMPLETE,
-			get_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true )
+			get_comment_meta( $empty_type_id, Comment_Moderation::META_ANALYSIS_STATUS, true ),
+			'An empty comment type is analyzed as a regular comment.'
+		);
+		$this->assertSame(
+			Comment_Moderation::STATUS_COMPLETE,
+			get_comment_meta( $review_id, Comment_Moderation::META_ANALYSIS_STATUS, true ),
+			'A comment type added by filter is analyzed.'
 		);
 	}
 
@@ -824,39 +720,6 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test show_bulk_action_notice() renders notice when queued count is valid.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_show_bulk_action_notice_renders_notice() {
-		$experiment                   = new Comment_Moderation();
-		$_GET['wpai_analysis_queued'] = '2';
-
-		ob_start();
-		$experiment->show_bulk_action_notice();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'notice-success', $output );
-		$this->assertStringContainsString( '2 comments queued for analysis.', $output );
-	}
-
-	/**
-	 * Test show_bulk_action_notice() does nothing for empty/invalid counts.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_show_bulk_action_notice_does_nothing_for_invalid_count() {
-		$experiment                   = new Comment_Moderation();
-		$_GET['wpai_analysis_queued'] = '0';
-
-		ob_start();
-		$experiment->show_bulk_action_notice();
-		$output = ob_get_clean();
-
-		$this->assertSame( '', $output );
-	}
-
-	/**
 	 * Test enqueue_assets() returns early for non-comments screens.
 	 *
 	 * @since 0.9.0
@@ -869,172 +732,121 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test handle_bulk_action() redirects with no_provider arg when credentials are missing.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_handle_bulk_action_redirects_with_no_provider_when_credentials_missing() {
-		remove_filter( 'wpai_has_ai_credentials', '__return_true' );
-
-		$experiment = new Comment_Moderation();
-		$redirect   = 'https://example.com/wp-admin/edit-comments.php';
-		$comment_id = $this->create_comment_without_hooks();
-
-		$result = $experiment->handle_bulk_action( $redirect, 'wpai_analyze', array( $comment_id ) );
-
-		$this->assertStringContainsString( 'wpai_no_provider=1', $result );
-		$this->assertStringNotContainsString( 'wpai_analysis_queued', $result );
-	}
-
-	/**
-	 * Test show_bulk_action_notice() renders provider notice when no_provider query arg is set.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_show_bulk_action_notice_renders_provider_notice_when_no_provider() {
-		$experiment               = new Comment_Moderation();
-		$_GET['wpai_no_provider'] = '1';
-
-		ob_start();
-		$experiment->show_bulk_action_notice();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'notice-error', $output );
-
-		unset( $_GET['wpai_no_provider'] );
-	}
-
-	/**
-	 * Test show_bulk_action_notice() renders notice with connectors link.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_show_bulk_action_notice_renders_connectors_link_when_no_provider() {
-		$experiment               = new Comment_Moderation();
-		$_GET['wpai_no_provider'] = '1';
-
-		ob_start();
-		$experiment->show_bulk_action_notice();
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'options-connectors.php', $output );
-		$this->assertStringContainsString( 'Settings', $output );
-
-		unset( $_GET['wpai_no_provider'] );
-	}
-
-	/**
-	 * Test handle_inline_action() delegates to handle_bulk_action() which redirects
-	 * with no_provider arg when credentials are missing.
-	 *
-	 * Since handle_inline_action() calls wp_safe_redirect() and exit, we test
-	 * the underlying handle_bulk_action() path it uses.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_handle_bulk_action_from_inline_returns_no_provider_redirect() {
-		remove_filter( 'wpai_has_ai_credentials', '__return_true' );
-
-		$experiment = new Comment_Moderation();
-		$comment_id = $this->create_comment_without_hooks();
-
-		$redirect = 'https://example.com/wp-admin/edit-comments.php';
-		$result   = $experiment->handle_bulk_action( $redirect, 'wpai_analyze', array( $comment_id ) );
-
-		$this->assertStringContainsString( 'wpai_no_provider=1', $result );
-		$this->assertStringNotContainsString( 'wpai_analysis_queued', $result );
-
-		$comment_meta = get_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, true );
-		$this->assertEmpty( $comment_meta, 'No analysis metadata should be set when credentials are missing.' );
-	}
-
-	/**
-	 * Test render_column() outputs pending badge markup for pending status.
+	 * Test render_column() outputs pending badge markup for pending status, and failed badges in both
+	 * columns for failed status.
 	 *
 	 * @since 0.9.0
+	 * @since 1.0.0 Covers failed status.
 	 */
-	public function test_render_column_outputs_pending_badge_for_pending_status() {
+	public function test_render_column_outputs_status_badges() {
 		wp_set_current_user( $this->admin_user_id );
-		$comment_id = $this->create_comment_without_hooks();
-		update_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, Comment_Moderation::STATUS_PENDING );
-
 		$experiment = new Comment_Moderation();
 
+		$pending_id = $this->create_comment_without_hooks();
+		update_comment_meta( $pending_id, Comment_Moderation::META_ANALYSIS_STATUS, Comment_Moderation::STATUS_PENDING );
+
 		ob_start();
-		$experiment->render_column( 'wpai_sentiment', $comment_id );
+		$experiment->render_column( 'wpai_sentiment', $pending_id );
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( 'data-ai-status="pending"', $output );
-		$this->assertStringContainsString( 'data-comment-id="' . $comment_id . '"', $output );
-	}
+		$this->assertStringContainsString( 'data-ai-status="pending"', $output, 'The pending badge carries its status.' );
+		$this->assertStringContainsString( 'data-comment-id="' . $pending_id . '"', $output, 'The pending badge carries the comment ID.' );
 
-	/**
-	 * Test render_column() outputs failed badge markup for failed status.
-	 *
-	 * @since 1.0.0
-	 */
-	public function test_render_column_outputs_failed_badge_for_failed_status() {
-		wp_set_current_user( $this->admin_user_id );
-		$comment_id = $this->create_comment_without_hooks();
-		update_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, Comment_Moderation::STATUS_FAILED );
-
-		$experiment = new Comment_Moderation();
+		$failed_id = $this->create_comment_without_hooks();
+		update_comment_meta( $failed_id, Comment_Moderation::META_ANALYSIS_STATUS, Comment_Moderation::STATUS_FAILED );
 
 		ob_start();
-		$experiment->render_column( 'wpai_sentiment', $comment_id );
+		$experiment->render_column( 'wpai_sentiment', $failed_id );
 		$sentiment_output = ob_get_clean();
 
 		ob_start();
-		$experiment->render_column( 'wpai_toxicity', $comment_id );
+		$experiment->render_column( 'wpai_toxicity', $failed_id );
 		$toxicity_output = ob_get_clean();
 
-		$this->assertStringContainsString( 'ai-badge--failed', $sentiment_output );
-		$this->assertStringContainsString( 'Failed', $sentiment_output );
-		$this->assertStringContainsString( 'ai-badge--failed', $toxicity_output );
-		$this->assertStringContainsString( 'Failed', $toxicity_output );
+		$this->assertStringContainsString( 'ai-badge--failed', $sentiment_output, 'The sentiment column shows the failed badge.' );
+		$this->assertStringContainsString( 'Failed', $sentiment_output, 'The sentiment column says Failed.' );
+		$this->assertStringContainsString( 'ai-badge--failed', $toxicity_output, 'The toxicity column shows the failed badge.' );
+		$this->assertStringContainsString( 'Failed', $toxicity_output, 'The toxicity column says Failed.' );
 	}
 
 	/**
-	 * Test filtering logic via handle_sorting_and_filtering.
+	 * Test filtering by sentiment, toxicity and value score via handle_sorting_and_filtering().
 	 *
 	 * @since 1.0.0
+	 * @since 1.4.0 Covers the value score.
 	 */
 	public function test_comment_filtering_integration() {
 		set_current_screen( 'edit-comments' );
 		$experiment = new Comment_Moderation();
 		add_action( 'pre_get_comments', array( $experiment, 'handle_sorting_and_filtering' ) );
 
-		$comment_pos = $this->create_comment_without_hooks();
-		update_comment_meta( $comment_pos, Comment_Moderation::META_SENTIMENT, 'positive' );
-		update_comment_meta( $comment_pos, Comment_Moderation::META_TOXICITY_SCORE, 0.2 );
+		try {
+			$comment_pos = $this->create_comment_without_hooks();
+			update_comment_meta( $comment_pos, Comment_Moderation::META_SENTIMENT, 'positive' );
+			update_comment_meta( $comment_pos, Comment_Moderation::META_TOXICITY_SCORE, 0.2 );
 
-		$comment_neg = $this->create_comment_without_hooks();
-		update_comment_meta( $comment_neg, Comment_Moderation::META_SENTIMENT, 'negative' );
-		update_comment_meta( $comment_neg, Comment_Moderation::META_TOXICITY_SCORE, 0.8 );
+			$comment_neg = $this->create_comment_without_hooks();
+			update_comment_meta( $comment_neg, Comment_Moderation::META_SENTIMENT, 'negative' );
+			update_comment_meta( $comment_neg, Comment_Moderation::META_TOXICITY_SCORE, 0.8 );
 
-		$comment_neu = $this->create_comment_without_hooks();
-		update_comment_meta( $comment_neu, Comment_Moderation::META_SENTIMENT, 'neutral' );
-		update_comment_meta( $comment_neu, Comment_Moderation::META_TOXICITY_SCORE, 0.5 );
+			$comment_neu = $this->create_comment_without_hooks();
+			update_comment_meta( $comment_neu, Comment_Moderation::META_SENTIMENT, 'neutral' );
+			update_comment_meta( $comment_neu, Comment_Moderation::META_TOXICITY_SCORE, 0.5 );
 
-		// Filter for positive sentiment.
-		$_GET['wpai_sentiment'] = 'positive';
-		$comments               = get_comments( array( 'fields' => 'ids' ) );
-		$this->assertContains( $comment_pos, $comments );
-		$this->assertNotContains( $comment_neg, $comments );
-		$this->assertNotContains( $comment_neu, $comments );
+			$comment_low = $this->create_comment_without_hooks();
+			update_comment_meta( $comment_low, Comment_Moderation::META_VALUE_SCORE, 0.1 );
 
-		// Filter for medium toxicity.
-		unset( $_GET['wpai_sentiment'] );
-		$_GET['wpai_toxicity'] = 'medium';
-		$comments              = get_comments( array( 'fields' => 'ids' ) );
-		$this->assertContains( $comment_neu, $comments );
-		$this->assertNotContains( $comment_pos, $comments );
-		$this->assertNotContains( $comment_neg, $comments );
+			$comment_medium = $this->create_comment_without_hooks();
+			update_comment_meta( $comment_medium, Comment_Moderation::META_VALUE_SCORE, 0.5 );
 
-		// Cleanup.
-		unset( $_GET['wpai_toxicity'] );
-		remove_action( 'pre_get_comments', array( $experiment, 'handle_sorting_and_filtering' ) );
-		set_current_screen( 'front' );
+			$comment_high = $this->create_comment_without_hooks();
+			update_comment_meta( $comment_high, Comment_Moderation::META_VALUE_SCORE, 0.9 );
+
+			// Filter for positive sentiment.
+			$_GET['wpai_sentiment'] = 'positive';
+			$comments               = get_comments( array( 'fields' => 'ids' ) );
+			$this->assertContains( $comment_pos, $comments, 'Positive sentiment filter keeps the positive comment.' );
+			$this->assertNotContains( $comment_neg, $comments, 'Positive sentiment filter drops the negative comment.' );
+			$this->assertNotContains( $comment_neu, $comments, 'Positive sentiment filter drops the neutral comment.' );
+
+			// Filter for medium toxicity.
+			unset( $_GET['wpai_sentiment'] );
+			$_GET['wpai_toxicity'] = 'medium';
+			$comments              = get_comments( array( 'fields' => 'ids' ) );
+			$this->assertContains( $comment_neu, $comments, 'Medium toxicity filter keeps the medium comment.' );
+			$this->assertNotContains( $comment_pos, $comments, 'Medium toxicity filter drops the low comment.' );
+			$this->assertNotContains( $comment_neg, $comments, 'Medium toxicity filter drops the high comment.' );
+			unset( $_GET['wpai_toxicity'] );
+
+			$_GET['wpai_value_score'] = 'low';
+			$comments                 = get_comments( array( 'fields' => 'ids' ) );
+			$this->assertContains( $comment_low, $comments, 'Low value filter keeps the low comment.' );
+			$this->assertNotContains( $comment_medium, $comments, 'Low value filter drops the medium comment.' );
+			$this->assertNotContains( $comment_high, $comments, 'Low value filter drops the high comment.' );
+
+			$_GET['wpai_value_score'] = 'medium';
+			$comments                 = get_comments( array( 'fields' => 'ids' ) );
+			$this->assertContains( $comment_medium, $comments, 'Medium value filter keeps the medium comment.' );
+			$this->assertNotContains( $comment_low, $comments, 'Medium value filter drops the low comment.' );
+			$this->assertNotContains( $comment_high, $comments, 'Medium value filter drops the high comment.' );
+
+			$_GET['wpai_value_score'] = 'high';
+			$comments                 = get_comments( array( 'fields' => 'ids' ) );
+			$this->assertContains( $comment_high, $comments, 'High value filter keeps the high comment.' );
+			$this->assertNotContains( $comment_low, $comments, 'High value filter drops the low comment.' );
+			$this->assertNotContains( $comment_medium, $comments, 'High value filter drops the medium comment.' );
+
+			// An unknown level must not filter anything out.
+			$_GET['wpai_value_score'] = 'bogus';
+			$comments                 = get_comments( array( 'fields' => 'ids' ) );
+			$this->assertContains( $comment_low, $comments, 'An unknown level keeps the low comment.' );
+			$this->assertContains( $comment_medium, $comments, 'An unknown level keeps the medium comment.' );
+			$this->assertContains( $comment_high, $comments, 'An unknown level keeps the high comment.' );
+		} finally {
+			unset( $_GET['wpai_sentiment'], $_GET['wpai_toxicity'], $_GET['wpai_value_score'] );
+			remove_action( 'pre_get_comments', array( $experiment, 'handle_sorting_and_filtering' ) );
+			set_current_screen( 'front' );
+		}
 	}
 
 	/**
@@ -1104,9 +916,10 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that add_dashboard_pills appends HTML only on the dashboard screen.
+	 * Test that add_dashboard_pills appends HTML, value score badge included, only on the dashboard screen.
 	 *
 	 * @since 1.0.0
+	 * @since 1.4.0 Covers the value score badge.
 	 */
 	public function test_add_dashboard_pills() {
 		$experiment = new Comment_Moderation();
@@ -1116,24 +929,26 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 		update_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, Comment_Moderation::STATUS_COMPLETE );
 		update_comment_meta( $comment_id, Comment_Moderation::META_SENTIMENT, 'positive' );
 		update_comment_meta( $comment_id, Comment_Moderation::META_TOXICITY_SCORE, 0.2 );
+		update_comment_meta( $comment_id, Comment_Moderation::META_VALUE_SCORE, 0.9 );
 
 		$original_excerpt = 'This is an excerpt.';
 
 		// Not on dashboard: no change.
 		set_current_screen( 'edit-comments' );
 		$result = $experiment->add_dashboard_pills( $original_excerpt, $comment_id, $comment );
-		$this->assertSame( $original_excerpt, $result );
+		$this->assertSame( $original_excerpt, $result, 'Off the dashboard the excerpt is unchanged.' );
 
 		// On dashboard: pills appended.
 		set_current_screen( 'dashboard' );
 		$result_dashboard = $experiment->add_dashboard_pills( $original_excerpt, $comment_id, $comment );
-		$this->assertStringContainsString( 'ai-dashboard-pills', $result_dashboard );
-		$this->assertStringContainsString( 'Positive', $result_dashboard );
+		$this->assertStringContainsString( 'ai-dashboard-pills', $result_dashboard, 'On the dashboard pills are appended.' );
+		$this->assertStringContainsString( 'Positive', $result_dashboard, 'The sentiment pill is shown.' );
+		$this->assertStringContainsString( 'ai-badge--high-value', $result_dashboard, 'The value score badge is shown.' );
 
 		// Test filter opt-out.
 		add_filter( 'wpai_comment_moderation_show_dashboard_pills', '__return_false' );
 		$result_filtered = $experiment->add_dashboard_pills( $original_excerpt, $comment_id, $comment );
-		$this->assertSame( $original_excerpt, $result_filtered );
+		$this->assertSame( $original_excerpt, $result_filtered, 'The filter can opt out of the pills.' );
 		remove_filter( 'wpai_comment_moderation_show_dashboard_pills', '__return_false' );
 
 		set_current_screen( 'front' );
@@ -1170,42 +985,10 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test add_columns() inserts the value score column after toxicity.
+	 * Test render_column() outputs the matching value score badge for each tier, a genuinely stored zero
+	 * included.
 	 *
-	 * @since 1.4.0
-	 */
-	public function test_add_columns_inserts_value_score_column() {
-		$experiment = new Comment_Moderation();
-		$columns    = $experiment->add_columns(
-			array(
-				'cb'      => '<input type="checkbox" />',
-				'author'  => 'Author',
-				'comment' => 'Comment',
-				'date'    => 'Date',
-			)
-		);
-
-		$this->assertArrayHasKey( 'wpai_value_score', $columns );
-
-		$keys = array_keys( $columns );
-		$this->assertSame( 'wpai_value_score', $keys[5] );
-	}
-
-	/**
-	 * Test add_sortable_columns() marks the value score column as sortable.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_add_sortable_columns_includes_value_score() {
-		$experiment = new Comment_Moderation();
-		$columns    = $experiment->add_sortable_columns( array() );
-
-		$this->assertArrayHasKey( 'wpai_value_score', $columns );
-		$this->assertSame( 'wpai_value_score', $columns['wpai_value_score'] );
-	}
-
-	/**
-	 * Test render_column() outputs the matching value score badge for each tier.
+	 * The missing-row check must not swallow a real 0.0 score.
 	 *
 	 * @since 1.4.0
 	 */
@@ -1213,6 +996,8 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 		$experiment = new Comment_Moderation();
 
 		$tiers = array(
+			// A stored zero is a real score, not a missing one.
+			array( 0.0, 'ai-badge--low-value', 'Low' ),
 			array( 0.1, 'ai-badge--low-value', 'Low' ),
 			array( 0.5, 'ai-badge--medium-value', 'Medium' ),
 			array( 0.9, 'ai-badge--high-value', 'High' ),
@@ -1229,29 +1014,15 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 			$experiment->render_column( 'wpai_value_score', $comment_id );
 			$output = ob_get_clean();
 
-			$this->assertStringContainsString( $expected_class, $output );
-			$this->assertStringContainsString( $expected_label, $output );
+			$this->assertStringContainsString( $expected_class, $output, "Score {$score} renders the {$expected_class} badge." );
+			$this->assertStringContainsString( $expected_label, $output, "Score {$score} is labelled {$expected_label}." );
+			$this->assertStringNotContainsString( 'ai-badge--empty', $output, "Score {$score} is not rendered as empty." );
 		}
 	}
 
 	/**
-	 * Test render_column() outputs an empty badge when no value score has been stored.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_render_column_outputs_empty_badge_without_value_score() {
-		$experiment = new Comment_Moderation();
-		$comment_id = $this->create_comment_without_hooks();
-
-		ob_start();
-		$experiment->render_column( 'wpai_value_score', $comment_id );
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'ai-badge--empty', $output );
-	}
-
-	/**
-	 * Test render_column() does not fabricate a low value score for older analyses.
+	 * Test render_column() outputs an empty value score badge when no value score has been stored, and does
+	 * not fabricate a low value score for older analyses.
 	 *
 	 * A comment analyzed before the value score existed is marked complete but has
 	 * no value score row. Casting that to a float would render the lowest tier,
@@ -1260,8 +1031,17 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_render_column_outputs_empty_badge_for_complete_analysis_missing_value_score() {
+	public function test_render_column_outputs_empty_badge_without_value_score() {
 		$experiment = new Comment_Moderation();
+
+		$unanalyzed_id = $this->create_comment_without_hooks();
+
+		ob_start();
+		$experiment->render_column( 'wpai_value_score', $unanalyzed_id );
+		$output = ob_get_clean();
+
+		$this->assertStringContainsString( 'ai-badge--empty', $output, 'An unanalyzed comment shows the empty badge.' );
+
 		$comment_id = $this->create_comment_without_hooks();
 
 		// Mirror a pre-existing analysis: complete, with sentiment and toxicity only.
@@ -1273,37 +1053,15 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 		$experiment->render_column( 'wpai_value_score', $comment_id );
 		$output = ob_get_clean();
 
-		$this->assertStringContainsString( 'ai-badge--empty', $output );
-		$this->assertStringNotContainsString( 'ai-badge--low-value', $output );
+		$this->assertStringContainsString( 'ai-badge--empty', $output, 'An older analysis shows the empty value badge.' );
+		$this->assertStringNotContainsString( 'ai-badge--low-value', $output, 'An older analysis is not labelled low value.' );
 
 		// The dimensions that were analyzed must still render normally.
 		ob_start();
 		$experiment->render_column( 'wpai_sentiment', $comment_id );
 		$sentiment_output = ob_get_clean();
 
-		$this->assertStringContainsString( 'ai-badge--positive', $sentiment_output );
-	}
-
-	/**
-	 * Test render_column() renders a genuinely stored zero as the low tier.
-	 *
-	 * The missing-row check must not swallow a real 0.0 score.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_render_column_renders_stored_zero_value_score_as_low() {
-		$experiment = new Comment_Moderation();
-		$comment_id = $this->create_comment_without_hooks();
-
-		update_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, Comment_Moderation::STATUS_COMPLETE );
-		update_comment_meta( $comment_id, Comment_Moderation::META_VALUE_SCORE, 0.0 );
-
-		ob_start();
-		$experiment->render_column( 'wpai_value_score', $comment_id );
-		$output = ob_get_clean();
-
-		$this->assertStringContainsString( 'ai-badge--low-value', $output );
-		$this->assertStringNotContainsString( 'ai-badge--empty', $output );
+		$this->assertStringContainsString( 'ai-badge--positive', $sentiment_output, 'The analyzed sentiment still renders.' );
 	}
 
 	/**
@@ -1332,57 +1090,6 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '(29%)', $value_output );
 		$this->assertStringContainsString( '(29%)', $toxicity_output );
-	}
-
-	/**
-	 * Test filtering by value score via handle_sorting_and_filtering().
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_value_score_filtering_integration() {
-		set_current_screen( 'edit-comments' );
-		$experiment = new Comment_Moderation();
-		add_action( 'pre_get_comments', array( $experiment, 'handle_sorting_and_filtering' ) );
-
-		try {
-			$comment_low = $this->create_comment_without_hooks();
-			update_comment_meta( $comment_low, Comment_Moderation::META_VALUE_SCORE, 0.1 );
-
-			$comment_medium = $this->create_comment_without_hooks();
-			update_comment_meta( $comment_medium, Comment_Moderation::META_VALUE_SCORE, 0.5 );
-
-			$comment_high = $this->create_comment_without_hooks();
-			update_comment_meta( $comment_high, Comment_Moderation::META_VALUE_SCORE, 0.9 );
-
-			$_GET['wpai_value_score'] = 'low';
-			$comments                 = get_comments( array( 'fields' => 'ids' ) );
-			$this->assertContains( $comment_low, $comments );
-			$this->assertNotContains( $comment_medium, $comments );
-			$this->assertNotContains( $comment_high, $comments );
-
-			$_GET['wpai_value_score'] = 'medium';
-			$comments                 = get_comments( array( 'fields' => 'ids' ) );
-			$this->assertContains( $comment_medium, $comments );
-			$this->assertNotContains( $comment_low, $comments );
-			$this->assertNotContains( $comment_high, $comments );
-
-			$_GET['wpai_value_score'] = 'high';
-			$comments                 = get_comments( array( 'fields' => 'ids' ) );
-			$this->assertContains( $comment_high, $comments );
-			$this->assertNotContains( $comment_low, $comments );
-			$this->assertNotContains( $comment_medium, $comments );
-
-			// An unknown level must not filter anything out.
-			$_GET['wpai_value_score'] = 'bogus';
-			$comments                 = get_comments( array( 'fields' => 'ids' ) );
-			$this->assertContains( $comment_low, $comments );
-			$this->assertContains( $comment_medium, $comments );
-			$this->assertContains( $comment_high, $comments );
-		} finally {
-			unset( $_GET['wpai_value_score'] );
-			remove_action( 'pre_get_comments', array( $experiment, 'handle_sorting_and_filtering' ) );
-			set_current_screen( 'front' );
-		}
 	}
 
 	/**
@@ -1427,27 +1134,5 @@ class Comment_ModerationTest extends WP_UnitTestCase {
 			remove_action( 'pre_get_comments', array( $experiment, 'handle_sorting_and_filtering' ) );
 			set_current_screen( 'front' );
 		}
-	}
-
-	/**
-	 * Test that the dashboard pills include the value score badge.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_add_dashboard_pills_includes_value_score_badge() {
-		$experiment = new Comment_Moderation();
-		$comment_id = $this->create_comment_without_hooks();
-		$comment    = get_comment( $comment_id );
-
-		update_comment_meta( $comment_id, Comment_Moderation::META_ANALYSIS_STATUS, Comment_Moderation::STATUS_COMPLETE );
-		update_comment_meta( $comment_id, Comment_Moderation::META_SENTIMENT, 'positive' );
-		update_comment_meta( $comment_id, Comment_Moderation::META_TOXICITY_SCORE, 0.2 );
-		update_comment_meta( $comment_id, Comment_Moderation::META_VALUE_SCORE, 0.9 );
-
-		set_current_screen( 'dashboard' );
-		$result = $experiment->add_dashboard_pills( 'This is an excerpt.', $comment_id, $comment );
-		set_current_screen( 'front' );
-
-		$this->assertStringContainsString( 'ai-badge--high-value', $result );
 	}
 }

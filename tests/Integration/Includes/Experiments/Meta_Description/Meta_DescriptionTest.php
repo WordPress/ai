@@ -60,40 +60,19 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the experiment reports correct metadata.
+	 * Tests that the experiment reports correct metadata, register() hooks all required actions and meta,
+	 * and that disabling the experiment via the filter keeps the meta description out of the head.
 	 *
 	 * @since 0.7.0
 	 */
 	public function test_experiment_registration(): void {
 		$experiment = new Meta_Description();
 
-		$this->assertEquals( 'meta-description', $experiment->get_id() );
-		$this->assertEquals( 'Meta Description Generation', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertEquals( 'meta-description', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Meta Description Generation', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Tests that the experiment can be disabled via the filter.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_experiment_can_be_disabled_via_filter(): void {
-		add_filter( 'wpai_feature_meta-description_enabled', '__return_false' );
-
-		$experiment = new Meta_Description();
-		$this->assertFalse( $experiment->is_enabled() );
-
-		remove_all_filters( 'wpai_feature_meta-description_enabled' );
-	}
-
-	/**
-	 * Tests that register() hooks all required actions.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_register_hooks_actions(): void {
-		$experiment = new Meta_Description();
 		$experiment->register();
 		$experiment->register_ui();
 
@@ -108,25 +87,25 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 
 		$meta = get_registered_meta_keys( 'post', 'post' );
 		$this->assertArrayHasKey( 'wpai_meta_description', $meta, 'register_post_meta should be called during register()' );
+
+		add_filter( 'wpai_feature_meta-description_enabled', '__return_false' );
+
+		try {
+			$experiment = new Meta_Description();
+
+			$this->assertFalse( $experiment->is_enabled(), 'The experiment can be disabled via the filter.' );
+
+			$experiment->register();
+
+			$this->assertFalse( has_action( 'wp_head', array( $experiment, 'output_meta_description' ) ), 'Meta description should not be output when experiment is disabled' );
+		} finally {
+			remove_all_filters( 'wpai_feature_meta-description_enabled' );
+		}
 	}
 
 	/**
-	 * Tests that register_abilities() hooks into the abilities API.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_register_abilities(): void {
-		$experiment = new Meta_Description();
-		$experiment->register();
-
-		$this->assertNotFalse(
-			has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ),
-			'register_abilities should be hooked to wp_abilities_api_init'
-		);
-	}
-
-	/**
-	 * Tests that register_post_meta() registers fallback meta when no SEO plugin is active.
+	 * Tests that register_post_meta() registers the fallback meta for posts, edit context only, and skips
+	 * the attachment post type.
 	 *
 	 * @since 0.7.0
 	 */
@@ -138,27 +117,18 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'wpai_meta_description', $meta, 'Fallback meta key should be registered for post type' );
 		$this->assertSame( array( 'edit' ), $meta['wpai_meta_description']['show_in_rest']['schema']['context'], 'Meta key should only be exposed in the REST API edit context' );
 		$this->assertEquals( 'string', $meta['wpai_meta_description']['type'], 'Meta key type should be string' );
-	}
-
-	/**
-	 * Tests that register_post_meta() skips attachment post type.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_register_post_meta_skips_attachment(): void {
-		$experiment = new Meta_Description();
-		$experiment->register_post_meta();
 
 		$meta = get_registered_meta_keys( 'post', 'attachment' );
 		$this->assertArrayNotHasKey( 'wpai_meta_description', $meta, 'Meta key should not be registered for attachment post type' );
 	}
 
 	/**
-	 * Tests that register_post_meta() does not register when SEO plugin is active.
+	 * Tests that with an SEO plugin active, register_post_meta() registers nothing and the meta description
+	 * is not output in the head.
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_register_post_meta_skips_when_seo_plugin_active(): void {
+	public function test_defers_to_active_seo_plugin(): void {
 		// Clear the cache from setUp so detect_active_plugin() re-checks.
 		wp_cache_delete( 'wpai_active_seo_plugin', 'wpai' );
 
@@ -166,70 +136,38 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 		$active = get_option( 'active_plugins', array() );
 		update_option( 'active_plugins', array_merge( $active, array( 'wordpress-seo/wp-seo.php' ) ) );
 
-		$experiment = new Meta_Description();
-		$experiment->register_post_meta();
+		try {
+			$experiment = new Meta_Description();
+			$experiment->register_post_meta();
 
-		$meta = get_registered_meta_keys( 'post', 'post' );
-		$this->assertArrayNotHasKey( '_yoast_wpseo_metadesc', $meta, 'Should not register SEO plugin meta key' );
-		$this->assertArrayNotHasKey( 'wpai_meta_description', $meta, 'Should not register fallback meta when SEO plugin is active' );
+			$meta = get_registered_meta_keys( 'post', 'post' );
+			$this->assertArrayNotHasKey( '_yoast_wpseo_metadesc', $meta, 'Should not register SEO plugin meta key' );
+			$this->assertArrayNotHasKey( 'wpai_meta_description', $meta, 'Should not register fallback meta when SEO plugin is active' );
 
-		// Restore.
-		update_option( 'active_plugins', $active );
+			$experiment = new Meta_Description();
+			$experiment->register();
+
+			$this->assertFalse( has_action( 'wp_head', array( $experiment, 'output_meta_description' ) ), 'Meta description should not be output when SEO plugin is active' );
+		} finally {
+			update_option( 'active_plugins', $active );
+		}
 	}
 
 	/**
-	 * Tests that maybe_output_meta_description() does not output when the experiment is disabled.
+	 * Tests that the meta description is output in the head on a singular post when no SEO plugin is active,
+	 * and not when off a singular post or for a password-protected post.
 	 *
 	 * @since 0.7.0
+	 * @since 1.6.0 Covers password-protected posts.
 	 */
-	public function test_maybe_output_meta_description_does_not_output_when_experiment_disabled(): void {
-		add_filter( 'wpai_feature_meta-description_enabled', '__return_false' );
-
+	public function test_output_meta_description(): void {
 		$experiment = new Meta_Description();
-		$experiment->register();
-
-		$this->assertFalse( has_action( 'wp_head', array( $experiment, 'output_meta_description' ) ), 'Meta description should not be output when experiment is disabled' );
-	}
-
-	/**
-	 * Tests that maybe_output_meta_description() does not output when not on a singular post.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_maybe_output_meta_description_does_not_output_when_not_singular(): void {
-		$experiment = new Meta_Description();
-		$experiment->register();
 
 		ob_start();
 		$experiment->output_meta_description();
 		$output = ob_get_clean();
 
 		$this->assertEmpty( $output, 'Meta description should not be output when not on a singular post' );
-	}
-
-	/**
-	 * Tests that maybe_output_meta_description() does not output when no SEO plugin is active.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_maybe_output_meta_description_does_not_output_when_seo_plugin_active(): void {
-		// Simulate an active SEO plugin via the active_plugins option.
-		$active = get_option( 'active_plugins', array() );
-		update_option( 'active_plugins', array_merge( $active, array( 'wordpress-seo/wp-seo.php' ) ) );
-
-		$experiment = new Meta_Description();
-		$experiment->register();
-
-		$this->assertFalse( has_action( 'wp_head', array( $experiment, 'output_meta_description' ) ), 'Meta description should not be output when SEO plugin is active' );
-	}
-
-	/**
-	 * Tests that maybe_output_meta_description() outputs when no SEO plugin is active.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_maybe_output_meta_description_outputs_when_no_seo_plugin_active(): void {
-		$experiment = new Meta_Description();
 
 		$post_id = self::factory()->post->create( array( 'post_title' => 'Test Post' ) );
 		update_post_meta( $post_id, 'wpai_meta_description', 'Test Meta Description' );
@@ -245,20 +183,11 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 
 		$this->assertNotEmpty( $output, 'Meta description should be output when all conditions are met' );
 		$this->assertStringContainsString( '<meta name="description" content="Test Meta Description" />', $output, 'Meta description should be output in the head' );
-	}
 
-	/**
-	 * Tests that the meta description of a password-protected post is not output in the head.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_output_meta_description_skips_password_protected_post(): void {
-		$experiment = new Meta_Description();
+		$protected_id = self::factory()->post->create( array( 'post_password' => 'secret' ) );
+		update_post_meta( $protected_id, 'wpai_meta_description', 'Test Meta Description' );
 
-		$post_id = self::factory()->post->create( array( 'post_password' => 'secret' ) );
-		update_post_meta( $post_id, 'wpai_meta_description', 'Test Meta Description' );
-
-		$this->go_to( get_permalink( $post_id ) );
+		$this->go_to( get_permalink( $protected_id ) );
 
 		ob_start();
 		$experiment->output_meta_description();
@@ -299,58 +228,45 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that enqueue_assets() does not load on irrelevant screens.
+	 * Tests that enqueue_assets() does not load on irrelevant screens, and that on the post editor it
+	 * localizes the minimum content length, which the wpai_min_content_length filter controls.
 	 *
 	 * @since 0.7.0
+	 * @since 1.1.0 Covers the minimum content length.
 	 */
-	public function test_enqueue_assets_skips_irrelevant_screens(): void {
+	public function test_enqueue_assets(): void {
 		$experiment = new Meta_Description();
 		$experiment->register();
 
 		$experiment->enqueue_assets( 'options-general.php' );
 		$this->assertFalse( wp_script_is( 'ai_meta_description', 'enqueued' ), 'Script should not be enqueued on options-general.php' );
-	}
 
-	/**
-	 * Tests that enqueue_assets() localizes the default minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_default_min_content_length(): void {
 		set_current_screen( 'post' );
 
-		$experiment = new Meta_Description();
 		$experiment->enqueue_assets( 'post.php' );
 
-		$this->assertTrue( wp_script_is( 'ai_meta_description', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'ai_meta_description', 'enqueued' ), 'Script is enqueued on post.php.' );
 		$this->assertStringContainsString(
 			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_meta_description', 'data' )
+			(string) wp_scripts()->get_data( 'ai_meta_description', 'data' ),
+			'The default minimum content length is localized.'
 		);
-	}
 
-	/**
-	 * Tests that enqueue_assets() localizes the filtered minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_filtered_min_content_length(): void {
-		set_current_screen( 'post' );
+		wp_dequeue_script( 'ai_meta_description' );
+		wp_deregister_script( 'ai_meta_description' );
 
 		$filter = static function () {
-			return 250;
+			return 400;
 		};
 
 		add_filter( 'wpai_min_content_length', $filter );
-
-		$experiment = new Meta_Description();
 		$experiment->enqueue_assets( 'post.php' );
-
 		remove_filter( 'wpai_min_content_length', $filter );
 
 		$this->assertStringContainsString(
-			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_meta_description', 'data' )
+			'"minContentLength":"400"',
+			(string) wp_scripts()->get_data( 'ai_meta_description', 'data' ),
+			'The filtered minimum content length is localized.'
 		);
 	}
 }

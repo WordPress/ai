@@ -69,41 +69,26 @@ class Abilities_ExplorerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment has correct metadata.
+	 * Test that the experiment has correct metadata, registers in the registry, and follows its option.
 	 *
 	 * @since 0.2.0
 	 */
 	public function test_experiment_metadata() {
 		$experiment = new Abilities_Explorer();
 
-		$this->assertEquals( 'abilities-explorer', $experiment->get_id() );
-		$this->assertEquals( 'Abilities Explorer', $experiment->get_label() );
-		$this->assertNotEmpty( $experiment->get_description() );
-		$this->assertEquals( Experiment_Category::ADMIN, $experiment->get_category() );
-	}
+		$this->assertEquals( 'abilities-explorer', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Abilities Explorer', $experiment->get_label(), 'Experiment label.' );
+		$this->assertNotEmpty( $experiment->get_description(), 'Experiment description.' );
+		$this->assertEquals( Experiment_Category::ADMIN, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Enabled when the option is set.' );
 
-	/**
-	 * Test that the experiment is enabled when option is set.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_experiment_is_enabled_when_option_set() {
-		$experiment = new Abilities_Explorer();
+		$this->registry->register_feature( $experiment );
+		$this->assertTrue( $this->registry->has_feature( 'abilities-explorer' ), 'The registry holds the experiment.' );
+		$this->assertInstanceOf( Abilities_Explorer::class, $this->registry->get_feature( 'abilities-explorer' ), 'The registry returns the experiment.' );
 
-		$this->assertTrue( $experiment->is_enabled() );
-	}
-
-	/**
-	 * Test that the experiment is disabled when option is not set.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_experiment_is_disabled_when_option_not_set() {
 		delete_option( 'wpai_feature_abilities-explorer_enabled' );
 
-		$experiment = new Abilities_Explorer();
-
-		$this->assertFalse( $experiment->is_enabled() );
+		$this->assertFalse( ( new Abilities_Explorer() )->is_enabled(), 'Disabled when the option is not set.' );
 	}
 
 	/**
@@ -126,38 +111,32 @@ class Abilities_ExplorerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment can be registered in the registry.
+	 * The REST routes are registered while the experiment is on, and do not exist while it is off.
 	 *
-	 * @since 0.2.0
+	 * @since 1.5.0
+	 *
+	 * @dataProvider data_experiment_enabled
+	 *
+	 * @param bool $enabled Whether the experiment is on.
 	 */
-	public function test_experiment_registration_in_registry() {
-		$experiment = new Abilities_Explorer();
-		$this->registry->register_feature( $experiment );
+	public function test_rest_routes_follow_the_experiment_toggle( bool $enabled ) {
+		if ( ! $enabled ) {
+			delete_option( 'wpai_feature_abilities-explorer_enabled' );
+		}
 
-		$this->assertTrue( $this->registry->has_feature( 'abilities-explorer' ) );
-
-		$registered = $this->registry->get_feature( 'abilities-explorer' );
-		$this->assertInstanceOf( Abilities_Explorer::class, $registered );
+		$this->assertSame( $enabled ? $this->expected_routes() : array(), $this->explorer_routes_after_boot() );
 	}
 
 	/**
-	 * The REST routes are registered while the experiment is on.
+	 * Data provider for test_rest_routes_follow_the_experiment_toggle().
 	 *
-	 * @since 1.5.0
+	 * @return array<string, array{bool}>
 	 */
-	public function test_rest_routes_are_registered_when_enabled() {
-		$this->assertSame( $this->explorer_routes_after_boot(), $this->expected_routes() );
-	}
-
-	/**
-	 * The REST routes do not exist while the experiment is off.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_rest_routes_are_absent_when_disabled() {
-		delete_option( 'wpai_feature_abilities-explorer_enabled' );
-
-		$this->assertSame( array(), $this->explorer_routes_after_boot() );
+	public function data_experiment_enabled(): array {
+		return array(
+			'enabled'  => array( true ),
+			'disabled' => array( false ),
+		);
 	}
 
 	/**

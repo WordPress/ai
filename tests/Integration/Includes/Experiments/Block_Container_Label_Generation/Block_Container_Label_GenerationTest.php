@@ -8,8 +8,8 @@
 namespace WordPress\AI\Tests\Integration\Experiments\Block_Container_Label_Generation;
 
 use WP_UnitTestCase;
-use WordPress\AI\Experiments\Experiment_Category;
 use WordPress\AI\Experiments\Block_Container_Label_Generation\Block_Container_Label_Generation;
+use WordPress\AI\Experiments\Experiment_Category;
 use WordPress\AI\Features\Loader;
 use WordPress\AI\Features\Registry;
 
@@ -64,17 +64,21 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment is registered correctly.
+	 * Test that the experiment is registered correctly, and is not enabled when individually disabled.
 	 *
 	 * @since 1.5.0
 	 */
 	public function test_experiment_registration() {
 		$experiment = new Block_Container_Label_Generation();
 
-		$this->assertEquals( 'block-container-label-generation', $experiment->get_id() );
-		$this->assertEquals( 'Block Container Label Generation', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
+		$this->assertEquals( 'block-container-label-generation', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Block Container Label Generation', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
+
+		update_option( 'wpai_feature_block-container-label-generation_enabled', false );
+
+		$this->assertFalse( ( new Block_Container_Label_Generation() )->is_enabled(), 'Should not be enabled when feature toggle is off' );
 	}
 
 	/**
@@ -101,68 +105,39 @@ class Block_Container_Label_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment is not enabled when individually disabled.
+	 * Tests that enqueue_assets() does not enqueue assets on non-editor screens, and in the editor localizes
+	 * the minimum content length, which the wpai_min_content_length filter controls.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_experiment_not_enabled_when_individually_disabled() {
-		update_option( 'wpai_feature_block-container-label-generation_enabled', false );
-
+	public function test_enqueue_assets() {
 		$experiment = new Block_Container_Label_Generation();
+		$experiment->enqueue_assets( 'edit.php' );
 
-		$this->assertFalse( $experiment->is_enabled(), 'Should not be enabled when feature toggle is off' );
-	}
+		$this->assertFalse( wp_script_is( 'ai_block-container-label-generation', 'enqueued' ), 'No script on edit.php.' );
+		$this->assertFalse( wp_style_is( 'ai_block-container-label-generation', 'enqueued' ), 'No style on edit.php.' );
 
-	/**
-	 * Tests that enqueue_assets() localizes the default minimum content length.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_enqueue_assets_localizes_default_min_content_length() {
 		set_current_screen( 'post' );
 
-		$experiment = new Block_Container_Label_Generation();
 		$experiment->enqueue_assets( 'post.php' );
 
-		$this->assertTrue( wp_script_is( 'ai_block-container-label-generation', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'ai_block-container-label-generation', 'enqueued' ), 'The script is enqueued on post.php.' );
 		$data = (string) wp_scripts()->get_data( 'ai_block-container-label-generation', 'data' );
-		$this->assertStringContainsString( '"minContentLength":"25"', $data );
-		$this->assertStringContainsString( '"enabled":"1"', $data );
-	}
+		$this->assertStringContainsString( '"minContentLength":"25"', $data, 'The default minimum content length is localized.' );
+		$this->assertStringContainsString( '"enabled":"1"', $data, 'The enabled flag is localized.' );
 
-	/**
-	 * Tests that enqueue_assets() localizes the filtered minimum content length.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_enqueue_assets_localizes_filtered_min_content_length() {
-		set_current_screen( 'post' );
+		wp_dequeue_script( 'ai_block-container-label-generation' );
+		wp_deregister_script( 'ai_block-container-label-generation' );
 
 		$filter = static function () {
 			return 75;
 		};
 
 		add_filter( 'wpai_min_content_length', $filter );
-
-		$experiment = new Block_Container_Label_Generation();
 		$experiment->enqueue_assets( 'post.php' );
-
 		remove_filter( 'wpai_min_content_length', $filter );
 
 		$data = (string) wp_scripts()->get_data( 'ai_block-container-label-generation', 'data' );
-		$this->assertStringContainsString( '"minContentLength":"75"', $data );
-	}
-
-	/**
-	 * Tests that enqueue_assets() does not enqueue assets on non-editor screens.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_enqueue_assets_bails_on_non_editor_screens() {
-		$experiment = new Block_Container_Label_Generation();
-		$experiment->enqueue_assets( 'edit.php' );
-
-		$this->assertFalse( wp_script_is( 'ai_block-container-label-generation', 'enqueued' ) );
-		$this->assertFalse( wp_style_is( 'ai_block-container-label-generation', 'enqueued' ) );
+		$this->assertStringContainsString( '"minContentLength":"75"', $data, 'The filtered minimum content length is localized.' );
 	}
 }

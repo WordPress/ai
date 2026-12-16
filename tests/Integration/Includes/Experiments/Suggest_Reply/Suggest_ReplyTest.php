@@ -8,8 +8,8 @@
 namespace WordPress\AI\Tests\Integration\Experiments\Suggest_Reply;
 
 use WP_UnitTestCase;
-use WordPress\AI\Experiments\Suggest_Reply\Suggest_Reply;
 use WordPress\AI\Experiments\Experiment_Category;
+use WordPress\AI\Experiments\Suggest_Reply\Suggest_Reply;
 use WordPress\AI\Features\Loader;
 use WordPress\AI\Features\Registry;
 
@@ -71,93 +71,53 @@ class Suggest_ReplyTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment metadata is correct.
+	 * Test that the experiment metadata is correct and register() adds expected hooks.
 	 *
 	 * @since 1.2.0
 	 */
 	public function test_experiment_registration() {
 		$experiment = new Suggest_Reply();
 
-		$this->assertSame( 'suggest-reply', $experiment->get_id() );
-		$this->assertSame( 'Suggest Reply', $experiment->get_label() );
-		$this->assertSame( Experiment_Category::ADMIN, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertSame( 'suggest-reply', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertSame( 'Suggest Reply', $experiment->get_label(), 'Experiment label.' );
+		$this->assertSame( Experiment_Category::ADMIN, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Test that register() adds expected hooks.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_register_adds_expected_hooks() {
-		$experiment = new Suggest_Reply();
 		$experiment->register();
 		$experiment->register_ui();
 
-		$this->assertIsInt( has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ) );
-		$this->assertIsInt( has_filter( 'comment_row_actions', array( $experiment, 'add_row_action' ) ) );
-		$this->assertIsInt( has_action( 'admin_enqueue_scripts', array( $experiment, 'enqueue_assets' ) ) );
+		$this->assertIsInt( has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ), 'Abilities hook.' );
+		$this->assertIsInt( has_filter( 'comment_row_actions', array( $experiment, 'add_row_action' ) ), 'Row actions filter.' );
+		$this->assertIsInt( has_action( 'admin_enqueue_scripts', array( $experiment, 'enqueue_assets' ) ), 'Assets hook.' );
 	}
 
 	/**
-	 * Test that register_abilities() registers the suggest reply ability.
+	 * Test add_row_action() adds a suggest reply action link to a valid comment while preserving existing
+	 * actions, and returns early when $comment is not a WP_Comment.
 	 *
 	 * @since 1.2.0
 	 */
-	public function test_register_abilities_registers_suggest_reply() {
-		$experiment = new Suggest_Reply();
-		$experiment->register();
-
-		$this->assertIsInt( has_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) ) );
-	}
-
-	/**
-	 * Test add_row_action() adds a suggest reply action link to a valid comment.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_add_row_action_adds_suggest_reply_link() {
+	public function test_add_row_action() {
 		$comment_id = self::factory()->comment->create();
 		$comment    = get_comment( $comment_id );
 		$experiment = new Suggest_Reply();
 
-		$actions = $experiment->add_row_action( array(), $comment );
-
-		$this->assertArrayHasKey( 'wpai_suggest_reply', $actions );
-		$this->assertStringContainsString( 'wpai-suggest-reply', $actions['wpai_suggest_reply'] );
-		$this->assertStringContainsString( 'data-comment-id="' . $comment_id . '"', $actions['wpai_suggest_reply'] );
-		$this->assertStringContainsString( 'Suggest reply', $actions['wpai_suggest_reply'] );
-	}
-
-	/**
-	 * Test add_row_action() preserves existing actions.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_add_row_action_preserves_existing_actions() {
-		$comment_id = self::factory()->comment->create();
-		$comment    = get_comment( $comment_id );
-		$experiment = new Suggest_Reply();
-
-		$existing_actions = array( 'edit' => 'Edit', 'reply' => 'Reply' );
+		$existing_actions = array(
+			'edit'  => 'Edit',
+			'reply' => 'Reply',
+		);
 		$actions          = $experiment->add_row_action( $existing_actions, $comment );
 
-		$this->assertArrayHasKey( 'edit', $actions );
-		$this->assertArrayHasKey( 'reply', $actions );
-		$this->assertArrayHasKey( 'wpai_suggest_reply', $actions );
-	}
-
-	/**
-	 * Test add_row_action() returns early when $comment is not a WP_Comment.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_add_row_action_returns_early_for_non_comment_object() {
-		$experiment = new Suggest_Reply();
+		$this->assertArrayHasKey( 'edit', $actions, 'Existing actions are preserved.' );
+		$this->assertArrayHasKey( 'reply', $actions, 'Existing actions are preserved.' );
+		$this->assertArrayHasKey( 'wpai_suggest_reply', $actions, 'The suggest reply action is added.' );
+		$this->assertStringContainsString( 'wpai-suggest-reply', $actions['wpai_suggest_reply'], 'The link carries its class.' );
+		$this->assertStringContainsString( 'data-comment-id="' . $comment_id . '"', $actions['wpai_suggest_reply'], 'The link targets the comment.' );
+		$this->assertStringContainsString( 'Suggest reply', $actions['wpai_suggest_reply'], 'The link label.' );
 
 		$result = $experiment->add_row_action( array( 'edit' => 'Edit' ), null );
 
-		$this->assertSame( array( 'edit' => 'Edit' ), $result );
+		$this->assertSame( array( 'edit' => 'Edit' ), $result, 'A non-comment leaves the actions unchanged.' );
 	}
 
 	/**

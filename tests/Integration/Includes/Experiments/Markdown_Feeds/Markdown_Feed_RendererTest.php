@@ -18,28 +18,45 @@ use WordPress\AI\Experiments\Markdown_Feeds\Markdown_Feed_Renderer;
 class Markdown_Feed_RendererTest extends WP_UnitTestCase {
 
 	/**
-	 * Tests that the feed document contains the site header and every queried post.
+	 * Tests that the feed document contains the site header and every queried post, as plain text,
+	 * with author lines escaped and omitted for authorless posts.
 	 */
-	public function test_renders_site_header_and_items(): void {
+	public function test_renders_site_header_items_and_author_meta(): void {
+		update_option( 'blogdescription', 'Tips & Tricks' );
+		$user_id = self::factory()->user->create( array( 'display_name' => 'Bob &amp; *Alice*' ) );
 		self::factory()->post->create(
 			array(
 				'post_title'   => 'First Feed Post',
 				'post_content' => '<p>First <strong>content</strong>.</p>',
+				'post_author'  => $user_id,
 			)
 		);
-		self::factory()->post->create( array( 'post_title' => 'Second Feed Post' ) );
+		self::factory()->post->create( array( 'post_title' => 'It\'s a "quoted" title' ) );
+		self::factory()->post->create(
+			array(
+				'post_title'  => 'Authorless Feed Post',
+				'post_author' => 0,
+				'post_status' => 'publish',
+			)
+		);
 
 		$this->go_to( '/?feed=markdown' );
 		$markdown = ( new Markdown_Feed_Renderer() )->render();
 
-		$this->assertStringContainsString( '# ' . get_bloginfo( 'name' ), $markdown );
-		$this->assertStringContainsString( '## First Feed Post', $markdown );
-		$this->assertStringContainsString( '## Second Feed Post', $markdown );
-		$this->assertStringContainsString( '**content**', $markdown );
+		$this->assertStringContainsString( '# ' . get_bloginfo( 'name' ), $markdown, 'The site name is the document heading.' );
+		$this->assertStringContainsString( "\nTips & Tricks\n", $markdown, 'The site description is plain text.' );
+		$this->assertStringContainsString( '## First Feed Post', $markdown, 'The first post is listed.' );
+		$this->assertStringContainsString( '**content**', $markdown, 'Post content is converted to Markdown.' );
+		$this->assertStringContainsString( "## It\u{2019}s a \u{201C}quoted\u{201D} title", $markdown, 'Item titles are plain text.' );
+		$this->assertStringNotContainsString( '&amp;', $markdown, 'No encoded ampersands remain.' );
+		$this->assertStringNotContainsString( '&#', $markdown, 'No numeric entities remain.' );
+		$this->assertStringContainsString( '- Author: Bob & \\*Alice\\*', $markdown, 'Author names decode entities and escape Markdown.' );
+		$this->assertSame( 1, substr_count( $markdown, 'Author:' ), 'Only the post with an author gets an author line.' );
+		$this->assertStringContainsString( '## Authorless Feed Post', $markdown, 'The authorless post is listed.' );
 	}
 
 	/**
-	 * Tests that the site's "feed shows excerpt" setting is respected.
+	 * Tests that the site's "feed shows excerpt" setting is respected, and that excerpts are plain text.
 	 */
 	public function test_respects_rss_use_excerpt_option(): void {
 		self::factory()->post->create(
@@ -49,13 +66,23 @@ class Markdown_Feed_RendererTest extends WP_UnitTestCase {
 				'post_excerpt' => 'Short excerpt only.',
 			)
 		);
+		self::factory()->post->create(
+			array(
+				'post_title'   => 'Excerpt Entities Post',
+				'post_content' => '<p>It\'s Tom &amp; Jerry.</p>',
+				'post_excerpt' => '',
+			)
+		);
 		update_option( 'rss_use_excerpt', '1' );
 
 		$this->go_to( '/?feed=markdown' );
 		$markdown = ( new Markdown_Feed_Renderer() )->render();
 
-		$this->assertStringContainsString( 'Short excerpt only.', $markdown );
-		$this->assertStringNotContainsString( 'Full body that should not appear.', $markdown );
+		$this->assertStringContainsString( 'Short excerpt only.', $markdown, 'The manual excerpt is shown.' );
+		$this->assertStringNotContainsString( 'Full body that should not appear.', $markdown, 'The full body is not shown.' );
+		$this->assertStringContainsString( "It\u{2019}s Tom & Jerry.", $markdown, 'Generated excerpts are plain text.' );
+		$this->assertStringNotContainsString( '&amp;', $markdown, 'No encoded ampersands remain.' );
+		$this->assertStringNotContainsString( '&#', $markdown, 'No numeric entities remain.' );
 	}
 
 	/**
@@ -96,80 +123,5 @@ class Markdown_Feed_RendererTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '## In Category Post', $markdown );
 		$this->assertStringNotContainsString( '## Out Of Category Post', $markdown );
-	}
-
-	/**
-	 * Tests that the site description and item titles are plain text, not HTML entities.
-	 */
-	public function test_header_and_titles_have_no_html_entities(): void {
-		update_option( 'blogdescription', 'Tips & Tricks' );
-		self::factory()->post->create( array( 'post_title' => 'It\'s a "quoted" title' ) );
-
-		$this->go_to( '/?feed=markdown' );
-		$markdown = ( new Markdown_Feed_Renderer() )->render();
-
-		$this->assertStringContainsString( "\nTips & Tricks\n", $markdown );
-		$this->assertStringContainsString( "## It\u{2019}s a \u{201C}quoted\u{201D} title", $markdown );
-		$this->assertStringNotContainsString( '&amp;', $markdown );
-		$this->assertStringNotContainsString( '&#', $markdown );
-	}
-
-	/**
-	 * Tests that excerpts are plain text, not HTML entities.
-	 */
-	public function test_excerpts_have_no_html_entities(): void {
-		self::factory()->post->create(
-			array(
-				'post_title'   => 'Excerpt Entities Post',
-				'post_content' => '<p>It\'s Tom &amp; Jerry.</p>',
-				'post_excerpt' => '',
-			)
-		);
-		update_option( 'rss_use_excerpt', '1' );
-
-		$this->go_to( '/?feed=markdown' );
-		$markdown = ( new Markdown_Feed_Renderer() )->render();
-
-		$this->assertStringContainsString( "It\u{2019}s Tom & Jerry.", $markdown );
-		$this->assertStringNotContainsString( '&amp;', $markdown );
-		$this->assertStringNotContainsString( '&#', $markdown );
-	}
-
-	/**
-	 * Tests that the author line is omitted when a feed item post has no author.
-	 */
-	public function test_omits_author_meta_when_post_has_no_author(): void {
-		self::factory()->post->create(
-			array(
-				'post_title'  => 'Authorless Feed Post',
-				'post_author' => 0,
-				'post_status' => 'publish',
-			)
-		);
-
-		$this->go_to( '/?feed=markdown' );
-		$markdown = ( new Markdown_Feed_Renderer() )->render();
-
-		$this->assertStringContainsString( '## Authorless Feed Post', $markdown );
-		$this->assertStringNotContainsString( 'Author:', $markdown );
-	}
-
-	/**
-	 * Tests that feed item author display name decodes HTML entities and escapes Markdown syntax.
-	 */
-	public function test_author_meta_escapes_markdown_and_decodes_entities(): void {
-		$user_id = self::factory()->user->create( array( 'display_name' => 'Bob &amp; *Alice*' ) );
-		self::factory()->post->create(
-			array(
-				'post_title'  => 'Special Feed Author Post',
-				'post_author' => $user_id,
-				'post_status' => 'publish',
-			)
-		);
-
-		$this->go_to( '/?feed=markdown' );
-		$markdown = ( new Markdown_Feed_Renderer() )->render();
-
-		$this->assertStringContainsString( '- Author: Bob & \\*Alice\\*', $markdown );
 	}
 }

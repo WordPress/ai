@@ -66,62 +66,24 @@ class Content_TranslationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment is registered correctly.
+	 * Test that the experiment is registered correctly with its metadata, register() hooks all required
+	 * actions, and the experiment can be disabled via filter.
 	 *
 	 * @since 1.3.0
 	 */
 	public function test_experiment_registration(): void {
 		$experiment = new Content_Translation();
 
-		$this->assertEquals( 'content-translation', $experiment->get_id() );
-		$this->assertEquals( 'Content Translation', $experiment->get_label() );
+		$this->assertEquals( 'content-translation', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Content Translation', $experiment->get_label(), 'Experiment label.' );
+		$this->assertNotEmpty( $experiment->get_description(), 'Description should not be empty' );
 		$this->assertEquals(
 			Experiment_Category::EDITOR,
-			$experiment->get_category()
+			$experiment->get_category(),
+			'Experiment category.'
 		);
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Test that the experiment can be disabled via filter.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_experiment_can_be_disabled(): void {
-		add_filter( 'wpai_feature_content-translation_enabled', '__return_false' );
-
-		$experiment = new Content_Translation();
-		$this->assertFalse( $experiment->is_enabled() );
-
-		remove_filter( 'wpai_feature_content-translation_enabled', '__return_false' );
-	}
-
-	/**
-	 * Test that the experiment metadata is correct.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_experiment_metadata(): void {
-		$experiment = new Content_Translation();
-
-		$this->assertEquals( 'content-translation', $experiment->get_id() );
-		$this->assertNotEmpty(
-			$experiment->get_label(),
-			'Label should not be empty'
-		);
-		$this->assertNotEmpty(
-			$experiment->get_description(),
-			'Description should not be empty'
-		);
-	}
-
-	/**
-	 * Test that register() hooks all required actions.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_register_hooks_actions(): void {
-		$experiment = new Content_Translation();
 		$experiment->register();
 		$experiment->register_ui();
 
@@ -146,6 +108,12 @@ class Content_TranslationTest extends WP_UnitTestCase {
 			),
 			'enqueue_block_assets should be hooked to enqueue_block_assets'
 		);
+
+		add_filter( 'wpai_feature_content-translation_enabled', '__return_false' );
+
+		$this->assertFalse( ( new Content_Translation() )->is_enabled(), 'The experiment can be disabled via filter.' );
+
+		remove_filter( 'wpai_feature_content-translation_enabled', '__return_false' );
 	}
 
 	/**
@@ -175,12 +143,14 @@ class Content_TranslationTest extends WP_UnitTestCase {
 		);
 	}
 
+
 	/**
-	 * Test that enqueue_assets() does not enqueue the assets on the wrong admin page.
+	 * Test that enqueue_assets() does not enqueue the assets on the wrong admin page, and on post.php
+	 * localizes the minimum content length, which the wpai_min_content_length filter controls.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_enqueue_assets_does_not_enqueue_on_wrong_admin_page(): void {
+	public function test_enqueue_assets(): void {
 		$experiment = new Content_Translation();
 		$experiment->register();
 		$experiment->enqueue_assets( 'edit.php' );
@@ -189,42 +159,28 @@ class Content_TranslationTest extends WP_UnitTestCase {
 			wp_script_is( 'ai_content_translation', 'enqueued' ),
 			'Script should not be enqueued on edit.php'
 		);
-	}
 
-	/**
-	 * Test that enqueue_assets() localizes the default minimum content length.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_enqueue_assets_localizes_default_min_content_length(): void {
-		$experiment = new Content_Translation();
 		$experiment->enqueue_assets( 'post.php' );
 
 		$this->assertTrue(
-			wp_script_is( 'ai_content_translation', 'enqueued' )
+			wp_script_is( 'ai_content_translation', 'enqueued' ),
+			'Script should be enqueued on post.php'
 		);
 		$this->assertStringContainsString(
 			'"minContentLength":"1"',
 			(string) wp_scripts()->get_data( 'ai_content_translation', 'data' ),
 			'Data should contain the default minimum content length'
 		);
-	}
 
-	/**
-	 * Test that enqueue_assets() localizes the filtered minimum content length.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_enqueue_assets_localizes_filtered_min_content_length(): void {
+		wp_dequeue_script( 'ai_content_translation' );
+		wp_deregister_script( 'ai_content_translation' );
+
 		$filter = static function () {
 			return 250;
 		};
 
 		add_filter( 'wpai_min_content_length', $filter );
-
-		$experiment = new Content_Translation();
 		$experiment->enqueue_assets( 'post.php' );
-
 		remove_filter( 'wpai_min_content_length', $filter );
 
 		$this->assertStringContainsString(

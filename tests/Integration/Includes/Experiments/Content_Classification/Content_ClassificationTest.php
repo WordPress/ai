@@ -96,95 +96,72 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the experiment is registered correctly.
+	 * Test that the experiment is registered correctly and register_settings() registers its options with
+	 * show_in_rest and the expected defaults.
 	 *
 	 * @since 0.7.0
 	 */
 	public function test_experiment_registration() {
 		$experiment = new Content_Classification();
 
-		$this->assertEquals( 'content-classification', $experiment->get_id() );
-		$this->assertEquals( 'Content Classification', $experiment->get_label() );
-		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category() );
-		$this->assertTrue( $experiment->is_enabled() );
-	}
+		$this->assertEquals( 'content-classification', $experiment->get_id(), 'Experiment ID.' );
+		$this->assertEquals( 'Content Classification', $experiment->get_label(), 'Experiment label.' );
+		$this->assertEquals( Experiment_Category::EDITOR, $experiment->get_category(), 'Experiment category.' );
+		$this->assertTrue( $experiment->is_enabled(), 'Experiment is enabled.' );
 
-	/**
-	 * Test that experiment settings are registered.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_experiment_settings_registration() {
-		$experiment = new Content_Classification();
 		$experiment->register_settings();
 
-		// Verify the settings are registered by checking they can be retrieved.
-		$strategy = get_option( 'wpai_feature_content-classification_field_strategy', 'existing_only' );
-		$this->assertEquals( 'existing_only', $strategy );
+		$this->assertEquals( 'existing_only', get_option( 'wpai_feature_content-classification_field_strategy', 'existing_only' ), 'Strategy default.' );
+		$this->assertEquals( 5, get_option( 'wpai_feature_content-classification_field_max_suggestions', 5 ), 'Max suggestions default.' );
 
-		$max_suggestions = get_option( 'wpai_feature_content-classification_field_max_suggestions', 5 );
-		$this->assertEquals( 5, $max_suggestions );
+		$registered = get_registered_settings();
+
+		$strategy_key        = 'wpai_feature_content-classification_field_strategy';
+		$max_suggestions_key = 'wpai_feature_content-classification_field_max_suggestions';
+
+		$this->assertArrayHasKey( $strategy_key, $registered, 'Strategy setting should be registered' );
+		$this->assertArrayHasKey( $max_suggestions_key, $registered, 'Max suggestions setting should be registered' );
+
+		$this->assertNotEmpty( $registered[ $strategy_key ]['show_in_rest'], 'Strategy should have show_in_rest' );
+		$this->assertNotEmpty( $registered[ $max_suggestions_key ]['show_in_rest'], 'Max suggestions should have show_in_rest' );
 	}
 
 	/**
-	 * Test that strategy sanitization works correctly.
+	 * Test that strategy and max suggestions sanitization works correctly.
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_sanitize_strategy() {
+	public function test_sanitize_settings() {
 		$experiment = new Content_Classification();
 
-		$this->assertEquals( 'existing_only', $experiment->sanitize_strategy( 'existing_only' ) );
-		$this->assertEquals( 'allow_new', $experiment->sanitize_strategy( 'allow_new' ) );
-		$this->assertEquals( 'existing_only', $experiment->sanitize_strategy( 'invalid_value' ) );
-		$this->assertEquals( 'existing_only', $experiment->sanitize_strategy( '' ) );
+		$this->assertEquals( 'existing_only', $experiment->sanitize_strategy( 'existing_only' ), 'Valid strategy kept.' );
+		$this->assertEquals( 'allow_new', $experiment->sanitize_strategy( 'allow_new' ), 'Valid strategy kept.' );
+		$this->assertEquals( 'existing_only', $experiment->sanitize_strategy( 'invalid_value' ), 'Invalid strategy falls back.' );
+		$this->assertEquals( 'existing_only', $experiment->sanitize_strategy( '' ), 'Empty strategy falls back.' );
+
+		$this->assertEquals( 5, $experiment->sanitize_max_suggestions( 5 ), 'Valid count kept.' );
+		$this->assertEquals( 1, $experiment->sanitize_max_suggestions( 0 ), 'Zero clamps to 1.' );
+		$this->assertEquals( 1, $experiment->sanitize_max_suggestions( -1 ), 'Negative clamps to 1.' );
+		$this->assertEquals( 10, $experiment->sanitize_max_suggestions( 15 ), 'Above max clamps to 10.' );
+		$this->assertEquals( 7, $experiment->sanitize_max_suggestions( '7' ), 'Numeric string is cast.' );
 	}
 
 	/**
-	 * Test that max suggestions sanitization works correctly.
+	 * Test that get_strategy() returns the default, then the saved option, and that it is filterable with
+	 * the filtered value sanitized.
 	 *
 	 * @since 0.7.0
 	 */
-	public function test_sanitize_max_suggestions() {
+	public function test_get_strategy() {
 		$experiment = new Content_Classification();
 
-		$this->assertEquals( 5, $experiment->sanitize_max_suggestions( 5 ) );
-		$this->assertEquals( 1, $experiment->sanitize_max_suggestions( 0 ) );
-		$this->assertEquals( 1, $experiment->sanitize_max_suggestions( -1 ) );
-		$this->assertEquals( 10, $experiment->sanitize_max_suggestions( 15 ) );
-		$this->assertEquals( 7, $experiment->sanitize_max_suggestions( '7' ) );
-	}
+		$this->assertEquals( 'existing_only', $experiment->get_strategy(), 'Default strategy.' );
 
-	/**
-	 * Test that get_strategy() returns the default value.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_strategy_returns_default() {
-		$experiment = new Content_Classification();
-
-		$this->assertEquals( 'existing_only', $experiment->get_strategy() );
-	}
-
-	/**
-	 * Test that get_strategy() returns the saved option value.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_strategy_returns_saved_option() {
 		update_option( 'wpai_feature_content-classification_field_strategy', 'allow_new' );
-		$experiment = new Content_Classification();
 
-		$this->assertEquals( 'allow_new', $experiment->get_strategy() );
-	}
+		$this->assertEquals( 'allow_new', $experiment->get_strategy(), 'Saved strategy.' );
 
-	/**
-	 * Test that get_strategy() is filterable.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_strategy_is_filterable() {
-		$experiment = new Content_Classification();
+		delete_option( 'wpai_feature_content-classification_field_strategy' );
 
 		add_filter(
 			'wpai_content_classification_strategy',
@@ -193,17 +170,9 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 			}
 		);
 
-		$this->assertEquals( 'allow_new', $experiment->get_strategy() );
-	}
+		$this->assertEquals( 'allow_new', $experiment->get_strategy(), 'Filtered strategy.' );
 
-	/**
-	 * Test that get_strategy() sanitizes filtered value.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_strategy_sanitizes_filtered_value() {
-		$experiment = new Content_Classification();
-
+		remove_all_filters( 'wpai_content_classification_strategy' );
 		add_filter(
 			'wpai_content_classification_strategy',
 			static function () {
@@ -215,84 +184,59 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that get_max_suggestions() returns the default value.
+	 * Test that get_max_suggestions() returns the default, then the saved option, and that it is filterable
+	 * with filtered values clamped to the allowed range.
 	 *
 	 * @since 0.7.0
+	 *
+	 * @dataProvider data_max_suggestions
+	 *
+	 * @param int|null $saved    Saved option value, or null for none.
+	 * @param int|null $filtered Filtered value, or null for no filter.
+	 * @param int      $expected Expected result.
 	 */
-	public function test_get_max_suggestions_returns_default() {
+	public function test_get_max_suggestions( ?int $saved, ?int $filtered, int $expected ) {
+		if ( null !== $saved ) {
+			update_option( 'wpai_feature_content-classification_field_max_suggestions', $saved );
+		}
+
+		if ( null !== $filtered ) {
+			add_filter(
+				'wpai_content_classification_max_suggestions',
+				static function () use ( $filtered ) {
+					return $filtered;
+				}
+			);
+		}
+
 		$experiment = new Content_Classification();
 
-		$this->assertEquals( 5, $experiment->get_max_suggestions() );
+		$this->assertEquals( $expected, $experiment->get_max_suggestions() );
 	}
 
 	/**
-	 * Test that get_max_suggestions() returns the saved option value.
+	 * Data provider for get_max_suggestions() cases.
+	 *
+	 * The in-range filtered row proves the filter's value is used as-is, and the out-of-range rows prove
+	 * the filtered result is clamped at both bounds.
 	 *
 	 * @since 0.7.0
-	 */
-	public function test_get_max_suggestions_returns_saved_option() {
-		update_option( 'wpai_feature_content-classification_field_max_suggestions', 8 );
-		$experiment = new Content_Classification();
-
-		$this->assertEquals( 8, $experiment->get_max_suggestions() );
-	}
-
-	/**
-	 * Test that get_max_suggestions() is filterable.
 	 *
-	 * @since 0.7.0
+	 * @return array<string, array{int|null, int|null, int}> Saved value, filtered value, expected result.
 	 */
-	public function test_get_max_suggestions_is_filterable() {
-		$experiment = new Content_Classification();
-
-		add_filter(
-			'wpai_content_classification_max_suggestions',
-			static function () {
-				return 3;
-			}
+	public function data_max_suggestions(): array {
+		return array(
+			'default'                => array( null, null, 5 ),
+			'saved option'           => array( 8, null, 8 ),
+			'filtered in range'      => array( null, 3, 3 ),
+			'filtered above maximum' => array( null, 50, 10 ),
+			'filtered below minimum' => array( null, 0, 1 ),
 		);
-
-		$this->assertEquals( 3, $experiment->get_max_suggestions() );
 	}
 
 	/**
-	 * Test that get_max_suggestions() sanitizes filtered value that exceeds maximum.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_max_suggestions_sanitizes_filtered_value_above_max() {
-		$experiment = new Content_Classification();
-
-		add_filter(
-			'wpai_content_classification_max_suggestions',
-			static function () {
-				return 50;
-			}
-		);
-
-		$this->assertEquals( 10, $experiment->get_max_suggestions(), 'Filtered value above 10 should be clamped to 10' );
-	}
-
-	/**
-	 * Test that get_max_suggestions() sanitizes filtered value below minimum.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_max_suggestions_sanitizes_filtered_value_below_min() {
-		$experiment = new Content_Classification();
-
-		add_filter(
-			'wpai_content_classification_max_suggestions',
-			static function () {
-				return 0;
-			}
-		);
-
-		$this->assertEquals( 1, $experiment->get_max_suggestions(), 'Filtered value of 0 should be clamped to 1' );
-	}
-
-	/**
-	 * Test that get_settings_fields() returns strategy and max_suggestions.
+	 * Test that get_settings_fields() returns strategy and max_suggestions, and that
+	 * get_settings_fields_metadata() resolves their IDs to full option names.
 	 *
 	 * @since 0.7.0
 	 */
@@ -321,24 +265,16 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		$this->assertSame( 'max_suggestions', $fields[1]['id'] );
 		$this->assertSame( 'integer', $fields[1]['type'] );
 		$this->assertSame( 5, $fields[1]['default'] );
-	}
 
-	/**
-	 * Test that get_settings_fields_metadata() resolves IDs to full option names.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_get_settings_fields_metadata_resolves_ids() {
-		$experiment = new Content_Classification();
-		$fields     = array_combine(
+		$metadata = array_combine(
 			array_column( $experiment->get_settings_fields(), 'id' ),
 			$experiment->get_settings_fields_metadata()
 		);
 
-		$this->assertArrayHasKey( 'strategy', $fields );
-		$this->assertArrayHasKey( 'max_suggestions', $fields );
+		$this->assertArrayHasKey( 'strategy', $metadata );
+		$this->assertArrayHasKey( 'max_suggestions', $metadata );
 
-		foreach ( $fields as $short_id => $field ) {
+		foreach ( $metadata as $short_id => $field ) {
 			$this->assertSame(
 				Content_Classification::get_field_option_name( $short_id ),
 				$field['id'],
@@ -347,34 +283,13 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		}
 	}
 
-
 	/**
-	 * Test that register_settings() registers options with show_in_rest.
-	 *
-	 * @since 0.7.0
-	 */
-	public function test_register_settings_has_show_in_rest() {
-		$experiment = new Content_Classification();
-		$experiment->register_settings();
-
-		$registered = get_registered_settings();
-
-		$strategy_key        = 'wpai_feature_content-classification_field_strategy';
-		$max_suggestions_key = 'wpai_feature_content-classification_field_max_suggestions';
-
-		$this->assertArrayHasKey( $strategy_key, $registered, 'Strategy setting should be registered' );
-		$this->assertArrayHasKey( $max_suggestions_key, $registered, 'Max suggestions setting should be registered' );
-
-		$this->assertNotEmpty( $registered[ $strategy_key ]['show_in_rest'], 'Strategy should have show_in_rest' );
-		$this->assertNotEmpty( $registered[ $max_suggestions_key ]['show_in_rest'], 'Max suggestions should have show_in_rest' );
-	}
-
-	/**
-	 * Tests that enqueue_assets() localizes the default minimum content length.
+	 * Tests that enqueue_assets() enqueues the script and localizes the minimum content length, which the
+	 * wpai_min_content_length filter controls.
 	 *
 	 * @since 1.1.0
 	 */
-	public function test_enqueue_assets_localizes_default_min_content_length() {
+	public function test_enqueue_assets_localizes_min_content_length() {
 		set_current_screen( 'post' );
 
 		// Set up an admin user to ensure assets are enqueued.
@@ -384,39 +299,30 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		$experiment = new Content_Classification();
 		$experiment->enqueue_assets( 'post.php' );
 
-		$this->assertTrue( wp_script_is( 'ai_content_classification', 'enqueued' ) );
+		$this->assertTrue( wp_script_is( 'ai_content_classification', 'enqueued' ), 'The script is enqueued.' );
 		$this->assertStringContainsString(
 			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_content_classification', 'data' )
+			(string) wp_scripts()->get_data( 'ai_content_classification', 'data' ),
+			'The default minimum content length is localized.'
 		);
-	}
 
-	/**
-	 * Tests that enqueue_assets() localizes the filtered minimum content length.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_enqueue_assets_localizes_filtered_min_content_length() {
-		set_current_screen( 'post' );
-
-		// Set up an admin user to ensure assets are enqueued.
-		$user_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $user_id );
+		wp_dequeue_script( 'ai_content_classification' );
+		wp_deregister_script( 'ai_content_classification' );
 
 		$filter = static function () {
-			return 250;
+			return 400;
 		};
 
 		add_filter( 'wpai_min_content_length', $filter );
 
-		$experiment = new Content_Classification();
 		$experiment->enqueue_assets( 'post.php' );
 
 		remove_filter( 'wpai_min_content_length', $filter );
 
 		$this->assertStringContainsString(
-			'"minContentLength":"250"',
-			(string) wp_scripts()->get_data( 'ai_content_classification', 'data' )
+			'"minContentLength":"400"',
+			(string) wp_scripts()->get_data( 'ai_content_classification', 'data' ),
+			'The filtered minimum content length is localized.'
 		);
 	}
 
