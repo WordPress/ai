@@ -69,7 +69,9 @@ class Image_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that the feature is registered correctly.
+	 * Test that the feature is registered correctly: its metadata, the post meta
+	 * it registers, the hooks register() and register_ui() add, and that
+	 * enqueue_assets does not load on irrelevant screens.
 	 *
 	 * @since 0.2.0
 	 */
@@ -80,6 +82,27 @@ class Image_GenerationTest extends WP_UnitTestCase {
 		$this->assertEquals( 'Image Generation and Editing', $feature->get_label() );
 		$this->assertEquals( Feature_Category::OTHER, $feature->get_category() );
 		$this->assertTrue( $feature->is_enabled() );
+
+		$feature->register();
+
+		// Verify post meta is registered for attachment post type.
+		$meta = get_registered_meta_keys( 'post', 'attachment' );
+		$this->assertArrayHasKey( 'wpai_generated', $meta, 'wpai_generated meta should be registered for attachment post type' );
+		$this->assertEquals( 'integer', $meta['wpai_generated']['type'], 'wpai_generated meta type should be integer' );
+		$this->assertTrue( $meta['wpai_generated']['show_in_rest'], 'wpai_generated meta should be available in REST API' );
+
+		// Calling with an irrelevant hook suffix should not enqueue anything.
+		$feature->enqueue_assets( 'options-general.php' );
+		$this->assertFalse( wp_script_is( 'ai_image_generation', 'enqueued' ), 'Script should not be enqueued on options-general.php' );
+
+		$feature->register_ui();
+
+		$this->assertNotFalse(
+			has_action( 'enqueue_block_editor_assets', array( $feature, 'enqueue_inline_assets' ) ),
+			'enqueue_inline_assets should be hooked to enqueue_block_editor_assets'
+		);
+		$this->assertNotFalse( has_action( 'admin_menu', array( $feature, 'register_admin_menu' ) ), 'admin_menu hook should be registered' );
+		$this->assertNotFalse( has_action( 'admin_footer-upload.php', array( $feature, 'inject_generate_image_button' ) ), 'admin_footer-upload.php hook should be registered' );
 	}
 
 	/**
@@ -115,57 +138,12 @@ class Image_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that register() hooks enqueue_inline_assets to enqueue_block_editor_assets.
+	 * Test that render_admin_page and inject_generate_image_button output the
+	 * expected markup.
 	 *
 	 * @since 0.4.0
 	 */
-	public function test_register_hooks_enqueue_block_editor_assets(): void {
-		$feature = new Image_Generation();
-		$feature->register();
-		$feature->register_ui();
-
-		$this->assertNotFalse(
-			has_action( 'enqueue_block_editor_assets', array( $feature, 'enqueue_inline_assets' ) ),
-			'enqueue_inline_assets should be hooked to enqueue_block_editor_assets'
-		);
-	}
-
-	/**
-	 * Test that the feature registers post meta.
-	 *
-	 * @since 0.3.0
-	 */
-	public function test_feature_registers_post_meta() {
-		$feature = new Image_Generation();
-		$feature->register();
-
-		// Verify post meta is registered for attachment post type.
-		$meta = get_registered_meta_keys( 'post', 'attachment' );
-		$this->assertArrayHasKey( 'wpai_generated', $meta, 'wpai_generated meta should be registered for attachment post type' );
-		$this->assertEquals( 'integer', $meta['wpai_generated']['type'], 'wpai_generated meta type should be integer' );
-		$this->assertTrue( $meta['wpai_generated']['show_in_rest'], 'wpai_generated meta should be available in REST API' );
-	}
-
-	/**
-	 * Test that register_admin_menu hooks are added.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_register_hooks_admin_menu() {
-		$feature = new Image_Generation();
-		$feature->register();
-		$feature->register_ui();
-
-		$this->assertNotFalse( has_action( 'admin_menu', array( $feature, 'register_admin_menu' ) ), 'admin_menu hook should be registered' );
-		$this->assertNotFalse( has_action( 'admin_footer-upload.php', array( $feature, 'inject_generate_image_button' ) ), 'admin_footer-upload.php hook should be registered' );
-	}
-
-	/**
-	 * Test that render_admin_page outputs expected HTML.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_render_admin_page() {
+	public function test_render_admin_page_and_generate_image_button() {
 		$feature = new Image_Generation();
 
 		ob_start();
@@ -175,15 +153,6 @@ class Image_GenerationTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<div class="wrap">', $output, 'Output should contain wrap div' );
 		$this->assertStringContainsString( 'Generate Image', $output, 'Output should contain page title' );
 		$this->assertStringContainsString( 'ai-image-generation-root', $output, 'Output should contain React root element' );
-	}
-
-	/**
-	 * Test that inject_generate_image_button outputs a script tag.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_inject_generate_image_button() {
-		$feature = new Image_Generation();
 
 		ob_start();
 		$feature->inject_generate_image_button();
@@ -193,19 +162,5 @@ class Image_GenerationTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'ai-generate-image-btn', $output, 'Output should contain button class name' );
 		$this->assertStringContainsString( 'page=generate-image', $output, 'Output should contain link to admin page' );
 		$this->assertStringContainsString( 'stopImmediatePropagation', $output, 'Output should contain click handler that stops propagation' );
-	}
-
-	/**
-	 * Test that enqueue_assets does not load on irrelevant screens.
-	 *
-	 * @since 0.4.0
-	 */
-	public function test_enqueue_assets_skips_irrelevant_screens() {
-		$feature = new Image_Generation();
-		$feature->register();
-
-		// Calling with an irrelevant hook suffix should not enqueue anything.
-		$feature->enqueue_assets( 'options-general.php' );
-		$this->assertFalse( wp_script_is( 'ai_image_generation', 'enqueued' ), 'Script should not be enqueued on options-general.php' );
 	}
 }

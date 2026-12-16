@@ -18,214 +18,69 @@ use WordPress\AI\Stats\Search_Term_Filter;
 class Search_Term_FilterTest extends WP_UnitTestCase {
 
 	/**
-	 * Terms below the minimum count are dropped.
+	 * Tests that filter() drops terms below the minimum count and terms that look
+	 * like personal data, merges case and whitespace variants before the
+	 * min-count check, normalizes kept terms, skips malformed entries, and sorts
+	 * by count descending within the limit.
+	 *
+	 * The cases are pure function calls, so they run in one test.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_drops_terms_below_min_count(): void {
-		$patterns = Search_Term_Filter::filter(
-			array(
-				array(
-					'term'  => 'wordpress hosting',
-					'count' => 1,
-				),
-			)
-		);
+	public function test_filter(): void {
+		foreach ( $this->filter_cases() as $label => $case ) {
+			[ $terms, $args, $expected ] = $case;
 
-		$this->assertSame( array(), $patterns );
-	}
-
-	/**
-	 * Terms that meet the minimum count are kept and normalized.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_keeps_and_normalizes_terms_at_min_count(): void {
-		$patterns = Search_Term_Filter::filter(
-			array(
-				array(
-					'term'  => '  WordPress Hosting  ',
-					'count' => 3,
-				),
-			)
-		);
-
-		$this->assertSame(
-			array(
-				array(
-					'pattern' => 'wordpress hosting',
-					'count'   => 3,
-				),
-			),
-			$patterns
-		);
-	}
-
-	/**
-	 * Case/whitespace variants of the same term are merged before the min-count check.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_merges_case_and_whitespace_variants(): void {
-		$patterns = Search_Term_Filter::filter(
-			array(
-				array(
-					'term'  => 'best coffee grinder',
-					'count' => 1,
-				),
-				array(
-					'term'  => 'Best Coffee Grinder',
-					'count' => 1,
-				),
-				array(
-					'term'  => '  best   coffee grinder ',
-					'count' => 1,
-				),
-			)
-		);
-
-		$this->assertSame(
-			array(
-				array(
-					'pattern' => 'best coffee grinder',
-					'count'   => 3,
-				),
-			),
-			$patterns
-		);
-	}
-
-	/**
-	 * Terms that look like they contain an email address are never returned.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_drops_terms_containing_email_addresses(): void {
-		$patterns = Search_Term_Filter::filter(
-			array(
-				array(
-					'term'  => 'contact jane.doe@example.com about refund',
-					'count' => 10,
-				),
-			)
-		);
-
-		$this->assertSame( array(), $patterns );
-	}
-
-	/**
-	 * Terms that look like they contain a long numeric ID are never returned.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_drops_terms_containing_long_digit_runs(): void {
-		$patterns = Search_Term_Filter::filter(
-			array(
-				array(
-					'term'  => 'order status 483920123',
-					'count' => 10,
-				),
-			)
-		);
-
-		$this->assertSame( array(), $patterns );
-	}
-
-	/**
-	 * Results are sorted by count descending and limited.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_sorts_by_count_descending_and_limits(): void {
-		$patterns = Search_Term_Filter::filter(
-			array(
-				array(
-					'term'  => 'low',
-					'count' => 2,
-				),
-				array(
-					'term'  => 'high',
-					'count' => 9,
-				),
-				array(
-					'term'  => 'mid',
-					'count' => 5,
-				),
-			),
-			array( 'limit' => 2 )
-		);
-
-		$this->assertSame(
-			array( 'high', 'mid' ),
-			array_column( $patterns, 'pattern' )
-		);
-	}
-
-	/**
-	 * Malformed entries are skipped without error.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_skips_malformed_entries(): void {
-		$patterns = Search_Term_Filter::filter(
-			array(
-				array( 'count' => 5 ),
-				'not-an-array',
-				array(
-					'term'  => 'valid term',
-					'count' => 5,
-				),
-			)
-		);
-
-		$this->assertSame(
-			array(
-				array(
-					'pattern' => 'valid term',
-					'count'   => 5,
-				),
-			),
-			$patterns
-		);
-	}
-
-	/**
-	 * Formatted phone numbers, SSNs and card numbers are never returned.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_drops_formatted_phone_ssn_and_card_numbers(): void {
-		foreach ( array( 'call 123-123-1234', 'ssn 123-45-6789', 'card 4111-1111-1111-1111', 'card 4111 1111 1111 1111', '(123) 123.1234' ) as $term ) {
-			$this->assertSame(
-				array(),
-				Search_Term_Filter::filter(
-					array(
-						array(
-							'term'  => $term,
-							'count' => 10,
-						),
-					)
-				),
-				$term
-			);
+			$this->assertSame( $expected, Search_Term_Filter::filter( $terms, $args ), "Unexpected patterns for case: {$label}." );
 		}
 	}
 
 	/**
-	 * Short numbers in normal queries are kept.
+	 * Cases for test_filter.
 	 *
-	 * @since 1.6.0
+	 * @return array<string, array{0: array<int, mixed>, 1: array<string, mixed>, 2: list<array{pattern: string, count: int}>}>
 	 */
-	public function test_keeps_terms_with_short_numbers(): void {
-		$patterns = Search_Term_Filter::filter(
-			array(
-				array(
-					'term'  => 'top 10 houseplants 2026',
-					'count' => 10,
-				),
-			)
-		);
+	private function filter_cases(): array {
+		$term = static function ( string $term, int $count ): array {
+			return array(
+				'term'  => $term,
+				'count' => $count,
+			);
+		};
 
-		$this->assertSame( 'top 10 houseplants 2026', $patterns[0]['pattern'] );
+		$pattern = static function ( string $pattern, int $count ): array {
+			return array(
+				'pattern' => $pattern,
+				'count'   => $count,
+			);
+		};
+
+		return array(
+			'below min count dropped'                => array( array( $term( 'wordpress hosting', 1 ) ), array(), array() ),
+			'at min count kept and normalized'       => array( array( $term( '  WordPress Hosting  ', 3 ) ), array(), array( $pattern( 'wordpress hosting', 3 ) ) ),
+			'case and whitespace variants merged'    => array(
+				array( $term( 'best coffee grinder', 1 ), $term( 'Best Coffee Grinder', 1 ), $term( '  best   coffee grinder ', 1 ) ),
+				array(),
+				array( $pattern( 'best coffee grinder', 3 ) ),
+			),
+			'email address dropped'                  => array( array( $term( 'contact jane.doe@example.com about refund', 10 ) ), array(), array() ),
+			'long digit run dropped'                 => array( array( $term( 'order status 483920123', 10 ) ), array(), array() ),
+			'formatted phone number dropped'         => array( array( $term( 'call 123-123-1234', 10 ) ), array(), array() ),
+			'ssn dropped'                            => array( array( $term( 'ssn 123-45-6789', 10 ) ), array(), array() ),
+			'hyphenated card number dropped'         => array( array( $term( 'card 4111-1111-1111-1111', 10 ) ), array(), array() ),
+			'spaced card number dropped'             => array( array( $term( 'card 4111 1111 1111 1111', 10 ) ), array(), array() ),
+			'parenthesized phone number dropped'     => array( array( $term( '(123) 123.1234', 10 ) ), array(), array() ),
+			'short numbers kept'                     => array( array( $term( 'top 10 houseplants 2026', 10 ) ), array(), array( $pattern( 'top 10 houseplants 2026', 10 ) ) ),
+			'sorted by count descending and limited' => array(
+				array( $term( 'low', 2 ), $term( 'high', 9 ), $term( 'mid', 5 ) ),
+				array( 'limit' => 2 ),
+				array( $pattern( 'high', 9 ), $pattern( 'mid', 5 ) ),
+			),
+			'malformed entries skipped'              => array(
+				array( array( 'count' => 5 ), 'not-an-array', $term( 'valid term', 5 ) ),
+				array(),
+				array( $pattern( 'valid term', 5 ) ),
+			),
+		);
 	}
 }

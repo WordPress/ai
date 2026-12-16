@@ -21,7 +21,8 @@ use WordPress\AI\Background\Lock;
 class LockTest extends WP_UnitTestCase {
 
 	/**
-	 * Tests mutual exclusion and release.
+	 * Tests mutual exclusion and release, and that differently named locks do
+	 * not block each other.
 	 *
 	 * @since 1.5.0
 	 */
@@ -30,16 +31,29 @@ class LockTest extends WP_UnitTestCase {
 		$second = new Lock( 'test' );
 
 		$this->assertTrue( $first->acquire() );
-		$this->assertFalse( $second->acquire() );
+		$this->assertFalse( $second->acquire(), 'A second runner must not acquire a held lock.' );
 
 		$first->release();
 
-		$this->assertTrue( $second->acquire() );
+		$this->assertTrue( $second->acquire(), 'The lock should be acquirable after release.' );
 		$second->release();
+
+		$job_1 = new Lock( 'test_job_1' );
+		$job_2 = new Lock( 'test_job_2' );
+
+		$this->assertSame( 'wpai_test_job_1_lock', $job_1->get_option_name() );
+		$this->assertTrue( $job_1->acquire() );
+		$this->assertTrue( $job_2->acquire(), 'Differently named locks are independent.' );
+		$this->assertFalse( ( new Lock( 'test_job_1' ) )->acquire() );
+
+		$job_1->release();
+		$job_2->release();
 	}
 
 	/**
-	 * Tests that an abandoned lock is taken over.
+	 * Tests that an abandoned lock is taken over, that the crashed runner's late
+	 * release does not free the new holder's lock, and that refreshing after
+	 * the takeover fails.
 	 *
 	 * @since 1.5.0
 	 */
@@ -50,6 +64,9 @@ class LockTest extends WP_UnitTestCase {
 		$next = new Lock( 'test' );
 
 		$this->assertTrue( $next->acquire() );
+		$this->assertFalse( $crashed->refresh(), 'Refreshing after a takeover fails.' );
+		$this->assertFalse( $crashed->is_held() );
+		$this->assertTrue( $next->is_held() );
 
 		// The crashed runner's late release must not free the new holder's lock.
 		$crashed->release();
@@ -59,7 +76,8 @@ class LockTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that refreshing keeps a long run from looking abandoned.
+	 * Tests that refreshing keeps a long run from looking abandoned, including a
+	 * refresh in the same second as acquiring.
 	 *
 	 * @since 1.5.0
 	 */
@@ -68,22 +86,15 @@ class LockTest extends WP_UnitTestCase {
 		$lock->acquire( time() - Lock::DEFAULT_TTL + 5 );
 
 		$this->assertTrue( $lock->refresh() );
-		$this->assertFalse( ( new Lock( 'test' ) )->acquire( time() + 10 ) );
+		$this->assertFalse( ( new Lock( 'test' ) )->acquire( time() + 10 ), 'A refreshed lock must not look abandoned.' );
 
 		$lock->release();
-	}
 
-	/**
-	 * Tests that refreshing in the same second as acquiring keeps the lock.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_refresh_in_same_second_keeps_the_lock(): void {
 		$now  = time();
 		$lock = new Lock( 'test' );
 
 		$this->assertTrue( $lock->acquire( $now ) );
-		$this->assertTrue( $lock->refresh( $now ) );
+		$this->assertTrue( $lock->refresh( $now ), 'Refreshing in the same second keeps the lock.' );
 		$this->assertTrue( $lock->is_held() );
 		$this->assertFalse( ( new Lock( 'test' ) )->acquire( $now ) );
 
@@ -93,43 +104,6 @@ class LockTest extends WP_UnitTestCase {
 
 		$this->assertTrue( $next->acquire( $now ) );
 		$next->release();
-	}
-
-	/**
-	 * Tests that refreshing after another runner took the lock over fails.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_refresh_after_takeover_fails(): void {
-		$stale = new Lock( 'test' );
-		$stale->acquire( time() - Lock::DEFAULT_TTL - 1 );
-
-		$taker = new Lock( 'test' );
-
-		$this->assertTrue( $taker->acquire() );
-		$this->assertFalse( $stale->refresh() );
-		$this->assertFalse( $stale->is_held() );
-		$this->assertTrue( $taker->is_held() );
-
-		$taker->release();
-	}
-
-	/**
-	 * Tests that differently named locks do not block each other.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_names_are_independent(): void {
-		$first  = new Lock( 'test_job_1' );
-		$second = new Lock( 'test_job_2' );
-
-		$this->assertSame( 'wpai_test_job_1_lock', $first->get_option_name() );
-		$this->assertTrue( $first->acquire() );
-		$this->assertTrue( $second->acquire() );
-		$this->assertFalse( ( new Lock( 'test_job_1' ) )->acquire() );
-
-		$first->release();
-		$second->release();
 	}
 
 	/**
@@ -155,27 +129,33 @@ class LockTest extends WP_UnitTestCase {
 	/**
 	 * Tests that invalid names and TTLs are rejected.
 	 *
+	 * The constructor only validates its arguments, so the cases run in one test.
+	 *
 	 * @since 1.5.0
-	 *
-	 * @dataProvider data_invalid_arguments
-	 *
-	 * @param string $name Lock name.
-	 * @param int    $ttl  TTL.
 	 */
-	public function test_rejects_invalid_arguments( string $name, int $ttl ): void {
-		$this->expectException( InvalidArgumentException::class );
+	public function test_rejects_invalid_arguments(): void {
+		foreach ( $this->invalid_argument_cases() as $label => $case ) {
+			[ $name, $ttl ] = $case;
 
-		new Lock( $name, $ttl );
+			$thrown = null;
+			try {
+				new Lock( $name, $ttl );
+			} catch ( InvalidArgumentException $e ) {
+				$thrown = $e;
+			}
+
+			$this->assertInstanceOf( InvalidArgumentException::class, $thrown, "Expected an InvalidArgumentException for case: {$label}." );
+		}
 	}
 
 	/**
-	 * Data provider for invalid constructor arguments.
+	 * Invalid constructor arguments.
 	 *
 	 * @since 1.5.0
 	 *
 	 * @return array<string, array{0: string, 1: int}> Name and TTL.
 	 */
-	public function data_invalid_arguments(): array {
+	private function invalid_argument_cases(): array {
 		return array(
 			'empty name'     => array( '', 300 ),
 			'uppercase name' => array( 'Test', 300 ),

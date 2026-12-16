@@ -66,7 +66,7 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 		$this->controller = new Settings_IO_Controller();
 
 		// Register our test feature settings so the controller can discover them.
-		$registry     = new Registry();
+		$registry = new Registry();
 		$registry->register_feature( new IO_Test_Feature() );
 		$registration = new Settings_Registration( $registry );
 		$registration->register_settings();
@@ -87,243 +87,172 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 		parent::tearDown();
 	}
 
-	// Route registration
-
 	/**
-	 * Tests that the export REST route is registered.
-	 *
-	 * @since 1.3.0
+	 * Fires rest_api_init after initializing the controller so its routes exist.
 	 */
-	public function test_register_routes_registers_export_route(): void {
+	private function init_routes(): void {
 		$this->controller->init();
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
 		do_action( 'rest_api_init' );
+	}
+
+	/**
+	 * Builds a direct (non-dispatched) import request.
+	 *
+	 * @param array<string, mixed> $settings  Settings section.
+	 * @param array<string, mixed> $providers Providers section.
+	 * @return \WP_REST_Request The request.
+	 */
+	private function make_import_request( array $settings, array $providers ): WP_REST_Request {
+		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
+		$request->set_param( 'version', 1 );
+		$request->set_param( 'settings', $settings );
+		$request->set_param( 'providers', $providers );
+		return $request;
+	}
+
+	/**
+	 * Tests route registration and the manage_options permission gate on both endpoints.
+	 *
+	 * @since 1.3.0
+	 */
+	public function test_routes_are_registered_and_require_manage_options(): void {
+		$this->init_routes();
 
 		$routes = rest_get_server()->get_routes();
+		$this->assertArrayHasKey( '/ai/v1/settings/export', $routes, 'Export route should be registered.' );
+		$this->assertArrayHasKey( '/ai/v1/settings/import', $routes, 'Import route should be registered.' );
 
-		$this->assertArrayHasKey( '/ai/v1/settings/export', $routes );
-	}
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
+		$this->assertTrue( $this->controller->check_permission(), 'Administrators should pass the permission check.' );
 
-	/**
-	 * Tests that the import REST route is registered.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_register_routes_registers_import_route(): void {
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertFalse( $this->controller->check_permission(), 'Subscribers should fail the permission check.' );
 
-		$routes = rest_get_server()->get_routes();
-
-		$this->assertArrayHasKey( '/ai/v1/settings/import', $routes );
-	}
-
-	// Permission checks
-
-	/**
-	 * Tests that the permission check returns true for administrators.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_check_permission_allows_manage_options_users(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$this->assertTrue( $this->controller->check_permission() );
-	}
-
-	/**
-	 * Tests that the permission check returns false for subscribers.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_check_permission_denies_subscribers(): void {
-		$subscriber_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $subscriber_id );
-
-		$this->assertFalse( $this->controller->check_permission() );
-	}
-
-	/**
-	 * Tests that unauthenticated users cannot access the export endpoint.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_export_requires_manage_options(): void {
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
-
-		$subscriber_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $subscriber_id );
-
-		$request  = new WP_REST_Request( 'GET', '/ai/v1/settings/export' );
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 403, $response->get_status() );
-	}
-
-	/**
-	 * Tests that unauthenticated users cannot access the import endpoint.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_requires_manage_options(): void {
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
-
-		$subscriber_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $subscriber_id );
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/settings/export' ) );
+		$this->assertSame( 403, $response->get_status(), 'Subscribers should get 403 from export.' );
 
 		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
 		$request->set_header( 'Content-Type', 'application/json' );
-		$request->set_body( (string) wp_json_encode( array( 'version' => 1, 'settings' => array(), 'providers' => array() ) ) );
-
+		$request->set_body(
+			(string) wp_json_encode(
+				array(
+					'version'   => 1,
+					'settings'  => array(),
+					'providers' => array(),
+				)
+			)
+		);
 		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 403, $response->get_status() );
+		$this->assertSame( 403, $response->get_status(), 'Subscribers should get 403 from import.' );
 	}
 
-	// Export
-
 	/**
-	 * Tests that the export endpoint returns the correct payload structure.
+	 * Tests the export payload: structure, feature toggle in settings, developer
+	 * config in providers, and exclusion of the legacy global toggle and of
+	 * site-specific access control policies.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_export_returns_correct_structure(): void {
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
+	public function test_export_payload_structure_and_sections(): void {
+		update_option( 'wpai_feature_io-test-feature_enabled', true );
+		update_option( 'wpai_features_enabled', true );
+		update_option(
+			'wpai_feature_io-test-feature_field_developer',
+			array(
+				'provider' => 'openai',
+				'model'    => 'gpt-4.1-mini',
+			)
+		);
+		update_option( Feature_Access::enabled_option( 'io-test-feature' ), true );
+		update_option( Feature_Access::roles_option( 'io-test-feature' ), array( 'editor' ) );
+		update_option( Feature_Access::users_option( 'io-test-feature' ), array( 1 ) );
 
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+		$this->init_routes();
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
 
-		$request  = new WP_REST_Request( 'GET', '/ai/v1/settings/export' );
-		$response = rest_get_server()->dispatch( $request );
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/settings/export' ) );
 		$data     = $response->get_data();
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertIsArray( $data );
-		$this->assertArrayHasKey( 'version', $data );
-		$this->assertArrayHasKey( 'exported_at', $data );
-		$this->assertArrayHasKey( 'plugin_version', $data );
-		$this->assertArrayHasKey( 'providers', $data );
-		$this->assertArrayHasKey( 'settings', $data );
+		foreach ( array( 'version', 'exported_at', 'plugin_version', 'providers', 'settings' ) as $key ) {
+			$this->assertArrayHasKey( $key, $data, "Export should include '{$key}'." );
+		}
 		$this->assertSame( Settings_IO_Controller::SCHEMA_VERSION, $data['version'] );
+
+		$this->assertArrayHasKey( 'wpai_feature_io-test-feature_enabled', $data['settings'], 'Feature toggle should be exported.' );
+
+		$this->assertArrayNotHasKey( 'wpai_features_enabled', $data['settings'], 'Legacy global toggle should not be in settings.' );
+		$this->assertArrayNotHasKey( 'wpai_features_enabled', $data['providers'], 'Legacy global toggle should not be in providers.' );
+
+		$this->assertArrayHasKey( 'wpai_feature_io-test-feature_field_developer', $data['providers'], 'Developer config belongs in providers.' );
+		$this->assertArrayNotHasKey( 'wpai_feature_io-test-feature_field_developer', $data['settings'], 'Developer config must not be in settings.' );
+
+		$this->assertArrayNotHasKey( Feature_Access::enabled_option( 'io-test-feature' ), $data['settings'], 'Access control enabled option must not be exported.' );
+		$this->assertArrayNotHasKey( Feature_Access::roles_option( 'io-test-feature' ), $data['settings'], 'Access control roles option must not be exported.' );
+		$this->assertArrayNotHasKey( Feature_Access::users_option( 'io-test-feature' ), $data['settings'], 'Access control users option must not be exported.' );
 	}
 
 	/**
-	 * Tests that the export payload includes a feature toggle.
+	 * Tests that a disabled or never-saved toggle is exported as false, and that
+	 * importing that export into a drifted environment restores the false state.
+	 *
+	 * @dataProvider data_disabled_toggle_source_states
 	 *
 	 * @since 1.3.0
+	 *
+	 * @param bool $never_saved Whether the source option was never saved (true) or explicitly disabled (false).
 	 */
-	public function test_export_includes_feature_toggle(): void {
+	public function test_export_import_round_trip_preserves_disabled_toggle( bool $never_saved ): void {
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
+
+		if ( $never_saved ) {
+			delete_option( 'wpai_feature_io-test-feature_enabled' );
+		} else {
+			update_option( 'wpai_feature_io-test-feature_enabled', false );
+		}
+
+		$export          = $this->controller->export_settings()->get_data();
+		$expected_import = count( $export['settings'] ) + count( $export['providers'] );
+
+		$this->assertArrayHasKey( 'wpai_feature_io-test-feature_enabled', $export['settings'] );
+		$this->assertFalse( (bool) $export['settings']['wpai_feature_io-test-feature_enabled'] );
+
+		// Simulate a target environment where the feature is enabled.
 		update_option( 'wpai_feature_io-test-feature_enabled', true );
 
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
+		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
+		$request->set_param( 'version', $export['version'] );
+		$request->set_param( 'settings', $export['settings'] );
+		$request->set_param( 'providers', $export['providers'] );
 
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+		$data = $this->controller->import_settings( $request )->get_data();
 
-		$request  = new WP_REST_Request( 'GET', '/ai/v1/settings/export' );
-		$response = rest_get_server()->dispatch( $request );
-		$data     = $response->get_data();
-
-		$this->assertArrayHasKey( 'wpai_feature_io-test-feature_enabled', $data['settings'] );
+		$this->assertSame( $expected_import, $data['imported'] );
+		$this->assertSame( 0, $data['rejected'] );
+		$this->assertFalse( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ) );
 	}
 
 	/**
-	 * Tests that the export payload no longer includes the retired global toggle,
-	 * even when the legacy option still exists in the database.
+	 * Data provider for test_export_import_round_trip_preserves_disabled_toggle.
 	 *
-	 * @since 1.4.0
+	 * @return array<string, array{0: bool}>
 	 */
-	public function test_export_excludes_legacy_global_option(): void {
-		update_option( 'wpai_features_enabled', true );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$data = $this->controller->export_settings()->get_data();
-
-		$this->assertArrayNotHasKey( 'wpai_features_enabled', $data['settings'] );
-		$this->assertArrayNotHasKey( 'wpai_features_enabled', $data['providers'] );
-	}
-
-	/**
-	 * Tests that export preserves an explicitly disabled feature toggle.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_export_includes_explicitly_disabled_feature_toggle(): void {
-		update_option( 'wpai_feature_io-test-feature_enabled', false );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$response = $this->controller->export_settings();
-		$data     = $response->get_data();
-
-		$this->assertArrayHasKey( 'wpai_feature_io-test-feature_enabled', $data['settings'] );
-		$this->assertFalse( (bool) $data['settings']['wpai_feature_io-test-feature_enabled'] );
-	}
-
-	/**
-	 * Tests that export includes registered defaults for settings that have
-	 * never been saved.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_export_includes_default_for_never_saved_feature_toggle(): void {
-		delete_option( 'wpai_feature_io-test-feature_enabled' );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$response = $this->controller->export_settings();
-		$data     = $response->get_data();
-
-		$this->assertArrayHasKey( 'wpai_feature_io-test-feature_enabled', $data['settings'] );
-		$this->assertFalse( (bool) $data['settings']['wpai_feature_io-test-feature_enabled'] );
-	}
-
-	/**
-	 * Tests that developer config options appear in the providers section.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_export_places_developer_config_in_providers_section(): void {
-		$dev_config = array( 'provider' => 'openai', 'model' => 'gpt-4.1-mini' );
-		update_option( 'wpai_feature_io-test-feature_field_developer', $dev_config );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$response = $this->controller->export_settings();
-		$data     = $response->get_data();
-
-		$this->assertArrayHasKey(
-			'wpai_feature_io-test-feature_field_developer',
-			$data['providers']
-		);
-		$this->assertArrayNotHasKey(
-			'wpai_feature_io-test-feature_field_developer',
-			$data['settings']
+	public function data_disabled_toggle_source_states(): array {
+		return array(
+			'explicitly disabled' => array( false ),
+			'never saved'         => array( true ),
 		);
 	}
 
 	/**
-	 * Tests that sensitive option names are excluded from the exportable list.
+	 * Tests the exportable option list includes safe options and excludes
+	 * sensitive and legacy options.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_get_exportable_option_names_excludes_sensitive_options(): void {
-		// Temporarily register a fake sensitive option in our group.
+	public function test_get_exportable_option_names_filters_options(): void {
 		register_setting(
 			Settings_Registration::OPTION_GROUP,
 			'wpai_some_api_key',
@@ -332,123 +261,22 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 
 		$exportable = $this->controller->get_exportable_option_names();
 
-		$this->assertNotContains( 'wpai_some_api_key', $exportable );
-
 		unregister_setting( Settings_Registration::OPTION_GROUP, 'wpai_some_api_key' );
+
+		$this->assertNotContains( 'wpai_some_api_key', $exportable, 'Sensitive options must be excluded.' );
+		$this->assertContains( 'wpai_feature_io-test-feature_enabled', $exportable, 'Safe options must be included.' );
+		$this->assertNotContains( 'wpai_features_enabled', $exportable, 'Legacy global toggle must be excluded.' );
 	}
 
 	/**
-	 * Tests that non-sensitive options are included in the exportable list.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_get_exportable_option_names_includes_safe_options(): void {
-		$exportable = $this->controller->get_exportable_option_names();
-
-		$this->assertContains( 'wpai_feature_io-test-feature_enabled', $exportable );
-		$this->assertNotContains( 'wpai_features_enabled', $exportable );
-	}
-
-	// Import
-
-	/**
-	 * Tests that a valid import payload succeeds.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_with_valid_payload_succeeds(): void {
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$payload = array(
-			'version'   => 1,
-			'settings'  => array( 'wpai_feature_io-test-feature_enabled' => true ),
-			'providers' => array(),
-		);
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_header( 'Content-Type', 'application/json' );
-		$request->set_body( (string) wp_json_encode( $payload ) );
-
-		$response = rest_get_server()->dispatch( $request );
-		$data     = $response->get_data();
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertArrayHasKey( 'imported', $data );
-		$this->assertGreaterThan( 0, $data['imported'] );
-		$this->assertTrue( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ) );
-	}
-
-	/**
-	 * Tests that import with an unsupported schema version returns 422.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_rejects_unsupported_schema_version(): void {
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$payload = array(
-			'version'   => 999,
-			'settings'  => array(),
-			'providers' => array(),
-		);
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_header( 'Content-Type', 'application/json' );
-		$request->set_body( (string) wp_json_encode( $payload ) );
-
-		$response = rest_get_server()->dispatch( $request );
-
-		$this->assertSame( 422, $response->get_status() );
-		$this->assertSame( 'unsupported_schema_version', $response->as_error()->get_error_code() );
-	}
-
-	/**
-	 * Tests that import ignores unknown option names silently.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_ignores_unknown_option_names(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', 1 );
-		$request->set_param(
-			'settings',
-			array( 'completely_unknown_option_xyz' => true )
-		);
-		$request->set_param( 'providers', array() );
-
-		$response = $this->controller->import_settings( $request );
-		$data     = $response->get_data();
-
-		$this->assertSame( 0, $data['imported'] );
-	}
-
-	/**
-	 * Tests that an import payload from an older version that still contains
-	 * the retired global toggle is accepted, and the legacy key is silently
-	 * ignored rather than written or rejected.
+	 * Tests that a REST import succeeds, writes known options, and silently
+	 * ignores the retired global toggle.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_import_silently_ignores_legacy_global_option(): void {
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+	public function test_import_via_rest_writes_options_and_ignores_legacy_global_option(): void {
+		$this->init_routes();
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
 
 		delete_option( 'wpai_features_enabled' );
 
@@ -476,315 +304,136 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that import does not write sensitive-named options even if they are
-	 * somehow registered in the plugin's option group.
+	 * Tests the REST import error responses for an unsupported or missing schema version.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_import_does_not_write_sensitive_options(): void {
-		// Register a fake sensitive setting.
-		register_setting(
-			Settings_Registration::OPTION_GROUP,
-			'wpai_some_api_key',
-			array( 'type' => 'string' )
-		);
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+	public function test_import_rejects_unsupported_or_missing_version(): void {
+		$this->init_routes();
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
 
 		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', 1 );
-		$request->set_param(
-			'settings',
-			array( 'wpai_some_api_key' => 'should-not-be-written' )
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body(
+			(string) wp_json_encode(
+				array(
+					'version'   => 999,
+					'settings'  => array(),
+					'providers' => array(),
+				)
+			)
 		);
-		$request->set_param( 'providers', array() );
+		$response = rest_get_server()->dispatch( $request );
 
-		$this->controller->import_settings( $request );
-
-		$stored = get_option( 'wpai_some_api_key', false );
-		$this->assertFalse( $stored );
-
-		unregister_setting( Settings_Registration::OPTION_GROUP, 'wpai_some_api_key' );
-	}
-
-	/**
-	 * Tests that import returns 400 when the version parameter is missing.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_returns_400_when_version_missing(): void {
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
-
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+		$this->assertSame( 422, $response->get_status(), 'Unsupported version should return 422.' );
+		$this->assertSame( 'unsupported_schema_version', $response->as_error()->get_error_code() );
 
 		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
 		$request->set_header( 'Content-Type', 'application/json' );
 		// 'version' is required — omit it.
 		$request->set_body( (string) wp_json_encode( array( 'settings' => array() ) ) );
-
 		$response = rest_get_server()->dispatch( $request );
 
-		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 400, $response->get_status(), 'Missing version should return 400.' );
 	}
 
-	// Type validation / sanitization on import.
-
 	/**
-	 * Tests that a boolean-typed setting rejects a value that cannot be
-	 * interpreted as a boolean, and does not write it to the database.
+	 * Tests that import ignores unknown option names and never writes
+	 * sensitive-named options, even when registered in the plugin group.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_import_rejects_invalid_boolean_value(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+	public function test_import_ignores_unknown_and_sensitive_options(): void {
+		register_setting(
+			Settings_Registration::OPTION_GROUP,
+			'wpai_some_api_key',
+			array( 'type' => 'string' )
+		);
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
+
+		$data = $this->controller->import_settings(
+			$this->make_import_request(
+				array(
+					'completely_unknown_option_xyz' => true,
+					'wpai_some_api_key'             => 'should-not-be-written',
+				),
+				array()
+			)
+		)->get_data();
+
+		unregister_setting( Settings_Registration::OPTION_GROUP, 'wpai_some_api_key' );
+
+		$this->assertSame( 0, $data['imported'], 'Unknown and sensitive options should not be imported.' );
+		$this->assertFalse( get_option( 'wpai_some_api_key', false ), 'Sensitive option must not be written.' );
+	}
+
+	/**
+	 * Tests a mixed batch: a non-boolean value for a boolean setting is rejected
+	 * and left unwritten, a valid developer config object is imported verbatim,
+	 * and the message reports the rejected count.
+	 *
+	 * @since 1.3.0
+	 */
+	public function test_import_rejects_invalid_boolean_and_accepts_valid_developer_config(): void {
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
 
 		// Force a known baseline rather than assuming the registered default.
 		update_option( 'wpai_feature_io-test-feature_enabled', false );
 
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', 1 );
-		$request->set_param(
-			'settings',
-			array( 'wpai_feature_io-test-feature_enabled' => 'not_a_boolean' )
-		);
-		$request->set_param( 'providers', array() );
-
-		$response = $this->controller->import_settings( $request );
-		$data     = $response->get_data();
-
-		$this->assertSame( 0, $data['imported'] );
-		$this->assertSame( 1, $data['rejected'] );
-		// The option should remain unchanged, never having been written.
-		// Note: WordPress stores scalar option values as raw strings, so
-		// get_option() may return "" rather than a native `false`; casting
-		// to bool normalizes this for the comparison.
-		$this->assertFalse( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ) );
-	}
-
-	/**
-	 * Tests that a boolean-ish string value (e.g. "true"/"1") is sanitized
-	 * into a proper boolean rather than rejected or stored verbatim.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_sanitizes_boolean_like_string_value(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		// Force a known baseline so the transition to `true` is meaningful
-		// regardless of what other tests in the suite left behind.
-		update_option( 'wpai_feature_io-test-feature_enabled', false );
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', 1 );
-		$request->set_param(
-			'settings',
-			array( 'wpai_feature_io-test-feature_enabled' => 'true' )
-		);
-		$request->set_param( 'providers', array() );
-
-		$response = $this->controller->import_settings( $request );
-		$data     = $response->get_data();
-
-		$this->assertSame( 1, $data['imported'] );
-		$this->assertSame( 0, $data['rejected'] );
-		// Note: WordPress stores scalar option values as raw strings in the
-		// database (no serialization for scalars), so get_option() returns
-		// "1" rather than a native PHP `true`. Casting to bool confirms the
-		// sanitized value is truthy without relying on strict type identity.
-		$this->assertTrue( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ) );
-	}
-
-	/**
-	 * Tests that a developer config option rejects a value that does not
-	 * match its registered object schema (e.g. a plain string).
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_rejects_malformed_developer_config_object(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', 1 );
-		$request->set_param( 'settings', array() );
-		$request->set_param(
-			'providers',
-			array( 'wpai_feature_io-test-feature_field_developer' => 'not-an-object' )
-		);
-
-		$response = $this->controller->import_settings( $request );
-		$data     = $response->get_data();
-
-		$this->assertSame( 0, $data['imported'] );
-		$this->assertSame( 1, $data['rejected'] );
-		$this->assertSame(
-			array(),
-			get_option( 'wpai_feature_io-test-feature_field_developer', array() )
-		);
-	}
-
-	/**
-	 * Tests that a valid developer config object is imported and its string
-	 * properties are sanitized (e.g. extraneous whitespace trimmed).
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_accepts_valid_developer_config_object(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', 1 );
-		$request->set_param( 'settings', array() );
-		$request->set_param(
-			'providers',
-			array(
-				'wpai_feature_io-test-feature_field_developer' => array(
-					'provider' => 'openai',
-					'model'    => 'gpt-4.1-mini',
-				),
+		$data = $this->controller->import_settings(
+			$this->make_import_request(
+				array( 'wpai_feature_io-test-feature_enabled' => 'garbage-not-boolean' ),
+				array(
+					'wpai_feature_io-test-feature_field_developer' => array(
+						'provider' => 'openai',
+						'model'    => 'gpt-4.1-mini',
+					),
+				)
 			)
-		);
-
-		$response = $this->controller->import_settings( $request );
-		$data     = $response->get_data();
+		)->get_data();
 
 		$this->assertSame( 1, $data['imported'] );
-		$this->assertSame( 0, $data['rejected'] );
+		$this->assertSame( 1, $data['rejected'] );
+		$this->assertStringContainsString( '1', $data['message'], 'Message should report the rejected count.' );
+		// WordPress stores scalars as strings, so cast to bool for the comparison.
+		$this->assertFalse( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ), 'Rejected boolean must not be written.' );
 		$this->assertSame(
 			array(
 				'provider' => 'openai',
 				'model'    => 'gpt-4.1-mini',
 			),
-			get_option( 'wpai_feature_io-test-feature_field_developer' )
+			get_option( 'wpai_feature_io-test-feature_field_developer' ),
+			'Valid developer config should be stored as-is.'
 		);
 	}
 
 	/**
-	 * Tests that the response message reflects rejected values when a batch
-	 * import contains a mix of valid and invalid values.
+	 * Tests a mixed batch: a boolean-like string is sanitized to a boolean,
+	 * while a developer config that is not an object is rejected.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_import_response_message_reports_rejected_count(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
+	public function test_import_sanitizes_boolean_string_and_rejects_malformed_developer_config(): void {
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
 
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', 1 );
-		$request->set_param(
-			'settings',
-			array( 'wpai_feature_io-test-feature_enabled' => 'garbage-not-boolean' )
-		);
-		$request->set_param(
-			'providers',
-			array(
-				'wpai_feature_io-test-feature_field_developer' => array(
-					'provider' => 'openai',
-					'model'    => 'gpt-4.1-mini',
-				),
+		update_option( 'wpai_feature_io-test-feature_enabled', false );
+
+		$data = $this->controller->import_settings(
+			$this->make_import_request(
+				array( 'wpai_feature_io-test-feature_enabled' => 'true' ),
+				array( 'wpai_feature_io-test-feature_field_developer' => 'not-an-object' )
 			)
-		);
-
-		$response = $this->controller->import_settings( $request );
-		$data     = $response->get_data();
+		)->get_data();
 
 		$this->assertSame( 1, $data['imported'] );
 		$this->assertSame( 1, $data['rejected'] );
-		$this->assertStringContainsString( '1', $data['message'] );
-	}
-
-	/**
-	 * Tests that importing an exported disabled setting turns off the target
-	 * environment to match the source environment exactly.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_of_exported_disabled_setting_preserves_disabled_state(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		update_option( 'wpai_feature_io-test-feature_enabled', false );
-		$export          = $this->controller->export_settings()->get_data();
-		$expected_import = count( $export['settings'] ) + count( $export['providers'] );
-
-		// Simulate a different target environment where the feature is enabled.
-		update_option( 'wpai_feature_io-test-feature_enabled', true );
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', $export['version'] );
-		$request->set_param( 'settings', $export['settings'] );
-		$request->set_param( 'providers', $export['providers'] );
-
-		$response = $this->controller->import_settings( $request );
-		$data     = $response->get_data();
-
-		$this->assertSame( $expected_import, $data['imported'] );
-		$this->assertSame( 0, $data['rejected'] );
-		$this->assertFalse( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ) );
-	}
-
-	/**
-	 * Tests that importing an export from an environment with unset options
-	 * applies the registered default values in the target environment.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_import_of_exported_default_setting_restores_default_state(): void {
-		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
-		wp_set_current_user( $admin_id );
-
-		// Simulate a source environment where the option was never saved.
-		delete_option( 'wpai_feature_io-test-feature_enabled' );
-		$export          = $this->controller->export_settings()->get_data();
-		$expected_import = count( $export['settings'] ) + count( $export['providers'] );
-
-		$this->assertArrayHasKey( 'wpai_feature_io-test-feature_enabled', $export['settings'] );
-		$this->assertFalse( (bool) $export['settings']['wpai_feature_io-test-feature_enabled'] );
-
-		// Simulate a target environment whose value drifted away from default.
-		update_option( 'wpai_feature_io-test-feature_enabled', true );
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
-		$request->set_param( 'version', $export['version'] );
-		$request->set_param( 'settings', $export['settings'] );
-		$request->set_param( 'providers', $export['providers'] );
-
-		$response = $this->controller->import_settings( $request );
-		$data     = $response->get_data();
-
-		$this->assertSame( $expected_import, $data['imported'] );
-		$this->assertSame( 0, $data['rejected'] );
-		$this->assertFalse( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ) );
-	}
-
-	/**
-	 * Access control policies are site-specific and must never travel in exports.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_export_excludes_access_control_settings(): void {
-		update_option( Feature_Access::enabled_option( 'io-test-feature' ), true );
-		update_option( Feature_Access::roles_option( 'io-test-feature' ), array( 'editor' ) );
-		update_option( Feature_Access::users_option( 'io-test-feature' ), array( 1 ) );
-
-		$this->controller->init();
-		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound
-		do_action( 'rest_api_init' );
-		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
-
-		$data = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/settings/export' ) )->get_data();
-
-		$this->assertArrayHasKey( 'wpai_feature_io-test-feature_enabled', $data['settings'] );
-		$this->assertArrayNotHasKey( Feature_Access::enabled_option( 'io-test-feature' ), $data['settings'] );
-		$this->assertArrayNotHasKey( Feature_Access::roles_option( 'io-test-feature' ), $data['settings'] );
-		$this->assertArrayNotHasKey( Feature_Access::users_option( 'io-test-feature' ), $data['settings'] );
+		// WordPress stores scalars as strings ("1"), so cast to bool.
+		$this->assertTrue( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ), 'Boolean-like string should be sanitized to true.' );
+		$this->assertSame(
+			array(),
+			get_option( 'wpai_feature_io-test-feature_field_developer', array() ),
+			'Malformed developer config must not be written.'
+		);
 	}
 
 	/**
@@ -814,4 +463,3 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'unset', get_option( $roles_key, 'unset' ) );
 	}
 }
-

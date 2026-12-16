@@ -178,7 +178,8 @@ class OnboardingTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the guide's settings and user meta are exposed over REST.
+	 * Tests that the guide's settings and user meta are exposed over REST, and
+	 * that the tools the guide turned on are passed to the page.
 	 *
 	 * @since 1.6.0
 	 */
@@ -187,173 +188,88 @@ class OnboardingTest extends WP_UnitTestCase {
 
 		$this->assertArrayHasKey( Onboarding::OPTION_USE_CASES, $settings );
 		$this->assertArrayHasKey( Onboarding::OPTION_COMPLETED, $settings );
+		$this->assertArrayHasKey( Onboarding::OPTION_GUIDE_FEATURES, $settings );
 		$this->assertNotEmpty( $settings[ Onboarding::OPTION_USE_CASES ]['show_in_rest'] );
 		$this->assertTrue( $settings[ Onboarding::OPTION_COMPLETED ]['show_in_rest'] );
+		$this->assertNotEmpty( $settings[ Onboarding::OPTION_GUIDE_FEATURES ]['show_in_rest'] );
 		$this->assertTrue( registered_meta_key_exists( 'user', Onboarding::get_hidden_meta_key() ) );
+
+		$this->assertSame( array(), $this->onboarding->add_page_data( array() )['onboarding']['guideFeatures'], 'No guide features by default.' );
+
+		update_option( Onboarding::OPTION_GUIDE_FEATURES, array( 'title-generation', 'not-a-tool' ) );
+
+		$this->assertSame( array( 'title-generation' ), $this->onboarding->add_page_data( array() )['onboarding']['guideFeatures'], 'Unknown guide features are dropped.' );
 	}
 
 	/**
-	 * Tests that the hidden preference stays out of public REST responses.
+	 * Tests that the sanitizers keep only known, unique IDs, both when saving
+	 * and when reading the stored choices.
 	 *
+	 * @since 1.6.0
+	 */
+	public function test_sanitizers_keep_known_unique_ids(): void {
+		$this->assertSame(
+			array( 'write-publish', 'type-ahead' ),
+			$this->onboarding->sanitize_use_case_ids( array( 'write-publish', 'unknown', 'type-ahead', 'write-publish', 12 ) ),
+			'Use case IDs should be filtered and de-duplicated.'
+		);
+		$this->assertSame( array(), $this->onboarding->sanitize_use_case_ids( 'write-publish' ), 'Non-array use case input yields an empty list.' );
+
+		$this->assertSame(
+			array( 'title-generation', 'type-ahead' ),
+			$this->onboarding->sanitize_guide_feature_ids( array( 'title-generation', 'unknown', 'type-ahead', 'title-generation', 12 ) ),
+			'Guide feature IDs should be filtered and de-duplicated.'
+		);
+		$this->assertSame( array(), $this->onboarding->sanitize_guide_feature_ids( 'title-generation' ), 'Non-array guide feature input yields an empty list.' );
+
+		update_option( Onboarding::OPTION_USE_CASES, array( 'write-publish', 'images-audio' ) );
+
+		$this->assertSame( array( 'write-publish' ), $this->onboarding->get_selected_ids(), 'Stored choices are sanitized on read.' );
+	}
+
+	/**
+	 * Tests when setup counts as pending: only on a new site, for users who can
+	 * manage options, and until a tool is on, use cases are chosen, or the guide
+	 * is completed.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_setup_pending_state(): void {
+		$this->assertTrue( $this->onboarding->is_setup_pending_for_current_user(), 'Pending for an administrator on a new site.' );
+
+		update_option( 'wpai_feature_title-generation_enabled', true );
+		$this->assertSame( 1, $this->onboarding->count_enabled_features() );
+		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user(), 'Not pending when a feature is enabled.' );
+		delete_option( 'wpai_feature_title-generation_enabled' );
+
+		update_option( Onboarding::OPTION_USE_CASES, array( 'write-publish' ) );
+		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user(), 'Not pending after choosing use cases.' );
+		delete_option( Onboarding::OPTION_USE_CASES );
+
+		update_option( Onboarding::OPTION_COMPLETED, true );
+		$this->assertTrue( $this->onboarding->is_completed() );
+		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user(), 'Not pending when completed.' );
+		delete_option( Onboarding::OPTION_COMPLETED );
+
+		$this->assertTrue( $this->onboarding->is_setup_pending_for_current_user(), 'Pending again once the state is reset.' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user(), 'Never pending without manage_options.' );
+	}
+
+	/**
+	 * Tests the hidden preference: saved over REST under this site's own key,
+	 * kept out of public REST responses but present in the edit context, and
+	 * scoped to the user who hid the guide.
+	 *
+	 * User meta is shared by every site of a network, so the preference is
+	 * kept under this site's own key, the way core keeps editor preferences.
 	 * Authors with published posts are listed to signed-out visitors, and
 	 * user meta shown in the `view` context is listed with them.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_hidden_preference_is_only_in_the_edit_context(): void {
-		self::factory()->post->create(
-			array(
-				'post_author' => $this->admin_id,
-				'post_status' => 'publish',
-			)
-		);
-		update_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true );
-
-		// Build the REST server after the meta is registered.
-		global $wp_rest_server;
-		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Rebuilding the REST server for the test.
-
-		wp_set_current_user( 0 );
-		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/users/' . $this->admin_id ) );
-		$data     = $response->get_data();
-
-		$this->assertSame( 200, $response->get_status() );
-		$this->assertArrayNotHasKey( Onboarding::META_HIDDEN, $data['meta'] ?? array() );
-
-		wp_set_current_user( $this->admin_id );
-		$request = new \WP_REST_Request( 'GET', '/wp/v2/users/me' );
-		$request->set_param( 'context', 'edit' );
-		$data = rest_get_server()->dispatch( $request )->get_data();
-
-		$this->assertTrue( $data['meta'][ Onboarding::META_HIDDEN ] );
-
-		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting the REST server after the test.
-	}
-
-	/**
-	 * Tests that only known, unique use case and add-on IDs are stored.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_sanitize_use_case_ids_keeps_known_unique_ids(): void {
-		$this->assertSame(
-			array( 'write-publish', 'type-ahead' ),
-			$this->onboarding->sanitize_use_case_ids( array( 'write-publish', 'unknown', 'type-ahead', 'write-publish', 12 ) )
-		);
-		$this->assertSame( array(), $this->onboarding->sanitize_use_case_ids( 'write-publish' ) );
-	}
-
-	/**
-	 * Tests that the list of tools the guide turned on keeps known, unique tool IDs.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_sanitize_guide_feature_ids_keeps_known_unique_ids(): void {
-		$this->assertSame(
-			array( 'title-generation', 'type-ahead' ),
-			$this->onboarding->sanitize_guide_feature_ids( array( 'title-generation', 'unknown', 'type-ahead', 'title-generation', 12 ) )
-		);
-		$this->assertSame( array(), $this->onboarding->sanitize_guide_feature_ids( 'title-generation' ) );
-	}
-
-	/**
-	 * Tests that the tools the guide turned on are saved over REST and passed to the page.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_guide_features_are_registered_and_passed_to_the_page(): void {
-		$settings = get_registered_settings();
-
-		$this->assertArrayHasKey( Onboarding::OPTION_GUIDE_FEATURES, $settings );
-		$this->assertNotEmpty( $settings[ Onboarding::OPTION_GUIDE_FEATURES ]['show_in_rest'] );
-
-		$this->assertSame( array(), $this->onboarding->add_page_data( array() )['onboarding']['guideFeatures'] );
-
-		update_option( Onboarding::OPTION_GUIDE_FEATURES, array( 'title-generation', 'not-a-tool' ) );
-
-		$this->assertSame( array( 'title-generation' ), $this->onboarding->add_page_data( array() )['onboarding']['guideFeatures'] );
-	}
-
-	/**
-	 * Tests that the stored choices are sanitized when saved and when read.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_get_selected_ids_returns_sanitized_option(): void {
-		update_option( Onboarding::OPTION_USE_CASES, array( 'write-publish', 'images-audio' ) );
-
-		$this->assertSame( array( 'write-publish' ), $this->onboarding->get_selected_ids() );
-	}
-
-	/**
-	 * Tests that setup is pending for an administrator on a new site.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_setup_is_pending_on_a_new_site(): void {
-		$this->assertTrue( $this->onboarding->is_setup_pending_for_current_user() );
-	}
-
-	/**
-	 * Tests that setup is never pending for users who cannot manage options.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_setup_is_not_pending_without_manage_options(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
-
-		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user() );
-	}
-
-	/**
-	 * Tests that a site with tools already on is treated as set up.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_setup_is_not_pending_when_a_feature_is_enabled(): void {
-		update_option( 'wpai_feature_title-generation_enabled', true );
-
-		$this->assertSame( 1, $this->onboarding->count_enabled_features() );
-		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user() );
-	}
-
-	/**
-	 * Tests that setup stops being pending once use cases are chosen.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_setup_is_not_pending_after_choosing_use_cases(): void {
-		update_option( Onboarding::OPTION_USE_CASES, array( 'write-publish' ) );
-
-		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user() );
-	}
-
-	/**
-	 * Tests that hiding the guide only affects the user who hid it.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_hiding_the_guide_is_per_user(): void {
-		update_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true );
-
-		$this->assertTrue( $this->onboarding->is_hidden_for_current_user() );
-		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user() );
-
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		$this->assertFalse( $this->onboarding->is_hidden_for_current_user() );
-		$this->assertTrue( $this->onboarding->is_setup_pending_for_current_user() );
-	}
-
-	/**
-	 * Tests that the hidden preference is saved for this site only.
-	 *
-	 * User meta is shared by every site of a network, so the preference is
-	 * kept under this site's own key, the way core keeps editor preferences.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_hiding_the_guide_is_saved_under_this_sites_key(): void {
+	public function test_hidden_preference_storage_visibility_and_scope(): void {
 		global $wpdb;
 		global $wp_rest_server;
 		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Rebuilding the REST server for the test.
@@ -364,11 +280,38 @@ class OnboardingTest extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( $wpdb->get_blog_prefix() . Onboarding::META_HIDDEN, Onboarding::get_hidden_meta_key() );
-		$this->assertNotEmpty( get_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true ) );
-		$this->assertSame( '', get_user_meta( $this->admin_id, Onboarding::META_HIDDEN, true ) );
+		$this->assertNotEmpty( get_user_meta( $this->admin_id, Onboarding::get_hidden_meta_key(), true ), 'Saved under the site key.' );
+		$this->assertSame( '', get_user_meta( $this->admin_id, Onboarding::META_HIDDEN, true ), 'Not saved under the unprefixed key.' );
 		$this->assertTrue( $this->onboarding->is_hidden_for_current_user() );
+		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user(), 'Hidden guide is not pending.' );
+
+		self::factory()->post->create(
+			array(
+				'post_author' => $this->admin_id,
+				'post_status' => 'publish',
+			)
+		);
+
+		wp_set_current_user( 0 );
+		$response = rest_get_server()->dispatch( new \WP_REST_Request( 'GET', '/wp/v2/users/' . $this->admin_id ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertArrayNotHasKey( Onboarding::META_HIDDEN, $data['meta'] ?? array(), 'Hidden preference must not be public.' );
+
+		wp_set_current_user( $this->admin_id );
+		$request = new \WP_REST_Request( 'GET', '/wp/v2/users/me' );
+		$request->set_param( 'context', 'edit' );
+		$data = rest_get_server()->dispatch( $request )->get_data();
+
+		$this->assertTrue( $data['meta'][ Onboarding::META_HIDDEN ], 'Hidden preference is in the edit context.' );
 
 		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting the REST server after the test.
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$this->assertFalse( $this->onboarding->is_hidden_for_current_user(), 'Another user is unaffected.' );
+		$this->assertTrue( $this->onboarding->is_setup_pending_for_current_user(), 'Setup stays pending for another user.' );
 	}
 
 	/**
@@ -395,48 +338,28 @@ class OnboardingTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that setup is not pending once the guide is complete.
+	 * Tests that activation flags the welcome notice (but not on a set-up site),
+	 * and that opening Settings > AI clears it.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_setup_is_not_pending_when_completed(): void {
-		update_option( Onboarding::OPTION_COMPLETED, true );
-
-		$this->assertTrue( $this->onboarding->is_completed() );
-		$this->assertFalse( $this->onboarding->is_setup_pending_for_current_user() );
-	}
-
-	/**
-	 * Tests that activation flags the welcome notice, but not on a set-up site.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_flag_welcome_skips_completed_sites(): void {
+	public function test_welcome_flag_lifecycle(): void {
 		Onboarding::flag_welcome();
-		$this->assertSame( '1', get_option( Onboarding::OPTION_WELCOME ) );
-
-		delete_option( Onboarding::OPTION_WELCOME );
-		update_option( Onboarding::OPTION_COMPLETED, true );
-
-		Onboarding::flag_welcome();
-		$this->assertFalse( get_option( Onboarding::OPTION_WELCOME ) );
-	}
-
-	/**
-	 * Tests that opening Settings > AI clears the welcome flag.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_clear_welcome_flag_removes_the_option(): void {
-		Onboarding::flag_welcome();
+		$this->assertSame( '1', get_option( Onboarding::OPTION_WELCOME ), 'Activation flags the welcome notice.' );
 
 		$this->onboarding->clear_welcome_flag();
+		$this->assertFalse( get_option( Onboarding::OPTION_WELCOME ), 'Opening Settings > AI clears the flag.' );
 
-		$this->assertFalse( get_option( Onboarding::OPTION_WELCOME ) );
+		update_option( Onboarding::OPTION_COMPLETED, true );
+
+		Onboarding::flag_welcome();
+		$this->assertFalse( get_option( Onboarding::OPTION_WELCOME ), 'Completed sites are not flagged.' );
 	}
 
 	/**
-	 * Tests the data passed to the Settings > AI page.
+	 * Tests the data passed to the Settings > AI page, including that nothing is
+	 * suggested before a provider is connected and that every sprite the guide
+	 * references ships with the plugin.
 	 *
 	 * @since 1.6.0
 	 */
@@ -459,7 +382,17 @@ class OnboardingTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'write-publish' ), wp_list_pluck( $onboarding['useCases'], 'id' ) );
 		$this->assertSame( array(), $onboarding['useCases'][0]['unsupported'] );
 		$this->assertSame( 'type-ahead', $onboarding['useCases'][0]['addon']['id'] );
+		$this->assertSame( '', $onboarding['suggested'], 'Nothing is suggested before a provider is connected.' );
 		$this->assertStringEndsWith( 'assets/images/wapuu/wapuu-navigating.svg', $onboarding['sprites']['navigating'] );
+
+		$this->assertNotEmpty( $onboarding['sprites'] );
+		foreach ( array_keys( $onboarding['sprites'] ) as $pose ) {
+			$this->assertFileExists( WPAI_PLUGIN_DIR . 'assets/images/wapuu/wapuu-' . $pose . '.svg' );
+		}
+		foreach ( $onboarding['useCases'] as $use_case ) {
+			$this->assertArrayHasKey( $use_case['sprite'], $onboarding['sprites'] );
+		}
+		$this->assertSame( '', Onboarding::get_sprite_url( 'not-a-pose' ) );
 	}
 
 	/**
@@ -512,14 +445,18 @@ class OnboardingTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Returns the guide data for a site with a writing tool and Image Generation.
+	 * Tests that Wapuu suggests the use case with the stable Feature, but never
+	 * one the connected provider cannot run.
+	 *
+	 * @dataProvider data_image_support
 	 *
 	 * @since 1.6.0
 	 *
-	 * @param bool $can_make_images Whether the connected provider can generate images.
-	 * @return array<string, mixed> The `onboarding` entry of the page data.
+	 * @param bool         $can_make_images      Whether the connected provider can generate images.
+	 * @param string       $expected_suggested   The expected suggested use case.
+	 * @param list<string> $expected_unsupported The expected unsupported labels for the images use case.
 	 */
-	private function get_guide_data_with_a_connected_provider( bool $can_make_images ): array {
+	public function test_suggested_use_case_depends_on_image_support( bool $can_make_images, string $expected_suggested, array $expected_unsupported ): void {
 		add_filter( 'wpai_has_ai_credentials', '__return_true' );
 		add_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
 		add_filter( 'wpai_has_image_generation_support', $can_make_images ? '__return_true' : '__return_false' );
@@ -529,42 +466,23 @@ class OnboardingTest extends WP_UnitTestCase {
 		$registry->register_feature( new Onboarding_Test_Title_Generation() );
 		$registry->register_feature( new Onboarding_Test_Image_Generation() );
 
-		return ( new Onboarding( $registry ) )->add_page_data( array() )['onboarding'];
-	}
-
-	/**
-	 * Tests that Wapuu suggests starting with the plugin's stable Feature.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_suggests_the_use_case_with_a_stable_feature(): void {
-		$onboarding = $this->get_guide_data_with_a_connected_provider( true );
+		$onboarding = ( new Onboarding( $registry ) )->add_page_data( array() )['onboarding'];
 
 		$this->assertSame( array( 'write-publish', 'images-audio' ), wp_list_pluck( $onboarding['useCases'], 'id' ) );
-		$this->assertSame( 'images-audio', $onboarding['suggested'] );
+		$this->assertSame( $expected_unsupported, $onboarding['useCases'][1]['unsupported'] );
+		$this->assertSame( $expected_suggested, $onboarding['suggested'] );
 	}
 
 	/**
-	 * Tests that the suggestion never points at a tool the provider cannot run.
+	 * Data provider for test_suggested_use_case_depends_on_image_support.
 	 *
-	 * @since 1.6.0
+	 * @return array<string, array{0: bool, 1: string, 2: list<string>}>
 	 */
-	public function test_suggests_a_writing_use_case_when_the_provider_cannot_make_images(): void {
-		$onboarding = $this->get_guide_data_with_a_connected_provider( false );
-
-		$this->assertSame( array( 'Image Generation' ), $onboarding['useCases'][1]['unsupported'] );
-		$this->assertSame( 'write-publish', $onboarding['suggested'] );
-	}
-
-	/**
-	 * Tests that nothing is suggested before a provider is connected.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_suggests_nothing_before_a_provider_is_connected(): void {
-		$data = $this->onboarding->add_page_data( array() );
-
-		$this->assertSame( '', $data['onboarding']['suggested'] );
+	public function data_image_support(): array {
+		return array(
+			'provider can make images'    => array( true, 'images-audio', array() ),
+			'provider cannot make images' => array( false, 'write-publish', array( 'Image Generation' ) ),
+		);
 	}
 
 	/**
@@ -593,28 +511,38 @@ class OnboardingTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the Workspace is offered when the provider can call functions.
+	 * Tests that the Workspace is offered only when the provider can call functions.
+	 *
+	 * Text generation alone is not enough for it, so the usual capability check would let it through.
+	 *
+	 * @dataProvider data_function_calling_support
 	 *
 	 * @since 1.6.0
+	 *
+	 * @param bool         $can_call_functions   Whether the provider can call functions.
+	 * @param list<string> $expected_unsupported The expected unsupported labels.
 	 */
-	public function test_workspace_is_supported_when_the_provider_can_call_functions(): void {
-		$use_case = $this->get_workspace_use_case( true );
+	public function test_workspace_support_depends_on_function_calling( bool $can_call_functions, array $expected_unsupported ): void {
+		$use_case = $this->get_workspace_use_case( $can_call_functions );
 
-		$this->assertSame( array(), $use_case['unsupported'] );
+		$this->assertSame( $expected_unsupported, $use_case['unsupported'] );
+		if ( ! $can_call_functions ) {
+			return;
+		}
+
 		$this->assertSame( admin_url( 'admin.php?page=ai-workspace' ), $use_case['try']['url'] );
 	}
 
 	/**
-	 * Tests that the Workspace is marked as needing another provider when no model can call functions.
+	 * Data provider for test_workspace_support_depends_on_function_calling.
 	 *
-	 * Text generation alone is not enough for it, so the usual capability check would let it through.
-	 *
-	 * @since 1.6.0
+	 * @return array<string, array{0: bool, 1: list<string>}>
 	 */
-	public function test_workspace_is_unsupported_when_the_provider_cannot_call_functions(): void {
-		$use_case = $this->get_workspace_use_case( false );
-
-		$this->assertSame( array( 'AI Workspace' ), $use_case['unsupported'] );
+	public function data_function_calling_support(): array {
+		return array(
+			'can call functions'    => array( true, array() ),
+			'cannot call functions' => array( false, array( 'AI Workspace' ) ),
+		);
 	}
 
 	/**
@@ -639,26 +567,5 @@ class OnboardingTest extends WP_UnitTestCase {
 		$use_case = $this->get_workspace_use_case( true );
 
 		$this->assertSame( admin_url( 'admin.php?page=ai-workspace' ), $use_case['try']['url'] );
-	}
-
-	/**
-	 * Tests that every sprite the guide references ships with the plugin.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_sprites_exist_on_disk(): void {
-		$data = $this->onboarding->add_page_data( array() );
-
-		$this->assertNotEmpty( $data['onboarding']['sprites'] );
-
-		foreach ( array_keys( $data['onboarding']['sprites'] ) as $pose ) {
-			$this->assertFileExists( WPAI_PLUGIN_DIR . 'assets/images/wapuu/wapuu-' . $pose . '.svg' );
-		}
-
-		foreach ( $data['onboarding']['useCases'] as $use_case ) {
-			$this->assertArrayHasKey( $use_case['sprite'], $data['onboarding']['sprites'] );
-		}
-
-		$this->assertSame( '', Onboarding::get_sprite_url( 'not-a-pose' ) );
 	}
 }

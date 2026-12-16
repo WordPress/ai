@@ -57,22 +57,29 @@ class UpgradesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that do_upgrades() sets version to WPAI_VERSION on fresh install.
+	 * Tests that do_upgrades() sets the version to WPAI_VERSION on a fresh
+	 * install and clears a failed upgrade message on success, then skips all
+	 * upgrades when already at the latest version.
 	 *
 	 * @since 0.6.0
 	 */
-	public function test_do_upgrades_sets_version_on_fresh_install() {
+	public function test_do_upgrades_fresh_install_and_current_version() {
+		update_option(
+			'wpai_failed_upgrade_message',
+			array(
+				'version' => '0.5.0',
+				'error'   => 'Previous failure',
+			)
+		);
+
 		Upgrades::do_upgrades();
 
-		$this->assertEquals( WPAI_VERSION, get_option( 'wpai_version' ) );
-	}
+		$this->assertEquals( WPAI_VERSION, get_option( 'wpai_version' ), 'Version should be set on fresh install.' );
+		$this->assertFalse(
+			get_option( 'wpai_failed_upgrade_message', false ),
+			'Failed upgrade message should be cleared'
+		);
 
-	/**
-	 * Tests that do_upgrades() skips all upgrades when already at latest version.
-	 *
-	 * @since 0.6.0
-	 */
-	public function test_do_upgrades_skips_when_version_is_current() {
 		update_option( 'wpai_version', '99.0.0' );
 		update_option( 'ai_experiment_excerpt-generation_enabled', '1' );
 
@@ -90,18 +97,27 @@ class UpgradesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that do_upgrades() migrates the legacy global experiments option.
+	 * Tests that do_upgrades() migrates or repairs a legacy global option, and
+	 * that the migrated global value carries through to the removal of the
+	 * global toggle, so the enabled feature stays enabled.
+	 *
+	 * @dataProvider data_legacy_global_options
 	 *
 	 * @since 0.6.0
+	 *
+	 * @param string $version        Stored version, or '' for none.
+	 * @param string $legacy_option  Legacy global option name.
+	 * @param string $feature_option Feature option enabled before the upgrade.
 	 */
-	public function test_do_upgrades_migrates_legacy_global_experiments_option() {
-		update_option( 'ai_experiments_enabled', '1' );
-		update_option( 'ai_experiment_excerpt-generation_enabled', '1' );
+	public function test_do_upgrades_migrates_legacy_global_option( string $version, string $legacy_option, string $feature_option ) {
+		if ( '' !== $version ) {
+			update_option( 'wpai_version', $version );
+		}
+		update_option( $legacy_option, '1' );
+		update_option( $feature_option, '1' );
 
 		Upgrades::do_upgrades();
 
-		// The migrated global value carries through to the removal of the
-		// global toggle, so the enabled feature must stay enabled.
 		$this->assertTrue(
 			(bool) get_option( 'wpai_feature_excerpt-generation_enabled' ),
 			'An enabled feature should stay enabled when the legacy global option was on'
@@ -111,86 +127,21 @@ class UpgradesTest extends WP_UnitTestCase {
 			'The global features option should be removed'
 		);
 		$this->assertNull(
-			get_option( 'ai_experiments_enabled', null ),
-			'Legacy global experiments option should be deleted after migration'
+			get_option( $legacy_option, null ),
+			'Legacy global option should be deleted after migration'
 		);
 	}
 
 	/**
-	 * Tests that do_upgrades() repairs the legacy global experiments option when upgrading to 1.0.0.
+	 * Data provider for test_do_upgrades_migrates_legacy_global_option.
 	 *
-	 * @since 1.0.0
+	 * @return array<string, array{0: string, 1: string, 2: string}>
 	 */
-	public function test_do_upgrades_repairs_legacy_global_experiments_option_from_0_9_0() {
-		update_option( 'wpai_version', '0.9.0' );
-		update_option( 'ai_experiments_enabled', '1' );
-		update_option( 'wpai_feature_excerpt-generation_enabled', '1' );
-
-		Upgrades::do_upgrades();
-
-		// The migrated global value carries through to the removal of the
-		// global toggle, so the enabled feature must stay enabled.
-		$this->assertTrue(
-			(bool) get_option( 'wpai_feature_excerpt-generation_enabled' ),
-			'An enabled feature should stay enabled when the legacy global option was on'
-		);
-		$this->assertFalse(
-			get_option( 'wpai_features_enabled' ),
-			'The global features option should be removed'
-		);
-		$this->assertNull(
-			get_option( 'ai_experiments_enabled', null ),
-			'Legacy global experiments option should be deleted after migration'
-		);
-	}
-
-	/**
-	 * Tests that do_upgrades() migrates the singular global feature option.
-	 *
-	 * @since 0.6.0
-	 */
-	public function test_do_upgrades_repairs_singular_global_feature_option() {
-		update_option( 'wpai_version', '0.9.0' );
-		update_option( 'wpai_feature_enabled', '1' );
-		update_option( 'wpai_feature_excerpt-generation_enabled', '1' );
-
-		Upgrades::do_upgrades();
-
-		// The migrated global value carries through to the removal of the
-		// global toggle, so the enabled feature must stay enabled.
-		$this->assertTrue(
-			(bool) get_option( 'wpai_feature_excerpt-generation_enabled' ),
-			'An enabled feature should stay enabled when the singular global option was on'
-		);
-		$this->assertFalse(
-			get_option( 'wpai_features_enabled' ),
-			'The global features option should be removed'
-		);
-		$this->assertNull(
-			get_option( 'wpai_feature_enabled', null ),
-			'Singular global feature option should be deleted after migration'
-		);
-	}
-
-	/**
-	 * Tests that do_upgrades() clears failed upgrade message on success.
-	 *
-	 * @since 0.6.0
-	 */
-	public function test_do_upgrades_clears_failed_message_on_success() {
-		update_option(
-			'wpai_failed_upgrade_message',
-			array(
-				'version' => '0.5.0',
-				'error'   => 'Previous failure',
-			)
-		);
-
-		Upgrades::do_upgrades();
-
-		$this->assertFalse(
-			get_option( 'wpai_failed_upgrade_message', false ),
-			'Failed upgrade message should be cleared'
+	public function data_legacy_global_options(): array {
+		return array(
+			'legacy experiments option, no version' => array( '', 'ai_experiments_enabled', 'ai_experiment_excerpt-generation_enabled' ),
+			'legacy experiments option from 0.9.0'  => array( '0.9.0', 'ai_experiments_enabled', 'wpai_feature_excerpt-generation_enabled' ),
+			'singular feature option from 0.9.0'    => array( '0.9.0', 'wpai_feature_enabled', 'wpai_feature_excerpt-generation_enabled' ),
 		);
 	}
 
@@ -208,26 +159,18 @@ class UpgradesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that failed_upgrade_notice() outputs nothing when no failure.
+	 * Tests that failed_upgrade_notice() outputs nothing when there is no
+	 * failure, clears invalid failure data, and outputs the error message.
 	 *
 	 * @since 0.6.0
 	 */
-	public function test_failed_upgrade_notice_outputs_nothing_when_no_failure() {
+	public function test_failed_upgrade_notice() {
 		$upgrades = new Upgrades();
 
 		ob_start();
 		$upgrades->failed_upgrade_notice();
-		$output = ob_get_clean();
+		$this->assertEmpty( ob_get_clean(), 'Nothing should be output without a failure.' );
 
-		$this->assertEmpty( $output );
-	}
-
-	/**
-	 * Tests that failed_upgrade_notice() clears invalid failure data.
-	 *
-	 * @since 0.6.0
-	 */
-	public function test_failed_upgrade_notice_clears_invalid_data() {
 		update_option(
 			'wpai_failed_upgrade_message',
 			array(
@@ -236,21 +179,15 @@ class UpgradesTest extends WP_UnitTestCase {
 			)
 		);
 
-		$upgrades = new Upgrades();
+		ob_start();
 		$upgrades->failed_upgrade_notice();
+		ob_end_clean();
 
 		$this->assertFalse(
 			get_option( 'wpai_failed_upgrade_message', false ),
 			'Invalid failure data should be cleared'
 		);
-	}
 
-	/**
-	 * Tests that failed_upgrade_notice() outputs error message.
-	 *
-	 * @since 0.6.0
-	 */
-	public function test_failed_upgrade_notice_outputs_error_message() {
 		update_option(
 			'wpai_failed_upgrade_message',
 			array(
@@ -258,8 +195,6 @@ class UpgradesTest extends WP_UnitTestCase {
 				'error'   => 'Test upgrade failure',
 			)
 		);
-
-		$upgrades = new Upgrades();
 
 		ob_start();
 		$upgrades->failed_upgrade_notice();

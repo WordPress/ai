@@ -410,17 +410,32 @@ class UninstallTest extends WP_UnitTestCase {
 	/**
 	 * Tests that uninstall removes the plugin's data by default.
 	 *
-	 * The filter defaults to true, so no callback is registered here.
+	 * The filter defaults to true, so no callback is registered here. Also
+	 * covers the embedding sync queue and its cron event, and `wpai_` site
+	 * transients (stored in the options table on single site and handled by
+	 * delete_network_transients() on multisite).
 	 *
 	 * @since 1.3.0
 	 */
 	public function test_uninstall_removes_data_by_default(): void {
 		$this->seed_data();
 
+		$queue_schema = new Sync_Queue_Schema();
+		$queue_schema->maybe_upgrade_table();
+		wp_schedule_single_event( time() + HOUR_IN_SECONDS, Sync_Worker::CRON_HOOK );
+		set_site_transient( 'wpai_test_site_transient', 'value', HOUR_IN_SECONDS );
+
 		$this->assertTrue( $this->table_exists(), 'Table should exist before uninstall.' );
 		$this->assertSame( 1, $this->count_workspace_chats(), 'The AI Workspace chat should be stored as a post before uninstall.' );
+		$this->assertTrue( $queue_schema->table_exists(), 'Queue table should exist before uninstall.' );
+		$this->assertNotFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'Sync worker should be scheduled before uninstall.' );
 
 		Uninstall::run();
+
+		$this->assertFalse( $queue_schema->table_exists(), 'Queue table should be dropped.' );
+		$this->assertFalse( get_option( Sync_Queue_Schema::SCHEMA_VERSION_OPTION ), 'Queue schema version should be deleted.' );
+		$this->assertFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'Sync worker event should be cleared.' );
+		$this->assertFalse( get_site_transient( 'wpai_test_site_transient' ), 'wpai_ site transients should be deleted.' );
 
 		$this->assertFalse( $this->table_exists(), 'Table should be dropped.' );
 		$this->assertSame( 0, $this->count_workspace_chats(), 'Every AI Workspace chat post should be deleted.' );
@@ -498,26 +513,6 @@ class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that uninstall drops the embedding sync queue table and clears its cron event.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_uninstall_removes_embedding_sync_data(): void {
-		$queue_schema = new Sync_Queue_Schema();
-		$queue_schema->maybe_upgrade_table();
-		wp_schedule_single_event( time() + HOUR_IN_SECONDS, Sync_Worker::CRON_HOOK );
-
-		$this->assertTrue( $queue_schema->table_exists(), 'Queue table should exist before uninstall.' );
-		$this->assertNotFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'Sync worker should be scheduled before uninstall.' );
-
-		Uninstall::run();
-
-		$this->assertFalse( $queue_schema->table_exists(), 'Queue table should be dropped.' );
-		$this->assertFalse( get_option( Sync_Queue_Schema::SCHEMA_VERSION_OPTION ), 'Queue schema version should be deleted.' );
-		$this->assertFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'Sync worker event should be cleared.' );
-	}
-
-	/**
 	 * Tests that the shared master key is removed once no secrets depend on it.
 	 *
 	 * The master key option belongs to the vendored Secrets SDK rather than to
@@ -579,13 +574,20 @@ class UninstallTest extends WP_UnitTestCase {
 	/**
 	 * Tests that data is preserved when a developer opts out via the filter.
 	 *
+	 * Network-level data is shared, so on multisite network transients must
+	 * only be removed when at least one site actually opted into cleanup.
+	 *
 	 * @since 1.3.0
 	 */
 	public function test_uninstall_preserves_data_when_filtered_out(): void {
 		$this->seed_data();
+		set_site_transient( 'wpai_test_site_transient', 'value', HOUR_IN_SECONDS );
 		add_filter( 'wpai_remove_data_on_uninstall', '__return_false' );
 
 		Uninstall::run();
+
+		$this->assertSame( 'value', get_site_transient( 'wpai_test_site_transient' ), 'Site transients should be preserved when filtered out.' );
+		delete_site_transient( 'wpai_test_site_transient' );
 
 		$this->assertTrue( $this->table_exists(), 'Table should be preserved when filtered out.' );
 		$this->assertSame( 'bar', get_option( 'wpai_test_foo' ), 'Options should be preserved when filtered out.' );
@@ -605,74 +607,8 @@ class UninstallTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that site transients are removed on a single-site install.
-	 *
-	 * On single site, site transients live in the options table alongside regular
-	 * transients; on multisite they are network-level and handled separately.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_uninstall_removes_site_transients(): void {
-		if ( is_multisite() ) {
-			$this->markTestSkipped( 'Site transients are network-level on multisite.' );
-		}
-
-		set_site_transient( 'wpai_test_site_transient', 'value', HOUR_IN_SECONDS );
-
-		Uninstall::run();
-
-		$this->assertFalse( get_site_transient( 'wpai_test_site_transient' ), 'wpai_ site transients should be deleted.' );
-	}
-
-	/**
-	 * Tests that network site transients are removed on multisite.
-	 *
-	 * Covers delete_network_transients(), which reads from the sitemeta table
-	 * rather than any single site's options table.
-	 *
-	 * @group ms-required
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_uninstall_removes_network_transients_on_multisite(): void {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'This test requires a multisite installation.' );
-		}
-
-		set_site_transient( 'wpai_test_site_transient', 'value', HOUR_IN_SECONDS );
-
-		Uninstall::run();
-
-		$this->assertFalse( get_site_transient( 'wpai_test_site_transient' ), 'Network site transients should be deleted.' );
-	}
-
-	/**
-	 * Tests that network site transients survive when every site opts out.
-	 *
-	 * Network-level data is shared, so it must only be removed when at least one
-	 * site actually opted into cleanup.
-	 *
-	 * @group ms-required
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_uninstall_preserves_network_transients_when_filtered_out(): void {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'This test requires a multisite installation.' );
-		}
-
-		set_site_transient( 'wpai_test_site_transient', 'value', HOUR_IN_SECONDS );
-		add_filter( 'wpai_remove_data_on_uninstall', '__return_false' );
-
-		Uninstall::run();
-
-		$this->assertSame( 'value', get_site_transient( 'wpai_test_site_transient' ), 'Network site transients should be preserved when filtered out.' );
-
-		delete_site_transient( 'wpai_test_site_transient' );
-	}
-
-	/**
-	 * Tests that uninstall cleans data on every site in a multisite network.
+	 * Tests that uninstall cleans data, and restores encrypted connector keys,
+	 * on every site in a multisite network.
 	 *
 	 * Exercises the multisite branch of run() (the get_sites() + switch_to_blog()
 	 * loop). Only runs under a multisite installation.
@@ -690,10 +626,12 @@ class UninstallTest extends WP_UnitTestCase {
 
 		// Seed plugin data on the main site.
 		$this->seed_site_table_and_option();
+		$this->seed_encrypted_key( 'sk-main-site' );
 
 		// Seed plugin data on the second site.
 		switch_to_blog( $second_blog_id );
 		$this->seed_site_table_and_option();
+		$this->seed_encrypted_key( 'sk-second-site' );
 		$second_table_exists_before = $this->table_exists();
 		restore_current_blog();
 
@@ -705,15 +643,21 @@ class UninstallTest extends WP_UnitTestCase {
 		// Main site should be cleaned.
 		$this->assertFalse( $this->table_exists(), 'Main site table should be dropped.' );
 		$this->assertFalse( get_option( 'wpai_features_enabled' ), 'Main site option should be deleted.' );
+		$this->assertSame( 'sk-main-site', $this->stored_option( self::TEST_SETTING_NAME ), 'Main site key should be restored.' );
+		$this->assertNull( $this->stored_option( self::TEST_SECRET_OPTION ), 'Main site encrypted copy should be deleted.' );
 
 		// Second site should be cleaned too.
 		switch_to_blog( $second_blog_id );
 		$second_table_exists_after = $this->table_exists();
 		$second_option_after       = get_option( 'wpai_features_enabled' );
+		$second_key                = $this->stored_option( self::TEST_SETTING_NAME );
+		$second_secret             = $this->stored_option( self::TEST_SECRET_OPTION );
 		restore_current_blog();
 
 		$this->assertFalse( $second_table_exists_after, 'Second site table should be dropped.' );
 		$this->assertFalse( $second_option_after, 'Second site option should be deleted.' );
+		$this->assertSame( 'sk-second-site', $second_key, 'Second site key should be restored.' );
+		$this->assertNull( $second_secret, 'Second site encrypted copy should be deleted.' );
 
 		// Clean up the second site.
 		wp_delete_site( get_site( $second_blog_id ) );
@@ -812,41 +756,5 @@ class UninstallTest extends WP_UnitTestCase {
 		$this->assertSame( 'sk-uninstall', $this->stored_option( self::TEST_SETTING_NAME ), 'Key should be restored when filtered out.' );
 		$this->assertNull( $this->stored_option( self::TEST_SECRET_OPTION ), 'Encrypted copy should be gone once the key is restored.' );
 		$this->assertSame( 'bar', get_option( 'wpai_test_foo' ), 'The plugin data should still be preserved.' );
-	}
-
-	/**
-	 * Tests that uninstall restores encrypted connector keys on every site in a network.
-	 *
-	 * @group ms-required
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_uninstall_restores_encrypted_keys_on_all_sites_on_multisite(): void {
-		if ( ! is_multisite() ) {
-			$this->markTestSkipped( 'This test requires a multisite installation.' );
-		}
-
-		$second_blog_id = self::factory()->blog->create();
-
-		$this->seed_encrypted_key( 'sk-main-site' );
-
-		switch_to_blog( $second_blog_id );
-		$this->seed_encrypted_key( 'sk-second-site' );
-		restore_current_blog();
-
-		Uninstall::run();
-
-		$this->assertSame( 'sk-main-site', $this->stored_option( self::TEST_SETTING_NAME ), 'Main site key should be restored.' );
-		$this->assertNull( $this->stored_option( self::TEST_SECRET_OPTION ), 'Main site encrypted copy should be deleted.' );
-
-		switch_to_blog( $second_blog_id );
-		$second_key    = $this->stored_option( self::TEST_SETTING_NAME );
-		$second_secret = $this->stored_option( self::TEST_SECRET_OPTION );
-		restore_current_blog();
-
-		$this->assertSame( 'sk-second-site', $second_key, 'Second site key should be restored.' );
-		$this->assertNull( $second_secret, 'Second site encrypted copy should be deleted.' );
-
-		wp_delete_site( get_site( $second_blog_id ) );
 	}
 }
