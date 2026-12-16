@@ -125,6 +125,24 @@ final class Conversation_Store {
 	public const FOLLOW_UP_OWED = 'follow_up_owed';
 
 	/**
+	 * Conversation key holding the IDs of the posts the person added to the chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	public const CONTEXT_POSTS = 'context_posts';
+
+	/**
+	 * Most posts a chat may have added at a time.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var int
+	 */
+	public const MAX_CONTEXT_POSTS = 5;
+
+	/**
 	 * Conversation keys stored in the post or their own meta, so left out of the state meta.
 	 *
 	 * @since 1.6.0

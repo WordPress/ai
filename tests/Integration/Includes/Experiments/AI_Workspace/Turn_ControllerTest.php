@@ -2437,6 +2437,235 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Sends one General Knowledge turn, optionally with picks or on an existing chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, mixed> $params Extra request parameters.
+	 * @return \WP_REST_Response The response.
+	 */
+	private function context_turn( array $params = array() ) {
+		return $this->dispatch_turn(
+			new Scripted_Model_Client( array( $this->text_message( 'Noted.' ) ) ),
+			array_merge(
+				array(
+					'message' => 'Look at these.',
+					'scope'   => Tool_Selector::SCOPE_GENERAL,
+				),
+				$params
+			)
+		);
+	}
+
+	/**
+	 * Returns the picked post IDs saved on a chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $conversation_id The chat ID.
+	 * @param int    $user_id         The owner.
+	 * @return mixed The saved set, or null when none is saved.
+	 */
+	private function saved_context( string $conversation_id, int $user_id ) {
+		$stored = ( new Conversation_Store() )->get( $conversation_id, $user_id );
+
+		$this->assertIsArray( $stored );
+
+		return $stored[ Conversation_Store::CONTEXT_POSTS ] ?? null;
+	}
+
+	/**
+	 * A new chat saves the resolved picks and answers with their chips.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_saves_resolved_context(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create( array( 'post_title' => 'Alpha' ) );
+		$page_b  = self::factory()->post->create(
+			array(
+				'post_title'  => 'Beta',
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			)
+		);
+
+		$response = $this->context_turn( array( 'context' => array( $post_a, $page_b ) ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => $post_a,
+					'title'  => 'Alpha',
+					'type'   => 'post',
+					'status' => 'publish',
+				),
+				array(
+					'id'     => $page_b,
+					'title'  => 'Beta',
+					'type'   => 'page',
+					'status' => 'draft',
+				),
+			),
+			$data['context']
+		);
+		$this->assertSame( array(), $data['context_dropped'] );
+		$this->assertSame( array( $post_a, $page_b ), $this->saved_context( $data['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * A turn that sends no `context` keeps the chat's saved picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_without_context_param_keeps_saved_set(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+
+		$response = $this->context_turn( array( 'conversation_id' => $first['conversation_id'] ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a ), wp_list_pluck( $data['context'], 'id' ) );
+		$this->assertSame( array(), $data['context_dropped'] );
+		$this->assertSame( array( $post_a ), $this->saved_context( $first['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * An empty `context` clears the chat's picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_with_empty_context_clears_set(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+
+		$response = $this->context_turn(
+			array(
+				'conversation_id' => $first['conversation_id'],
+				'context'         => array(),
+			)
+		);
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $data['context'] );
+		$this->assertSame( array(), $this->saved_context( $first['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * More picks than the cap are refused before the model is called.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_rejects_more_than_five_context_ids(): void {
+		$this->login_as( 'administrator' );
+		$ids = self::factory()->post->create_many( Conversation_Store::MAX_CONTEXT_POSTS + 1 );
+
+		$client   = new Scripted_Model_Client( array( $this->text_message( 'Never.' ) ) );
+		$response = $this->dispatch_turn(
+			$client,
+			array(
+				'message' => 'Too many.',
+				'scope'   => Tool_Selector::SCOPE_GENERAL,
+				'context' => $ids,
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_param', $response->as_error()->get_error_code() );
+		$this->assertSame( array(), $client->calls );
+	}
+
+	/**
+	 * Duplicate picks are kept once, and a missing post is dropped and reported.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_dedupes_and_drops_invalid_ids(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+		$post_b  = self::factory()->post->create();
+		$gone    = self::factory()->post->create();
+		wp_delete_post( $gone, true );
+
+		$response = $this->context_turn( array( 'context' => array( $post_a, $post_a, (string) $post_b, $gone, $post_b ) ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a, $post_b ), wp_list_pluck( $data['context'], 'id' ) );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => $gone,
+					'reason' => 'not-found',
+				),
+			),
+			$data['context_dropped']
+		);
+		$this->assertSame( array( $post_a, $post_b ), $this->saved_context( $data['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * A saved pick trashed since is dropped and reported on the next turn, never a failure.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_drops_post_trashed_after_pick(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+
+		wp_trash_post( $post_a );
+
+		$response = $this->context_turn( array( 'conversation_id' => $first['conversation_id'] ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $data['context'] );
+		$this->assertCount( 1, $data['context_dropped'] );
+		$this->assertSame( $post_a, $data['context_dropped'][0]['id'] );
+		$this->assertContains( $data['context_dropped'][0]['reason'], array( 'not-found', 'unavailable' ) );
+		$this->assertSame( array(), $this->saved_context( $first['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * A follow-up keeps the saved picks, even if it sends an empty `context`.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_follow_up_keeps_saved_context(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$conversation = $this->store_reported_conversation( $user_id );
+
+		$conversation[ Conversation_Store::CONTEXT_POSTS ] = array( $post_a );
+		( new Conversation_Store() )->save( $conversation );
+
+		$response = $this->dispatch_turn(
+			new Scripted_Model_Client( array( $this->text_message( 'Done.' ) ) ),
+			array(
+				'follow_up'       => true,
+				'conversation_id' => $conversation['id'],
+				'context'         => array(),
+			)
+		);
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a ), wp_list_pluck( $data['context'], 'id' ) );
+		$this->assertSame( array( $post_a ), $this->saved_context( $conversation['id'], $user_id ) );
+	}
+
+	/**
 	 * Returns the tool payload handed back to the model on its last call.
 	 *
 	 * @since 1.6.0
