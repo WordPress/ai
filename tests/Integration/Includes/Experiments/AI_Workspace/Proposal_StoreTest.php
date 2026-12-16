@@ -68,7 +68,9 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 		parent::setUp();
 
 		// The store reports a dropped kind once per request.
-		( new ReflectionProperty( Proposal_Store::class, 'reported_kinds' ) )->setValue( null, array() );
+		$reported = new ReflectionProperty( Proposal_Store::class, 'reported_kinds' );
+		$reported->setAccessible( true );
+		$reported->setValue( null, array() );
 
 		// Storing a proposal records an agent event; nothing here reads the log, so none is written.
 		$this->original_shared_manager = Logging_Integration::get_log_manager();
@@ -242,6 +244,40 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 		);
 
 		$this->assertArrayNotHasKey( Test_Update_Kind::KIND, ( new Proposal_Store() )->kinds() );
+	}
+
+	/**
+	 * A kind whose ability does not declare both safe annotations is dropped, with a notice.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_unannotated_abilities
+	 *
+	 * @param array<string, bool> $annotations The ability annotations.
+	 */
+	public function test_kind_with_missing_annotations_is_dropped( array $annotations ): void {
+		$this->setExpectedIncorrectUsage( 'wpai_workspace_proposal_kinds' );
+
+		( new Test_Update_Kind() )->add_to_stores();
+		Test_Update_Kind::register_ability( $annotations );
+
+		$this->assertArrayNotHasKey( Test_Update_Kind::KIND, ( new Proposal_Store() )->kinds() );
+	}
+
+	/**
+	 * Annotation sets missing one or both safe flags.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: array<string, bool>}>
+	 */
+	public function data_unannotated_abilities(): array {
+		return array(
+			'no annotations'      => array( array() ),
+			'only readonly'       => array( array( 'readonly' => false ) ),
+			'destructive omitted' => array( array( 'open_world' => false ) ),
+			'open_world omitted'  => array( array( 'destructive' => false ) ),
+		);
 	}
 
 	/**
