@@ -24,14 +24,6 @@ test.describe( 'Markdown Feeds Experiment', () => {
 		} );
 	} );
 
-	test( 'Can enable the markdown feeds experiment', async ( {
-		admin,
-		page,
-	} ) => {
-		// Enable the Markdown Feeds Experiment.
-		await enableExperiment( admin, page, 'Markdown Feeds' );
-	} );
-
 	test( 'Can use the Markdown Feeds Experiment', async ( {
 		admin,
 		page,
@@ -83,30 +75,32 @@ test.describe( 'Markdown Feeds conflict notice', () => {
 		await requestUtils.deactivatePlugin( 'hello-dolly' );
 	} );
 
-	test( 'Does not show a notice when no other Markdown plugin is active', async ( {
+	test( 'Names another active Markdown plugin only when one is active', async ( {
 		admin,
 		page,
 		requestUtils,
 	} ) => {
-		await requestUtils.deactivatePlugin( 'hello-dolly' );
-		await visitSettingsPage( admin );
+		await test.step( 'Does not show a notice when no other Markdown plugin is active', async () => {
+			await requestUtils.deactivatePlugin( 'hello-dolly' );
+			await visitSettingsPage( admin );
 
-		const toggle = page.getByRole( 'checkbox', { name: 'Markdown Feeds' } );
-		await expect( toggle ).toBeVisible( { timeout: 10000 } );
-		await expect( page.getByText( notice ) ).toHaveCount( 0 );
-	} );
+			const toggle = page.getByRole( 'checkbox', {
+				name: 'Markdown Feeds',
+			} );
+			await expect( toggle ).toBeVisible( { timeout: 10000 } );
+			await expect( page.getByText( notice ) ).toHaveCount( 0 );
+		} );
 
-	test( 'Names another active Markdown plugin', async ( {
-		admin,
-		page,
-		requestUtils,
-	} ) => {
-		await requestUtils.activatePlugin( 'hello-dolly' );
-		await visitSettingsPage( admin );
+		await test.step( 'Names another active Markdown plugin', async () => {
+			await requestUtils.activatePlugin( 'hello-dolly' );
+			await visitSettingsPage( admin );
 
-		const toggle = page.getByRole( 'checkbox', { name: 'Markdown Feeds' } );
-		await expect( toggle ).toBeVisible( { timeout: 10000 } );
-		await expect( page.getByText( notice ) ).toBeVisible();
-		await expect( toggle ).toHaveAccessibleDescription( notice );
+			const toggle = page.getByRole( 'checkbox', {
+				name: 'Markdown Feeds',
+			} );
+			await expect( toggle ).toBeVisible( { timeout: 10000 } );
+			await expect( page.getByText( notice ) ).toBeVisible();
+			await expect( toggle ).toHaveAccessibleDescription( notice );
+		} );
 	} );
 } );

@@ -47,262 +47,250 @@ test.describe( 'Block Container Label Generation Experiment', () => {
 		await seedCredentials( requestUtils );
 	} );
 
-	test( 'Can enable the block container label generation experiment', async ( {
-		admin,
-		page,
-	} ) => {
-		await enableExperiment(
-			admin,
-			page,
-			'Block Container Label Generation'
-		);
-	} );
-
-	test( 'Can generate block labels in List View for container blocks', async ( {
+	test( 'Can generate block labels in List View and the Rename modal', async ( {
 		admin,
 		editor,
 		page,
+		requestUtils,
 	} ) => {
-		await enableExperiment(
-			admin,
-			page,
-			'Block Container Label Generation'
-		);
+		await test.step( 'Can generate block labels in List View for container blocks', async () => {
+			await enableExperiment(
+				admin,
+				page,
+				'Block Container Label Generation'
+			);
 
-		await admin.createNewPost();
-		await insertGroupWithParagraph( editor, LONG_TEXT );
+			await admin.createNewPost();
+			await insertGroupWithParagraph( editor, LONG_TEXT );
 
-		// Open List View.
-		await openListView( page );
+			// Open List View.
+			await openListView( page );
 
-		const generateButton = page.getByRole( 'button', {
-			name: 'Generate Block Labels',
-			exact: true,
-		} );
-
-		await expect( generateButton ).toBeVisible();
-		await expect( generateButton ).toBeEnabled();
-
-		// Click the Generate Block Labels button.
-		await generateButton.click();
-
-		// Ensure the generated label appears for the container block in List View.
-		const groupRow = page
-			.getByRole( 'treegrid', { name: 'Block navigation structure' } )
-			.getByText( SUGGESTION, { exact: true } );
-
-		await expect( groupRow ).toBeVisible( { timeout: 15000 } );
-	} );
-
-	test( 'Continues generating block labels in List View when one request fails', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		await enableExperiment(
-			admin,
-			page,
-			'Block Container Label Generation'
-		);
-
-		await admin.createNewPost();
-		await insertGroupWithParagraph( editor, LONG_TEXT );
-		await insertGroupWithParagraph( editor, LONG_TEXT );
-
-		// The first request fails with a rate limit, the second succeeds.
-		let requests = 0;
-		await page.route(
-			( url ) =>
-				url.href.includes( 'wp-abilities' ) &&
-				url.href.includes( 'block-container-label-generation' ),
-			async ( route ) => {
-				requests++;
-
-				if ( requests === 1 ) {
-					await route.fulfill( {
-						status: 429,
-						contentType: 'application/json',
-						body: JSON.stringify( {
-							code: 'rest_rate_limited',
-							message: 'Rate limit reached.',
-							data: { status: 429 },
-						} ),
-					} );
-					return;
-				}
-
-				await route.fulfill( {
-					contentType: 'application/json',
-					body: JSON.stringify( 'Second group label' ),
-				} );
-			}
-		);
-
-		await openListView( page );
-		await page
-			.getByRole( 'button', {
+			const generateButton = page.getByRole( 'button', {
 				name: 'Generate Block Labels',
 				exact: true,
-			} )
-			.click();
+			} );
 
-		// The second group still gets its label.
-		const secondGroupRow = page
-			.getByRole( 'treegrid', { name: 'Block navigation structure' } )
-			.getByText( 'Second group label', { exact: true } );
+			await expect( generateButton ).toBeVisible();
+			await expect( generateButton ).toBeEnabled();
 
-		await expect( secondGroupRow ).toBeVisible( { timeout: 15000 } );
+			// Click the Generate Block Labels button.
+			await generateButton.click();
 
-		// The failure is reported once the run ends.
-		const noticeContent = () =>
-			page.evaluate(
-				( id ) =>
-					window.wp.data
-						.select( 'core/notices' )
-						.getNotices()
-						.find( ( notice ) => notice.id === id )?.content,
-				'ai-block-container-label-generation-notice'
+			// Ensure the generated label appears for the container block in List View.
+			const groupRow = page
+				.getByRole( 'treegrid', { name: 'Block navigation structure' } )
+				.getByText( SUGGESTION, { exact: true } );
+
+			await expect( groupRow ).toBeVisible( { timeout: 15000 } );
+		} );
+
+		await test.step( 'Continues generating block labels in List View when one request fails', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await seedCredentials( requestUtils );
+
+			await enableExperiment(
+				admin,
+				page,
+				'Block Container Label Generation'
 			);
 
-		await expect
-			.poll( noticeContent )
-			.toBe(
-				'Could not generate labels for 1 of 2 blocks. Rate limit reached.'
+			await admin.createNewPost();
+			await insertGroupWithParagraph( editor, LONG_TEXT );
+			await insertGroupWithParagraph( editor, LONG_TEXT );
+
+			// The first request fails with a rate limit, the second succeeds.
+			let requests = 0;
+			await page.route(
+				( url ) =>
+					url.href.includes( 'wp-abilities' ) &&
+					url.href.includes( 'block-container-label-generation' ),
+				async ( route ) => {
+					requests++;
+
+					if ( requests === 1 ) {
+						await route.fulfill( {
+							status: 429,
+							contentType: 'application/json',
+							body: JSON.stringify( {
+								code: 'rest_rate_limited',
+								message: 'Rate limit reached.',
+								data: { status: 429 },
+							} ),
+						} );
+						return;
+					}
+
+					await route.fulfill( {
+						contentType: 'application/json',
+						body: JSON.stringify( 'Second group label' ),
+					} );
+				}
 			);
-		expect( requests ).toBe( 2 );
-	} );
 
-	test( 'Generate button in List View is disabled when container block content is too short', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		await enableExperiment(
-			admin,
-			page,
-			'Block Container Label Generation'
-		);
+			await openListView( page );
+			await page
+				.getByRole( 'button', {
+					name: 'Generate Block Labels',
+					exact: true,
+				} )
+				.click();
 
-		await admin.createNewPost();
-		await insertGroupWithParagraph( editor, SHORT_TEXT );
+			// The second group still gets its label.
+			const secondGroupRow = page
+				.getByRole( 'treegrid', { name: 'Block navigation structure' } )
+				.getByText( 'Second group label', { exact: true } );
 
-		// Open List View.
-		await openListView( page );
+			await expect( secondGroupRow ).toBeVisible( { timeout: 15000 } );
 
-		const generateButton = page.getByRole( 'button', {
-			name: /^Block label generation will be available when the post content has at least \d+ characters\.$/,
+			// The failure is reported once the run ends.
+			const noticeContent = () =>
+				page.evaluate(
+					( id ) =>
+						window.wp.data
+							.select( 'core/notices' )
+							.getNotices()
+							.find( ( notice ) => notice.id === id )?.content,
+					'ai-block-container-label-generation-notice'
+				);
+
+			await expect
+				.poll( noticeContent )
+				.toBe(
+					'Could not generate labels for 1 of 2 blocks. Rate limit reached.'
+				);
+			expect( requests ).toBe( 2 );
 		} );
 
-		await expect( generateButton ).toBeVisible();
-		await expect( generateButton ).toBeDisabled();
-	} );
+		await test.step( 'Generate button in List View is disabled when container block content is too short', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await seedCredentials( requestUtils );
 
-	test( 'Can generate a block label within the Rename modal', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		await enableExperiment(
-			admin,
-			page,
-			'Block Container Label Generation'
-		);
+			await enableExperiment(
+				admin,
+				page,
+				'Block Container Label Generation'
+			);
 
-		await admin.createNewPost();
-		await insertGroupWithParagraph( editor, LONG_TEXT );
+			await admin.createNewPost();
+			await insertGroupWithParagraph( editor, SHORT_TEXT );
 
-		// Select the container group block in the canvas.
-		const groupBlock = editor.canvas.getByRole( 'document', {
-			name: 'Block: Group',
-			exact: true,
-		} );
-		await editor.selectBlocks( groupBlock );
+			// Open List View.
+			await openListView( page );
 
-		// Open the block options menu and click Rename.
-		await editor.clickBlockOptionsMenuItem( 'Rename' );
+			const generateButton = page.getByRole( 'button', {
+				name: /^Block label generation will be available when the post content has at least \d+ characters\.$/,
+			} );
 
-		const modal = page.getByRole( 'dialog', { name: 'Rename' } );
-		await expect( modal ).toBeVisible();
-
-		const generateBtn = modal.getByRole( 'button', {
-			name: 'Generate label',
-			exact: true,
-		} );
-		await expect( generateBtn ).toBeVisible();
-		await expect( generateBtn ).toHaveText( 'Generate label' );
-		await expect( generateBtn ).toBeEnabled();
-
-		const nameInput = modal.getByRole( 'textbox', { name: 'Name' } );
-
-		// Click the Generate label button inside the Rename modal.
-		await generateBtn.click();
-
-		// The input should be populated with the generated suggestion.
-		await expect( nameInput ).toHaveValue( SUGGESTION, {
-			timeout: 15000,
+			await expect( generateButton ).toBeVisible();
+			await expect( generateButton ).toBeDisabled();
 		} );
 
-		// Button should update to "Regenerate label".
-		await expect(
-			modal.getByRole( 'button', {
-				name: 'Regenerate label',
+		await test.step( 'Can generate a block label within the Rename modal', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await seedCredentials( requestUtils );
+
+			await enableExperiment(
+				admin,
+				page,
+				'Block Container Label Generation'
+			);
+
+			await admin.createNewPost();
+			await insertGroupWithParagraph( editor, LONG_TEXT );
+
+			// Select the container group block in the canvas.
+			const groupBlock = editor.canvas.getByRole( 'document', {
+				name: 'Block: Group',
 				exact: true,
-			} )
-		).toBeVisible();
+			} );
+			await editor.selectBlocks( groupBlock );
 
-		// Save the renamed block.
-		await modal.getByRole( 'button', { name: 'Save' } ).click();
+			// Open the block options menu and click Rename.
+			await editor.clickBlockOptionsMenuItem( 'Rename' );
 
-		// The modal should close.
-		await expect( modal ).not.toBeVisible();
+			const modal = page.getByRole( 'dialog', { name: 'Rename' } );
+			await expect( modal ).toBeVisible();
 
-		// Save the post draft.
-		await editor.saveDraft();
+			const generateBtn = modal.getByRole( 'button', {
+				name: 'Generate label',
+				exact: true,
+			} );
+			await expect( generateBtn ).toBeVisible();
+			await expect( generateBtn ).toHaveText( 'Generate label' );
+			await expect( generateBtn ).toBeEnabled();
 
-		// Verify the updated label appears in List View.
-		await openListView( page );
-		const renamedRow = page
-			.getByRole( 'treegrid', { name: 'Block navigation structure' } )
-			.getByText( SUGGESTION, { exact: true } );
-		await expect( renamedRow ).toBeVisible();
-	} );
+			const nameInput = modal.getByRole( 'textbox', { name: 'Name' } );
 
-	test( 'Generate button in Rename modal is disabled when block content is too short', async ( {
-		admin,
-		editor,
-		page,
-	} ) => {
-		await enableExperiment(
-			admin,
-			page,
-			'Block Container Label Generation'
-		);
+			// Click the Generate label button inside the Rename modal.
+			await generateBtn.click();
 
-		await admin.createNewPost();
-		await insertGroupWithParagraph( editor, SHORT_TEXT );
+			// The input should be populated with the generated suggestion.
+			await expect( nameInput ).toHaveValue( SUGGESTION, {
+				timeout: 15000,
+			} );
 
-		// Select the container group block in the canvas.
-		const groupBlock = editor.canvas.getByRole( 'document', {
-			name: 'Block: Group',
-			exact: true,
+			// Button should update to "Regenerate label".
+			await expect(
+				modal.getByRole( 'button', {
+					name: 'Regenerate label',
+					exact: true,
+				} )
+			).toBeVisible();
+
+			// Save the renamed block.
+			await modal.getByRole( 'button', { name: 'Save' } ).click();
+
+			// The modal should close.
+			await expect( modal ).not.toBeVisible();
+
+			// Save the post draft.
+			await editor.saveDraft();
+
+			// Verify the updated label appears in List View.
+			await openListView( page );
+			const renamedRow = page
+				.getByRole( 'treegrid', { name: 'Block navigation structure' } )
+				.getByText( SUGGESTION, { exact: true } );
+			await expect( renamedRow ).toBeVisible();
 		} );
-		await editor.selectBlocks( groupBlock );
 
-		// Open the block options menu and click Rename.
-		await editor.clickBlockOptionsMenuItem( 'Rename' );
+		await test.step( 'Generate button in Rename modal is disabled when block content is too short', async () => {
+			await page.unrouteAll( { behavior: 'ignoreErrors' } );
+			await seedCredentials( requestUtils );
 
-		const modal = page.getByRole( 'dialog', { name: 'Rename' } );
-		await expect( modal ).toBeVisible();
+			await enableExperiment(
+				admin,
+				page,
+				'Block Container Label Generation'
+			);
 
-		const generateBtn = modal.getByRole( 'button', {
-			name: /^Label generation will be available when the block content has at least \d+ characters\.$/,
+			await admin.createNewPost();
+			await insertGroupWithParagraph( editor, SHORT_TEXT );
+
+			// Select the container group block in the canvas.
+			const groupBlock = editor.canvas.getByRole( 'document', {
+				name: 'Block: Group',
+				exact: true,
+			} );
+			await editor.selectBlocks( groupBlock );
+
+			// Open the block options menu and click Rename.
+			await editor.clickBlockOptionsMenuItem( 'Rename' );
+
+			const modal = page.getByRole( 'dialog', { name: 'Rename' } );
+			await expect( modal ).toBeVisible();
+
+			const generateBtn = modal.getByRole( 'button', {
+				name: /^Label generation will be available when the block content has at least \d+ characters\.$/,
+			} );
+			await expect( generateBtn ).toBeVisible();
+			await expect( generateBtn ).toBeDisabled();
+
+			// Close the modal.
+			await modal.getByRole( 'button', { name: 'Cancel' } ).click();
+			await expect( modal ).not.toBeVisible();
 		} );
-		await expect( generateBtn ).toBeVisible();
-		await expect( generateBtn ).toBeDisabled();
-
-		// Close the modal.
-		await modal.getByRole( 'button', { name: 'Cancel' } ).click();
-		await expect( modal ).not.toBeVisible();
 	} );
 
 	test( 'Ensure the Block Container Label Generation Experiment UI is not visible when the experiment is disabled', async ( {

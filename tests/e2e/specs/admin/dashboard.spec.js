@@ -23,68 +23,69 @@ test.describe( 'Dashboard widgets', () => {
 		await seedCredentials( requestUtils );
 	} );
 
-	test( 'Admin can see AI dashboard widgets', async ( { admin, page } ) => {
-		await visitAdminPage( admin, 'index.php' );
-
-		await expect(
-			page.getByRole( 'heading', { name: 'AI Status' } )
-		).toBeVisible();
-		await expect(
-			page.getByRole( 'heading', { name: 'AI Capabilities' } )
-		).toBeVisible();
-	} );
-
-	test( 'AI Capabilities shows the expected summary metrics', async ( {
-		admin,
-		page,
-	} ) => {
-		await visitAdminPage( admin, 'index.php' );
-
-		const main = page.getByRole( 'main' );
-		await expect(
-			main.getByRole( 'heading', {
-				name: 'AI Capabilities',
-				exact: true,
-			} )
-		).toBeVisible();
-
-		for ( const label of [
-			'Total Abilities',
-			'Core',
-			'Plugins',
-			'Theme',
-		] ) {
-			await expect(
-				main.getByText( label, { exact: true } )
-			).toBeVisible();
-		}
-		await expect(
-			main.getByText( 'Provider Capabilities', { exact: true } )
-		).toBeVisible();
-	} );
-
-	test( 'AI Status shows getting started checklist when setup is incomplete', async ( {
+	test( 'Admin sees the AI dashboard widgets and their contents', async ( {
 		admin,
 		page,
 		requestUtils,
 	} ) => {
-		await clearConnectors( admin, page );
-		await disableAllFeatures( requestUtils );
+		await test.step( 'Admin can see AI dashboard widgets', async () => {
+			await visitAdminPage( admin, 'index.php' );
 
-		await visitAdminPage( admin, 'index.php' );
+			await expect(
+				page.getByRole( 'heading', { name: 'AI Status' } )
+			).toBeVisible();
+			await expect(
+				page.getByRole( 'heading', { name: 'AI Capabilities' } )
+			).toBeVisible();
+		} );
 
-		await expect(
-			page.getByText(
-				'Complete these steps to get started with the AI plugin:'
-			)
-		).toBeVisible();
+		await test.step( 'AI Capabilities shows the expected summary metrics', async () => {
+			await visitAdminPage( admin, 'index.php' );
 
-		await expect(
-			page.getByRole( 'link', { name: 'Configure an AI provider' } )
-		).toBeVisible();
-		await expect(
-			page.getByRole( 'link', { name: 'Enable a feature or experiment' } )
-		).toBeVisible();
+			const main = page.getByRole( 'main' );
+			await expect(
+				main.getByRole( 'heading', {
+					name: 'AI Capabilities',
+					exact: true,
+				} )
+			).toBeVisible();
+
+			for ( const label of [
+				'Total Abilities',
+				'Core',
+				'Plugins',
+				'Theme',
+			] ) {
+				await expect(
+					main.getByText( label, { exact: true } )
+				).toBeVisible();
+			}
+			await expect(
+				main.getByText( 'Provider Capabilities', { exact: true } )
+			).toBeVisible();
+		} );
+
+		await test.step( 'AI Status shows getting started checklist when setup is incomplete', async () => {
+			await clearConnectors( admin, page );
+			await disableAllFeatures( requestUtils );
+
+			await visitAdminPage( admin, 'index.php' );
+
+			await expect(
+				page.getByText(
+					'Complete these steps to get started with the AI plugin:'
+				)
+			).toBeVisible();
+
+			await expect(
+				page.getByRole( 'link', { name: 'Configure an AI provider' } )
+			).toBeVisible();
+			await expect(
+				page.getByRole( 'link', {
+					name: 'Enable a feature or experiment',
+				} )
+			).toBeVisible();
+		} );
 	} );
 
 	test( 'Non-admin users do not see AI dashboard widgets', async ( {
