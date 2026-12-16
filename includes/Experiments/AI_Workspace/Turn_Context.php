@@ -83,16 +83,25 @@ final class Turn_Context {
 	 *
 	 * @since 1.6.0
 	 *
-	 * @param string          $conversation_id  The conversation ID.
-	 * @param int             $user_id          The user the turn runs as.
-	 * @param string          $scope            The turn scope.
+	 * @param string            $conversation_id  The conversation ID.
+	 * @param int               $user_id          The user the turn runs as.
+	 * @param string            $scope            The turn scope.
 	 * @param array<int|string> $context_post_ids The picked post IDs.
 	 */
 	public static function enter( string $conversation_id, int $user_id, string $scope = Tool_Selector::SCOPE_SITE, array $context_post_ids = array() ): void {
 		self::$conversation_id  = $conversation_id;
 		self::$user_id          = $user_id;
 		self::$scope            = $scope;
-		self::$context_post_ids = array_values( array_unique( array_map( 'absint', $context_post_ids ) ) );
+		self::$context_post_ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'intval', array_filter( $context_post_ids, 'is_numeric' ) ),
+					static function ( int $id ): bool {
+						return $id > 0;
+					}
+				)
+			)
+		);
 		self::$read_hashes      = array();
 
 		add_action( 'wp_after_execute_ability', array( self::class, 'record_read' ), 10, 3 );

@@ -31,7 +31,7 @@ class Turn_ContextTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Scope and de-duplicated IDs are recorded.
+	 * Scope is recorded; only unique positive integer IDs are kept.
 	 *
 	 * @since x.x.x
 	 */
@@ -39,10 +39,10 @@ class Turn_ContextTest extends WP_UnitTestCase {
 		$user_id = self::factory()->user->create();
 		wp_set_current_user( $user_id );
 
-		Turn_Context::enter( 'c1', $user_id, Tool_Selector::SCOPE_GENERAL, array( 3, '4', 3, -5 ) );
+		Turn_Context::enter( 'c1', $user_id, Tool_Selector::SCOPE_GENERAL, array( 3, '7', 3, 0, -5, 'abc' ) );
 
 		$this->assertSame( Tool_Selector::SCOPE_GENERAL, Turn_Context::get_scope() );
-		$this->assertSame( array( 3, 4, 5 ), Turn_Context::get_context_post_ids() );
+		$this->assertSame( array( 3, 7 ), Turn_Context::get_context_post_ids() );
 	}
 
 	/**
