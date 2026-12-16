@@ -336,7 +336,7 @@ final class Turn_Controller {
 
 		$conversation[ Conversation_Store::CONTEXT_POSTS ] = array_column( $context['posts'], 'id' );
 
-		$tools = $this->selector->get_tool_names( $scope );
+		$tools = $this->selector->get_tool_names( $scope, $conversation[ Conversation_Store::CONTEXT_POSTS ] );
 
 		if ( Tool_Selector::SCOPE_SITE === $scope && array() === $tools ) {
 			// Say why, rather than quietly answering from base knowledge.

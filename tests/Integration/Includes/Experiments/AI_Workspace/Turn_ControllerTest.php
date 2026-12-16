@@ -2666,6 +2666,56 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * General Knowledge with picks needs function calling, as Site Context does.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_needs_function_calling(): void {
+		$this->login_as( 'administrator' );
+		$post_a = self::factory()->post->create();
+
+		$site_client = new No_Function_Calling_Model_Client( array( $this->text_message( 'Never.' ) ) );
+		$site        = $this->dispatch_turn( $site_client, array( 'message' => 'Hello' ) )->get_data();
+
+		$general_client = new No_Function_Calling_Model_Client( array( $this->text_message( 'Never.' ) ) );
+		$general        = $this->dispatch_turn(
+			$general_client,
+			array(
+				'message' => 'Hello',
+				'scope'   => Tool_Selector::SCOPE_GENERAL,
+				'context' => array( $post_a ),
+			)
+		)->get_data();
+
+		$this->assertSame( Turn_Controller::STATUS_MODEL_UNAVAILABLE, $site['status'] );
+		$this->assertSame( 'no_function_calling', $site['reason'] );
+		$this->assertSame( $site['status'], $general['status'] );
+		$this->assertSame( $site['reason'], $general['reason'] );
+		$this->assertSame( array(), $general_client->calls );
+	}
+
+	/**
+	 * General Knowledge without picks needs no function calling.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_without_picks_needs_no_function_calling(): void {
+		$this->login_as( 'administrator' );
+
+		$client   = new No_Function_Calling_Model_Client( array( $this->text_message( 'Hi.' ) ) );
+		$response = $this->dispatch_turn(
+			$client,
+			array(
+				'message' => 'Hello',
+				'scope'   => Tool_Selector::SCOPE_GENERAL,
+			)
+		);
+
+		$this->assertSame( Turn_Runner::STATUS_COMPLETE, $response->get_data()['status'] );
+		$this->assertCount( 1, $client->calls );
+	}
+
+	/**
 	 * Returns the tool payload handed back to the model on its last call.
 	 *
 	 * @since 1.6.0
@@ -2783,5 +2833,20 @@ class Scripted_Model_Client implements Model_Client_Interface {
 		}
 
 		return new Message( MessageRoleEnum::model(), array( new MessagePart( 'No more script.' ) ) );
+	}
+}
+
+/**
+ * A scripted model client whose model cannot call functions.
+ *
+ * @since x.x.x
+ */
+class No_Function_Calling_Model_Client extends Scripted_Model_Client {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function supports_function_calling(): bool {
+		return false;
 	}
 }
