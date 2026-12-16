@@ -46,11 +46,11 @@ In the second step you pick one or more use cases, and each one turns on a group
 | Edit and translate | Content Resizing, Content Classification, Editorial Notes, Editorial Updates, Revision Change Summary, Content Translation | |
 | Images and audio | Image Generation and Editing, Alt Text Generation, Text to Speech | |
 | Comments | Suggest Reply | Comment Moderation |
-| Chat about your site | AI Workspace | |
+| Chat about your site | AI Workspace, MCP Access | |
 
 Nothing is turned on until you choose it. The first time through, Wapuu suggests one use case to start with: "Images and audio" when your provider can generate images, because Image Generation and Editing is the plugin's stable Feature, and "Write and publish" otherwise. The suggestion is a badge on the card, and the box stays unticked until you tick it.
 
-"Chat about your site" turns on the AI Workspace, a screen where you ask questions about your site and approve any change before it is made. It needs a provider with a model that can call functions; when yours has none, the card says it needs another provider and cannot be ticked.
+"Chat about your site" turns on the AI Workspace (a screen where you ask questions about your site and approve any change before it is made) and MCP Access (which automatically installs and activates the MCP Adapter plugin and exposes enabled abilities over MCP by default). It needs a provider with a model that can call functions; when yours has none, the card says it needs another provider and cannot be ticked.
 
 Content Gap Suggestions works from the search terms your analytics plugin reports (currently Jetpack Stats), and its Dashboard widget only appears once one is connected. On a site without one, "Write and publish" leaves it out, and you can still turn it on in the list below the guide.
 

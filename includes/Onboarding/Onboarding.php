@@ -514,6 +514,7 @@ final class Onboarding {
 			$use_case['unsupported'] = $has_valid_credentials
 				? $this->get_unsupported_feature_labels( $use_case['features'] )
 				: array();
+			$use_case['available']   = ! $has_valid_credentials || $this->is_use_case_available( $use_case['features'] );
 
 			// The Workspace has its own access rules, so its link is only for people who can open it.
 			if ( null !== $use_case['try'] && Workspace_Page::url() === $use_case['try']['url'] && ! AI_Workspace::user_can_use() ) {
@@ -597,6 +598,36 @@ final class Onboarding {
 		}
 
 		return $labels;
+	}
+
+	/**
+	 * Checks whether the connected providers can run at least one model-backed feature in a use case.
+	 *
+	 * Features with `capability === 'none'` (such as MCP Access) do not require an AI model,
+	 * so they should not keep a starter pack selectable when none of its AI features can run.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param list<string> $feature_ids The feature IDs in the use case.
+	 * @return bool True when the use case can be enabled with the connected providers.
+	 */
+	private function is_use_case_available( array $feature_ids ): bool {
+		$has_model_feature = false;
+
+		foreach ( $feature_ids as $feature_id ) {
+			$feature = $this->registry->get_feature( $feature_id );
+			if ( null === $feature || 'none' === $feature->get_capability() ) {
+				continue;
+			}
+
+			$has_model_feature = true;
+
+			if ( $this->is_feature_supported( $feature_id, $feature->get_capability() ) ) {
+				return true;
+			}
+		}
+
+		return ! $has_model_feature;
 	}
 
 	/**

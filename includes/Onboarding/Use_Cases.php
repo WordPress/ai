@@ -155,7 +155,7 @@ final class Use_Cases {
 			array(
 				'id'          => 'chat',
 				'label'       => __( 'Chat about your site', 'ai' ),
-				'description' => __( 'Ask questions in the Workspace, with changes for you to approve', 'ai' ),
+				'description' => __( 'Ask questions in the Workspace, with changes for you to approve. Also installs and activates the MCP Adapter plugin to expose abilities over MCP by default.', 'ai' ),
 				'sprite'      => 'working',
 				'features'    => array( 'ai-workspace', 'mcp-adapter' ),
 				'addon'       => null,
