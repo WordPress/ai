@@ -28,6 +28,81 @@
 	margin: 24px 0;
 }
 
+.ai-request-logs__usage-limit {
+	--wpai-usage-limit-color: var(--wpds-color-background-indicator-success, #005e12);
+	margin-top: 24px;
+
+	&.is-warning {
+		// The design system's warning indicator is a dark brown; use core's warning notice yellow instead.
+		--wpds-color-background-indicator-warning: #f0b849;
+		--wpai-usage-limit-color: var(--wpds-color-background-indicator-warning);
+	}
+
+	&.is-exceeded {
+		--wpai-usage-limit-color: var(--wpds-color-background-indicator-error, #9c0000);
+	}
+}
+
+.ai-request-logs__usage-limit-header {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: space-between;
+	align-items: center;
+	gap: 8px;
+
+	h2 {
+		margin: 0;
+		font-size: 14px;
+		font-weight: 600;
+	}
+}
+
+.ai-request-logs__usage-limit-state {
+	font-size: 13px;
+	font-weight: 500;
+	color: #1e1e1e;
+
+	&::before {
+		content: "";
+		display: inline-block;
+		width: 8px;
+		height: 8px;
+		margin-right: 6px;
+		border-radius: 50%;
+		background: var(--wpai-usage-limit-color);
+	}
+}
+
+.ai-request-logs__usage-limit-meter {
+	margin: 12px 0 8px;
+}
+
+.ai-request-logs__usage-limit-marker {
+	position: absolute;
+	top: 0;
+	bottom: 0;
+	width: 2px;
+	margin-left: -1px;
+	background: var(--wpds-color-background-indicator-neutral, #1e1e1e);
+	opacity: 0.4;
+
+	// Past the threshold the marker sits on the filled bar: dark on the yellow fill, light on the red one.
+	.is-warning & {
+		opacity: 0.6;
+	}
+
+	.is-exceeded & {
+		background: var(--wpds-color-background-surface-neutral-strong, #fff);
+		opacity: 0.8;
+	}
+}
+
+.ai-request-logs__usage-limit-text {
+	margin: 0;
+	font-size: 13px;
+	color: #757575;
+}
+
 .ai-request-logs__summary-cards {
 	display: grid;
 	grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
@@ -53,6 +128,65 @@
 	font-size: 13px;
 	color: #757575;
 	margin-top: 4px;
+}
+
+.ai-request-logs__source-usage {
+	margin-bottom: 24px;
+}
+
+.ai-request-logs__source-table-wrap {
+	overflow-x: auto;
+}
+
+.ai-request-logs__source-description {
+	margin: 0 0 12px;
+	color: #757575;
+	font-size: 12px;
+}
+
+.ai-request-logs__source-table {
+	width: 100%;
+	border-collapse: collapse;
+	font-size: 13px;
+
+	th,
+	td {
+		padding: 8px 12px;
+		text-align: left;
+		border-bottom: 1px solid #f0f0f0;
+	}
+
+	thead th {
+		font-weight: 600;
+		color: #757575;
+	}
+
+	tbody th {
+		font-weight: 500;
+	}
+
+	td:nth-child(n + 3),
+	thead th:nth-child(n + 3) {
+		text-align: right;
+		font-variant-numeric: tabular-nums;
+	}
+
+	tbody tr:last-child > * {
+		border-bottom: 0;
+	}
+}
+
+.ai-request-logs__source-filter {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+	margin-bottom: 8px;
+}
+
+.ai-request-logs__results {
+	min-width: 0;
+	scroll-margin-top: 130px;
 }
 
 .ai-request-logs__main {

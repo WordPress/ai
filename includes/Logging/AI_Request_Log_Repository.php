@@ -36,6 +36,16 @@ class AI_Request_Log_Repository {
 	private const SUMMARY_CACHE_EXPIRATION = 5 * MINUTE_IN_SECONDS;
 
 	/**
+	 * Maximum number of sources returned in the summary breakdown.
+	 */
+	private const SUMMARY_SOURCE_LIMIT = 20;
+
+	/**
+	 * Maximum length of a stored source key, matching the indexed column width.
+	 */
+	private const SOURCE_KEY_MAX_BYTES = 191;
+
+	/**
 	 * Chunk size for batched delete operations.
 	 */
 	private const DELETE_BATCH_SIZE = 5000;
@@ -46,6 +56,13 @@ class AI_Request_Log_Repository {
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Schema
 	 */
 	private AI_Request_Log_Schema $schema;
+
+	/**
+	 * Installed plugin names keyed by slug, loaded on first use.
+	 *
+	 * @var array<string, string>|null
+	 */
+	private ?array $plugin_names = null;
 
 	/**
 	 * Constructor.
@@ -106,12 +123,15 @@ class AI_Request_Log_Repository {
 			'request_preview'  => $request_preview,
 			'response_preview' => $response_preview,
 		);
+		$formats     = array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s' );
 
-		$result = $wpdb->insert(
-			$this->schema->get_table_name(),
-			$insert_data,
-			array( '%s', '%s', '%s', '%s', '%s', '%s', '%d', '%d', '%d', '%d', '%s', '%s', '%d', '%s', '%s', '%s' )
-		);
+		// Keep logging if the `source` column has not been added yet.
+		if ( $this->schema->has_source_column() ) {
+			$insert_data['source'] = self::build_source_key( $context );
+			$formats[]             = '%s';
+		}
+
+		$result = $wpdb->insert( $this->schema->get_table_name(), $insert_data, $formats );
 
 		if ( false === $result ) {
 			return false;
@@ -169,6 +189,7 @@ class AI_Request_Log_Repository {
 	 * @param array{
 	 *     type?: string,
 	 *     status?: string,
+	 *     source?: string,
 	 *     provider?: string,
 	 *     operation?: string,
 	 *     user_id?: int,
@@ -190,6 +211,7 @@ class AI_Request_Log_Repository {
 		$defaults = array(
 			'type'             => '',
 			'status'           => '',
+			'source'           => '',
 			'provider'         => '',
 			'operation'        => '',
 			'tokens_filter'    => '',
@@ -272,7 +294,8 @@ class AI_Request_Log_Repository {
 	 *     success_rate: float,
 	 *     by_type: array<string, int>,
 	 *     by_provider: array<string, int>,
-	 *     by_status: array<string, int>
+	 *     by_status: array<string, int>,
+	 *     by_source: list<array{source: string|null, type: string, slug: string, name: string, requests: int, tokens: int, errors: int}>
 	 * } Aggregated statistics.
 	 */
 	public function get_summary( string $period = 'day', bool $force_refresh = false ): array {
@@ -280,8 +303,10 @@ class AI_Request_Log_Repository {
 
 		if ( ! $force_refresh ) {
 			$cached = get_transient( $cache_key );
-			if ( is_array( $cached ) ) {
-				/** @var array{total_requests: int, total_tokens: int, avg_duration_ms: float, success_rate: float, by_type: array<string, int>, by_provider: array<string, int>, by_status: array<string, int>} $cached */
+			if ( is_array( $cached ) && isset( $cached['by_source'] ) && is_array( $cached['by_source'] ) ) {
+				$cached['by_source'] = $this->describe_sources( $cached['by_source'] );
+
+				/** @var array{total_requests: int, total_tokens: int, avg_duration_ms: float, success_rate: float, by_type: array<string, int>, by_provider: array<string, int>, by_status: array<string, int>, by_source: list<array{source: string|null, type: string, slug: string, name: string, requests: int, tokens: int, errors: int}>} $cached */
 				return $cached;
 			}
 		}
@@ -305,11 +330,40 @@ class AI_Request_Log_Repository {
 
 		$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
 
-		$result = $this->aggregate_summary_rows( ( $rows ? $rows : array() ) );
+		$result        = $this->aggregate_summary_rows( ( $rows ? $rows : array() ) );
+		$source_counts = $this->get_source_counts( $date_condition );
 
-		set_transient( $cache_key, $result, self::SUMMARY_CACHE_EXPIRATION );
+		$result['by_source'] = $source_counts ?? array();
+		if ( null !== $source_counts ) {
+			set_transient( $cache_key, $result, self::SUMMARY_CACHE_EXPIRATION );
+		}
+
+		$result['by_source'] = $this->describe_sources( $result['by_source'] );
 
 		return $result;
+	}
+
+	/**
+	 * Gets the total tokens used since a point in time.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $since_gmt GMT MySQL datetime (Y-m-d H:i:s) to count from, inclusive.
+	 * @return int Total tokens used since the given time.
+	 */
+	public function get_tokens_since( string $since_gmt ): int {
+		global $wpdb;
+
+		$table_name = $this->schema->get_table_name();
+
+		$total = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Cached by the caller.
+			$wpdb->prepare(
+				"SELECT COALESCE(SUM(tokens_total), 0) FROM {$table_name} WHERE timestamp >= %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$since_gmt
+			)
+		);
+
+		return (int) $total;
 	}
 
 	/**
@@ -416,13 +470,147 @@ class AI_Request_Log_Repository {
 	}
 
 	/**
+	 * Retrieves a page of raw log rows recorded for a user, oldest first.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $user_id  The user ID.
+	 * @param int $per_page Rows per page.
+	 * @param int $page     Page number, starting at 1.
+	 * @return list<array<string, mixed>>|\WP_Error Log rows, or an error if the query failed.
+	 */
+	public function get_by_user( int $user_id, int $per_page = 100, int $page = 1 ) {
+		if ( $user_id <= 0 ) {
+			return array();
+		}
+
+		global $wpdb;
+
+		$table_name = $this->schema->get_table_name();
+		$per_page   = max( 1, $per_page );
+		$offset     = ( max( 1, $page ) - 1 ) * $per_page;
+
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT log_id, timestamp, type, operation, provider, model, status, tokens_input, tokens_output, tokens_total, error_message, request_preview, response_preview FROM {$table_name} WHERE user_id = %d ORDER BY id ASC LIMIT %d OFFSET %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$user_id,
+				$per_page,
+				$offset
+			),
+			ARRAY_A
+		);
+
+		if ( '' !== $wpdb->last_error ) {
+			return $this->get_query_error();
+		}
+
+		return ( $rows ? $rows : array() );
+	}
+
+	/**
+	 * Counts the log rows recorded for a user.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $user_id The user ID.
+	 * @return int|\WP_Error Number of rows, or an error if the query failed.
+	 */
+	public function count_by_user( int $user_id ) {
+		if ( $user_id <= 0 ) {
+			return 0;
+		}
+
+		global $wpdb;
+
+		$table_name = $this->schema->get_table_name();
+
+		$count = $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$table_name} WHERE user_id = %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				$user_id
+			)
+		);
+
+		if ( '' !== $wpdb->last_error ) {
+			return $this->get_query_error();
+		}
+
+		return (int) $count;
+	}
+
+	/**
+	 * Anonymizes the log rows recorded for a user, in batches.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $user_id  The user ID.
+	 * @param int $max_rows Maximum number of rows to anonymize, or 0 for no limit.
+	 * @return int|\WP_Error Number of rows anonymized, or an error if a query failed.
+	 */
+	public function anonymize_by_user( int $user_id, int $max_rows = 0 ) {
+		if ( $user_id <= 0 ) {
+			return 0;
+		}
+
+		global $wpdb;
+
+		$table_name       = $this->schema->get_table_name();
+		$total_anonymized = 0;
+		$error            = null;
+
+		do {
+			$batch_size = self::DELETE_BATCH_SIZE;
+			if ( $max_rows > 0 ) {
+				$batch_size = min( $batch_size, $max_rows - $total_anonymized );
+			}
+
+			$anonymized = $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$table_name} SET user_id = NULL, context = NULL, request_preview = NULL, response_preview = NULL WHERE user_id = %d LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+					$user_id,
+					$batch_size
+				)
+			);
+
+			if ( false === $anonymized ) {
+				$error = $this->get_query_error();
+				break;
+			}
+
+			$total_anonymized += (int) $anonymized;
+		} while ( (int) $anonymized >= $batch_size && ( $max_rows <= 0 || $total_anonymized < $max_rows ) );
+
+		if ( $total_anonymized > 0 ) {
+			$this->invalidate_filter_cache();
+		}
+
+		return $error ?? $total_anonymized;
+	}
+
+	/**
+	 * Returns the error reported when a request log query fails.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return \WP_Error The error.
+	 */
+	private function get_query_error(): \WP_Error {
+		return new \WP_Error(
+			'wpai_request_log_query_failed',
+			__( 'The AI request logs could not be read or changed because of a database error.', 'ai' )
+		);
+	}
+
+	/**
 	 * Invalidates all caches.
 	 *
 	 * @since 1.0.0
+	 * @since x.x.x Also clears the cached monthly token usage, so deleting logs updates the usage limit.
 	 */
 	public function invalidate_caches(): void {
 		$this->invalidate_filter_cache();
 		$this->invalidate_summary_cache();
+		delete_transient( Usage_Limit_Monitor::USAGE_TRANSIENT );
 	}
 
 	/**
@@ -461,9 +649,27 @@ class AI_Request_Log_Repository {
 			$values[] = $args['type'];
 		}
 
-		if ( ! empty( $args['status'] ) ) {
+		if ( 'failed' === $args['status'] ) {
+			$where[] = "status <> 'success'";
+		} elseif ( ! empty( $args['status'] ) ) {
 			$where[]  = 'status = %s';
 			$values[] = $args['status'];
+		}
+
+		if ( '' !== $args['source'] ) {
+			$unattributed = 'unattributed' === $args['source'];
+
+			if ( ! $this->schema->has_source_column() ) {
+				// On an older schema, none of the rows have a stored source.
+				if ( ! $unattributed ) {
+					$where[] = '1=0';
+				}
+			} elseif ( $unattributed ) {
+				$where[] = "(source IS NULL OR source = '')";
+			} else {
+				$where[]  = 'source = %s';
+				$values[] = $args['source'];
+			}
 		}
 
 		if ( ! empty( $args['provider'] ) ) {
@@ -710,6 +916,186 @@ class AI_Request_Log_Repository {
 		);
 
 		return ( $results ? $results : array() );
+	}
+
+	/**
+	 * Returns request and token totals grouped by source.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $date_condition SQL date condition from get_date_condition().
+	 * @return list<array{source: string|null, requests: int, tokens: int, errors: int}>|null Sources ordered by token usage, or null when the breakdown is unavailable.
+	 */
+	private function get_source_counts( string $date_condition ): ?array {
+		global $wpdb;
+
+		if ( ! $this->schema->has_source_column() ) {
+			return null;
+		}
+
+		$table_name = $this->schema->get_table_name();
+		$limit      = self::SUMMARY_SOURCE_LIMIT;
+
+		$sql = "SELECT
+			source,
+			COUNT(*) as requests,
+			COALESCE(SUM(tokens_total), 0) as tokens,
+			SUM(CASE WHEN status = 'success' THEN 0 ELSE 1 END) as errors
+			FROM {$table_name}
+			WHERE 1=1 {$date_condition}
+			GROUP BY source
+			ORDER BY tokens DESC, requests DESC, source ASC
+			LIMIT {$limit}"; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$rows = $wpdb->get_results( $sql, ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared
+
+		if ( '' !== $wpdb->last_error || ! is_array( $rows ) ) {
+			return null;
+		}
+
+		$sources = array();
+
+		foreach ( $rows as $row ) {
+			$sources[] = array(
+				'source'   => isset( $row['source'] ) && '' !== $row['source'] ? (string) $row['source'] : null,
+				'requests' => (int) $row['requests'],
+				'tokens'   => (int) $row['tokens'],
+				'errors'   => (int) $row['errors'],
+			);
+		}
+
+		return $sources;
+	}
+
+	/**
+	 * Adds the type, slug, and display name to each source count.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<mixed> $sources Source counts from get_source_counts().
+	 * @return list<array{source: string|null, type: string, slug: string, name: string, requests: int, tokens: int, errors: int}> Sources with display details.
+	 */
+	private function describe_sources( array $sources ): array {
+		$described = array();
+
+		foreach ( $sources as $source ) {
+			if ( ! is_array( $source ) ) {
+				continue;
+			}
+
+			$key         = isset( $source['source'] ) && is_string( $source['source'] ) && '' !== $source['source'] ? $source['source'] : null;
+			$described[] = array_merge(
+				array( 'source' => $key ),
+				$this->describe_source( $key ),
+				array(
+					'requests' => (int) ( $source['requests'] ?? 0 ),
+					'tokens'   => (int) ( $source['tokens'] ?? 0 ),
+					'errors'   => (int) ( $source['errors'] ?? 0 ),
+				)
+			);
+		}
+
+		return $described;
+	}
+
+	/**
+	 * Builds the indexed source key (`type:slug`) from a log's context.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, mixed> $context Log context.
+	 * @return string|null Source key, or null when the source is unknown.
+	 */
+	private static function build_source_key( array $context ): ?string {
+		$source = $context['source'] ?? null;
+
+		if ( ! is_array( $source ) ) {
+			return null;
+		}
+
+		$type = isset( $source['type'] ) && is_string( $source['type'] ) ? sanitize_key( $source['type'] ) : '';
+		$slug = isset( $source['slug'] ) && is_string( $source['slug'] ) ? sanitize_text_field( $source['slug'] ) : '';
+
+		if ( '' === $type || '' === $slug ) {
+			return null;
+		}
+
+		$key = $type . ':' . $slug;
+
+		// A key too long for the column is left unattributed rather than truncated, so the insert can't fail.
+		return strlen( $key ) <= self::SOURCE_KEY_MAX_BYTES ? $key : null;
+	}
+
+	/**
+	 * Resolves a source key into its type, slug, and display name.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string|null $key Source key in `type:slug` form.
+	 * @return array{type: string, slug: string, name: string} Source details. The name is empty for unknown sources.
+	 */
+	private function describe_source( ?string $key ): array {
+		if ( null === $key || false === strpos( $key, ':' ) ) {
+			return array(
+				'type' => '',
+				'slug' => '',
+				'name' => '',
+			);
+		}
+
+		[ $type, $slug ] = explode( ':', $key, 2 );
+
+		switch ( $type ) {
+			case 'plugin':
+				$name = $this->get_plugin_names()[ $slug ] ?? $slug;
+				break;
+			case 'theme':
+				$theme = wp_get_theme( $slug );
+				$name  = $theme->exists() ? (string) $theme->get( 'Name' ) : $slug;
+				break;
+			case 'core':
+				$name = __( 'WordPress Core', 'ai' );
+				break;
+			default:
+				$name = $slug;
+		}
+
+		return array(
+			'type' => $type,
+			'slug' => $slug,
+			'name' => '' !== $name ? $name : $slug,
+		);
+	}
+
+	/**
+	 * Returns installed plugin names keyed by plugin directory, or file name for single-file plugins.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, string> Plugin names keyed by slug.
+	 */
+	private function get_plugin_names(): array {
+		if ( null !== $this->plugin_names ) {
+			return $this->plugin_names;
+		}
+
+		if ( ! function_exists( 'get_plugins' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/plugin.php';
+		}
+
+		$this->plugin_names = array();
+
+		foreach ( get_plugins() as $basename => $data ) {
+			$slug = explode( '/', (string) $basename )[0];
+
+			if ( isset( $this->plugin_names[ $slug ] ) || ! isset( $data['Name'] ) || ! is_string( $data['Name'] ) || '' === $data['Name'] ) {
+				continue;
+			}
+
+			$this->plugin_names[ $slug ] = $data['Name'];
+		}
+
+		return $this->plugin_names;
 	}
 
 	/**

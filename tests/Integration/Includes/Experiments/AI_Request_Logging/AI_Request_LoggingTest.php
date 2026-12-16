@@ -56,6 +56,8 @@ class AI_Request_LoggingTest extends WP_UnitTestCase {
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
 		delete_option( 'wpai_feature_ai-request-logging_enabled' );
+		delete_option( AI_Request_Logging::get_field_option_name( 'monthly_token_limit' ) );
+		delete_option( AI_Request_Logging::get_field_option_name( 'alert_threshold' ) );
 		wp_clear_scheduled_hook( 'wpai_request_logs_cleanup' );
 
 		parent::tearDown();
@@ -151,5 +153,21 @@ class AI_Request_LoggingTest extends WP_UnitTestCase {
 		$response = rest_get_server()->dispatch( $request );
 
 		$this->assertSame( 403, $response->get_status() );
+	}
+
+	/**
+	 * Tests the limit and threshold sanitizers.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_sanitizers_clamp_values(): void {
+		$this->assertSame( 0, $this->experiment->sanitize_monthly_token_limit( 'abc' ) );
+		$this->assertSame( 0, $this->experiment->sanitize_monthly_token_limit( -1 ) );
+		$this->assertSame( 500000, $this->experiment->sanitize_monthly_token_limit( '500000' ) );
+
+		$this->assertSame( AI_Request_Logging::DEFAULT_ALERT_THRESHOLD, $this->experiment->sanitize_alert_threshold( null ) );
+		$this->assertSame( 1, $this->experiment->sanitize_alert_threshold( 0 ) );
+		$this->assertSame( 100, $this->experiment->sanitize_alert_threshold( 150 ) );
+		$this->assertSame( 75, $this->experiment->sanitize_alert_threshold( '75' ) );
 	}
 }
