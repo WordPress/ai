@@ -43,6 +43,24 @@ final class Turn_Context {
 	private static $user_id = 0;
 
 	/**
+	 * The scope of the current turn.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	private static $scope = '';
+
+	/**
+	 * The post IDs the person picked for the current turn.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var list<int>
+	 */
+	private static $context_post_ids = array();
+
+	/**
 	 * The ability whose raw reads are remembered.
 	 *
 	 * @since 1.6.0
@@ -65,13 +83,17 @@ final class Turn_Context {
 	 *
 	 * @since 1.6.0
 	 *
-	 * @param string $conversation_id The conversation ID.
-	 * @param int    $user_id         The user the turn runs as.
+	 * @param string          $conversation_id  The conversation ID.
+	 * @param int             $user_id          The user the turn runs as.
+	 * @param string          $scope            The turn scope.
+	 * @param array<int|string> $context_post_ids The picked post IDs.
 	 */
-	public static function enter( string $conversation_id, int $user_id ): void {
-		self::$conversation_id = $conversation_id;
-		self::$user_id         = $user_id;
-		self::$read_hashes     = array();
+	public static function enter( string $conversation_id, int $user_id, string $scope = Tool_Selector::SCOPE_SITE, array $context_post_ids = array() ): void {
+		self::$conversation_id  = $conversation_id;
+		self::$user_id          = $user_id;
+		self::$scope            = $scope;
+		self::$context_post_ids = array_values( array_unique( array_map( 'absint', $context_post_ids ) ) );
+		self::$read_hashes      = array();
 
 		add_action( 'wp_after_execute_ability', array( self::class, 'record_read' ), 10, 3 );
 	}
@@ -82,9 +104,11 @@ final class Turn_Context {
 	 * @since 1.6.0
 	 */
 	public static function leave(): void {
-		self::$conversation_id = '';
-		self::$user_id         = 0;
-		self::$read_hashes     = array();
+		self::$conversation_id  = '';
+		self::$user_id          = 0;
+		self::$scope            = '';
+		self::$context_post_ids = array();
+		self::$read_hashes      = array();
 
 		remove_action( 'wp_after_execute_ability', array( self::class, 'record_read' ), 10 );
 	}
@@ -146,5 +170,38 @@ final class Turn_Context {
 	 */
 	public static function get_conversation_id(): string {
 		return self::is_active() ? self::$conversation_id : '';
+	}
+
+	/**
+	 * Returns the scope of the active turn.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return string The scope, or an empty string when no context is active.
+	 */
+	public static function get_scope(): string {
+		return self::is_active() ? self::$scope : '';
+	}
+
+	/**
+	 * Returns the post IDs picked for the active turn.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return list<int> The post IDs, or an empty list when no context is active.
+	 */
+	public static function get_context_post_ids(): array {
+		return self::is_active() ? self::$context_post_ids : array();
+	}
+
+	/**
+	 * Reports whether the active turn is limited to picked posts.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool True when a turn is active and its scope is general.
+	 */
+	public static function is_restricted(): bool {
+		return self::is_active() && Tool_Selector::SCOPE_GENERAL === self::$scope;
 	}
 }
