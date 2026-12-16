@@ -14,6 +14,7 @@ use WP_Post;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
+use WordPress\AI\Abilities\Utilities\Content_Access;
 use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Runner;
@@ -151,6 +152,15 @@ final class Conversation_Controller {
 						'archived' => array(
 							'type' => 'boolean',
 						),
+						// Narrows the chat's picks; never adds one.
+						'context'  => array(
+							'type'     => 'array',
+							'items'    => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+							),
+							'maxItems' => Conversation_Store::MAX_CONTEXT_POSTS,
+						),
 					),
 				),
 				array(
@@ -246,7 +256,7 @@ final class Conversation_Controller {
 	}
 
 	/**
-	 * Renames, archives or restores one of the current user's chats.
+	 * Renames, archives or restores one of the current user's chats, or removes some of its picks.
 	 *
 	 * @since 1.6.0
 	 *
@@ -257,19 +267,35 @@ final class Conversation_Controller {
 		$conversation_id = (string) $request->get_param( 'id' );
 		$user_id         = get_current_user_id();
 
-		if ( null === $this->store->get( $conversation_id, $user_id ) ) {
+		$conversation = $this->store->get( $conversation_id, $user_id );
+
+		if ( null === $conversation ) {
 			return $this->not_found();
 		}
 
 		$name     = $request->get_param( 'name' );
 		$archived = $request->get_param( 'archived' );
+		$context  = $request->get_param( 'context' );
 
-		if ( null === $name && null === $archived ) {
+		if ( null === $name && null === $archived && null === $context ) {
 			return new WP_Error(
 				'workspace_conversation_nothing_to_update',
-				__( 'Give the space a new name, or say whether it is archived.', 'ai' ),
+				__( 'Give the space a new name, say whether it is archived, or say which added posts to keep.', 'ai' ),
 				array( 'status' => 400 )
 			);
+		}
+
+		if ( null !== $context ) {
+			$saved   = Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() );
+			$context = Conversation_Store::context_ids( $context );
+
+			if ( array() !== array_diff( $context, $saved ) ) {
+				return new WP_Error(
+					'workspace_context_widen',
+					__( 'Posts can only be added to the space with a message.', 'ai' ),
+					array( 'status' => 400 )
+				);
+			}
 		}
 
 		if ( null !== $name ) {
@@ -292,13 +318,20 @@ final class Conversation_Controller {
 			return $this->not_saved();
 		}
 
+		if ( null !== $context && ! $this->store->set_context( $conversation_id, $user_id, $context ) ) {
+			return $this->not_saved();
+		}
+
 		$conversation = $this->store->get( $conversation_id, $user_id );
 
 		if ( null === $conversation ) {
 			return $this->not_found();
 		}
 
-		return new WP_REST_Response( $this->summarize( $conversation ), 200 );
+		return new WP_REST_Response(
+			array_merge( $this->summarize( $conversation ), array( 'context' => $this->context_chips( $conversation ) ) ),
+			200
+		);
 	}
 
 	/**
@@ -428,10 +461,25 @@ final class Conversation_Controller {
 			$this->summarize( $conversation ),
 			array(
 				'scope'         => isset( $conversation['scope'] ) && is_string( $conversation['scope'] ) ? $conversation['scope'] : '',
+				'context'       => $this->context_chips( $conversation ),
 				'entries'       => $conversation['entries'],
 				'write_results' => $this->write_results( $conversation['messages'] ),
 			)
 		);
+	}
+
+	/**
+	 * Builds the chips for a chat's picks, leaving out posts that can no longer be read.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, mixed> $conversation The conversation.
+	 * @return list<array{id: int, title: string, type: string, status: string}> The chips.
+	 */
+	private function context_chips( array $conversation ): array {
+		$ids = Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() );
+
+		return Content_Access::resolve( $ids, Conversation_Store::MAX_CONTEXT_POSTS )['posts'];
 	}
 
 	/**

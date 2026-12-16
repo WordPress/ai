@@ -554,6 +554,59 @@ final class Conversation_Store {
 	}
 
 	/**
+	 * Sets the posts added to a chat, leaving the rest of its state as it is now.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string       $conversation_id The conversation ID.
+	 * @param int          $user_id         The owning user ID.
+	 * @param array<mixed> $post_ids        The post IDs; only positive integers are kept, once each.
+	 * @return bool True when the picks were written.
+	 */
+	public function set_context( string $conversation_id, int $user_id, array $post_ids ): bool {
+		$post = $this->find_post( $conversation_id, $user_id );
+
+		if ( null === $post ) {
+			return false;
+		}
+
+		$state = self::read_json( $post->ID, self::STATE_META );
+
+		$state[ self::CONTEXT_POSTS ] = self::context_ids( $post_ids );
+
+		$json = wp_json_encode( $state );
+
+		if ( false === $json ) {
+			return false;
+		}
+
+		update_post_meta( $post->ID, self::STATE_META, wp_slash( $json ) );
+
+		return true;
+	}
+
+	/**
+	 * Keeps the positive integer post IDs of a list, once each, up to the cap.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $post_ids The candidate IDs.
+	 * @return list<int> The IDs.
+	 */
+	public static function context_ids( $post_ids ): array {
+		if ( ! is_array( $post_ids ) ) {
+			return array();
+		}
+
+		$ids = array_filter(
+			array_map( 'intval', array_filter( $post_ids, 'is_numeric' ) ),
+			static fn( int $id ): bool => $id > 0
+		);
+
+		return array_slice( array_values( array_unique( $ids ) ), 0, self::MAX_CONTEXT_POSTS );
+	}
+
+	/**
 	 * Builds the name a chat is first given: its first message, shortened.
 	 *
 	 * @since 1.6.0
