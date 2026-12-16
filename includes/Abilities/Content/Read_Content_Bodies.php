@@ -13,6 +13,7 @@ namespace WordPress\AI\Abilities\Content;
 
 use WP_Post;
 use WordPress\AI\Abilities\Utilities\Content_Access;
+use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -23,6 +24,7 @@ defined( 'ABSPATH' ) || exit;
  * Registers the read-only `ai/read-content-bodies` ability, which returns the full body of posts named by ID.
  *
  * Missing and unreadable IDs are both reported in `unavailable`, with no withheld count, so it can't probe existence.
+ * In a General Knowledge turn, IDs the person did not pick go to `not_in_context` unread.
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
@@ -145,18 +147,26 @@ final class Read_Content_Bodies {
 	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
-	 * @return array{posts: list<array<string, mixed>>, unavailable: list<int>} The bounded, filtered result set.
+	 * @return array{posts: list<array<string, mixed>>, unavailable: list<int>, not_in_context?: list<int>} The bounded, filtered result set.
 	 */
 	public function execute_read_content_bodies( $input = array() ): array {
 		$input = rest_sanitize_object( $input );
 
-		$posts       = array();
-		$unavailable = array();
+		$posts          = array();
+		$unavailable    = array();
+		$not_in_context = array();
+		$restricted     = Turn_Context::is_restricted();
+		$picks          = $restricted ? Turn_Context::get_context_post_ids() : array();
 
 		// GET delivers the flag as a string.
 		$raw = isset( $input['raw'] ) && is_scalar( $input['raw'] ) && true === rest_sanitize_boolean( (string) $input['raw'] );
 
 		foreach ( $this->normalize_ids( $input ) as $post_id ) {
+			if ( $restricted && ! in_array( $post_id, $picks, true ) ) {
+				$not_in_context[] = $post_id;
+				continue;
+			}
+
 			$post = get_post( $post_id );
 
 			if ( ! $post instanceof WP_Post || ! $this->check_read_permission( $post ) ) {
@@ -167,10 +177,16 @@ final class Read_Content_Bodies {
 			$posts[] = $this->format_post( $post, $raw );
 		}
 
-		return array(
+		$result = array(
 			'posts'       => $posts,
 			'unavailable' => $unavailable,
 		);
+
+		if ( array() !== $not_in_context ) {
+			$result['not_in_context'] = $not_in_context;
+		}
+
+		return $result;
 	}
 
 	/**
@@ -529,14 +545,19 @@ final class Read_Content_Bodies {
 			'additionalProperties' => false,
 			'required'             => array( 'posts', 'unavailable' ),
 			'properties'           => array(
-				'posts'       => array(
+				'posts'          => array(
 					'type'        => 'array',
 					'description' => __( 'The requested posts the current user may read, with their bodies.', 'ai' ),
 					'items'       => $post_schema,
 				),
-				'unavailable' => array(
+				'unavailable'    => array(
 					'type'        => 'array',
 					'description' => __( 'The requested IDs that were not returned, either because no such post exists or because the current user may not read it. The two cases are not distinguished.', 'ai' ),
+					'items'       => array( 'type' => 'integer' ),
+				),
+				'not_in_context' => array(
+					'type'        => 'array',
+					'description' => __( 'The requested IDs that were not read because the person has not added them to this chat. Present only when there are any.', 'ai' ),
 					'items'       => array( 'type' => 'integer' ),
 				),
 			),

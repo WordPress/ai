@@ -10,6 +10,8 @@ namespace WordPress\AI\Tests\Integration\Includes\Abilities\Content;
 use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
+use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 
 /**
@@ -78,6 +80,8 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
+		Turn_Context::leave();
+
 		if ( wp_has_ability( self::ABILITY ) ) {
 			wp_unregister_ability( self::ABILITY );
 		}
@@ -689,5 +693,57 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 			$this->assertArrayNotHasKey( 'content_raw', $row );
 			$this->assertSame( 'Default body.', $row['content'] );
 		}
+	}
+
+	/**
+	 * In a General Knowledge turn only picked posts are read; others are reported as not in context.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_turn_reads_only_picked_posts(): void {
+		$picked   = self::factory()->post->create(
+			array(
+				'post_title'   => 'Picked post',
+				'post_content' => 'Picked body sentinel.',
+				'post_status'  => 'publish',
+			)
+		);
+		$unpicked = self::factory()->post->create(
+			array(
+				'post_title'   => 'Unpicked post',
+				'post_content' => 'Unpicked body sentinel.',
+				'post_status'  => 'publish',
+			)
+		);
+
+		$user_id = $this->login_as( 'editor' );
+		Turn_Context::enter( 'read-general', $user_id, Tool_Selector::SCOPE_GENERAL, array( $picked ) );
+
+		$result = $this->execute( array( 'ids' => array( $picked, $unpicked ) ) );
+
+		$this->assertSame( array( $picked ), $this->result_ids( $result ) );
+		$this->assertSame( array( $unpicked ), $result['not_in_context'] );
+		$this->assertSame( array(), $result['unavailable'] );
+		$this->assertStringNotContainsString( 'Unpicked body sentinel.', (string) wp_json_encode( $result ) );
+		$this->assertStringNotContainsString( 'Unpicked post', (string) wp_json_encode( $result ) );
+	}
+
+	/**
+	 * In a Site Context turn any readable post is read, picked or not.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_site_turn_reads_unpicked_posts(): void {
+		$first  = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$second = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+
+		$user_id = $this->login_as( 'editor' );
+		Turn_Context::enter( 'read-site', $user_id, Tool_Selector::SCOPE_SITE, array() );
+
+		$result = $this->execute( array( 'ids' => array( $first, $second ) ) );
+
+		$this->assertSame( array( $first, $second ), $this->result_ids( $result ) );
+		$this->assertSame( array(), $result['unavailable'] );
+		$this->assertArrayNotHasKey( 'not_in_context', $result );
 	}
 }
