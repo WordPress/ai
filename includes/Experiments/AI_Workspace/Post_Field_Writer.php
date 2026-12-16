@@ -423,18 +423,14 @@ final class Post_Field_Writer implements Proposal_Kind {
 	}
 
 	/**
-	 * Saves the post as it is now as a revision, so Revisions can restore what the write replaces.
-	 *
-	 * Core only saves a revision after an update, so a post not updated since it was inserted
-	 * would otherwise keep no copy of the value being replaced. No copy is kept when kses would
-	 * strip markup from its title, excerpt or content, since restoring it would damage the post.
+	 * Saves the post as it is now as a revision.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param \WP_Post $post The post about to be written.
 	 */
 	private function save_revision_before_write( WP_Post $post ): void {
-		// Without `unfiltered_html`, the revision insert runs the same kses filters as any save.
+		// Don't save if markup is going to be stripped so restoring a revision won't lose things.
 		if ( ! current_user_can( 'unfiltered_html' ) && (
 			$this->kses_would_remove_markup( $post->post_title, 'title_save_pre' )
 			|| $this->kses_would_remove_markup( $post->post_excerpt )
@@ -455,7 +451,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	 * @since x.x.x Added the `$context` parameter.
 	 *
 	 * @param string $content The stored value.
-	 * @param string $context The kses context: `post`, as `wp_kses_post()`, or `title_save_pre`, as core's title filter.
+	 * @param string $context The kses context.
 	 * @return bool True when kses would remove something.
 	 */
 	private function kses_would_remove_markup( string $content, string $context = 'post' ): bool {
