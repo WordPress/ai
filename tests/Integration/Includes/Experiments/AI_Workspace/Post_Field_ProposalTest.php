@@ -485,6 +485,124 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A write keeps what it replaced as a revision, even on a post never updated since it was inserted.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_write_keeps_the_replaced_values_as_a_revision(): void {
+		// Multisite grants `unfiltered_html` only to super admins; kses_init() re-keys the save filters on it.
+		$is_multisite = is_multisite();
+
+		if ( $is_multisite ) {
+			grant_super_admin( self::$user_ids['owner'] );
+		}
+
+		try {
+			kses_init();
+			$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+
+			$post_id = $this->make_post(
+				array(
+					'post_status'  => 'publish',
+					'post_content' => 'Original body',
+				)
+			);
+			$excerpt = 'Old <iframe src="https://example.com/e"></iframe>';
+			$this->set_raw( $post_id, 'post_excerpt', $excerpt );
+
+			$this->assertSame( array(), wp_get_post_revisions( $post_id ) );
+
+			$proposal = $this->store_changes(
+				array(
+					array(
+						'post_id' => $post_id,
+						'field'   => 'content',
+						'value'   => 'New body',
+					),
+					array(
+						'post_id' => $post_id,
+						'field'   => 'title',
+						'value'   => 'New title',
+					),
+				)
+			);
+
+			$this->assertSame( 2, $this->execute( $proposal )->get_data()['updated'] );
+
+			$original = wp_list_filter( wp_get_post_revisions( $post_id ), array( 'post_content' => 'Original body' ) );
+
+			$this->assertCount( 1, $original, 'A revision keeps the content the write replaced.' );
+			$this->assertCount( 3, wp_get_post_revisions( $post_id ), 'Before, between and after the two writes; a state already saved is not saved again.' );
+			$this->assertSame( $post_id, wp_restore_post_revision( reset( $original ) ) );
+			$this->assertSame( 'Original body', get_post( $post_id )->post_content );
+			$this->assertSame( 'Old title', get_post( $post_id )->post_title );
+			$this->assertSame( $excerpt, get_post( $post_id )->post_excerpt, 'With unfiltered_html, the copy keeps markup kses would strip.' );
+		} finally {
+			if ( $is_multisite ) {
+				revoke_super_admin( self::$user_ids['owner'] );
+			}
+		}
+	}
+
+	/**
+	 * Without `unfiltered_html`, no revision is kept before a write when kses would damage its title, excerpt or content.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_write_never_keeps_a_damaged_copy_as_a_revision(): void {
+		$markup = array(
+			'post_title'   => 'Old <span>title</span>',
+			'post_excerpt' => 'Old <iframe src="https://example.com/e"></iframe>',
+			'post_content' => '<p>Watch:</p><iframe src="https://example.com/embed"></iframe>',
+			'none'         => '',
+		);
+		$posts  = array();
+		$items  = array();
+
+		foreach ( $markup as $column => $value ) {
+			$posts[ $column ] = $this->make_post( array( 'post_status' => 'publish' ) );
+
+			if ( '' !== $value ) {
+				$this->set_raw( $posts[ $column ], $column, $value );
+			}
+
+			$items[] = array(
+				'post_id' => $posts[ $column ],
+				'field'   => 'excerpt',
+				'value'   => 'New excerpt',
+			);
+		}
+
+		$proposal = $this->store_changes( $items );
+
+		$deny = static function ( $allcaps ) {
+			$allcaps['unfiltered_html'] = false;
+
+			return $allcaps;
+		};
+
+		add_filter( 'user_has_cap', $deny );
+		kses_init_filters();
+
+		try {
+			$this->assertSame( 4, $this->execute( $proposal )->get_data()['updated'] );
+		} finally {
+			kses_remove_filters();
+			remove_filter( 'user_has_cap', $deny );
+		}
+
+		foreach ( $posts as $column => $post_id ) {
+			$before = wp_list_filter( wp_get_post_revisions( $post_id ), array( 'post_excerpt' => 'New excerpt' ), 'NOT' );
+
+			if ( 'none' === $column ) {
+				$this->assertCount( 1, $before, 'A post kses leaves alone still gets its copy.' );
+			} else {
+				$this->assertCount( 0, $before, "Markup in {$column}: restoring a copy kses filtered would strip it." );
+			}
+		}
+	}
+
+	/**
 	 * A post another user is editing is reported locked and left alone.
 	 *
 	 * @since 1.6.0
