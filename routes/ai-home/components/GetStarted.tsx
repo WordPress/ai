@@ -307,9 +307,7 @@ function UseCaseCard( {
 } ): React.JSX.Element {
 	const baseId = useId();
 	const isChosen = chosen.includes( useCase.id );
-	const isUnavailable =
-		! useCase.available ||
-		useCase.unsupported.length >= useCase.features.length;
+	const isUnavailable = ! useCase.available;
 	const addon = useCase.addon;
 
 	const note =
