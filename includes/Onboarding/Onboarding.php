@@ -603,9 +603,6 @@ final class Onboarding {
 	/**
 	 * Checks whether the connected providers can run at least one model-backed feature in a use case.
 	 *
-	 * Features with `capability === 'none'` (such as MCP Access) do not require an AI model,
-	 * so they should not keep a starter pack selectable when none of its AI features can run.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param list<string> $feature_ids The feature IDs in the use case.
