@@ -364,6 +364,102 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * General Knowledge with no picks declares no tools.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_without_picks_declares_nothing(): void {
+		$this->use_curated_surface_only();
+
+		$this->assertSame( array(), ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL ) );
+		$this->assertSame( array(), ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array() ) );
+	}
+
+	/**
+	 * General Knowledge with picks declares the read and propose tools to an editor.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_read_and_propose(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY, Propose_Post_Changes::ABILITY ),
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+	}
+
+	/**
+	 * Without `edit_posts`, General Knowledge with picks declares only the read tool.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_only_read_without_edit_posts(): void {
+		$this->use_curated_surface_only();
+		// Workspace access is per role, so a subscriber can be granted it.
+		$this->login_as( 'subscriber' );
+
+		$this->assertFalse( current_user_can( 'edit_posts' ) );
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY ),
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+	}
+
+	/**
+	 * Filtering the read tool out leaves General Knowledge with no tools, even for an editor.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_nothing_when_read_tool_filtered_out(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'remove_read_candidate' ), 20 );
+
+		$selector = new Tool_Selector();
+
+		$this->assertContains( Propose_Post_Changes::ABILITY, $selector->get_tool_names( Tool_Selector::SCOPE_SITE ) );
+		$this->assertSame( array(), $selector->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) ) );
+
+		remove_filter( 'wpai_workspace_tool_candidates', array( $this, 'remove_read_candidate' ), 20 );
+	}
+
+	/**
+	 * Context can be read only while the read tool is on the site surface.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_can_read_context_false_when_read_tool_removed(): void {
+		$this->use_curated_surface_only();
+
+		$this->assertTrue( ( new Tool_Selector() )->can_read_context() );
+
+		( new Tool_Policy() )->exclude_from_surface( Read_Content_Bodies::ABILITY );
+
+		$this->assertFalse( ( new Tool_Selector() )->can_read_context() );
+		$this->assertSame(
+			Tool_Selector::REASON_GENERAL_SCOPE,
+			( new Tool_Selector() )->get_unavailability_reason( Tool_Selector::SCOPE_GENERAL )
+		);
+	}
+
+	/**
+	 * Removes the read tool from the workspace candidate list.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, string> $candidates The candidate map.
+	 * @return array<string, string> The filtered candidate map.
+	 */
+	public function remove_read_candidate( array $candidates ): array {
+		unset( $candidates[ Read_Content_Bodies::ABILITY ] );
+
+		return $candidates;
+	}
+
+	/**
 	 * An unregistered candidate is skipped rather than declared.
 	 *
 	 * @since 1.6.0
