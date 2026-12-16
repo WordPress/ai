@@ -349,11 +349,11 @@ function get_preferred_models_for_text_generation(): array {
 	$preferred_models = array(
 		array(
 			'anthropic',
-			'claude-sonnet-5',
+			'claude-sonnet-5-5',
 		),
 		array(
 			'google',
-			'gemini-3.6-flash',
+			'gemini-4-hydrogen',
 		),
 		array(
 			'google',
@@ -361,11 +361,11 @@ function get_preferred_models_for_text_generation(): array {
 		),
 		array(
 			'openai',
-			'gpt-5.6-luna',
+			'gpt-6-luna',
 		),
 		array(
 			'openai',
-			'gpt-5.4-mini',
+			'gpt-5.6-luna',
 		),
 	);
 
@@ -391,19 +391,16 @@ function get_preferred_image_models(): array {
 	$preferred_models = array(
 		array(
 			'google',
-			'gemini-3.1-flash-image-preview',
+			'gemini-nano-banana-2.1',
 		),
 		array(
 			'google',
-			'gemini-3-pro-image-preview',
+			'gemini-nano-banana-3',
 		),
+		// Fallback until the Google provider detects nano-banana IDs as image models.
 		array(
 			'google',
-			'gemini-2.5-flash-image',
-		),
-		array(
-			'google',
-			'imagen-4.0-generate-001',
+			'gemini-3.1-flash-image',
 		),
 		array(
 			'openai',
@@ -437,11 +434,11 @@ function get_preferred_vision_models(): array {
 	$preferred_models = array(
 		array(
 			'anthropic',
-			'claude-sonnet-5',
+			'claude-sonnet-5-5',
 		),
 		array(
 			'google',
-			'gemini-3.6-flash',
+			'gemini-4-hydrogen',
 		),
 		array(
 			'google',
@@ -449,11 +446,11 @@ function get_preferred_vision_models(): array {
 		),
 		array(
 			'openai',
-			'gpt-5.6-luna',
+			'gpt-6-luna',
 		),
 		array(
 			'openai',
-			'gpt-5.4-mini',
+			'gpt-5.6-luna',
 		),
 	);
 

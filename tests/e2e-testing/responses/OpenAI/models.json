@@ -708,6 +708,12 @@
 			"object": "model",
 			"created": 1671217299,
 			"owned_by": "openai-internal"
+		},
+		{
+			"id": "gpt-6-luna",
+			"object": "model",
+			"created": 1793491200,
+			"owned_by": "system"
 		}
 	]
 }
