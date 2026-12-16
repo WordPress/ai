@@ -115,6 +115,7 @@ interface FeatureData {
 	usage: FeatureUsage | null;
 	docsUrl: string;
 	supportsAccessControl: boolean;
+	textModelSetting: boolean;
 }
 
 interface PageData {
@@ -221,6 +222,7 @@ function parseFeature( value: unknown ): FeatureData | null {
 		usage: parseFeatureUsage( feature.usage ),
 		docsUrl: toStringValue( feature.docsUrl ),
 		supportsAccessControl: feature.supportsAccessControl === true,
+		textModelSetting: feature.textModelSetting === true,
 	};
 }
 
@@ -791,6 +793,7 @@ function FeatureToggleWithSettings( {
 					capability={ feature.capability }
 					disabled={ isDeveloperLocked }
 					disabledNote={ feature.developerLock?.note }
+					textModelSetting={ feature.textModelSetting }
 				/>
 			) }
 		</div>
@@ -847,6 +850,7 @@ function VisualCardToggle( {
 						capability={ feature.capability }
 						disabled={ isDeveloperLocked }
 						disabledNote={ feature.developerLock?.note }
+						textModelSetting={ feature.textModelSetting }
 					/>
 				) }
 			</Card.Content>
@@ -926,6 +930,7 @@ function AISettingsPage() {
 					usage: null,
 					docsUrl: '',
 					supportsAccessControl: false,
+					textModelSetting: false,
 				} );
 				return acc;
 			}, [] );
@@ -1130,6 +1135,7 @@ function AISettingsPage() {
 				const featureDocsUrl = feature.docsUrl;
 				const featureSupportsAccessControl =
 					feature.supportsAccessControl;
+				const featureTextModelSetting = feature.textModelSetting;
 				baseField.Edit = ( props ) => (
 					<FeatureToggle
 						{ ...props }
@@ -1139,6 +1145,7 @@ function AISettingsPage() {
 						usage={ featureUsage }
 						docsUrl={ featureDocsUrl }
 						supportsAccessControl={ featureSupportsAccessControl }
+						textModelSetting={ featureTextModelSetting }
 					/>
 				);
 			}

@@ -42,6 +42,35 @@ class Settings_Registration_Test_Feature extends Abstract_Feature {
 }
 
 /**
+ * Stub feature with a separate developer text model setting.
+ */
+class Settings_Registration_Text_Model_Test_Feature extends Abstract_Feature {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'settings-registration-text-model-test';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function load_metadata(): array {
+		return array(
+			'label'              => 'Settings Registration Text Model Test',
+			'description'        => 'A test feature with a separate text model setting.',
+			'capability'         => 'image_generation',
+			'text_model_setting' => true,
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function register(): void {}
+}
+
+/**
  * Settings_Registration test case.
  *
  * @since 0.9.0
@@ -54,6 +83,9 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 		unregister_setting( Settings_Registration::OPTION_GROUP, 'wpai_feature_settings-registration-test_enabled' );
 		unregister_setting( Settings_Registration::OPTION_GROUP, 'wpai_feature_settings-registration-test_field_developer' );
 		delete_option( 'wpai_feature_settings-registration-test_field_developer' );
+		unregister_setting( Settings_Registration::OPTION_GROUP, 'wpai_feature_settings-registration-text-model-test_enabled' );
+		unregister_setting( Settings_Registration::OPTION_GROUP, 'wpai_feature_settings-registration-text-model-test_field_developer' );
+		unregister_setting( Settings_Registration::OPTION_GROUP, 'wpai_feature_settings-registration-text-model-test_field_developer_text' );
 		parent::tearDown();
 	}
 
@@ -80,6 +112,33 @@ class Settings_RegistrationTest extends WP_UnitTestCase {
 			array( 'provider', 'model' ),
 			array_keys( $wp_registered_settings[ $setting_name ]['show_in_rest']['schema']['properties'] )
 		);
+	}
+
+	/**
+	 * Test that register_settings() registers a separate developer text model setting
+	 * only for features that opt in with `text_model_setting`.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_register_settings_registers_text_model_setting_only_when_opted_in(): void {
+		global $wp_registered_settings;
+
+		$registry = new Registry();
+		$registry->register_feature( new Settings_Registration_Test_Feature() );
+		$registry->register_feature( new Settings_Registration_Text_Model_Test_Feature() );
+
+		$registration = new Settings_Registration( $registry );
+		$registration->register_settings();
+
+		$text_setting = 'wpai_feature_settings-registration-text-model-test_field_developer_text';
+
+		$this->assertArrayHasKey( 'wpai_feature_settings-registration-text-model-test_field_developer', $wp_registered_settings );
+		$this->assertArrayHasKey( $text_setting, $wp_registered_settings );
+		$this->assertSame(
+			array( 'provider', 'model' ),
+			array_keys( $wp_registered_settings[ $text_setting ]['show_in_rest']['schema']['properties'] )
+		);
+		$this->assertArrayNotHasKey( 'wpai_feature_settings-registration-test_field_developer_text', $wp_registered_settings );
 	}
 
 	/**

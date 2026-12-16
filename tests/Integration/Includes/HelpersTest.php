@@ -2142,6 +2142,39 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that get_feature_developer_model_config() reads a separate developer field when given one.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_feature_developer_model_config_reads_given_field(): void {
+		update_option(
+			'wpai_feature_test-feature_field_developer',
+			array(
+				'provider' => 'google',
+				'model'    => 'image-model',
+			)
+		);
+		update_option(
+			'wpai_feature_test-feature_field_developer_text',
+			array(
+				'provider' => 'ollama',
+				'model'    => 'llama3.2:latest',
+			)
+		);
+
+		$main = \WordPress\AI\get_feature_developer_model_config( 'test-feature' );
+		$text = \WordPress\AI\get_feature_developer_model_config( 'test-feature', 'developer_text' );
+
+		delete_option( 'wpai_feature_test-feature_field_developer' );
+		delete_option( 'wpai_feature_test-feature_field_developer_text' );
+
+		$this->assertSame( 'google', $main['provider'] );
+		$this->assertSame( 'image-model', $main['model'] );
+		$this->assertSame( 'ollama', $text['provider'] );
+		$this->assertSame( 'llama3.2:latest', $text['model'] );
+	}
+
+	/**
 	 * Test get_provider_availability_data() returns expected structure.
 	 *
 	 * @since 1.0.0

@@ -11,11 +11,13 @@ namespace WordPress\AI\Abilities\Image;
 
 use WP_Error;
 use WordPress\AI\Abstracts\Abstract_Ability;
+use WordPress\AI\Features\Image_Generation\Image_Generation;
 
 use function WordPress\AI\get_post_context;
 use function WordPress\AI\get_preferred_models_for_text_generation;
 use function WordPress\AI\normalize_content;
 use function WordPress\AI\sanitize_plain_text;
+use function WordPress\AI\set_provider_model_preference;
 
 /**
  * Image prompt generation WordPress Ability.
@@ -274,7 +276,16 @@ class Generate_Image_Prompt extends Abstract_Ability {
 		$prompt_builder = wp_ai_client_prompt( $prompt )
 			->using_system_instruction( $this->get_system_instruction( 'image-prompt-system-instruction.php' ) );
 
-		$prompt_builder = $this->filter_prompt_builder( $prompt_builder, null, get_preferred_models_for_text_generation(), $prompt );
+		// The image prompt is written by a text model, so it can't use the feature's main override,
+		// which holds an image model. Read the feature's separate text model override instead.
+		$prompt_builder = set_provider_model_preference(
+			$prompt_builder,
+			Image_Generation::get_id(),
+			get_preferred_models_for_text_generation(),
+			'developer_text'
+		);
+
+		$prompt_builder = $this->filter_prompt_builder( $prompt_builder, null, array(), $prompt );
 
 		return $this->ensure_text_generation_supported(
 			$prompt_builder,

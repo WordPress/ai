@@ -143,6 +143,23 @@ body:has(.ai-settings-page) .components-popover {
 	}
 }
 
+// Heading and help text above the separate text model selectors.
+.ai-developer-mode-text-model__heading {
+	margin: 0;
+	font-size: 13px;
+	font-weight: 499;
+}
+
+.ai-developer-mode-text-model__description {
+	margin: 0;
+	color: var(--wpds-color-foreground-content-neutral-weak);
+	font-size: 12px;
+}
+
+.ai-developer-mode-text-model .ai-developer-mode-fields {
+	margin-top: var(--wpds-dimension-gap-sm);
+}
+
 // Labels for the embedding model picker and status panel, matching the
 // DataForm control labels around them.
 .ai-embedding-field__label {
