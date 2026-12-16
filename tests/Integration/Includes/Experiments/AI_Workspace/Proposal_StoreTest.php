@@ -9,6 +9,10 @@ namespace WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace;
 
 use ReflectionProperty;
 use WP_UnitTestCase;
+use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
+use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
+use WordPress\AI\Abilities\AI_Workspace\Propose_Site_Identity;
+use WordPress\AI\Abilities\AI_Workspace\Propose_Template;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Draft_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Post_Field_Writer;
@@ -17,6 +21,7 @@ use WordPress\AI\Experiments\AI_Workspace\Site_Identity_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Template_Writer;
 use WordPress\AI\Logging\Logging_Integration;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Test_Update_Kind;
+use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 
 /**
  * Proposal_Store test case.
@@ -62,6 +67,9 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
+		// The store reports a dropped kind once per request.
+		( new ReflectionProperty( Proposal_Store::class, 'reported_kinds' ) )->setValue( null, array() );
+
 		// Storing a proposal records an agent event; nothing here reads the log, so none is written.
 		$this->original_shared_manager = Logging_Integration::get_log_manager();
 		$this->set_shared_manager( null );
@@ -81,6 +89,15 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	public function tearDown(): void {
 		remove_all_filters( 'wpai_workspace_proposal_kinds' );
 		remove_all_filters( 'wpai_workspace_write_proposals_enabled' );
+		Test_Update_Kind::unregister_ability();
+
+		foreach ( array( Propose_Drafts::ABILITY, Propose_Template::ABILITY, Propose_Post_Changes::ABILITY, Propose_Site_Identity::ABILITY ) as $ability_name ) {
+			if ( ! wp_has_ability( $ability_name ) ) {
+				continue;
+			}
+
+			wp_unregister_ability( $ability_name );
+		}
 
 		$object = get_post_type_object( 'post' );
 
@@ -184,6 +201,84 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 		add_filter( 'wpai_workspace_proposal_kinds', '__return_false' );
 
 		$this->assertSame( array(), ( new Proposal_Store() )->kinds() );
+	}
+
+	/**
+	 * A kind whose ability is destructive is dropped, with a notice.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_kind_with_destructive_ability_is_dropped(): void {
+		$this->setExpectedIncorrectUsage( 'wpai_workspace_proposal_kinds' );
+
+		( new Test_Update_Kind() )->add_to_stores();
+		Test_Update_Kind::register_ability(
+			array(
+				'readonly'    => false,
+				'destructive' => true,
+				'open_world'  => false,
+			)
+		);
+
+		$this->assertArrayNotHasKey( Test_Update_Kind::KIND, ( new Proposal_Store() )->kinds() );
+		$this->assertNotContains( Test_Update_Kind::ABILITY, ( new Proposal_Store() )->proposal_abilities() );
+	}
+
+	/**
+	 * A kind whose ability is open-world is dropped, with a notice.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_kind_with_open_world_ability_is_dropped(): void {
+		$this->setExpectedIncorrectUsage( 'wpai_workspace_proposal_kinds' );
+
+		( new Test_Update_Kind() )->add_to_stores();
+		Test_Update_Kind::register_ability(
+			array(
+				'readonly'    => false,
+				'destructive' => false,
+				'open_world'  => true,
+			)
+		);
+
+		$this->assertArrayNotHasKey( Test_Update_Kind::KIND, ( new Proposal_Store() )->kinds() );
+	}
+
+	/**
+	 * A kind whose ability is not registered yet is kept.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_kind_with_unregistered_ability_is_kept(): void {
+		( new Test_Update_Kind() )->add_to_stores();
+
+		$this->assertArrayHasKey( Test_Update_Kind::KIND, ( new Proposal_Store() )->kinds() );
+	}
+
+	/**
+	 * The built-in kinds pass the annotation gate once their abilities are registered.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_built_in_kinds_all_pass(): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Faking the action context to register within it.
+		try {
+			foreach ( array( new Propose_Drafts(), new Propose_Template(), new Propose_Post_Changes(), new Propose_Site_Identity() ) as $ability ) {
+				if ( wp_has_ability( $ability::ABILITY ) ) {
+					continue;
+				}
+
+				Workspace_Tools::register( $ability );
+			}
+		} finally {
+			array_pop( $wp_current_filter );
+		}
+
+		$this->assertSame(
+			array( Draft_Writer::KIND, Template_Writer::KIND, Post_Field_Writer::KIND, Site_Identity_Writer::KIND ),
+			array_keys( ( new Proposal_Store() )->kinds() )
+		);
 	}
 
 	/**

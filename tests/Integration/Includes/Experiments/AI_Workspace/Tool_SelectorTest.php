@@ -18,6 +18,7 @@ use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 use WordPress\AI\Abilities\Content\Search_Content;
 use WordPress\AI\Abilities\Site\Find_Admin_Screens;
 use WordPress\AI\Abilities\Site\Get_Site_Info;
+use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Policy;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Test_Update_Kind;
@@ -1000,6 +1001,48 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 		$this->assertTrue(
 			wp_has_ability( $ability_name ),
 			sprintf( 'The fixture ability %s must register before the selector can be asked about it.', $ability_name )
+		);
+	}
+
+	/**
+	 * Every declared tool is read-only or a proposal kind, in each scope.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_declared_tool_scopes
+	 *
+	 * @param string     $scope The scope.
+	 * @param list<int>  $picks The picked post IDs.
+	 */
+	public function test_every_declared_tool_is_read_only_or_a_proposal_kind( string $scope, array $picks ): void {
+		$this->use_curated_surface_only();
+
+		$names = ( new Tool_Selector() )->get_tool_names( $scope, $picks );
+		$this->assertNotEmpty( $names );
+
+		$proposals = ( new Proposal_Store() )->proposal_abilities();
+
+		foreach ( $names as $name ) {
+			$annotations = wp_get_ability( $name )->get_meta_item( 'annotations' );
+
+			$this->assertTrue(
+				in_array( $name, $proposals, true ) || ( is_array( $annotations ) && true === ( $annotations['readonly'] ?? null ) ),
+				sprintf( '%s must be read-only or a proposal kind.', $name )
+			);
+		}
+	}
+
+	/**
+	 * Data provider for the declared tool scopes.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: string, 1: list<int>}> The scopes and picks.
+	 */
+	public function data_declared_tool_scopes(): array {
+		return array(
+			'site'               => array( Tool_Selector::SCOPE_SITE, array() ),
+			'general with picks' => array( Tool_Selector::SCOPE_GENERAL, array( 12 ) ),
 		);
 	}
 

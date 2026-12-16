@@ -115,8 +115,10 @@ final class Test_Update_Kind implements Proposal_Kind {
 	 * Registers the kind's propose ability, as a later unit's propose class would.
 	 *
 	 * @since 1.6.0
+	 *
+	 * @param array<string, bool>|null $annotations Optional. The ability annotations. Default non-destructive and closed-world.
 	 */
-	public static function register_ability(): void {
+	public static function register_ability( ?array $annotations = null ): void {
 		global $wp_current_filter;
 
 		if ( ! wp_has_ability_category( 'content' ) ) {
@@ -161,7 +163,7 @@ final class Test_Update_Kind implements Proposal_Kind {
 						return true;
 					},
 					'meta'                => array(
-						'annotations' => array(
+						'annotations' => $annotations ?? array(
 							'readonly'    => false,
 							'destructive' => false,
 							'open_world'  => false,
