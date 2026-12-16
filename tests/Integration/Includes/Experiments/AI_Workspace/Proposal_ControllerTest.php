@@ -14,8 +14,11 @@ use WP_User;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Draft_Writer;
+use WordPress\AI\Experiments\AI_Workspace\Post_Field_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
+use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
 use WordPress\AI\Logging\Logging_Integration;
@@ -1553,5 +1556,158 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'timeout', $events[0]['status'] );
 		$this->assertSame( 'workspace_proposal_expired', $events[0]['context']['error_code'] );
 		$this->assertSame( $proposal['id'], $events[0]['context']['proposal']['id'] );
+	}
+
+	/**
+	 * Stores a title change for a post, proposed inside a turn of the given scope.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int    $post_id The post to change.
+	 * @param string $scope   The turn scope, or an empty string for no turn.
+	 * @return array<string, mixed> The stored proposal.
+	 */
+	private function store_title_change( int $post_id, string $scope ): array {
+		$user_id = get_current_user_id();
+
+		if ( '' !== $scope ) {
+			Turn_Context::enter( self::CONVERSATION, $user_id, $scope, array( $post_id ) );
+		}
+
+		try {
+			$proposal = ( new Proposal_Store() )->create(
+				$user_id,
+				self::CONVERSATION,
+				array(
+					array(
+						'post_id' => $post_id,
+						'field'   => 'title',
+						'value'   => 'New title',
+					),
+				),
+				Post_Field_Writer::KIND
+			);
+		} finally {
+			Turn_Context::leave();
+		}
+
+		$this->assertIsArray( $proposal, 'The fixture change should store cleanly.' );
+
+		return $proposal;
+	}
+
+	/**
+	 * Stores the current user's chat in the given scope with the given posts picked.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string    $scope The chat scope.
+	 * @param list<int> $picks The picked post IDs.
+	 * @return \WordPress\AI\Experiments\AI_Workspace\Conversation_Store The store holding it.
+	 */
+	private function store_scoped_conversation( string $scope, array $picks ): Conversation_Store {
+		$user_id            = get_current_user_id();
+		$conversations      = new Conversation_Store();
+		$conversation       = $conversations->create( $user_id, $scope );
+		$conversation['id'] = self::CONVERSATION;
+		$conversations->save( $conversation );
+		$conversations->set_context( self::CONVERSATION, $user_id, $picks );
+
+		return $conversations;
+	}
+
+	/**
+	 * Creates a draft owned by the shared owner.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return int The post ID.
+	 */
+	private function make_draft(): int {
+		return self::factory()->post->create(
+			array(
+				'post_status' => 'draft',
+				'post_title'  => 'Old title',
+				'post_author' => self::$user_ids['owner'],
+			)
+		);
+	}
+
+	/**
+	 * A proposal records the scope of the turn it was made in, and none outside a turn.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_proposal_records_turn_scope(): void {
+		$user_id = $this->login_as( 'owner' );
+		$post_id = $this->make_draft();
+		$store   = new Proposal_Store();
+
+		$general = $this->store_title_change( $post_id, Tool_Selector::SCOPE_GENERAL );
+		$site    = $this->store_title_change( $post_id, Tool_Selector::SCOPE_SITE );
+		$none    = $this->store_title_change( $post_id, '' );
+
+		$this->assertSame( Tool_Selector::SCOPE_GENERAL, $store->get( $general['id'], $user_id )['scope'] );
+		$this->assertSame( Tool_Selector::SCOPE_SITE, $store->get( $site['id'], $user_id )['scope'] );
+		$this->assertArrayNotHasKey( 'scope', $store->get( $none['id'], $user_id ) );
+	}
+
+	/**
+	 * A General Knowledge change is applied while its post is still picked in the chat.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_proposal_applies_while_picked(): void {
+		$this->login_as( 'owner' );
+		$post_id = $this->make_draft();
+		$this->store_scoped_conversation( Tool_Selector::SCOPE_GENERAL, array( $post_id ) );
+
+		$proposal = $this->store_title_change( $post_id, Tool_Selector::SCOPE_GENERAL );
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'New title', get_post( $post_id )->post_title );
+		$this->assertNotEmpty( wp_get_post_revisions( $post_id ), 'The write keeps a revision.' );
+	}
+
+	/**
+	 * A General Knowledge change is refused once its post was removed from the chat.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_proposal_refused_after_chip_removed(): void {
+		$user_id       = $this->login_as( 'owner' );
+		$post_id       = $this->make_draft();
+		$conversations = $this->store_scoped_conversation( Tool_Selector::SCOPE_GENERAL, array( $post_id ) );
+
+		$proposal = $this->store_title_change( $post_id, Tool_Selector::SCOPE_GENERAL );
+
+		$conversations->set_context( self::CONVERSATION, $user_id, array() );
+
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'workspace_post_not_in_context', $response->get_data()['code'] );
+		$this->assertSame( 'This post was removed from the chat, so the change was not made.', $response->get_data()['message'] );
+		$this->assertSame( 'Old title', get_post( $post_id )->post_title, 'Nothing was written.' );
+		$this->assertSame( 'pending', ( new Proposal_Store() )->find( $proposal['id'], $user_id, true )['status'], 'The proposal stays pending.' );
+		$this->assertFalse( get_option( $this->lock_name( $proposal['id'] ) ), 'No claim was left behind.' );
+	}
+
+	/**
+	 * A Site Context change is applied whatever the chat has picked.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_site_proposal_ignores_picks(): void {
+		$this->login_as( 'owner' );
+		$post_id = $this->make_draft();
+		$this->store_scoped_conversation( Tool_Selector::SCOPE_SITE, array() );
+
+		$proposal = $this->store_title_change( $post_id, Tool_Selector::SCOPE_SITE );
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'New title', get_post( $post_id )->post_title );
 	}
 }

@@ -231,6 +231,12 @@ final class Proposal_Store {
 			$proposal['kind'] = $kind;
 		}
 
+		$scope = Turn_Context::get_scope();
+
+		if ( '' !== $scope ) {
+			$proposal['scope'] = $scope;
+		}
+
 		if ( ! $this->save( $proposal ) ) {
 			return new WP_Error(
 				'workspace_proposal_not_stored',
