@@ -1917,56 +1917,6 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Several calls in one reply are answered one message each, in call order.
-	 *
-	 * The PHP AI Client's OpenAI-compatible providers reject a message holding more than one
-	 * function response, so the results of a parallel tool call must not share one.
-	 *
-	 * @since x.x.x
-	 *
-	 * @see https://github.com/WordPress/ai/issues/1546
-	 */
-	public function test_parallel_calls_in_one_reply_are_answered_one_message_each(): void {
-		$this->login_as( 'administrator' );
-
-		$search = \WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name( self::SEARCH_ABILITY );
-
-		$client = new Scripted_Model_Client(
-			array(
-				new Message(
-					MessageRoleEnum::model(),
-					array(
-						new MessagePart( new FunctionCall( 'call_a', $search, array( 'search' => 'hello' ) ) ),
-						new MessagePart( new FunctionCall( 'call_b', $search, array( 'search' => 'world' ) ) ),
-					)
-				),
-				$this->text_message( 'Done.' ),
-			)
-		);
-
-		$data = $this->dispatch_turn( $client, array( 'message' => 'What is on this site?' ) )->get_data();
-
-		$this->assertSame( Turn_Runner::STATUS_COMPLETE, $data['status'] );
-		$this->assertSame( array( 'success', 'success' ), array_column( $data['tool_calls'], 'status' ), 'Guard: both calls succeeded.' );
-		$this->assertCount( 2, $client->calls );
-
-		$answers = array_slice( $client->calls[1]['messages'], -2 );
-		$shape   = array();
-
-		foreach ( $answers as $message ) {
-			$parts = $message->getParts();
-
-			$this->assertTrue( $message->getRole()->isUser(), 'A tool result is sent as a user message.' );
-			$this->assertCount( 1, $parts, 'Each result must be the only part of its message.' );
-
-			$response = $parts[0]->getFunctionResponse();
-			$shape[]  = null !== $response ? 'answer ' . $response->getId() : 'other';
-		}
-
-		$this->assertSame( array( 'answer call_a', 'answer call_b' ), $shape );
-	}
-
-	/**
 	 * Registers the proposal ability, which only these tests declare.
 	 *
 	 * @since 1.6.0

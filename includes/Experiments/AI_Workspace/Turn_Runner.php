@@ -440,7 +440,7 @@ final class Turn_Runner {
 
 			$replies = $assistant instanceof Message ? array( $assistant ) : $assistant;
 
-			// Calls are collected per reply message and answered after every reply is in the history.
+			// Calls are grouped per reply message so each gets its own answering message.
 			$calls = array();
 
 			foreach ( $replies as $reply ) {
@@ -461,25 +461,14 @@ final class Turn_Runner {
 
 			$ends_turn = false;
 
-			/*
-			 * Every call runs, even after a turn-ending one: each needs an answer for replay.
-			 *
-			 * Workaround: each result is sent in a message of its own, not all of a reply's
-			 * results in one message. The PHP AI Client's OpenAI-compatible base, which Mistral,
-			 * Ollama and other providers build on, throws on a message holding more than one
-			 * function response, so a parallel tool call ends the turn with an error. Anthropic,
-			 * Google and OpenAI accept both shapes. Return to one message per reply once the
-			 * oldest supported WordPress bundles a client with the fix.
-			 *
-			 * @see https://github.com/WordPress/ai/issues/1546
-			 * @see https://github.com/WordPress/php-ai-client/issues/286
-			 * @see https://github.com/WordPress/php-ai-client/pull/288
-			 */
+			// Every call runs, even after a turn-ending one: each needs an answer for replay.
 			foreach ( $calls as $reply_calls ) {
+				$parts = array();
+
 				foreach ( $reply_calls as $call ) {
 					$invocation   = $this->invoke( $resolver, $call, $conversation_id, $user_id, $rounds );
 					$tool_calls[] = $invocation['record'];
-					$history[]    = new UserMessage( array( new MessagePart( $invocation['response'] ) ) );
+					$parts[]      = new MessagePart( $invocation['response'] );
 
 					if ( 'success' !== $invocation['record']['status'] || ! in_array( $invocation['record']['ability'], $turn_ending, true ) ) {
 						continue;
@@ -487,6 +476,8 @@ final class Turn_Runner {
 
 					$ends_turn = true;
 				}
+
+				$history[] = new UserMessage( $parts );
 			}
 
 			if ( $ends_turn ) {
