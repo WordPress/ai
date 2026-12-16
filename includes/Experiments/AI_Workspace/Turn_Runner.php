@@ -290,6 +290,9 @@ final class Turn_Runner {
 		// Messages stored after this point were recorded while the turn ran.
 		$stored_count = isset( $conversation['messages'] ) && is_array( $conversation['messages'] ) ? count( $conversation['messages'] ) : 0;
 
+		// Saved now, so a pick removed while the model answers is still removed after the turn's save.
+		$this->store->set_context( $conversation_id, $user_id, Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() ) );
+
 		// Cleared before the model call so a concurrent follow-up request is refused.
 		if ( ! empty( $conversation[ Conversation_Store::FOLLOW_UP_OWED ] ) ) {
 			$conversation[ Conversation_Store::FOLLOW_UP_OWED ] = false;
@@ -364,9 +367,10 @@ final class Turn_Runner {
 	}
 
 	/**
-	 * Carries over proposal outcomes recorded while this turn ran, so the save doesn't erase them.
+	 * Carries over proposal outcomes and pick removals recorded while this turn ran, so the save doesn't erase them.
 	 *
 	 * @since 1.6.0
+	 * @since x.x.x Keeps only the picks still saved.
 	 *
 	 * @param array<string, mixed> $conversation The conversation about to be saved.
 	 * @param int                  $stored_count The stored message count the turn started from.
@@ -377,7 +381,15 @@ final class Turn_Runner {
 		$user_id         = isset( $conversation['user_id'] ) ? (int) $conversation['user_id'] : 0;
 		$stored          = $this->store->get( $conversation_id, $user_id );
 
-		if ( null === $stored || ! isset( $stored['messages'] ) || ! is_array( $stored['messages'] ) ) {
+		if ( null === $stored ) {
+			return $conversation;
+		}
+
+		$still_picked = Conversation_Store::context_ids( $stored[ Conversation_Store::CONTEXT_POSTS ] ?? array() );
+
+		$conversation[ Conversation_Store::CONTEXT_POSTS ] = array_values( array_intersect( Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() ), $still_picked ) );
+
+		if ( ! isset( $stored['messages'] ) || ! is_array( $stored['messages'] ) ) {
 			return $conversation;
 		}
 

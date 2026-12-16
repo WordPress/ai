@@ -2666,6 +2666,122 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A pick that is not a positive post ID is refused by the schema, before anything is saved.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_rejects_a_zero_context_id(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$client   = new Scripted_Model_Client( array( $this->text_message( 'Never.' ) ) );
+		$response = $this->dispatch_turn(
+			$client,
+			array(
+				'message' => 'Look at these.',
+				'scope'   => Tool_Selector::SCOPE_GENERAL,
+				'context' => array( $post_a, 0 ),
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_param', $response->as_error()->get_error_code() );
+		$this->assertSame( array(), $client->calls );
+		$this->assertSame( 0, ( new Conversation_Store() )->list_for_user( $user_id, false, 1, 20 )['total'] );
+	}
+
+	/**
+	 * A turn on a saved chat can still add picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_can_widen_saved_context(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+		$post_b  = self::factory()->post->create();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+
+		$response = $this->context_turn(
+			array(
+				'conversation_id' => $first['conversation_id'],
+				'context'         => array( $post_a, $post_b ),
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a, $post_b ), $this->saved_context( $first['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * Ways a turn can end: answered, answered after an outcome was recorded, or failed.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: string}> The ending.
+	 */
+	public function data_turn_endings(): array {
+		return array(
+			'answered' => array( 'answered' ),
+			'outcome'  => array( 'outcome' ),
+			'failed'   => array( 'failed' ),
+		);
+	}
+
+	/**
+	 * A chip removed while a turn runs stays removed after the turn saves.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_turn_endings
+	 *
+	 * @param string $ending How the turn ends.
+	 */
+	public function test_chip_removed_mid_turn_stays_removed( string $ending ): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+		$post_b  = self::factory()->post->create();
+		$store   = new Conversation_Store();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+		$id    = $first['conversation_id'];
+
+		$client              = new Scripted_Model_Client( array( 'failed' === $ending ? new WP_Error( 'provider_down', 'The provider is down.' ) : $this->text_message( 'Noted.' ) ) );
+		$client->on_generate = static function () use ( $store, $id, $user_id, $post_a, $ending ): void {
+			if ( 'outcome' === $ending ) {
+				$stored               = $store->get( $id, $user_id );
+				$stored['messages'][] = ( new \WordPress\AiClient\Messages\DTO\UserMessage( array( new MessagePart( '{"wp_write_result":{"proposal_id":"mid"}}' ) ) ) )->toArray();
+				$store->save( $stored );
+			}
+
+			// What the conversation route does when the person removes a chip mid-turn.
+			$store->set_context( $id, $user_id, array( $post_a ) );
+		};
+
+		$this->dispatch_turn(
+			$client,
+			array(
+				'message'         => 'Look at both.',
+				'scope'           => Tool_Selector::SCOPE_GENERAL,
+				'conversation_id' => $id,
+				'context'         => array( $post_a, $post_b ),
+			)
+		);
+
+		$this->assertCount( 1, $client->calls );
+		$this->assertSame( array( $post_a ), $this->saved_context( $id, $user_id ) );
+		$this->assertCount( 2, $store->get( $id, $user_id )['entries'], 'The turn itself is still saved.' );
+
+		if ( 'outcome' !== $ending ) {
+			return;
+		}
+
+		$texts = array_column( array_merge( ...array_column( $store->get( $id, $user_id )['messages'], 'parts' ) ), 'text' );
+
+		$this->assertContains( '{"wp_write_result":{"proposal_id":"mid"}}', $texts, 'The outcome recorded mid-turn is kept.' );
+	}
+
+	/**
 	 * General Knowledge with picks needs function calling, as Site Context does.
 	 *
 	 * @since x.x.x
