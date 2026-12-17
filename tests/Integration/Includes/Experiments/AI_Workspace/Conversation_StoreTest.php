@@ -13,7 +13,7 @@ use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 /**
  * Conversation_Store test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Conversation_Store
  */
@@ -22,7 +22,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -31,7 +31,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -47,7 +47,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -58,7 +58,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
@@ -69,7 +69,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Unregisters the chat post type and archived status, as when the experiment is off.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function unregister_chat_types(): void {
 		unregister_post_type( Conversation_Store::POST_TYPE );
@@ -79,7 +79,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Saves a chat for a user and returns its conversation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int    $user_id The owner.
 	 * @param string $prompt  The first message.
@@ -104,7 +104,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Returns the post a chat is stored as.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @return \WP_Post|null The post.
@@ -124,7 +124,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A first save stores one private post owned by the user, named after the first message.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_first_save_creates_one_chat_named_after_the_first_message(): void {
 		$owner        = self::$user_ids['owner'];
@@ -150,7 +150,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Saving the same conversation again updates its chat and keeps its name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_later_save_updates_the_same_chat(): void {
 		$owner        = self::$user_ids['owner'];
@@ -176,7 +176,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Appending an entry keeps messages and state another writer saved after it was read.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_append_entry_keeps_what_another_writer_saved(): void {
 		$owner        = self::$user_ids['owner'];
@@ -202,7 +202,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Appending to another user's chat writes nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_append_entry_refuses_another_users_chat(): void {
 		$store        = new Conversation_Store();
@@ -215,7 +215,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Another user's save cannot take over a chat by reusing its ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_save_never_writes_over_another_users_chat(): void {
 		$store        = new Conversation_Store();
@@ -233,7 +233,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Another administrator holds no capability over the chat.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_another_administrator_cannot_read_or_edit_the_chat(): void {
 		$conversation = $this->save_chat( self::$user_ids['owner'] );
@@ -254,7 +254,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * An archived chat survives the scheduled trash cleanup, and restoring it lists it again.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_archived_chat_survives_scheduled_delete_and_can_be_restored(): void {
 		$owner        = self::$user_ids['owner'];
@@ -278,7 +278,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	 *
 	 * With the archived status unregistered, a query by status would miss the archived chat.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_deleting_a_user_deletes_their_chats_before_reassignment(): void {
 		require_once ABSPATH . 'wp-admin/includes/user.php';
@@ -312,7 +312,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A chat deleted while a turn is using it is not written back by the turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_chat_deleted_mid_turn_stays_deleted(): void {
 		$owner = self::$user_ids['owner'];
@@ -337,7 +337,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A WXR export of everything contains no chat.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_export_contains_no_chats(): void {
 		require_once ABSPATH . 'wp-admin/includes/export.php';
@@ -368,7 +368,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Quotes, backslashes, newlines and markup in a transcript survive the meta slashing round trip.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_transcript_round_trips_unchanged_through_meta_slashing(): void {
 		$owner = self::$user_ids['owner'];
@@ -405,7 +405,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A name with markup and an ampersand is stored as plain text, unescaped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_rename_keeps_plain_text_for_a_user_without_unfiltered_html(): void {
 		$author = self::$user_ids['author'];
@@ -427,7 +427,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A capability check handed the post object, not its ID, is still owner-only.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_ownership_holds_when_the_check_is_given_a_post_object(): void {
 		$conversation = $this->save_chat( self::$user_ids['owner'] );
@@ -446,7 +446,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A transcript JSON cannot hold leaves the stored chat as it was.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unencodable_save_keeps_the_stored_transcript(): void {
 		$owner        = self::$user_ids['owner'];
@@ -464,7 +464,7 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Removing a user's chats stops when a chat cannot be deleted, rather than looping.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_user_cleanup_stops_when_a_chat_cannot_be_deleted(): void {
 		$owner = self::factory()->user->create( array( 'role' => 'administrator' ) );

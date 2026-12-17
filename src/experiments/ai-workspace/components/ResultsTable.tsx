@@ -5,6 +5,7 @@
 /**
  * WordPress dependencies
  */
+import { ExternalLink } from '@wordpress/components';
 import { DataViews, type Field, type View } from '@wordpress/dataviews/wp';
 import { dateI18n, getSettings } from '@wordpress/date';
 import { useCallback, useMemo, useState } from '@wordpress/element';
@@ -62,15 +63,11 @@ export default function ResultsTable( { result }: { result: PostResultSet } ) {
 				enableGlobalSearch: false,
 				filterBy: false,
 				render: ( { item }: { item: PostResultRow } ) => (
-					<a
-						href={ item.link }
-						target="_blank"
-						rel="noreferrer noopener"
-					>
+					<ExternalLink href={ item.link }>
 						{ '' === item.title
 							? __( '(no title)', 'ai' )
 							: item.title }
-					</a>
+					</ExternalLink>
 				),
 			},
 			{
@@ -117,7 +114,7 @@ export default function ResultsTable( { result }: { result: PostResultSet } ) {
 					const target = items[ 0 ]?.edit_link;
 
 					if ( target ) {
-						window.location.assign( target );
+						window.open( target, '_blank', 'noopener,noreferrer' );
 					}
 				},
 			},

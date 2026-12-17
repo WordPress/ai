@@ -22,7 +22,7 @@
 								"status": "draft",
 								"title": "Proposed E2E Draft",
 								"excerpt": "A draft proposed by the mocked assistant.",
-								"content": "This body was proposed by the e2e fixture and written only after confirmation."
+								"content": "<!-- wp:heading -->\n<h2>A draft to review</h2>\n<!-- /wp:heading -->\n<!-- wp:paragraph -->\n<p>This body was <strong>proposed</strong> by the e2e fixture and written only after <em>confirmation</em>.</p>\n<!-- /wp:paragraph -->\n<!-- wp:list -->\n<ul><li>Review the content.</li><li>Create the draft.</li></ul>\n<!-- /wp:list -->"
 							}
 						]
 					}

@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -27,14 +27,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Search_Content {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	public const ABILITY = 'ai/search-content';
@@ -42,7 +42,7 @@ final class Search_Content {
 	/**
 	 * The ability category used for content abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	private const CATEGORY = 'content';
@@ -50,7 +50,7 @@ final class Search_Content {
 	/**
 	 * Default number of results returned per page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	private const DEFAULT_PER_PAGE = 10;
@@ -58,7 +58,7 @@ final class Search_Content {
 	/**
 	 * Maximum number of results returned per page, kept low because results become model context.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	private const MAX_PER_PAGE = 20;
@@ -66,7 +66,7 @@ final class Search_Content {
 	/**
 	 * The taxonomies posts may be filtered and labelled by, resolved once per call.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var list<string>
 	 */
 	private array $taxonomies = array();
@@ -74,7 +74,7 @@ final class Search_Content {
 	/**
 	 * Hooks the ability category into the Abilities API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'wp_abilities_api_categories_init', array( $this, 'register_category' ), 11 );
@@ -83,7 +83,7 @@ final class Search_Content {
 	/**
 	 * Registers the `content` ability category if it is not already registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_category(): void {
 		if ( wp_has_ability_category( self::CATEGORY ) ) {
@@ -102,7 +102,7 @@ final class Search_Content {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
@@ -144,7 +144,7 @@ final class Search_Content {
 	 *
 	 * Coarse by necessity; per-row read permission is enforced at execute time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True if the request may proceed, false otherwise.
@@ -162,7 +162,7 @@ final class Search_Content {
 	 *
 	 * `withheld` counts rows on this page the permission check dropped; don't derive it from `total`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array{results: list<array<string, mixed>>, total: int, total_pages: int, examined: int, withheld: int|null}|\WP_Error The bounded, filtered result set, or an error for an unknown taxonomy or an impossible date.
@@ -281,7 +281,7 @@ final class Search_Content {
 	/**
 	 * Casts a raw input value to a non-negative integer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The raw input value.
 	 * @return int The value as a non-negative integer, or 0 when not scalar.
@@ -293,7 +293,7 @@ final class Search_Content {
 	/**
 	 * Normalizes the requested order to `relevance` or `date`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return string The order.
@@ -305,7 +305,7 @@ final class Search_Content {
 	/**
 	 * Parses a raw list input, which GET delivers as a CSV string, into a list of strings.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @param string       $key   The input key holding the list.
@@ -323,7 +323,7 @@ final class Search_Content {
 	/**
 	 * Resolves the post types the current user may search with the requested statuses.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return list<string> The searchable post type names; empty when the request is not permitted.
@@ -337,7 +337,7 @@ final class Search_Content {
 	 *
 	 * A named post type that isn't exposed refuses the request: both lists come back empty.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return array{queryable: list<string>, dropped: list<string>} The searchable post types and the ones the status gate removed.
@@ -378,7 +378,7 @@ final class Search_Content {
 	/**
 	 * Normalizes the requested statuses to a non-empty, sanitized list defaulting to publish.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return list<string> Normalized list of post status slugs.
@@ -394,7 +394,7 @@ final class Search_Content {
 	 *
 	 * Clamped here too, for transports that skip schema validation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return int The clamped per-page value.
@@ -410,7 +410,7 @@ final class Search_Content {
 	 *
 	 * WP_Query leaves `found_posts` at 0 for a page past the end.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Query    $query      The executed query.
 	 * @param array<mixed> $query_args The arguments used for the executed query.
@@ -439,7 +439,7 @@ final class Search_Content {
 	 *
 	 * Not cached: post types can be re-registered between registration and use.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
 	 */
@@ -456,7 +456,7 @@ final class Search_Content {
 	/**
 	 * Resolves a capability name from a post type's capability map, failing closed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post_Type $post_type_object The post type object.
 	 * @param string        $capability       The capability key, e.g. 'edit_posts'.
@@ -473,7 +473,7 @@ final class Search_Content {
 	 *
 	 * Mirrors `can_query_statuses()` in {@see Content}.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed>  $input            The ability input.
 	 * @param \WP_Post_Type $post_type_object The post type object.
@@ -506,7 +506,7 @@ final class Search_Content {
 	 *
 	 * Mirrors `check_read_permission()` in {@see Content}, itself a mirror of the REST posts controller.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post         $post             Post object.
 	 * @param array<int, true> $checked_post_ids Post IDs already checked while walking inherited parents.
@@ -568,7 +568,7 @@ final class Search_Content {
 	 *
 	 * A password-protected excerpt is withheld unless the user can edit the post, as in REST.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return array<string, mixed> The formatted search result.
@@ -593,7 +593,7 @@ final class Search_Content {
 	/**
 	 * Builds the result row for a post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post         The post object.
 	 * @param bool     $is_protected Whether the excerpt must be withheld as password-protected.
@@ -620,7 +620,7 @@ final class Search_Content {
 	 *
 	 * Consumers treat a non-empty URL as permission proof, hence the explicit capability check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post being formatted.
 	 * @return string The editor URL, or an empty string when the user cannot edit the post.
@@ -636,7 +636,7 @@ final class Search_Content {
 	/**
 	 * Filters {@see post_password_required()} to unlock only posts the current user can edit.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $required Whether the post currently requires a password.
 	 * @param mixed $post     The post being checked; a WP_Post when invoked by the core filter.
@@ -653,7 +653,7 @@ final class Search_Content {
 	/**
 	 * Returns the post title with the protected/private prefixes stripped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The post title.
@@ -674,7 +674,7 @@ final class Search_Content {
 	/**
 	 * Returns the raw title format, used to strip protected/private title prefixes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The unprefixed title format.
 	 */
@@ -685,7 +685,7 @@ final class Search_Content {
 	/**
 	 * Returns the post excerpt, via `get_the_excerpt`, as plain text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The plain-text post excerpt.
@@ -726,7 +726,7 @@ final class Search_Content {
 	/**
 	 * Formats the post publication date as an ISO 8601 string in the site's timezone.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The ISO 8601 date, or an empty string if unavailable.
@@ -740,7 +740,7 @@ final class Search_Content {
 	/**
 	 * Builds the input schema for the `ai/search-content` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<string> $post_types Exposed post type names.
 	 * @param list<string> $statuses   Requestable post status slugs.
@@ -841,7 +841,7 @@ final class Search_Content {
 	/**
 	 * Builds the output schema for the `ai/search-content` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output JSON Schema.
 	 */

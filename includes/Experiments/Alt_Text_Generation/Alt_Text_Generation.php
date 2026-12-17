@@ -50,7 +50,7 @@ class Alt_Text_Generation extends Abstract_Feature {
 	/**
 	 * The id of the script module used in WordPress 7.2+.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -107,7 +107,7 @@ class Alt_Text_Generation extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_editor_assets' ) );
@@ -252,7 +252,7 @@ class Alt_Text_Generation extends Abstract_Feature {
 	/**
 	 * Hands the `Edit` part of the attachment `alt_text` field to the script module.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function update_alt_text_field(): void {
 		// Only registered fields can be updated.
@@ -479,7 +479,7 @@ class Alt_Text_Generation extends Abstract_Feature {
 	/**
 	 * Whether the editor renders the attachment alt text with the Entity Fields API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function uses_entity_fields_api(): bool {
 		return function_exists( 'wp_update_entity_fields' );

@@ -26,7 +26,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
 /**
  * Post-field proposal test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Post_Field_Writer
  * @covers \WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes
@@ -38,7 +38,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * The conversation every proposal in these tests belongs to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -47,7 +47,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by label.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -56,7 +56,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Manager the logging integration held before the test replaced it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager|null
 	 */
@@ -65,7 +65,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -79,7 +79,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -119,7 +119,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		Turn_Context::leave();
@@ -142,7 +142,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the manager the logging integration shares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager|null $manager Manager, or null for a disabled experiment.
 	 */
@@ -155,7 +155,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Creates a post owned by the test owner.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $args Optional. Post arguments. Default empty array.
 	 * @return int The post ID.
@@ -178,7 +178,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Calls the propose ability inside a workspace turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<array<string, mixed>> $items The proposed items.
 	 * @return mixed The ability result.
@@ -196,7 +196,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Proposes changes and returns the stored proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<array<string, mixed>> $items The proposed items.
 	 * @return array<string, mixed> The stored proposal.
@@ -216,7 +216,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a GET for a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @return array<string, mixed> The response data.
@@ -230,7 +230,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches an execute request for every item of a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed>      $proposal The proposal.
 	 * @param array<string, mixed>|null $edits    Optional. Edits keyed by item key. Default none.
@@ -265,7 +265,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Returns the write result last reported to the model in the test conversation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The `wp_write_result` envelope.
 	 */
@@ -286,7 +286,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Writes a post column directly, past every save filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int    $post_id The post ID.
 	 * @param string $column  The column.
@@ -302,7 +302,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A title change on a draft the person can edit is written and reported in full.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_title_change_on_a_draft_is_written(): void {
 		$post_id  = $this->make_post();
@@ -343,7 +343,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A title change on a published post is written, and the card says it is live; a draft's card does not.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_title_change_on_a_published_post_is_marked_live(): void {
 		$draft          = $this->store_changes(
@@ -394,7 +394,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * An excerpt that already has the new value is reported unchanged and left untouched.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_excerpt_already_at_the_new_value_is_unchanged(): void {
 		$post_id = $this->make_post( array( 'post_excerpt' => 'Same excerpt' ) );
@@ -421,7 +421,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A title someone else changed after the proposal is reported stale and survives.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_title_changed_since_the_proposal_is_stale(): void {
 		$post_id  = $this->make_post();
@@ -452,7 +452,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Two fields of one post both write; the first write does not make the second stale.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_two_fields_of_one_post_both_write(): void {
 		$post_id  = $this->make_post();
@@ -485,9 +485,127 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A post another user is editing is reported locked and left alone.
+	 * A write keeps what it replaced as a revision, even on a post never updated since it was inserted.
 	 *
 	 * @since x.x.x
+	 */
+	public function test_a_write_keeps_the_replaced_values_as_a_revision(): void {
+		// Multisite grants `unfiltered_html` only to super admins; kses_init() re-keys the save filters on it.
+		$is_multisite = is_multisite();
+
+		if ( $is_multisite ) {
+			grant_super_admin( self::$user_ids['owner'] );
+		}
+
+		try {
+			kses_init();
+			$this->assertTrue( current_user_can( 'unfiltered_html' ) );
+
+			$post_id = $this->make_post(
+				array(
+					'post_status'  => 'publish',
+					'post_content' => 'Original body',
+				)
+			);
+			$excerpt = 'Old <iframe src="https://example.com/e"></iframe>';
+			$this->set_raw( $post_id, 'post_excerpt', $excerpt );
+
+			$this->assertSame( array(), wp_get_post_revisions( $post_id ) );
+
+			$proposal = $this->store_changes(
+				array(
+					array(
+						'post_id' => $post_id,
+						'field'   => 'content',
+						'value'   => 'New body',
+					),
+					array(
+						'post_id' => $post_id,
+						'field'   => 'title',
+						'value'   => 'New title',
+					),
+				)
+			);
+
+			$this->assertSame( 2, $this->execute( $proposal )->get_data()['updated'] );
+
+			$original = wp_list_filter( wp_get_post_revisions( $post_id ), array( 'post_content' => 'Original body' ) );
+
+			$this->assertCount( 1, $original, 'A revision keeps the content the write replaced.' );
+			$this->assertCount( 3, wp_get_post_revisions( $post_id ), 'Before, between and after the two writes; a state already saved is not saved again.' );
+			$this->assertSame( $post_id, wp_restore_post_revision( reset( $original ) ) );
+			$this->assertSame( 'Original body', get_post( $post_id )->post_content );
+			$this->assertSame( 'Old title', get_post( $post_id )->post_title );
+			$this->assertSame( $excerpt, get_post( $post_id )->post_excerpt, 'With unfiltered_html, the copy keeps markup kses would strip.' );
+		} finally {
+			if ( $is_multisite ) {
+				revoke_super_admin( self::$user_ids['owner'] );
+			}
+		}
+	}
+
+	/**
+	 * Without `unfiltered_html`, no revision is kept before a write when kses would damage its title, excerpt or content.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_write_never_keeps_a_damaged_copy_as_a_revision(): void {
+		$markup = array(
+			'post_title'   => 'Old <span>title</span>',
+			'post_excerpt' => 'Old <iframe src="https://example.com/e"></iframe>',
+			'post_content' => '<p>Watch:</p><iframe src="https://example.com/embed"></iframe>',
+			'none'         => '',
+		);
+		$posts  = array();
+		$items  = array();
+
+		foreach ( $markup as $column => $value ) {
+			$posts[ $column ] = $this->make_post( array( 'post_status' => 'publish' ) );
+
+			if ( '' !== $value ) {
+				$this->set_raw( $posts[ $column ], $column, $value );
+			}
+
+			$items[] = array(
+				'post_id' => $posts[ $column ],
+				'field'   => 'excerpt',
+				'value'   => 'New excerpt',
+			);
+		}
+
+		$proposal = $this->store_changes( $items );
+
+		$deny = static function ( $allcaps ) {
+			$allcaps['unfiltered_html'] = false;
+
+			return $allcaps;
+		};
+
+		add_filter( 'user_has_cap', $deny );
+		kses_init_filters();
+
+		try {
+			$this->assertSame( 4, $this->execute( $proposal )->get_data()['updated'] );
+		} finally {
+			kses_remove_filters();
+			remove_filter( 'user_has_cap', $deny );
+		}
+
+		foreach ( $posts as $column => $post_id ) {
+			$before = wp_list_filter( wp_get_post_revisions( $post_id ), array( 'post_excerpt' => 'New excerpt' ), 'NOT' );
+
+			if ( 'none' === $column ) {
+				$this->assertCount( 1, $before, 'A post kses leaves alone still gets its copy.' );
+			} else {
+				$this->assertCount( 0, $before, "Markup in {$column}: restoring a copy kses filtered would strip it." );
+			}
+		}
+	}
+
+	/**
+	 * A post another user is editing is reported locked and left alone.
+	 *
+	 * @since 1.6.0
 	 */
 	public function test_a_post_locked_by_another_user_is_locked(): void {
 		$post_id  = $this->make_post();
@@ -512,7 +630,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A user who loses `edit_post` between propose and approve is denied.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_losing_edit_post_before_approval_is_denied(): void {
 		$post_id  = $this->make_post();
@@ -546,7 +664,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A post the person cannot edit is refused at propose time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_post_the_person_cannot_edit_is_refused(): void {
 		$post_id = $this->make_post();
@@ -579,7 +697,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Script in proposed content is stripped when it is stored, for an administrator too.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_script_in_content_is_stripped_for_an_administrator(): void {
 		$post_id  = $this->make_post();
@@ -612,7 +730,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A title with markup is refused for an administrator, script or event handler alike.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_title_with_markup_is_refused_for_an_administrator(): void {
 		$post_id = $this->make_post();
@@ -638,7 +756,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A title over the length cap is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_title_over_the_cap_is_refused(): void {
 		$result = $this->propose(
@@ -658,7 +776,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Content holding an iframe is refused; the same post's title and excerpt still change.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_content_with_an_iframe_is_refused_but_other_fields_work(): void {
 		$post_id = $this->make_post();
@@ -699,7 +817,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Proposes a content change for a post holding the given raw content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $content The post's raw content, written past the save filters.
 	 * @return mixed The ability result.
@@ -722,7 +840,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Block editor markup that kses only re-serializes, removing nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: string}> The stored content.
 	 */
@@ -748,7 +866,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_content_kses_only_reserializes
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $content The post's stored content.
 	 */
@@ -762,7 +880,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Content that kses would strip something from is still refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_content_kses_would_strip_from_is_refused(): void {
 		$cases = array(
@@ -784,7 +902,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A blank title or blank content is refused; an empty excerpt is allowed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_blank_title_and_content_are_refused_but_an_empty_excerpt_is_allowed(): void {
 		$post_id = $this->make_post();
@@ -830,7 +948,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * The same field of the same post may be proposed only once.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_duplicate_field_of_one_post_is_refused(): void {
 		$post_id = $this->make_post();
@@ -882,7 +1000,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A snapshot supplied with a proposed item is ignored; the stored one is the server's.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_model_supplied_snapshot_is_ignored(): void {
 		$post_id  = $this->make_post();
@@ -912,7 +1030,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A trashed post, a revision and a field the post type does not support are refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_trashed_posts_revisions_and_unsupported_fields_are_refused(): void {
 		$trashed = $this->make_post();
@@ -970,7 +1088,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A valid edit is what gets written and reported.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_valid_edit_is_written_and_reported(): void {
 		$post_id  = $this->make_post();
@@ -996,7 +1114,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A title with a backslash is written exactly as approved.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_title_with_a_backslash_survives_the_write(): void {
 		$post_id  = $this->make_post();
@@ -1017,7 +1135,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Proposing needs a workspace turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposing_needs_a_turn(): void {
 		$result = wp_get_ability( Propose_Post_Changes::ABILITY )->execute(
@@ -1039,7 +1157,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A post saved by a save hook keeps its own columns while another post's field is written.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_post_another_hook_updates_during_the_write_keeps_its_own_columns(): void {
 		$target_content = '<p>Watch:</p><iframe src="https://example.com/embed"></iframe>';
@@ -1121,7 +1239,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Reads a post's raw content inside a turn, as the model does before proposing new content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $post_id The post ID.
 	 */
@@ -1140,7 +1258,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Content proposed after the post changed since the model read it is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_content_proposed_after_the_post_changed_since_it_was_read_is_refused(): void {
 		$post_id = $this->make_post();
@@ -1175,7 +1293,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * Content proposed from an unchanged read, or with no read this turn, is accepted.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_content_proposed_from_a_current_read_or_without_one_is_accepted(): void {
 		$read     = $this->make_post();
@@ -1228,7 +1346,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A content update records the post, the field and the outcome, never the content (R14).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_content_update_records_the_field_not_the_content(): void {
 		$post_id = $this->make_post( array( 'post_content' => '<!-- wp:paragraph --><p>Private old body.</p><!-- /wp:paragraph -->' ) );
@@ -1278,7 +1396,7 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	/**
 	 * A logged-out visitor or a user without edit_posts is refused inside a turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_proposing_needs_edit_posts(): void {
 		$items = array(

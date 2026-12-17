@@ -24,14 +24,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Propose_Drafts {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -40,7 +40,7 @@ final class Propose_Drafts {
 	/**
 	 * The ability category used for content abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -49,7 +49,7 @@ final class Propose_Drafts {
 	/**
 	 * The proposal store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
 	 */
@@ -58,7 +58,7 @@ final class Propose_Drafts {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Store|null $store The proposal store.
 	 */
@@ -69,7 +69,7 @@ final class Propose_Drafts {
 	/**
 	 * Hooks the ability's category into the Abilities API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'wp_abilities_api_categories_init', array( $this, 'register_category' ), 11 );
@@ -78,7 +78,7 @@ final class Propose_Drafts {
 	/**
 	 * Registers the `content` ability category if it is not already registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_category(): void {
 		if ( wp_has_ability_category( self::CATEGORY ) ) {
@@ -97,7 +97,7 @@ final class Propose_Drafts {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
@@ -137,7 +137,7 @@ final class Propose_Drafts {
 	/**
 	 * Permission callback for the ability; per-item checks run in {@see Proposal_Store::create()} and at write time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True when the request may proceed.
@@ -158,7 +158,7 @@ final class Propose_Drafts {
 	/**
 	 * Executes the ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array<string, mixed>|\WP_Error The stored proposal summary, or an error.
@@ -210,7 +210,7 @@ final class Propose_Drafts {
 	/**
 	 * Returns the ability's input schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<string> $post_types The post types exposed to abilities.
 	 * @return array<string, mixed> The input schema.
@@ -253,7 +253,7 @@ final class Propose_Drafts {
 	/**
 	 * Returns the ability's output schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output schema.
 	 */
@@ -286,7 +286,7 @@ final class Propose_Drafts {
 	/**
 	 * Returns the post types exposed through the Abilities API, keyed by name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
 	 */
@@ -303,7 +303,7 @@ final class Propose_Drafts {
 	/**
 	 * Resolves a capability name from a post type's capability map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post_Type $post_type_object The post type object.
 	 * @param string        $capability       The capability key.

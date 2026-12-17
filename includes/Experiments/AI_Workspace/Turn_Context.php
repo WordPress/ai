@@ -20,14 +20,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Turn_Context {
 
 	/**
 	 * The conversation the current turn belongs to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -36,7 +36,7 @@ final class Turn_Context {
 	/**
 	 * The user the current turn is running as.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -45,7 +45,7 @@ final class Turn_Context {
 	/**
 	 * The ability whose raw reads are remembered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -54,7 +54,7 @@ final class Turn_Context {
 	/**
 	 * SHA-256 hashes of the stored markup read this turn, keyed by post ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<int, string>
 	 */
@@ -63,7 +63,7 @@ final class Turn_Context {
 	/**
 	 * Enters a turn context.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The user the turn runs as.
@@ -79,7 +79,7 @@ final class Turn_Context {
 	/**
 	 * Leaves the current turn context.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function leave(): void {
 		self::$conversation_id = '';
@@ -92,7 +92,7 @@ final class Turn_Context {
 	/**
 	 * Remembers the stored markup of each post a raw read returned, so a later stale edit can be refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $ability_name The ability that ran.
 	 * @param mixed  $input        Its input.
@@ -115,7 +115,7 @@ final class Turn_Context {
 	/**
 	 * Returns the hash of a post's stored markup as the model read it this turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $post_id The post ID.
 	 * @return string The SHA-256 hash, or an empty string when the post was not read raw this turn.
@@ -127,7 +127,7 @@ final class Turn_Context {
 	/**
 	 * Reports whether a turn context is active for the current user.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when an ability is running inside this user's workspace turn.
 	 */
@@ -140,7 +140,7 @@ final class Turn_Context {
 	/**
 	 * Returns the conversation ID of the active turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The conversation ID, or an empty string when no context is active.
 	 */

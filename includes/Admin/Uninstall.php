@@ -286,17 +286,7 @@ final class Uninstall {
 		);
 
 		foreach ( $user_meta_keys as $user_meta_key ) {
-			$user_ids = $wpdb->get_col( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
-				$wpdb->prepare(
-					"SELECT user_id FROM {$wpdb->usermeta} WHERE meta_key = %s",
-					$user_meta_key
-				)
-			);
-
-			/** @var list<string> $user_ids */
-			foreach ( $user_ids as $user_id ) {
-				delete_user_meta( (int) $user_id, $user_meta_key );
-			}
+			delete_metadata( 'user', 0, $user_meta_key, '', true );
 		}
 
 		// Post meta: the C2PA Monitor scan record and the sort helper key it
@@ -468,7 +458,7 @@ final class Uninstall {
 	/**
 	 * Deletes every AI Workspace chat on the current site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private static function delete_workspace_chats(): void {
 		Conversation_Store::delete_all_chats();

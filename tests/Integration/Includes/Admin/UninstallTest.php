@@ -545,7 +545,7 @@ class UninstallTest extends WP_UnitTestCase {
 	/**
 	 * Uninstall deletes archived chats, though the plugin is not booted then.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_uninstall_deletes_archived_chats_without_the_status_registered(): void {
 		$this->seed_data();
@@ -565,7 +565,7 @@ class UninstallTest extends WP_UnitTestCase {
 	/**
 	 * Counts the AI Workspace chat posts on the current site, in any status.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The number of chats.
 	 */

@@ -35,7 +35,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Creates the sync tables once for the class.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function wpSetUpBeforeClass(): void {
 		self::create_sync_tables();
@@ -44,7 +44,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Drops the sync tables after the class.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		self::drop_sync_tables();
@@ -423,7 +423,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Uses a fresh sync facade so consumer registrations don't leak between tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WordPress\AI\Embeddings\Sync\Embedding_Sync The facade.
 	 */
@@ -437,7 +437,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Saves the method and embedding model, then registers a fresh experiment instance.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $method   Suggestion method.
 	 * @param string $provider Provider ID.
@@ -464,7 +464,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Saves a term vector.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int    $term_id  Term ID.
 	 * @param string $taxonomy Taxonomy.
@@ -479,7 +479,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that embedding mode forces existing terms only, without touching the saved strategy.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_strategy_forced_to_existing_only_in_embedding_mode(): void {
 		update_option( 'wpai_feature_content-classification_field_strategy', 'allow_new' );
@@ -498,7 +498,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the consumer registers only with the embeddings method and a model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_registers_consumer_only_when_method_and_model_set(): void {
 		$sync = $this->fresh_sync();
@@ -520,7 +520,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that changing the embedding model deletes the old model's vectors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_model_change_prunes_old_target(): void {
 		$this->fresh_sync();
@@ -543,7 +543,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the old model's vectors survive while another consumer still uses them.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_model_change_keeps_target_used_by_another_consumer(): void {
 		$this->fresh_sync();
@@ -574,7 +574,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that re-saving the same model with its keys reordered keeps the vectors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_resaving_same_model_with_reordered_keys_does_not_prune(): void {
 		$this->fresh_sync();
@@ -603,7 +603,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Tests each readiness reason.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_readiness_reasons(): void {
 		$this->fresh_sync();
@@ -668,7 +668,7 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 	/**
 	 * Tests that readiness is false when no in-scope taxonomy has any term.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_readiness_false_when_taxonomies_have_no_indexable_terms(): void {
 		global $wpdb;

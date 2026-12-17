@@ -28,14 +28,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * Cancel is its own route because PHP cannot see a disconnected client until it writes output.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Turn_Controller {
 
 	/**
 	 * The REST API namespace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -44,7 +44,7 @@ final class Turn_Controller {
 	/**
 	 * Full path of the turn route, as advertised to the client.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -53,7 +53,7 @@ final class Turn_Controller {
 	/**
 	 * Full path of the cancellation route, as advertised to the client.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -62,7 +62,7 @@ final class Turn_Controller {
 	/**
 	 * Transient name prefix for the marker that says a turn is running or done.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -71,7 +71,7 @@ final class Turn_Controller {
 	/**
 	 * How long a turn's running or done marker survives, in seconds; longer than any turn runs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -80,7 +80,7 @@ final class Turn_Controller {
 	/**
 	 * Status returned when Site Context has no tools to offer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -89,7 +89,7 @@ final class Turn_Controller {
 	/**
 	 * Status returned when no model can serve the request.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -98,7 +98,7 @@ final class Turn_Controller {
 	/**
 	 * The conversation store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Conversation_Store
 	 */
@@ -107,7 +107,7 @@ final class Turn_Controller {
 	/**
 	 * The tool selector.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Tool_Selector
 	 */
@@ -116,7 +116,7 @@ final class Turn_Controller {
 	/**
 	 * The model client.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Model_Client_Interface
 	 */
@@ -125,7 +125,7 @@ final class Turn_Controller {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Conversation_Store|null     $store    The conversation store.
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Tool_Selector|null          $selector The tool selector.
@@ -144,7 +144,7 @@ final class Turn_Controller {
 	/**
 	 * Hooks route registration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
@@ -153,7 +153,7 @@ final class Turn_Controller {
 	/**
 	 * Registers the workspace routes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_routes(): void {
 		register_rest_route(
@@ -238,7 +238,7 @@ final class Turn_Controller {
 	/**
 	 * Validates an optional UUID parameter: empty, or a version 4 UUID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The parameter value.
 	 * @return true|\WP_Error True when valid, WP_Error otherwise.
@@ -258,7 +258,7 @@ final class Turn_Controller {
 	/**
 	 * Checks whether the current user may use the workspace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return true|\WP_Error True when permitted, WP_Error otherwise.
 	 */
@@ -269,7 +269,7 @@ final class Turn_Controller {
 	/**
 	 * Runs a conversation turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -346,7 +346,7 @@ final class Turn_Controller {
 		/**
 		 * Filters the callback that receives assistant text deltas; a callable makes the turn stream.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param callable|null    $emitter The text delta callback, or null for a buffered turn.
 		 * @param \WP_REST_Request $request The REST request.
@@ -384,7 +384,7 @@ final class Turn_Controller {
 	/**
 	 * Reports whether one of the current user's turns is running or done.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response The state: `running`, `done`, or `unknown` for a turn this user never sent.
@@ -401,7 +401,7 @@ final class Turn_Controller {
 	/**
 	 * Records that a turn is running or done, when the client named the turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $turn_id The client's ID for the turn, or an empty string.
 	 * @param int    $user_id The user running the turn.
@@ -418,7 +418,7 @@ final class Turn_Controller {
 	/**
 	 * Builds the transient name holding a turn's state, scoped to its user.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $turn_id The turn ID.
 	 * @param int    $user_id The user ID.
@@ -431,7 +431,7 @@ final class Turn_Controller {
 	/**
 	 * Marks a conversation's in-flight turn as cancelled.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -462,7 +462,7 @@ final class Turn_Controller {
 	/**
 	 * Loads the requested conversation, or starts a new one; an unknown ID is not found, never a new chat.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $conversation_id The requested conversation ID, or an empty string.
 	 * @param int    $user_id         The requesting user ID.
@@ -501,7 +501,7 @@ final class Turn_Controller {
 	/**
 	 * Builds the response used when the workspace cannot run a turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation.
 	 * @param string               $status       The status code.

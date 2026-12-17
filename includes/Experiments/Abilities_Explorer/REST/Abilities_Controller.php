@@ -69,7 +69,7 @@ final class Abilities_Controller {
 	/**
 	 * Full path of the assistant-surface route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -78,7 +78,7 @@ final class Abilities_Controller {
 	/**
 	 * The surface changes the surface route accepts.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -359,7 +359,7 @@ final class Abilities_Controller {
 	 *
 	 * `changed` is false when the stored state already matched, such as a removal made in another tab.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -498,7 +498,7 @@ final class Abilities_Controller {
 	/**
 	 * Returns a microsecond timestamp the client uses to drop responses older than one it has applied.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The sequence number.
 	 */

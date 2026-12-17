@@ -468,6 +468,23 @@ test.describe( 'AI Workspace proposal confirmation', () => {
 		await expect( review ).toContainText( 'Proposed E2E Draft' );
 		await expect( review ).toContainText( 'post — will be saved as draft' );
 
+		const preview = review.locator( '.ai-workspace__proposal-preview' );
+		await expect(
+			preview.getByRole( 'heading', { name: 'A draft to review' } )
+		).toBeHidden();
+		await preview.locator( 'summary' ).click();
+		await expect(
+			preview.getByRole( 'heading', { name: 'A draft to review' } )
+		).toBeVisible();
+		await expect( preview.locator( 'strong' ) ).toHaveText( 'proposed' );
+		await expect( preview.locator( 'em' ) ).toHaveText( 'confirmation' );
+		await expect( preview.getByRole( 'listitem' ) ).toHaveText( [
+			'Review the content.',
+			'Create the draft.',
+		] );
+		await expect( preview ).not.toContainText( '<!-- wp:' );
+		await expect( preview ).not.toContainText( '<p>' );
+
 		// Proposing wrote nothing.
 		expect( await draftTitles( requestUtils ) ).toEqual( [] );
 
@@ -481,6 +498,12 @@ test.describe( 'AI Workspace proposal confirmation', () => {
 
 		const [ draft ] = await drafts( requestUtils );
 		expect( draft?.title ).toBe( 'Proposed E2E Draft' );
+		const saved = ( await requestUtils.rest( {
+			path: `/wp/v2/posts/${ draft?.id }?context=edit`,
+		} ) ) as { content: { raw: string } };
+		expect( saved.content.raw ).toContain( '<!-- wp:heading -->' );
+		expect( saved.content.raw ).toContain( '<strong>proposed</strong>' );
+		expect( saved.content.raw ).toContain( '<em>confirmation</em>' );
 		await expect(
 			created.getByRole( 'link', { name: 'Open draft' } )
 		).toHaveAttribute( 'href', editLink( draft?.id ?? 0 ) );
@@ -762,6 +785,21 @@ test.describe( 'AI Workspace proposal card', () => {
 				exact: false,
 			} )
 		).toBeVisible();
+	} );
+
+	test( 'keeps paragraph breaks in a plain-text draft preview', async ( {
+		page,
+	} ) => {
+		const card = page.getByRole( 'region', { name: 'Create 3 drafts' } );
+		const preview = card
+			.locator( '.ai-workspace__proposal-preview' )
+			.nth( 2 );
+		await preview.locator( 'summary' ).click();
+		expect(
+			await preview.locator( '.ai-workspace__markdown' ).innerText()
+		).toBe(
+			'Patterns save a set of blocks to use again.\n\nThis part shows how to make one and when to sync it.'
+		);
 	} );
 
 	test( 'says why an item was not created, and opens the rest', async ( {

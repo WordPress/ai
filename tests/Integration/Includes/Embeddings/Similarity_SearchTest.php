@@ -16,7 +16,7 @@ use WordPress\AI\Embeddings\Similarity_Search;
 /**
  * Similarity_Search test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Embeddings\Similarity_Search
  */
@@ -49,7 +49,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function setUp(): void {
 		parent::setUp();
@@ -65,7 +65,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function tearDown(): void {
 		$this->reset_storage();
@@ -76,7 +76,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Drops the embeddings table, since its DDL commits and escapes the test transaction.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function reset_storage(): void {
 		$this->schema->drop_table();
@@ -86,7 +86,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Builds a term record.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int             $term_id     Term ID.
 	 * @param list<int|float> $vector      Vector.
@@ -102,7 +102,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the most similar object comes back first.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_returns_most_similar_objects_first(): void {
 		$query = array( 0.9, -0.4, 0.3, 0.1, -0.7, 0.2, 0.5, -0.1 );
@@ -124,7 +124,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Tests that an object with several chunks appears once, scored by its best chunk.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_collapses_chunks_to_best_score(): void {
 		$query = array( 1.0, 0.5, -0.5, 0.2, 0.0, 0.3, -0.2, 0.1 );
@@ -148,7 +148,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Tests that vectors from another model or subtype are never returned, however close.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_never_crosses_models_or_subtypes(): void {
 		$query = array( 0.3, 0.6, -0.2, 0.8, -0.5, 0.1, 0.4, -0.3 );
@@ -169,7 +169,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Tests that objects outside the allowlist are never returned, however close.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_respects_object_id_allowlist(): void {
 		$query = array( 0.3, 0.6, -0.2, 0.8, -0.5, 0.1, 0.4, -0.3 );
@@ -189,7 +189,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a stored zero vector is skipped instead of failing the whole search.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_skips_zero_norm_vectors(): void {
 		$query = array( 0.3, 0.6, -0.2, 0.8, -0.5, 0.1, 0.4, -0.3 );
@@ -212,7 +212,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	 * Excluded from the default run in phpunit.xml.dist. Run it with
 	 * `npm run test:php -- --group slow --filter Similarity_SearchTest`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @group slow
 	 */
@@ -248,7 +248,7 @@ class Similarity_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Returns a random vector with components in [-1, 1].
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $dimensions Number of components.
 	 * @return list<float> The vector.

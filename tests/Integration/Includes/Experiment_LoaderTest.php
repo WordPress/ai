@@ -77,7 +77,7 @@ class Mock_Experiment extends Abstract_Feature {
 /**
  * Test experiment that does not opt in to access control.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Mock_Opted_Out_Experiment extends Mock_Experiment {
 	/**
@@ -549,7 +549,7 @@ class LoaderTest extends WP_UnitTestCase {
 	/**
 	 * Users without access get the feature's infrastructure but not its UI.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_register_ui_skipped_for_user_without_access(): void {
 		update_option( 'wpai_feature_mock-experiment_enabled', true );
@@ -573,7 +573,7 @@ class LoaderTest extends WP_UnitTestCase {
 	/**
 	 * Users with access get the feature's UI.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_register_ui_runs_for_user_with_access(): void {
 		update_option( 'wpai_feature_mock-experiment_enabled', true );
@@ -592,7 +592,7 @@ class LoaderTest extends WP_UnitTestCase {
 	/**
 	 * Leftover restricting options never gate a feature that has not opted in.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_register_ui_runs_for_feature_not_opted_in_despite_saved_restriction(): void {
 		update_option( 'wpai_feature_mock-opted-out-experiment_enabled', true );

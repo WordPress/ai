@@ -22,7 +22,7 @@ use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Sync_Tables_Trait;
 /**
  * Content_Classification ability embedding-mode test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 
@@ -60,7 +60,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Creates the sync tables once for the class.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function wpSetUpBeforeClass(): void {
 		self::create_sync_tables();
@@ -69,7 +69,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Drops the sync tables after the class.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		self::drop_sync_tables();
@@ -78,7 +78,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Injects the fake client.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function set_up(): void {
 		parent::set_up();
@@ -90,7 +90,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Resets the shared state.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tear_down(): void {
 		delete_option( self::METHOD_OPTION );
@@ -102,7 +102,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Saves the method and embedding model, registers a fresh experiment, and passes the method to later runs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $method Suggestion method.
 	 */
@@ -125,7 +125,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Saves a term vector.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int         $term_id  Term ID.
 	 * @param string      $taxonomy Taxonomy.
@@ -140,7 +140,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Makes every term eligible for suggestions, whatever its use count.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function allow_unused_terms(): void {
 		add_filter( 'wpai_content_classification_embedding_min_term_count', static fn() => 1 );
@@ -149,7 +149,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Creates a term.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $name      Term name.
 	 * @param string $taxonomy  Taxonomy.
@@ -169,7 +169,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Seeds the default category far from every post so both taxonomies count as embedded.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function seed_default_category(): void {
 		$this->seed_term( (int) get_option( 'default_category' ), 'category', self::ORTHOGONAL );
@@ -178,7 +178,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Returns the vector the fake client gives a post's text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post.
 	 * @return list<float> The vector.
@@ -190,7 +190,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Runs the ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $input Input; `method` defaults to the configured one.
 	 * @return mixed The result.
@@ -217,7 +217,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Returns the suggested term names.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $result The ability result.
 	 * @return list<string> Names.
@@ -231,7 +231,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Creates a published post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $args Optional. Post arguments.
 	 * @return \WP_Post The post.
@@ -252,7 +252,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the closest existing terms above the cutoff are suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_returns_closest_existing_terms_above_cutoff(): void {
 		$this->configure( 'embeddings' );
@@ -278,7 +278,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that terms already on the post are not suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_excludes_assigned_terms(): void {
 		$this->configure( 'embeddings' );
@@ -304,7 +304,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a term deleted after it was embedded is not suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_drops_terms_deleted_after_embedding(): void {
 		$this->configure( 'embeddings' );
@@ -332,7 +332,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that unchanged content reuses the stored post vectors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_reuses_cached_post_vectors_when_content_unchanged(): void {
 		$this->configure( 'embeddings' );
@@ -355,7 +355,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that unsaved editor content is embedded on each click but never stored for the post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_reembeds_unsaved_editor_content_without_storing_it(): void {
 		$this->configure( 'embeddings' );
@@ -387,7 +387,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the stored post rows carry the hash sync would compute, so sync skips them.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_stored_post_rows_match_sync_hash(): void {
 		$this->configure( 'embeddings' );
@@ -413,7 +413,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a password-protected post is embedded but its vectors are not stored.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_password_protected_post_is_embedded_but_not_stored(): void {
 		$this->configure( 'embeddings' );
@@ -438,7 +438,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a draft is embedded but its vectors are not stored, since sync only indexes published posts.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_draft_post_is_embedded_but_not_stored(): void {
 		$this->configure( 'embeddings' );
@@ -463,7 +463,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that missing term vectors return a not-ready error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_not_ready_returns_error(): void {
 		$this->configure( 'embeddings' );
@@ -484,7 +484,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the ability uses the llm method when no method is passed, whatever the saved setting.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_defaults_to_llm_method_even_when_embeddings_saved(): void {
 		$this->configure( 'embeddings' );
@@ -508,7 +508,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the embeddings method works from input alone, with nothing saved and no consumer registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_embeddings_method_works_without_saved_settings(): void {
 		$this->allow_unused_terms();
@@ -535,7 +535,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a passed embedding model overrides the saved one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_embedding_model_input_overrides_saved_model(): void {
 		$this->configure( 'embeddings' );
@@ -564,7 +564,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the embeddings method with no model passed or saved returns a not-ready error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_embeddings_method_without_model_is_not_ready(): void {
 		$post = $this->make_post();
@@ -585,7 +585,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a child category suggestion names its parent.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_category_suggestion_includes_parent_name(): void {
 		$this->configure( 'embeddings' );
@@ -611,7 +611,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that terms used on fewer posts than the minimum count are not suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_skips_terms_used_fewer_than_min_count(): void {
 		$this->configure( 'embeddings' );
@@ -642,7 +642,7 @@ class Content_Classification_EmbeddingsTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the post is not embedded when no term is used often enough to be suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_skips_embedding_when_no_term_is_eligible(): void {
 		$this->configure( 'embeddings' );

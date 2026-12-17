@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -26,14 +26,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Read_Content_Bodies {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	public const ABILITY = 'ai/read-content-bodies';
@@ -41,7 +41,7 @@ final class Read_Content_Bodies {
 	/**
 	 * The ability category used for content abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	private const CATEGORY = 'content';
@@ -49,7 +49,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Maximum number of posts whose bodies are returned in one call.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	private const MAX_POSTS = 5;
@@ -57,7 +57,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Hooks the ability category into the Abilities API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'wp_abilities_api_categories_init', array( $this, 'register_category' ), 11 );
@@ -66,7 +66,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Registers the `content` ability category if it is not already registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_category(): void {
 		if ( wp_has_ability_category( self::CATEGORY ) ) {
@@ -85,7 +85,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
@@ -124,7 +124,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Coarse by necessity; per-post read permission is enforced at execute time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True if the request may proceed, false otherwise.
@@ -142,7 +142,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Executes the `ai/read-content-bodies` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array{posts: list<array<string, mixed>>, unavailable: list<int>} The bounded, filtered result set.
@@ -178,7 +178,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Clamped here too, for transports that skip schema validation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return list<int> Up to {@see self::MAX_POSTS} unique, positive post IDs.
@@ -216,7 +216,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Not cached: post types can be re-registered between registration and use.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
 	 */
@@ -235,7 +235,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Mirrors {@see Search_Content}'s check, itself a mirror of the REST posts controller.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post         $post             Post object.
 	 * @param array<int, true> $checked_post_ids Post IDs already checked while walking inherited parents.
@@ -297,7 +297,7 @@ final class Read_Content_Bodies {
 	 *
 	 * A password-protected body is withheld unless the user can edit the post, as in REST.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @param bool     $raw  Whether to include the stored markup for a post the user can edit.
@@ -325,7 +325,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Stored markup is editor-only: it can carry what rendered text hides, such as block attributes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post         The post object.
 	 * @param bool     $is_protected Whether the body must be withheld as password-protected.
@@ -364,7 +364,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Consumers treat a non-empty URL as permission proof, hence the explicit capability check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post being formatted.
 	 * @return string The editor URL, or an empty string when the user cannot edit the post.
@@ -380,7 +380,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Filters {@see post_password_required()} to unlock only posts the current user can edit.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $required Whether the post currently requires a password.
 	 * @param mixed $post     The post being checked; a WP_Post when invoked by the core filter.
@@ -397,7 +397,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Returns the post title with the protected/private prefixes stripped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The post title.
@@ -418,7 +418,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Returns the raw title format, used to strip protected/private title prefixes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The unprefixed title format.
 	 */
@@ -429,7 +429,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Returns the post body rendered through `the_content` and stripped to plain text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The plain-text post body.
@@ -470,7 +470,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Formats the post publication date as an ISO 8601 string in the site's timezone.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The ISO 8601 date, or an empty string if unavailable.
@@ -484,7 +484,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Builds the input schema for the `ai/read-content-bodies` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The input JSON Schema.
 	 */
@@ -521,7 +521,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Builds the output schema for the `ai/read-content-bodies` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output JSON Schema.
 	 */

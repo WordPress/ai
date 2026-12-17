@@ -19,14 +19,14 @@ use WordPress\AI\Onboarding\Onboarding;
  * Guide_Notices test case.
  *
  * @covers \WordPress\AI\Onboarding\Guide_Notices
- * @since x.x.x
+ * @since 1.6.0
  */
 class Guide_NoticesTest extends WP_UnitTestCase {
 
 	/**
 	 * Instance under test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Onboarding\Guide_Notices
 	 */
@@ -35,7 +35,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Administrator used by the tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -44,7 +44,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Connectors registered by a test, removed again in tearDown().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -53,7 +53,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -68,7 +68,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
@@ -100,7 +100,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Makes the plugin report a connected provider that can generate text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function connect_provider(): void {
 		add_filter( 'wpai_has_ai_credentials', '__return_true' );
@@ -110,7 +110,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Returns the output of the welcome notice.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The rendered output.
 	 */
@@ -124,7 +124,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Returns the toolbar item added on the current screen, if any.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return object|null The toolbar node, or null when none was added.
 	 */
@@ -140,7 +140,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Returns the guide's inline styles for the current screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The CSS, or an empty string when nothing was enqueued.
 	 */
@@ -155,7 +155,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the welcome notice shows on the Plugins screen after activation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_welcome_renders_on_plugins_screen_after_activation(): void {
 		set_current_screen( 'plugins' );
@@ -171,7 +171,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the welcome notice needs the activation flag.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_welcome_skips_without_activation_flag(): void {
 		delete_option( Onboarding::OPTION_WELCOME );
@@ -183,7 +183,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the welcome notice only shows on the Plugins screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_welcome_skips_other_screens(): void {
 		set_current_screen( 'dashboard' );
@@ -194,7 +194,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the welcome notice is not shown to users who cannot manage options.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_welcome_skips_users_without_manage_options(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
@@ -206,7 +206,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the welcome notice stops once use cases are chosen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_welcome_skips_once_setup_is_complete(): void {
 		update_option( Onboarding::OPTION_COMPLETED, true );
@@ -218,7 +218,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the Connectors toolbar item points to step two once a provider is connected.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_toolbar_item_is_added_once_a_provider_is_connected(): void {
 		$this->connect_provider();
@@ -237,7 +237,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	 *
 	 * Step one sends the owner to this screen, so the guide follows them there.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_toolbar_item_waits_with_the_owner_before_a_provider_is_connected(): void {
 		set_current_screen( 'options-connectors' );
@@ -253,7 +253,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests the data that lets the toolbar item change as soon as a provider connects.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_connectors_script_data_carries_both_messages(): void {
 		set_current_screen( 'options-connectors' );
@@ -276,7 +276,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	 * Connectors screen and then saves a key, all without a reload. The key's
 	 * setting has to be in the data for the message to change when that happens.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_connectors_script_data_includes_providers_that_are_not_installed_yet(): void {
 		$registry = WP_Connector_Registry::get_instance();
@@ -319,7 +319,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a key left behind by a provider whose plugin is no longer active does not count.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_connectors_script_data_ignores_a_stored_key_while_the_plugin_is_inactive(): void {
 		$registry = WP_Connector_Registry::get_instance();
@@ -356,7 +356,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that Wapuu takes the place of the decoration in core's AI plugin banner.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_connectors_banner_shows_wapuu_while_setup_is_pending(): void {
 		set_current_screen( 'options-connectors' );
@@ -370,7 +370,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that core's banner is left alone once setup is no longer pending.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_connectors_banner_is_left_alone_once_setup_is_complete(): void {
 		update_option( Onboarding::OPTION_COMPLETED, true );
@@ -382,7 +382,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the welcome notice's styles do not touch core's banner.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_welcome_styles_leave_the_connectors_banner_alone(): void {
 		set_current_screen( 'plugins' );
@@ -399,7 +399,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	 * An admin notice spans the whole screen, so on a wide window the
 	 * sentence would otherwise run far too long to read comfortably.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_welcome_text_stops_at_the_guide_width(): void {
 		set_current_screen( 'plugins' );
@@ -415,7 +415,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the toolbar item only shows on the Connectors screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_toolbar_item_skips_other_screens(): void {
 		$this->connect_provider();
@@ -427,7 +427,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the toolbar item is not shown once the guide is hidden.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_toolbar_item_skips_when_guide_is_hidden(): void {
 		$this->connect_provider();
@@ -440,7 +440,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the toolbar item stops once use cases are chosen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_toolbar_item_skips_once_setup_is_complete(): void {
 		$this->connect_provider();
@@ -453,7 +453,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that an invalid nonce does not dismiss anything.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_ignores_invalid_nonce(): void {
 		$_GET['wpai_guide_dismiss'] = '1';
@@ -467,7 +467,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that users who cannot manage options cannot dismiss.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_ignores_users_without_manage_options(): void {
 		$editor_id = self::factory()->user->create( array( 'role' => 'editor' ) );
@@ -487,7 +487,7 @@ class Guide_NoticesTest extends WP_UnitTestCase {
 	 * The flag is a site option, so the dismissal stays on the site it was
 	 * made on instead of following the user across a network.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismissing_welcome_hides_only_the_welcome_notice(): void {
 		$_GET['wpai_guide_dismiss'] = '1';

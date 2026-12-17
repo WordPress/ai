@@ -7,16 +7,20 @@
  */
 import {
 	Button,
+	ExternalLink,
 	CheckboxControl,
 	Notice,
 	Spinner,
+	VisuallyHidden,
 } from '@wordpress/components';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, _n, sprintf } from '@wordpress/i18n';
+import { external } from '@wordpress/icons';
 
 /**
  * Internal dependencies
  */
+import { RenderedHtml } from './Markdown';
 import ProposedChange from './ProposedChange';
 import {
 	readFollowUp,
@@ -124,9 +128,13 @@ function OutcomeRows( { items }: { items: ProposalItemOutcome[] } ) {
 							size="compact"
 							variant="secondary"
 							href={ item.edit_link }
+							target="_blank"
+							rel="noreferrer noopener"
+							icon={ external }
+							iconPosition="right"
 							label={ sprintf(
 								/* translators: %s: the item's title. */
-								__( 'Open “%s”', 'ai' ),
+								__( 'Open “%s” (opens in a new tab)', 'ai' ),
 								item.title
 							) }
 							showTooltip={ false }
@@ -200,8 +208,18 @@ function UpdateOutcomes( {
 								size="compact"
 								variant="secondary"
 								href={ item.edit_link }
+								target="_blank"
+								rel="noreferrer noopener"
+								icon={ external }
+								iconPosition="right"
 							>
 								{ openChangeLabel( item ) }
+								<VisuallyHidden as="span">
+									{
+										/* translators: accessibility text */
+										__( '(opens in a new tab)', 'ai' )
+									}
+								</VisuallyHidden>
 							</Button>
 						) }
 					</li>
@@ -269,8 +287,18 @@ function Outcomes( {
 						__next40pxDefaultSize
 						variant="primary"
 						href={ only.edit_link }
+						target="_blank"
+						rel="noreferrer noopener"
+						icon={ external }
+						iconPosition="right"
 					>
 						{ openLabel( only ) }
+						<VisuallyHidden as="span">
+							{
+								/* translators: accessibility text */
+								__( '(opens in a new tab)', 'ai' )
+							}
+						</VisuallyHidden>
 					</Button>
 				</div>
 				{ others.length > 0 && <OutcomeRows items={ others } /> }
@@ -286,9 +314,7 @@ function Outcomes( {
 			<h3 className="ai-workspace__proposal-title">{ heading }</h3>
 			<OutcomeRows items={ execution.items } />
 			{ list && (
-				<Button variant="link" href={ list.url }>
-					{ list.label }
-				</Button>
+				<ExternalLink href={ list.url }>{ list.label }</ExternalLink>
 			) }
 		</section>
 	);
@@ -929,9 +955,7 @@ export default function ConfirmProposal( {
 					{ '' !== item.content && (
 						<details className="ai-workspace__proposal-preview">
 							<summary>{ __( 'Preview', 'ai' ) }</summary>
-							<p className="ai-workspace__proposal-value">
-								{ item.content }
-							</p>
+							<RenderedHtml source={ item.content } />
 						</details>
 					) }
 				</div>

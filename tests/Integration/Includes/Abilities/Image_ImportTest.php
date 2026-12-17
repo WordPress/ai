@@ -628,6 +628,79 @@ class Image_ImportTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that execute_callback() attaches the image to the given post.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_execute_callback_attaches_image_to_post() {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'execute_callback' );
+		$method->setAccessible( true );
+
+		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		wp_set_current_user( $user_id );
+
+		$draft_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$result = $method->invoke(
+			$this->ability,
+			array(
+				'data'      => $this->valid_base64_image,
+				'mime_type' => 'image/png',
+				'post_id'   => $draft_id,
+			)
+		);
+
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertSame( $draft_id, get_post( $result['image']['id'] )->post_parent, 'Attachment should be attached to the draft' );
+	}
+
+	/**
+	 * Test that permission_callback() requires edit access to the post the image is attached to.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_permission_callback_checks_post_id() {
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'permission_callback' );
+		$method->setAccessible( true );
+
+		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
+		$other_id  = self::factory()->user->create( array( 'role' => 'author' ) );
+
+		$own_draft   = self::factory()->post->create(
+			array(
+				'post_author' => $author_id,
+				'post_status' => 'draft',
+			)
+		);
+		$other_draft = self::factory()->post->create(
+			array(
+				'post_author' => $other_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		wp_set_current_user( $author_id );
+
+		$this->assertTrue( $method->invoke( $this->ability, array() ), 'Omitting post_id should be allowed' );
+		$this->assertTrue( $method->invoke( $this->ability, array( 'post_id' => $own_draft ) ), 'Attaching to own draft should be allowed' );
+
+		$result = $method->invoke( $this->ability, array( 'post_id' => $other_draft ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Attaching to another user\'s draft should be denied' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
+
+		$result = $method->invoke( $this->ability, array( 'post_id' => PHP_INT_MAX ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Attaching to a non-existent post should be denied' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
+	}
+
+	/**
 	 * Test that meta() returns the expected meta structure.
 	 *
 	 * @since 0.2.0

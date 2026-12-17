@@ -21,7 +21,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Te
 /**
  * Proposal_Store test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
  */
@@ -30,7 +30,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * The conversation proposals here belong to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -39,7 +39,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * The proposing user.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -48,7 +48,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Manager the logging integration held before the test replaced it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager|null
 	 */
@@ -57,7 +57,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -76,7 +76,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_all_filters( 'wpai_workspace_proposal_kinds' );
@@ -103,7 +103,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the manager the logging integration shares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager|null $manager Manager, or null for a disabled experiment.
 	 */
@@ -116,7 +116,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Stores a test-kind proposal with two items.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Store $store The store.
 	 * @return array<string, mixed> The proposal.
@@ -137,7 +137,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Returns one valid draft item.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array<string, string>> The items.
 	 */
@@ -155,7 +155,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Builds the option name of a proposal's approval lock.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @return string The option name.
@@ -167,7 +167,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A filter that returns something other than kinds cannot break the store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_malformed_kinds_filter_is_ignored_item_by_item(): void {
 		add_filter(
@@ -189,7 +189,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Turning write proposals off leaves the update kinds out, and only them (R8).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_write_gate_leaves_update_kinds_out(): void {
 		( new Test_Update_Kind() )->add_to_stores();
@@ -214,7 +214,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * The client's copy of the proposal abilities matches the server's list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_client_proposal_abilities_match_the_server(): void {
 		$source = file_get_contents( dirname( __DIR__, 5 ) . '/src/experiments/ai-workspace/utils/proposal.ts' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading a local source file.
@@ -230,7 +230,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * An expired proposal is still found within the grace, and `get()` still refuses it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_expired_proposal_is_found_within_the_grace(): void {
 		$store    = new Proposal_Store();
@@ -250,7 +250,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A proposal still executing after the lock window reads as failed, with its partial results.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_executing_past_the_window_reads_as_failed(): void {
 		( new Test_Update_Kind() )->add_to_stores();
@@ -294,7 +294,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A proposal executing inside the window is still executing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_executing_inside_the_window_stays_executing(): void {
 		$store    = new Proposal_Store();
@@ -310,7 +310,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Only one claim on a proposal succeeds until it is released.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_claim_is_exclusive_until_released(): void {
 		$store = new Proposal_Store();
@@ -345,7 +345,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A claim older than the window is released, so a crash cannot hold it forever.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_stale_claim_is_released(): void {
 		add_option( $this->lock_name( 'proposal-a' ), 'running:' . ( time() - Proposal_Store::LOCK_TTL - MINUTE_IN_SECONDS ), '', false );
@@ -356,7 +356,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * A stale lock another request replaced after this one read it is left alone.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_stale_lock_replaced_before_the_delete_is_not_deleted(): void {
 		global $wpdb;
@@ -404,7 +404,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * An edit goes back through the kind, keeping its key and its snapshot (R4, KTD4).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_edits_are_renormalized_keeping_key_and_snapshot(): void {
 		( new Test_Update_Kind() )->add_to_stores();
@@ -430,7 +430,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	/**
 	 * Returns edits that are not just a new value.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: mixed}> The malformed edits.
 	 */
@@ -457,7 +457,7 @@ class Proposal_StoreTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_malformed_edits
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $fields The edit for one item.
 	 */

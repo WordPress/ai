@@ -21,14 +21,14 @@ defined( 'ABSPATH' ) || exit;
  * Events: `delta` frames, then one `result` or `error`, then `done`. Headers wait for the first
  * delta, so a turn that streams nothing still gets the ordinary JSON response.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Stream_Responder {
 
 	/**
 	 * Request header a client sends to ask for the streaming transport.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -37,7 +37,7 @@ final class Stream_Responder {
 	/**
 	 * Whether SSE headers have been sent for the current request.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var bool
 	 */
@@ -46,7 +46,7 @@ final class Stream_Responder {
 	/**
 	 * The request being streamed, when one is.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WP_REST_Request|null
 	 */
@@ -55,7 +55,7 @@ final class Stream_Responder {
 	/**
 	 * Hooks the emitter filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_filter( 'wpai_workspace_stream_emitter', array( $this, 'maybe_stream' ), 10, 2 );
@@ -64,7 +64,7 @@ final class Stream_Responder {
 	/**
 	 * Supplies the text emitter for a request that asked to stream.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param callable|null $emitter The emitter another consumer supplied, if any.
 	 * @param mixed         $request The REST request.
@@ -86,7 +86,7 @@ final class Stream_Responder {
 	/**
 	 * Decides whether this request may be streamed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $request The REST request.
 	 * @return bool True when the request may be streamed.
@@ -111,7 +111,7 @@ final class Stream_Responder {
 	/**
 	 * Emits one assistant text delta.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $text The text delta.
 	 */
@@ -127,7 +127,7 @@ final class Stream_Responder {
 	/**
 	 * Drops the response headers, which the REST server would send after the stream has begun.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $result  The response.
 	 * @param mixed $server  The REST server.
@@ -145,7 +145,7 @@ final class Stream_Responder {
 	/**
 	 * Writes the terminating frames once the turn has finished.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool  $served  Whether the request has already been served.
 	 * @param mixed $result  The response to serve.
@@ -177,7 +177,7 @@ final class Stream_Responder {
 	/**
 	 * Sends the SSE headers, once, on the first frame.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function begin(): void {
 		if ( $this->streaming ) {
@@ -209,7 +209,7 @@ final class Stream_Responder {
 	/**
 	 * Writes one SSE frame.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string              $event The event name, always a literal from this class.
 	 * @param array<string,mixed> $data  The payload, emitted as JSON.

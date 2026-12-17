@@ -15,7 +15,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
 /**
  * Find_Admin_Screens ability test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Abilities\Site\Find_Admin_Screens
  */
@@ -24,7 +24,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * A capability no default role has, for the filter-added entry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -33,7 +33,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -42,7 +42,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * The stylesheet active before a test switched themes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string|null
 	 */
@@ -51,7 +51,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * The theme directories before a test registered the fixture one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>|null
 	 */
@@ -60,7 +60,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -82,7 +82,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Revokes the super admin granted on multisite.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function wpTearDownAfterClass(): void {
 		if ( ! is_multisite() ) {
@@ -95,7 +95,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -106,7 +106,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_all_filters( 'wpai_admin_screens' );
@@ -133,7 +133,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Registers the ability inside a faked `wp_abilities_api_init` action.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_ability(): void {
 		global $wp_current_filter;
@@ -148,7 +148,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Runs the ability as a user with the given role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role  The role to run as.
 	 * @param string $query The query.
@@ -163,7 +163,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Returns the URLs of a successful result.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $result The ability result.
 	 * @return list<string> The URLs, best match first.
@@ -178,7 +178,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for task descriptions and the screen each should find first.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, string, string}> Test cases: query, path, title.
 	 */
@@ -193,7 +193,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Sends an administrator to the screen that handles the task first.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_queries_and_first_screens
 	 *
@@ -214,7 +214,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * "setting" and "settings" are the same word, so both find Settings, General first for "general setting(s)".
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_singular_and_plural_settings_match_alike(): void {
 		$general = admin_url( 'options-general.php' );
@@ -228,7 +228,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Stemming is idempotent for every word in the screen map, so a stemmed word always meets its own stem.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_stem_is_idempotent_for_every_word_in_the_map(): void {
 		$finder = new Find_Admin_Screens();
@@ -259,7 +259,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * On a block theme, "customize colors" finds the Site Editor and never the Customizer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_block_theme_offers_the_site_editor_not_the_customizer(): void {
 		$this->switch_to( 'twentytwentyfive' );
@@ -274,7 +274,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * On a classic theme, "customize colors" finds the Customizer and never the Site Editor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_classic_theme_offers_the_customizer_not_the_site_editor(): void {
 		// A fixture theme, so the test doesn't depend on which default themes the environment installs.
@@ -295,7 +295,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Switches to a theme for one test, remembering the original for tearDown().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $stylesheet The theme to activate.
 	 */
@@ -309,7 +309,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * No more than five screens come back.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_returns_at_most_five_screens(): void {
 		$urls = $this->urls( $this->find_as( 'administrator', 'settings posts pages comments users plugins themes media' ) );
@@ -320,7 +320,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * An editor asking for plugins gets no Plugins screen, and no Settings screen either.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_editor_asking_for_plugins_gets_no_plugins_or_settings_screen(): void {
 		foreach ( array( 'plugins', 'install a plugin', 'change site settings', 'discourage search engines' ) as $query ) {
@@ -336,7 +336,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * A screen added through `wpai_admin_screens` with its own capability is offered only to a user who has it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_filter_added_screen_appears_only_for_users_with_its_capability(): void {
 		add_filter(
@@ -371,7 +371,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * Every URL is on the admin host, including for a filter-added entry that names another site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_every_url_is_on_the_admin_host(): void {
 		add_filter(
@@ -405,7 +405,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * A query made only of stopwords or punctuation finds nothing, as an empty list rather than an error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_stopword_only_query_returns_an_empty_list(): void {
 		foreach ( array( 'how do I', '   ', '?!', 'where is the' ) as $query ) {
@@ -419,7 +419,7 @@ class Find_Admin_ScreensTest extends WP_UnitTestCase {
 	/**
 	 * A visitor who is not logged in is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_logged_out_visitor_is_refused(): void {
 		wp_set_current_user( 0 );

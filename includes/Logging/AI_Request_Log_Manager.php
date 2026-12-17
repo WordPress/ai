@@ -199,7 +199,7 @@ class AI_Request_Log_Manager {
 		/**
 		 * Filters whether request logs may include prompt and response content.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool $include_content Whether to include content. Default true.
 		 */
@@ -218,7 +218,7 @@ class AI_Request_Log_Manager {
 	 * an MCP server or a direct ability invocation. `agent` is the AI Workspace agent.
 	 *
 	 * @since 1.3.0
-	 * @since x.x.x Added the `agent` type.
+	 * @since 1.6.0 Added the `agent` type.
 	 *
 	 * @return list<string> Supported log types.
 	 */
@@ -261,6 +261,18 @@ class AI_Request_Log_Manager {
 	 */
 	public function get_summary( string $period = 'day', bool $force_refresh = false ): array {
 		return $this->repository->get_summary( $period, $force_refresh );
+	}
+
+	/**
+	 * Gets the total tokens used since a point in time.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $since_gmt GMT MySQL datetime (Y-m-d H:i:s) to count from, inclusive.
+	 * @return int Total tokens used since the given time.
+	 */
+	public function get_tokens_since( string $since_gmt ): int {
+		return $this->repository->get_tokens_since( $since_gmt );
 	}
 
 	/**

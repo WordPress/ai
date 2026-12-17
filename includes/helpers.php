@@ -136,7 +136,7 @@ function count_characters_excluding_spaces( string $text ): int {
 /**
  * Sanitizes text like sanitize_text_field(), keeping "%20" and similar, for text that is never URL-decoded.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @param mixed $text          The text to sanitize.
  * @param bool  $keep_newlines Optional. Whether to keep newlines, like sanitize_textarea_field(). Default false.
@@ -166,7 +166,7 @@ function sanitize_plain_text( $text, bool $keep_newlines = false ): string {
 /**
  * Sanitizes HTML like wp_kses_post(), keeping the `rgb()` and `rgba()` colors that core's CSS filter removes.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @param string $content The HTML to sanitize.
  * @return string The sanitized HTML.
@@ -350,11 +350,11 @@ function get_preferred_models_for_text_generation(): array {
 	$preferred_models = array(
 		array(
 			'anthropic',
-			'claude-sonnet-5',
+			'claude-sonnet-5-5',
 		),
 		array(
 			'google',
-			'gemini-3.6-flash',
+			'gemini-4-hydrogen',
 		),
 		array(
 			'google',
@@ -362,11 +362,11 @@ function get_preferred_models_for_text_generation(): array {
 		),
 		array(
 			'openai',
-			'gpt-5.6-luna',
+			'gpt-6-luna',
 		),
 		array(
 			'openai',
-			'gpt-5.4-mini',
+			'gpt-5.6-luna',
 		),
 	);
 
@@ -392,19 +392,16 @@ function get_preferred_image_models(): array {
 	$preferred_models = array(
 		array(
 			'google',
-			'gemini-3.1-flash-image-preview',
+			'gemini-nano-banana-2.1',
 		),
 		array(
 			'google',
-			'gemini-3-pro-image-preview',
+			'gemini-nano-banana-3',
 		),
+		// Fallback until the Google provider detects nano-banana IDs as image models.
 		array(
 			'google',
-			'gemini-2.5-flash-image',
-		),
-		array(
-			'google',
-			'imagen-4.0-generate-001',
+			'gemini-3.1-flash-image',
 		),
 		array(
 			'openai',
@@ -438,11 +435,11 @@ function get_preferred_vision_models(): array {
 	$preferred_models = array(
 		array(
 			'anthropic',
-			'claude-sonnet-5',
+			'claude-sonnet-5-5',
 		),
 		array(
 			'google',
-			'gemini-3.6-flash',
+			'gemini-4-hydrogen',
 		),
 		array(
 			'google',
@@ -450,11 +447,11 @@ function get_preferred_vision_models(): array {
 		),
 		array(
 			'openai',
-			'gpt-5.6-luna',
+			'gpt-6-luna',
 		),
 		array(
 			'openai',
-			'gpt-5.4-mini',
+			'gpt-5.6-luna',
 		),
 	);
 
@@ -557,6 +554,49 @@ function get_personas(): array {
  */
 function format_persona_for_prompt( ?int $post_id = null ): string {
 	return Personas::get_instance()->format_for_prompt( $post_id );
+}
+
+/**
+ * Applies the saved developer provider/model configuration or preferred text models to a prompt builder.
+ *
+ * If the saved model can't be loaded (e.g. its provider plugin was deactivated), the saved
+ * provider is still enforced, so the request never moves to a different provider: it uses
+ * another model of that provider, or fails with a WP_Error when the provider is gone.
+ *
+ * @since x.x.x
+ *
+ * @param \WP_AI_Client_Prompt_Builder      $prompt_builder  The prompt builder.
+ * @param string                            $feature_id      The feature ID to read settings from.
+ * @param array<int, array{string, string}> $fallback_models Optional. Default models to use when no override is set.
+ * @return \WP_AI_Client_Prompt_Builder The configured prompt builder.
+ */
+function set_provider_model_preference( \WP_AI_Client_Prompt_Builder $prompt_builder, string $feature_id, array $fallback_models = array() ): \WP_AI_Client_Prompt_Builder {
+	$config   = get_feature_developer_model_config( $feature_id );
+	$provider = $config['provider'];
+	$model    = $config['model'];
+
+	if ( $provider && $model ) {
+		try {
+			return $prompt_builder->using_model(
+				\WordPress\AiClient\AiClient::defaultRegistry()->getProviderModel( $provider, $model )
+			);
+		} catch ( \Throwable $e ) {
+			// Saved model unavailable: fall through and keep the saved provider.
+			unset( $e );
+		}
+	}
+
+	if ( $provider ) {
+		$prompt_builder->using_provider( $provider );
+	}
+
+	if ( empty( $fallback_models ) ) {
+		$fallback_models = get_preferred_models_for_text_generation();
+	}
+
+	$prompt_builder->using_model_preference( ...$fallback_models );
+
+	return $prompt_builder;
 }
 
 /**
@@ -1115,7 +1155,7 @@ function generate_embeddings( $input, array $args = array() ) {
 	}
 
 	try {
-		$builder = new EmbeddingBuilder( AiClient::defaultRegistry(), $input );
+		$builder = new EmbeddingBuilder( AiClient::defaultRegistry(), $input, AiClient::getEventDispatcher() );
 
 		if ( $model instanceof ModelInterface ) {
 			$builder->usingModel( $model );

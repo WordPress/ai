@@ -25,7 +25,7 @@ use WordPress\AiClient\Messages\Enums\MessageRoleEnum;
 /**
  * Turn_Runner system instruction test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Turn_Runner
  */
@@ -34,7 +34,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Fragment that instructs the model to call the proposal tool.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -43,7 +43,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Fragment that tells the model to ask rather than hand over steps.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -52,7 +52,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Fragment that tells the model not to offer choices that only end the conversation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -61,7 +61,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Fragment of the note a turn after a dismissed question carries.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -70,7 +70,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Fragment that denies the model a direct write.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -79,7 +79,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -88,7 +88,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * The most recent system instruction the runner built.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -97,7 +97,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -110,7 +110,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -126,7 +126,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_filter( 'wpai_workspace_system_instruction', array( $this, 'capture_instruction' ) );
@@ -165,7 +165,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Records the instruction the runner handed to the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $instruction The system instruction.
 	 * @return string The unchanged instruction.
@@ -179,7 +179,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Ensures an ability category exists for an ability to attach to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The ability category slug.
 	 */
@@ -206,7 +206,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Registers the three curated abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_abilities(): void {
 		global $wp_current_filter;
@@ -224,7 +224,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the curated search ability with a fixture that writes directly.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function replace_search_with_a_writer(): void {
 		wp_unregister_ability( Tool_Selector::SEARCH_ABILITY );
@@ -266,7 +266,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Removes the question ability from the candidate map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, string> $candidates The candidate map.
 	 * @return array<string, string> The filtered map.
@@ -280,7 +280,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Removes the proposal ability from the candidate map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, string> $candidates The candidate map.
 	 * @return array<string, string> The filtered map.
@@ -294,7 +294,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Runs one turn and returns the instruction the runner built.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $scope The conversation scope.
 	 * @return string The system instruction.
@@ -321,7 +321,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * A follow-up has no proposal tool, so its closing rule asks only for a question.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_follow_up_instruction_does_not_ask_for_a_proposal(): void {
 		$instruction = $this->instruction_for_turn( Tool_Selector::SCOPE_SITE, true );
@@ -336,7 +336,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Runs a turn after a question and returns the text of the person's message the model received.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<array<string, mixed>> $after Entries stored after the question.
 	 * @return string The text of the last message sent to the model.
@@ -387,7 +387,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * The turn after a dismissed question tells the model the person closed it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turn_after_a_dismissal_carries_a_note(): void {
 		$text = $this->message_after_question(
@@ -408,7 +408,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * An answered question gets no dismissal note.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_turn_after_an_open_question_has_no_note(): void {
 		$text = $this->message_after_question( array() );
@@ -420,7 +420,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * A question a follow-up asked after the dismissal is the one being answered, so no note.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_answering_a_later_follow_up_question_has_no_note(): void {
 		$text = $this->message_after_question(
@@ -446,7 +446,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * A follow-up that asked nothing leaves the dismissal as the last word.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_follow_up_that_asks_nothing_keeps_the_note(): void {
 		$text = $this->message_after_question(
@@ -472,7 +472,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * The note is sent once: a turn after the one that followed the dismissal has none.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_the_note_is_not_repeated_on_later_turns(): void {
 		$text = $this->message_after_question(
@@ -498,7 +498,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * A question tool that is not admitted is not advertised.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_instruction_omits_the_question_tool_when_it_is_not_admitted(): void {
 		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'drop_question_candidate' ) );
@@ -509,7 +509,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Scenario 2: a proposal tool that is not admitted is not advertised.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_instruction_omits_the_proposal_tool_when_it_is_not_admitted(): void {
 		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'drop_proposal_candidate' ) );
@@ -526,7 +526,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Scenario 3b: the proposal tool is a non-R1a ability that still cannot write.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_instruction_denies_writing_when_the_proposal_tool_is_the_only_non_read_only_ability(): void {
 		$instruction = $this->instruction_for_turn();
@@ -541,7 +541,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Scenario 3c: an admitted ability that writes directly drops the denial, and only the denial.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_instruction_drops_the_write_denial_when_an_admitted_ability_writes_directly(): void {
 		$this->replace_search_with_a_writer();
@@ -563,7 +563,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Edge: the untrusted-tool-output warning is not tied to either claim.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_instruction_always_warns_that_tool_results_are_untrusted(): void {
 		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'drop_proposal_candidate' ) );
@@ -580,7 +580,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Edge: General Knowledge scope declares no tools and makes no tool claims.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_general_scope_instruction_mentions_no_tools_at_all(): void {
 		$instruction = $this->instruction_for_turn( Tool_Selector::SCOPE_GENERAL );
@@ -600,7 +600,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * A kind registered with the proposal store adds its sentence without editing the runner.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_instruction_names_a_newly_registered_kind(): void {
 		( new Test_Update_Kind() )->add_to_stores();
@@ -615,7 +615,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	/**
 	 * Turning write proposals off removes the update kinds from the instruction (R8).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_write_gate_off_drops_update_kinds_from_the_instruction(): void {
 		( new Test_Update_Kind() )->add_to_stores();
@@ -632,14 +632,14 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 /**
  * A model client that answers every turn with one line of text.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Instruction_Recording_Model_Client implements Model_Client_Interface {
 
 	/**
 	 * The messages the last call received.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<\WordPress\AiClient\Messages\DTO\Message>
 	 */

@@ -35,7 +35,7 @@ class Embedding_Repository implements Embedding_Repository_Interface {
 	/**
 	 * Largest number of coarse codes fetched per query.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	private const MAX_COARSE_BATCH_SIZE = 5000;
@@ -872,7 +872,7 @@ class Embedding_Repository implements Embedding_Repository_Interface {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @throws \RuntimeException If a batch could not be read.
 	 */
@@ -945,7 +945,7 @@ class Embedding_Repository implements Embedding_Repository_Interface {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function get_by_ids( array $ids ): array {
 		global $wpdb;

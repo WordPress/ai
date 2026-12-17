@@ -1162,7 +1162,7 @@ function ai_e2e_test_request_mocking( $preempt, $parsed_args, $url ) {
 	}
 
 	// Mock the Google Gemini image API response.
-	if ( str_contains( $url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image-preview:generateContent' ) ) {
+	if ( str_contains( $url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent' ) ) {
 		$response = file_get_contents( __DIR__ . '/responses/Google/gemini-image.json' );
 	}
 

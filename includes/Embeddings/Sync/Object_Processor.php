@@ -715,7 +715,7 @@ class Object_Processor {
 	/**
 	 * Returns the filtered chunk cap, so other callers cap chunks exactly like sync.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int Maximum chunks embedded per object.
 	 */

@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -21,14 +21,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Get_Site_Info {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	public const ABILITY = 'ai/get-site-info';
@@ -36,7 +36,7 @@ final class Get_Site_Info {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The registration args.
 	 */
@@ -69,7 +69,7 @@ final class Get_Site_Info {
 	/**
 	 * Permission callback for the `ai/get-site-info` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True if the request may proceed.
@@ -83,7 +83,7 @@ final class Get_Site_Info {
 	/**
 	 * Executes the `ai/get-site-info` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array<string, string|bool> The site facts.
@@ -116,7 +116,7 @@ final class Get_Site_Info {
 	/**
 	 * Builds the output schema for the `ai/get-site-info` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output JSON Schema.
 	 */

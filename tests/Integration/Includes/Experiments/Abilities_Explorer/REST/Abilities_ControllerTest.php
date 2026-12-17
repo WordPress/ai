@@ -534,7 +534,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Removes and restores an ability through the route; a repeated remove is "no change".
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_surface_remove_and_restore_round_trip(): void {
 		$slug = $this->register_declared_fixture( 'wpai-test/surface-remove' );
@@ -571,7 +571,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Restoring a never-admitted ability clears the exclusion but keeps it off the assistant.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_surface_restore_of_a_withheld_ability_keeps_it_off_the_assistant(): void {
 		$this->require_filtered_discovery();
@@ -598,7 +598,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * An unknown change is refused and changes nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_surface_refuses_an_unknown_change(): void {
 		$slug = $this->register_declared_fixture( 'wpai-test/surface-unknown' );
@@ -612,7 +612,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Remove refuses an unregistered or missing name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_surface_remove_refuses_an_unregistered_or_missing_name(): void {
 		$this->assertSame( 404, $this->surface( 'remove', 'wpai-test/never-registered' )->get_status() );
@@ -669,7 +669,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A declared, admitted ability is reported on the assistant with no reason.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_list_marks_a_declared_admitted_ability_as_on_the_assistant(): void {
 		$this->require_filtered_discovery();
@@ -687,7 +687,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	 *
 	 * The list carries no reason or reason label, only the two flags the screen shows.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_list_shows_nothing_for_an_ability_the_workspace_does_not_use(): void {
 		$this->require_filtered_discovery();
@@ -739,7 +739,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	 *
 	 * The Explorer can load without the AI Workspace, so removal must not depend on its bootstrap.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_list_does_not_report_a_removed_ability_as_held_without_the_workspace_bootstrap(): void {
 		$this->require_filtered_discovery();
@@ -757,7 +757,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * With the AI Workspace off, the Explorer shows nothing about it and offers no way to change its tools.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_nothing_about_the_workspace_shows_while_it_is_off(): void {
 		$this->require_filtered_discovery();
@@ -791,7 +791,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	 *
 	 * Core resolves `show_in_rest` from `meta.public` (WP 7.1+); nothing does that for `mcp.public`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_list_reports_the_general_public_flag_on_both_channels(): void {
 		$this->require_general_public_flag();
@@ -807,7 +807,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Removing an ability takes it out of the model's declarations.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_surface_remove_takes_the_ability_off_the_model_declarations(): void {
 		$this->require_filtered_discovery();
@@ -1029,7 +1029,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Asserts neither policy option was written.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function assertOptionsUntouched(): void {
 		$this->assertFalse( get_option( Tool_Policy::OWNER_EXCLUSIONS_OPTION ), 'The exclusion list must be unchanged.' );
@@ -1086,7 +1086,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Requests a surface change through the route.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $change The change.
 	 * @param string $name   Optional. Ability name. Default none.
@@ -1163,7 +1163,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Registers a fixture that declares itself fit for the assistant.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The ability name.
 	 * @return string The ability name.
@@ -1253,7 +1253,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Skips a test on a WordPress whose abilities carry no general `public` flag (before 7.1).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function require_general_public_flag(): void {
 		if ( ! version_compare( get_bloginfo( 'version' ), '7.1', '<' ) ) {
@@ -1266,7 +1266,7 @@ class Abilities_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Skips a test on a WordPress that cannot filter ability discovery.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function require_filtered_discovery(): void {
 		if ( ( new Tool_Policy() )->supports_filtered_discovery() ) {

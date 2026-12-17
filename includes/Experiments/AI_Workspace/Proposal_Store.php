@@ -22,14 +22,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Proposal_Store {
 
 	/**
 	 * Transient name prefix for stored proposals.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -38,7 +38,7 @@ final class Proposal_Store {
 	/**
 	 * How long an unconfirmed proposal remains executable, in seconds.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -47,7 +47,7 @@ final class Proposal_Store {
 	/**
 	 * Maximum number of items a single proposal may carry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -56,7 +56,7 @@ final class Proposal_Store {
 	/**
 	 * How long a stored proposal outlives its expiry, in seconds, so a late read reports it expired, not missing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -65,7 +65,7 @@ final class Proposal_Store {
 	/**
 	 * Option name prefix for a proposal's approval lock.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -74,7 +74,7 @@ final class Proposal_Store {
 	/**
 	 * How long an approval may hold its lock, and stay `executing`, in seconds.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -83,7 +83,7 @@ final class Proposal_Store {
 	/**
 	 * The kinds this store was built with, before the filter and the write gate.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<\WordPress\AI\Experiments\AI_Workspace\Proposal_Kind>
 	 */
@@ -92,7 +92,7 @@ final class Proposal_Store {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AI\Experiments\AI_Workspace\Proposal_Kind>|null $kinds Optional. The accepted kinds. Default drafts, templates, post-field changes and site identity changes.
 	 */
@@ -105,7 +105,7 @@ final class Proposal_Store {
 	 *
 	 * Not cached, so the write gate also applies at once to proposals already stored.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, \WordPress\AI\Experiments\AI_Workspace\Proposal_Kind> The kinds, in registration order.
 	 */
@@ -113,7 +113,7 @@ final class Proposal_Store {
 		/**
 		 * Filters the kinds of proposal the AI Workspace accepts.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param list<\WordPress\AI\Experiments\AI_Workspace\Proposal_Kind> $kinds The kinds.
 		 */
@@ -128,7 +128,7 @@ final class Proposal_Store {
 		 *
 		 * Kinds that only create, such as drafts, are not affected.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool $enabled Whether write proposals are allowed. Default true.
 		 */
@@ -150,7 +150,7 @@ final class Proposal_Store {
 	/**
 	 * Returns the propose abilities of the accepted kinds.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The ability names, in registration order.
 	 */
@@ -167,7 +167,7 @@ final class Proposal_Store {
 	/**
 	 * Returns the kind a stored proposal belongs to; drafts are stored without one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The stored proposal.
 	 * @return \WordPress\AI\Experiments\AI_Workspace\Proposal_Kind|null The kind, or null when it is not one this store accepts.
@@ -181,7 +181,7 @@ final class Proposal_Store {
 	/**
 	 * Creates and stores a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int                $user_id         The proposing user.
 	 * @param string             $conversation_id The conversation the proposal belongs to.
@@ -247,7 +247,7 @@ final class Proposal_Store {
 	/**
 	 * Loads a proposal that has not expired; an expired one is deleted and reported as missing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @param int    $user_id     The requesting user ID.
@@ -274,7 +274,7 @@ final class Proposal_Store {
 	 *
 	 * One still `executing` after {@see self::LOCK_TTL} was interrupted, and is saved as `failed`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @param int    $user_id     The requesting user ID.
@@ -313,7 +313,7 @@ final class Proposal_Store {
 	/**
 	 * Deletes an expired proposal and records that it expired.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The stored proposal.
 	 */
@@ -329,7 +329,7 @@ final class Proposal_Store {
 	/**
 	 * Reports whether a stored proposal has passed its expiry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return bool True when the proposal may no longer be executed.
@@ -343,7 +343,7 @@ final class Proposal_Store {
 	/**
 	 * Saves a proposal, refreshing its expiry window.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return bool True when it was written.
@@ -365,7 +365,7 @@ final class Proposal_Store {
 	 *
 	 * `INSERT IGNORE`, as `WP_Upgrader::create_lock()` does; `add_option()` upserts, so it can't lock.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @param int    $user_id     The owning user ID.
@@ -403,7 +403,7 @@ final class Proposal_Store {
 	/**
 	 * Deletes a lock row only while it still holds the given value.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $name The lock's option name.
 	 * @param string $held The value the row held when it was read.
@@ -429,7 +429,7 @@ final class Proposal_Store {
 	/**
 	 * Inserts a lock row, failing when one already exists.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $name The lock's option name.
 	 * @return bool True when this request's row was inserted.
@@ -452,7 +452,7 @@ final class Proposal_Store {
 	/**
 	 * Releases a proposal's approval claim.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @param int    $user_id     The owning user ID.
@@ -468,7 +468,7 @@ final class Proposal_Store {
 	/**
 	 * Applies the person's edits to a proposal's items; the caller saves the result.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The stored proposal.
 	 * @param array<mixed>         $edits    Edited fields keyed by item key.
@@ -567,7 +567,7 @@ final class Proposal_Store {
 	/**
 	 * Deletes a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @param int    $user_id     The owning user ID.
@@ -583,7 +583,7 @@ final class Proposal_Store {
 	/**
 	 * Builds the transient name holding a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @param int    $user_id     The owning user ID.
@@ -596,7 +596,7 @@ final class Proposal_Store {
 	/**
 	 * Builds the option name of a proposal's approval lock.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @param int    $user_id     The owning user ID.
@@ -609,7 +609,7 @@ final class Proposal_Store {
 	/**
 	 * Reads a stored proposal's transient.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $name  The transient name.
 	 * @param bool   $fresh Whether to read past this request's object cache.
@@ -631,7 +631,7 @@ final class Proposal_Store {
 	/**
 	 * Normalizes and validates the proposed items.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Kind $kind  The kind of proposal.
 	 * @param array<int, mixed>                                    $items The raw items.

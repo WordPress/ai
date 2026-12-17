@@ -79,6 +79,7 @@ export interface ImageImportAbilityInput {
 	alt_text?: string;
 	mime_type?: string;
 	ai_generated?: boolean;
+	post_id?: number;
 	[ key: string ]: string | number | boolean | undefined;
 }
 

@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI\Onboarding
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -25,14 +25,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Renders Wapuu's welcome on the Plugins screen and keeps Wapuu on the Connectors screen.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Guide_Notices {
 
 	/**
 	 * ID of the toolbar item shown on the Connectors screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -41,7 +41,7 @@ final class Guide_Notices {
 	/**
 	 * Query argument used to dismiss the welcome notice.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -50,7 +50,7 @@ final class Guide_Notices {
 	/**
 	 * Nonce action for dismissal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -59,7 +59,7 @@ final class Guide_Notices {
 	/**
 	 * Style handle for the guide messages.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -68,7 +68,7 @@ final class Guide_Notices {
 	/**
 	 * The guide state.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Onboarding\Onboarding
 	 */
@@ -77,7 +77,7 @@ final class Guide_Notices {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Onboarding\Onboarding $onboarding The guide state.
 	 */
@@ -88,7 +88,7 @@ final class Guide_Notices {
 	/**
 	 * Hooks up rendering and dismissal handling.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register(): void {
 		add_action( 'admin_init', array( $this, 'maybe_handle_dismiss' ) );
@@ -101,7 +101,7 @@ final class Guide_Notices {
 	/**
 	 * Clears this site's welcome flag when the user follows a dismiss link.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function maybe_handle_dismiss(): void {
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Nonce is verified below.
@@ -130,7 +130,7 @@ final class Guide_Notices {
 	/**
 	 * Enqueues the styles on the screens that show a guide message.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function enqueue_styles(): void {
 		$is_guiding_on_connectors = $this->is_guiding_on_connectors_screen();
@@ -152,7 +152,7 @@ final class Guide_Notices {
 	/**
 	 * Enqueues the script that updates the toolbar item when a provider connects.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function enqueue_connectors_script(): void {
 		if ( ! $this->is_guiding_on_connectors_screen() ) {
@@ -166,7 +166,7 @@ final class Guide_Notices {
 	/**
 	 * Returns what the Connectors script needs to keep the toolbar item current.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array{
 	 *   nodeId: string,
@@ -195,7 +195,7 @@ final class Guide_Notices {
 	/**
 	 * Renders the welcome notice on the Plugins screen after activation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function render_welcome(): void {
 		if ( ! $this->should_render_welcome() ) {
@@ -222,7 +222,7 @@ final class Guide_Notices {
 	 * to step two, and a small script makes that change as soon as the
 	 * provider is saved, without a reload.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Admin_Bar $admin_bar The toolbar instance.
 	 */
@@ -258,7 +258,7 @@ final class Guide_Notices {
 	/**
 	 * Whether the welcome notice should show on the current screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the welcome notice should render.
 	 */
@@ -278,7 +278,7 @@ final class Guide_Notices {
 	/**
 	 * Whether the guide is leading the current user through the Connectors screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True on the Connectors screen while setup is pending.
 	 */
@@ -298,7 +298,7 @@ final class Guide_Notices {
 	/**
 	 * Returns the AI providers that connect with an API key.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array{settingName: string, name: string, isConnected: bool, isFixed: bool}>
 	 */
@@ -343,7 +343,7 @@ final class Guide_Notices {
 	/**
 	 * Returns the dismiss URL for the welcome notice.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The nonce-protected dismiss URL.
 	 */
@@ -357,7 +357,7 @@ final class Guide_Notices {
 	/**
 	 * Returns the image markup for a Wapuu sprite.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $pose The sprite's pose.
 	 * @param int    $size The rendered size in pixels.
@@ -374,7 +374,7 @@ final class Guide_Notices {
 	/**
 	 * Returns the styles for the guide messages.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The CSS.
 	 */
@@ -406,7 +406,7 @@ final class Guide_Notices {
 	/**
 	 * Returns the styles that put Wapuu in core's AI plugin banner on Connectors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The CSS.
 	 */
