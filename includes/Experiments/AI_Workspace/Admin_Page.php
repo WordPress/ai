@@ -11,6 +11,7 @@ namespace WordPress\AI\Experiments\AI_Workspace;
 
 use WordPress\AI\Abilities\Utilities\Content_Access;
 use WordPress\AI\Asset_Loader;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Turn_Controller;
@@ -245,6 +246,7 @@ final class Admin_Page {
 						'cancel'        => Turn_Controller::CANCEL_ROUTE,
 						'proposals'     => Proposal_Controller::PROPOSALS_ROUTE,
 						'conversations' => Conversation_Controller::CONVERSATIONS_ROUTE,
+						'context'       => Context_Controller::CONTEXT_ROUTE,
 					),
 				),
 				'availability'  => $this->get_availability(),

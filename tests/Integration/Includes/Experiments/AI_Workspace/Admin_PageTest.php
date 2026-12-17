@@ -9,6 +9,7 @@ namespace WordPress\AI\Tests\Integration\Experiments\AI_Workspace;
 
 use WP_UnitTestCase;
 use WordPress\AI\Experiments\AI_Workspace\Admin_Page;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 
 /**
@@ -165,6 +166,7 @@ class Admin_PageTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'canAddContext', $decoded );
 		// Top-level scalars are localized as strings: "1" or "".
 		$this->assertSame( ( new Tool_Selector() )->can_read_context(), (bool) $decoded['canAddContext'] );
+		$this->assertSame( Context_Controller::CONTEXT_ROUTE, $decoded['rest']['routes']['context'] );
 	}
 
 	/**

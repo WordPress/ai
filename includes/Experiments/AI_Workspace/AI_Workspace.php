@@ -23,6 +23,7 @@ use WordPress\AI\Abilities\Site\Get_Site_Info;
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Asset_Loader;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Stream_Responder;
@@ -208,6 +209,7 @@ class AI_Workspace extends Abstract_Feature {
 		// Ownership and user-removal hooks are registered by `Main`, so they hold while this is off.
 		Conversation_Store::register_post_type();
 		( new Conversation_Controller() )->init();
+		( new Context_Controller() )->init();
 
 		add_action( 'wp_abilities_api_init', array( $this, 'register_command_palette_ability' ) );
 	}
