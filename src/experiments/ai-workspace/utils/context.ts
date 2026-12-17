@@ -242,7 +242,7 @@ export function notInContextMessage( value: unknown ): string {
  * @param local    The chips on screen now.
  * @param response The posts the turn used.
  * @param dropped  The IDs the turn dropped.
- * @return The chips, the dropped chips to strike through, and the IDs to save when a removal made during the turn must be saved again, else null.
+ * @return The chips, and the dropped chips to strike through.
  */
 export function settleTurnContext(
 	sent: ContextPost[],
@@ -252,10 +252,8 @@ export function settleTurnContext(
 ): {
 	context: ContextPost[];
 	dropped: ContextPost[];
-	narrowed: number[] | null;
 } {
 	const sentIds = contextIds( sent );
-	const localIds = contextIds( local );
 	const used = new Map( response.map( ( post ) => [ post.id, post ] ) );
 
 	const context = local
@@ -266,12 +264,9 @@ export function settleTurnContext(
 		)
 		.map( ( post ) => used.get( post.id ) ?? post );
 
-	const removed = response.some( ( post ) => ! localIds.includes( post.id ) );
-
 	return {
 		context,
 		dropped: local.filter( ( post ) => dropped.includes( post.id ) ),
-		narrowed: removed ? keptIds( local, contextIds( response ) ) : null,
 	};
 }
 

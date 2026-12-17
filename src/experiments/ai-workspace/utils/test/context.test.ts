@@ -165,7 +165,6 @@ describe( 'AI Workspace context after a turn', () => {
 		).toEqual( {
 			context: [ post( 1 ), post( 2 ) ],
 			dropped: [],
-			narrowed: null,
 		} );
 	} );
 
@@ -176,12 +175,11 @@ describe( 'AI Workspace context after a turn', () => {
 			{
 				context: [ post( 1 ) ],
 				dropped: [ post( 2 ) ],
-				narrowed: null,
 			}
 		);
 	} );
 
-	test( 'saves a removal made while the first turn ran', () => {
+	test( 'drops a chip removed while the turn ran', () => {
 		const sent = [ post( 1 ), post( 2 ) ];
 		const local = [ post( 1 ) ];
 
@@ -190,21 +188,19 @@ describe( 'AI Workspace context after a turn', () => {
 		).toEqual( {
 			context: [ post( 1 ) ],
 			dropped: [],
-			narrowed: [ 1 ],
 		} );
 	} );
 
-	test( 'saves removing every chip while a turn ran', () => {
+	test( 'drops every chip removed while the turn ran', () => {
 		const sent = [ post( 1 ) ];
 
 		expect( settleTurnContext( sent, [], [ post( 1 ) ], [] ) ).toEqual( {
 			context: [],
 			dropped: [],
-			narrowed: [],
 		} );
 	} );
 
-	test( 'keeps a chip added while the turn ran, without saving it', () => {
+	test( 'keeps a chip added while the turn ran', () => {
 		const sent = [ post( 1 ), post( 2 ) ];
 		const local = [ post( 2 ), post( 3 ) ];
 
@@ -213,7 +209,6 @@ describe( 'AI Workspace context after a turn', () => {
 		).toEqual( {
 			context: [ post( 2 ), post( 3 ) ],
 			dropped: [],
-			narrowed: [ 2 ],
 		} );
 	} );
 
@@ -223,7 +218,6 @@ describe( 'AI Workspace context after a turn', () => {
 		expect( settleTurnContext( [], local, [ post( 1 ) ], [] ) ).toEqual( {
 			context: [ post( 1 ), post( 4 ) ],
 			dropped: [],
-			narrowed: null,
 		} );
 	} );
 
@@ -235,7 +229,6 @@ describe( 'AI Workspace context after a turn', () => {
 		).toEqual( {
 			context: [ post( 1 ) ],
 			dropped: [],
-			narrowed: null,
 		} );
 	} );
 } );

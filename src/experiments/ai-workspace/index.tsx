@@ -175,7 +175,9 @@ function WorkspaceApp( {
 	canAddContext: boolean;
 } ) {
 	const seed = data.seed ?? null;
-	const [ prompt, setPrompt ] = useState( () => getSeedPrompt( seed ) );
+	const [ prompt, setPrompt ] = useState( () =>
+		getSeedPrompt( seed, canAddContext )
+	);
 	const seedNotice = getSeedNotice( seed );
 	// A prompt from a link was written by the link's author; flag it until edited or sent.
 	const [ fromLink, setFromLink ] = useState(
@@ -601,6 +603,7 @@ function WorkspaceApp( {
 									value={ scope }
 									onChange={ setScope }
 									disabled={ isRunning }
+									canAddContext={ canAddContext }
 								/>
 							}
 						/>

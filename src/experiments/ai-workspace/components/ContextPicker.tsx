@@ -14,14 +14,19 @@ import {
 } from '@wordpress/components';
 import { useDebounce } from '@wordpress/compose';
 import { useEffect, useState } from '@wordpress/element';
-import { __ } from '@wordpress/i18n';
+import { __, _n, sprintf } from '@wordpress/i18n';
 import { plus } from '@wordpress/icons';
 import { addQueryArgs } from '@wordpress/url';
 
 /**
  * Internal dependencies
  */
-import { chipMeta, isContextFull, toContextPosts } from '../utils/context';
+import {
+	MAX_CONTEXT_POSTS,
+	chipMeta,
+	isContextFull,
+	toContextPosts,
+} from '../utils/context';
 import { restFetch } from '../utils/rest';
 import type { ContextPost } from '../types';
 
@@ -177,7 +182,16 @@ export default function ContextPicker( {
 	disabled: boolean;
 } ) {
 	const full = isContextFull( context );
-	const limit = __( 'You can add up to 5 posts.', 'ai' );
+	const limit = sprintf(
+		/* translators: %d: the most posts a chat can hold. */
+		_n(
+			'You can add up to %d post.',
+			'You can add up to %d posts.',
+			MAX_CONTEXT_POSTS,
+			'ai'
+		),
+		MAX_CONTEXT_POSTS
+	);
 
 	return (
 		<Dropdown

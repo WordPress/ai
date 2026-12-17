@@ -39,16 +39,30 @@ describe( 'getSeedNotice', () => {
 } );
 
 describe( 'getSeedPrompt', () => {
-	it( 'does not name the post when ready', () => {
-		expect( getSeedPrompt( seed() ) ).toBe( 'Help me improve this.' );
+	it( 'does not name the post when it is added as a chip', () => {
+		expect( getSeedPrompt( seed(), true ) ).toBe( 'Help me improve this.' );
+	} );
+
+	it( 'names the post when posts cannot be added', () => {
+		expect( getSeedPrompt( seed(), false ) ).toBe(
+			'I am working on “Hello” (post ID 12) on this site. Look it up and help me improve it.'
+		);
+		expect( getSeedPrompt( seed( { title: '' } ), false ) ).toBe( '' );
 	} );
 
 	it( 'keeps the palette prompt and is empty otherwise', () => {
-		expect(
-			getSeedPrompt( seed( { status: 'prompt', prompt: 'list drafts' } ) )
-		).toBe( 'list drafts' );
-		expect( getSeedPrompt( null ) ).toBe( '' );
-		expect( getSeedPrompt( seed( { status: 'denied' } ) ) ).toBe( '' );
+		for ( const canAddContext of [ true, false ] ) {
+			expect(
+				getSeedPrompt(
+					seed( { status: 'prompt', prompt: 'list drafts' } ),
+					canAddContext
+				)
+			).toBe( 'list drafts' );
+			expect( getSeedPrompt( null, canAddContext ) ).toBe( '' );
+			expect(
+				getSeedPrompt( seed( { status: 'denied' } ), canAddContext )
+			).toBe( '' );
+		}
 	} );
 } );
 

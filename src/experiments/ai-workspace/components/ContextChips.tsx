@@ -41,7 +41,12 @@ function Chip( {
 			{ title }
 			{ '' !== meta && (
 				<span className="ai-workspace__chip-meta">
-					{ ' (' + meta + ')' }
+					{ ' ' }
+					{ sprintf(
+						/* translators: %s: the post's type and status, such as "post, draft". */
+						__( '(%s)', 'ai' ),
+						meta
+					) }
 				</span>
 			) }
 		</span>
