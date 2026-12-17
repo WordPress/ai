@@ -586,6 +586,29 @@ final class Conversation_Store {
 	}
 
 	/**
+	 * Reads the posts saved as added to a chat, past any cache another request has made stale.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $conversation_id The conversation ID.
+	 * @param int    $user_id         The owning user ID.
+	 * @return list<int>|null The post IDs, or null when the chat is not saved.
+	 */
+	public function saved_context( string $conversation_id, int $user_id ): ?array {
+		$post = $this->find_post( $conversation_id, $user_id );
+
+		if ( null === $post ) {
+			return null;
+		}
+
+		wp_cache_delete( $post->ID, 'post_meta' );
+
+		$state = self::read_json( $post->ID, self::STATE_META );
+
+		return self::context_ids( $state[ self::CONTEXT_POSTS ] ?? array() );
+	}
+
+	/**
 	 * Keeps the positive integer post IDs of a list, once each, up to the cap.
 	 *
 	 * @since x.x.x

@@ -10,6 +10,7 @@ namespace WordPress\AI\Tests\Integration\Includes\Abilities\Content;
 use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
+use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
@@ -726,6 +727,35 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $result['unavailable'] );
 		$this->assertStringNotContainsString( 'Unpicked body sentinel.', (string) wp_json_encode( $result ) );
 		$this->assertStringNotContainsString( 'Unpicked post', (string) wp_json_encode( $result ) );
+	}
+
+	/**
+	 * A post removed from the saved chat mid-turn is no longer read.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_turn_stops_reading_a_post_removed_mid_turn(): void {
+		$picked  = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$user_id = $this->login_as( 'editor' );
+		$store   = new Conversation_Store();
+
+		$store->save(
+			array(
+				'id'                              => 'read-removed',
+				'user_id'                         => $user_id,
+				'scope'                           => Tool_Selector::SCOPE_GENERAL,
+				Conversation_Store::CONTEXT_POSTS => array( $picked ),
+			)
+		);
+		Turn_Context::enter( 'read-removed', $user_id, Tool_Selector::SCOPE_GENERAL, array( $picked ) );
+
+		$this->assertSame( array( $picked ), $this->result_ids( $this->execute( array( 'ids' => array( $picked ) ) ) ) );
+
+		$store->set_context( 'read-removed', $user_id, array() );
+		$result = $this->execute( array( 'ids' => array( $picked ) ) );
+
+		$this->assertSame( array(), $this->result_ids( $result ) );
+		$this->assertSame( array( $picked ), $result['not_in_context'] );
 	}
 
 	/**

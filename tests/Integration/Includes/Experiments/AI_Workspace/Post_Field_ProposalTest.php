@@ -1484,6 +1484,42 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A post removed from the saved chat mid-turn can no longer be proposed for.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_turn_refuses_proposal_for_post_removed_mid_turn(): void {
+		$picked = $this->make_post();
+		$store  = new Conversation_Store();
+
+		$store->save(
+			array(
+				'id'                              => self::CONVERSATION,
+				'user_id'                         => get_current_user_id(),
+				'scope'                           => Tool_Selector::SCOPE_GENERAL,
+				Conversation_Store::CONTEXT_POSTS => array(),
+			)
+		);
+		$before = $this->count_stored_proposals();
+
+		$result = $this->propose(
+			array(
+				array(
+					'post_id' => $picked,
+					'field'   => 'title',
+					'value'   => 'Removed title',
+				),
+			),
+			Tool_Selector::SCOPE_GENERAL,
+			array( $picked )
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_post_not_in_context', $result->get_error_code() );
+		$this->assertSame( $before, $this->count_stored_proposals(), 'Nothing is stored.' );
+	}
+
+	/**
 	 * A proposal naming two posts is refused, so each post is approved on its own.
 	 *
 	 * @since x.x.x

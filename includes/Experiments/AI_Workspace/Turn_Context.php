@@ -193,14 +193,21 @@ final class Turn_Context {
 	}
 
 	/**
-	 * Returns the post IDs picked for the active turn.
+	 * Returns the post IDs picked for the active turn that are still saved on its chat.
 	 *
 	 * @since x.x.x
 	 *
 	 * @return list<int> The post IDs, or an empty list when no context is active.
 	 */
 	public static function get_context_post_ids(): array {
-		return self::is_active() ? self::$context_post_ids : array();
+		if ( ! self::is_active() ) {
+			return array();
+		}
+
+		$saved = ( new Conversation_Store() )->saved_context( self::$conversation_id, self::$user_id );
+
+		// A chat not saved yet has no removals to honour.
+		return null === $saved ? self::$context_post_ids : array_values( array_intersect( self::$context_post_ids, $saved ) );
 	}
 
 	/**

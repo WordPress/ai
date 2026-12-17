@@ -8,6 +8,7 @@
 namespace WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace;
 
 use WP_UnitTestCase;
+use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 
@@ -68,6 +69,47 @@ class Turn_ContextTest extends WP_UnitTestCase {
 		$this->assertFalse( Turn_Context::is_restricted() );
 		$this->assertSame( '', Turn_Context::get_scope() );
 		$this->assertSame( array(), Turn_Context::get_context_post_ids() );
+	}
+
+	/**
+	 * Picks removed by another request are dropped, even with the chat's meta cached here.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_context_ids_follow_picks_removed_elsewhere(): void {
+		global $wpdb;
+
+		$user_id = self::factory()->user->create();
+		wp_set_current_user( $user_id );
+
+		$store = new Conversation_Store();
+		$store->save(
+			array(
+				'id'                              => 'c1',
+				'user_id'                         => $user_id,
+				'scope'                           => Tool_Selector::SCOPE_GENERAL,
+				Conversation_Store::CONTEXT_POSTS => array( 3, 7 ),
+			)
+		);
+
+		Turn_Context::enter( 'c1', $user_id, Tool_Selector::SCOPE_GENERAL, array( 3, 7 ) );
+		$this->assertSame( array( 3, 7 ), Turn_Context::get_context_post_ids() );
+
+		$chat = get_page_by_path( 'c1', OBJECT, Conversation_Store::POST_TYPE );
+		get_post_meta( $chat->ID );
+
+		// Written as another request would, leaving this request's meta cache stale.
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Simulates another request's write.
+		$wpdb->update(
+			$wpdb->postmeta,
+			array( 'meta_value' => wp_json_encode( array( Conversation_Store::CONTEXT_POSTS => array( 7 ) ) ) ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			array(
+				'post_id'  => $chat->ID,
+				'meta_key' => Conversation_Store::STATE_META,
+			)
+		);
+
+		$this->assertSame( array( 7 ), Turn_Context::get_context_post_ids() );
 	}
 
 	/**
