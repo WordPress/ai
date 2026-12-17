@@ -5,12 +5,12 @@
 /**
  * WordPress dependencies
  */
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
  */
-import type { WorkspaceSeed } from '../types';
+import type { ContextPost, WorkspaceSeed } from '../types';
 
 /**
  * Query argument carrying the command palette's prompt (`Admin_Page::PROMPT_QUERY_ARG`).
@@ -20,7 +20,7 @@ export const PROMPT_QUERY_ARG = 'wpai-prompt';
 /**
  * Builds the prompt the workspace opens with after a handoff.
  *
- * The post title is author-controlled, so it only prefills the composer and is never sent automatically.
+ * The post itself is added as a chip, so the prompt does not name it.
  *
  * @param seed The seeded post, or null when there was no handoff.
  * @return The prompt to prefill, or an empty string.
@@ -30,20 +30,32 @@ export function getSeedPrompt( seed: WorkspaceSeed | null ): string {
 		return seed.prompt;
 	}
 
-	if ( ! seed || seed.status !== 'ready' || ! seed.title ) {
+	if ( ! seed || seed.status !== 'ready' ) {
 		return '';
 	}
 
-	return sprintf(
-		/* translators: 1: Post title. 2: Post type slug. 3: Post ID. */
-		__(
-			'I am working on “%1$s” (%2$s ID %3$d) on this site. Look it up and help me improve it.',
-			'ai'
-		),
-		seed.title,
-		seed.postType,
-		seed.postId
-	);
+	return __( 'Help me improve this.', 'ai' );
+}
+
+/**
+ * Returns the handed-off post as a context chip.
+ *
+ * @param seed The seeded post, or null when there was no handoff.
+ * @return The chip, or null when the seed is not a readable post.
+ */
+export function seedContextPost(
+	seed: WorkspaceSeed | null
+): ContextPost | null {
+	if ( ! seed || seed.status !== 'ready' ) {
+		return null;
+	}
+
+	return {
+		id: seed.postId,
+		title: seed.title,
+		type: seed.postType,
+		status: '',
+	};
 }
 
 /**
@@ -66,6 +78,11 @@ export function getSeedNotice( seed: WorkspaceSeed | null ): string | null {
 		case 'not-found':
 			return __(
 				'The post this workspace was opened for no longer exists, so it was not put in scope.',
+				'ai'
+			);
+		case 'unavailable':
+			return __(
+				"The assistant can't read this post, so it wasn't added.",
 				'ai'
 			);
 		default:

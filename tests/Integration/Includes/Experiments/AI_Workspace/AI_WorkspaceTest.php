@@ -64,6 +64,8 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		parent::setUp();
 
 		add_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 
 		update_option( 'wpai_feature_ai-workspace_enabled', true );
 	}

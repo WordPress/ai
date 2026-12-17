@@ -248,6 +248,7 @@ final class Admin_Page {
 					),
 				),
 				'availability'  => $this->get_availability(),
+				'canAddContext' => ( new Tool_Selector() )->can_read_context(),
 				'connectorsUrl' => admin_url( 'options-connectors.php' ),
 				// A post handoff carries only its ID; the body is read through the permission-checked tool path.
 				'seed'          => $this->get_seed(),
@@ -353,6 +354,12 @@ final class Admin_Page {
 
 		if ( ! current_user_can( 'read_post', $post_id ) ) {
 			$seed['status'] = 'denied';
+
+			return $seed;
+		}
+
+		if ( ! Content_Access::can_read( $post ) ) {
+			$seed['status'] = 'unavailable';
 
 			return $seed;
 		}
