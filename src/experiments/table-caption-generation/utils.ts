@@ -16,6 +16,8 @@ import {
 } from '../../utils/blocks';
 import type { TableAttributes, TableData, TableSnapshot } from './types';
 
+const MAX_CONTEXT_BLOCKS = 3;
+
 /**
  * Serializes table cells without including the existing caption.
  *
@@ -91,13 +93,23 @@ export function getSnapshot(
 	const index = siblings.findIndex(
 		( sibling ) => sibling.clientId === clientId
 	);
-	const context = [ siblings[ index - 1 ], siblings[ index + 1 ] ]
-		.flatMap( ( sibling ) =>
-			sibling ? flattenBlocks( [ sibling ] ) : []
-		)
-		.map( getBlockHTML )
-		.filter( Boolean )
-		.join( '\n' );
+	const [ before = [], after = [] ] = [
+		siblings[ index - 1 ],
+		siblings[ index + 1 ],
+	].map( ( sibling ) =>
+		sibling
+			? flattenBlocks( [ sibling ] ).map( getBlockHTML ).filter( Boolean )
+			: []
+	);
+	// Keep the closest preceding text and reserve space for following text.
+	const beforeCount = Math.min(
+		before.length,
+		MAX_CONTEXT_BLOCKS - ( after.length ? 1 : 0 )
+	);
+	const context = [
+		...before.slice( before.length - beforeCount ),
+		...after.slice( 0, MAX_CONTEXT_BLOCKS - beforeCount ),
+	].join( '\n' );
 	const postEditor = selectFn( editorStore );
 	const title = String( postEditor.getEditedPostAttribute( 'title' ) ?? '' );
 

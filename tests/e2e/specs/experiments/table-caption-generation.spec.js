@@ -29,13 +29,13 @@ async function openTable( admin, editor, empty = false ) {
 	await editor.insertBlock( {
 		name: 'core/list',
 		innerBlocks: [
-			{
-				name: 'core/list-item',
-				attributes: {
-					content: 'Monthly hosting prices are in US dollars.',
-				},
-			},
-		],
+			'Older hosting information.',
+			'Monthly hosting prices are in US dollars.',
+			'Prices exclude tax.',
+		].map( ( content ) => ( {
+			name: 'core/list-item',
+			attributes: { content },
+		} ) ),
 	} );
 	await editor.insertBlock( {
 		name: 'core/table',
@@ -60,6 +60,15 @@ async function openTable( admin, editor, empty = false ) {
 			],
 			caption: ORIGINAL_CAPTION,
 		},
+	} );
+	await editor.insertBlock( {
+		name: 'core/group',
+		innerBlocks: [ 'Billed monthly.', 'Unrelated later information.' ].map(
+			( content ) => ( {
+				name: 'core/paragraph',
+				attributes: { content },
+			} )
+		),
 	} );
 	await editor.saveDraft();
 	await editor.openDocumentSettingsSidebar();
@@ -100,7 +109,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 			.getByRole( 'button', { name: 'Regenerate caption', exact: true } )
 			.click();
 		expect( ( await captionRequest ).postDataJSON().input.context ).toBe(
-			'Monthly hosting prices are in US dollars.'
+			'Monthly hosting prices are in US dollars.\nPrices exclude tax.\nBilled monthly.'
 		);
 
 		const preview = page.getByRole( 'textbox', {
