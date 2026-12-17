@@ -79,7 +79,7 @@ test.describe( 'AI Workspace block editor handoff', () => {
 		).toHaveCount( 0 );
 	} );
 
-	test( 'opens the workspace with the post in scope and without its body', async ( {
+	test( 'opens the workspace with the post as a chip and without its body', async ( {
 		admin,
 		page,
 		requestUtils,
@@ -102,7 +102,12 @@ test.describe( 'AI Workspace block editor handoff', () => {
 
 		await expect(
 			page.getByLabel( 'Message', { exact: true } )
-		).toHaveValue( /Handoff seeds the workspace/ );
+		).toHaveValue( 'Help me improve this.' );
+		await expect(
+			page
+				.getByRole( 'list', { name: 'Added posts' } )
+				.getByText( 'Handoff seeds the workspace' )
+		).toBeVisible();
 		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 0 );
 
 		// The body never crosses the handoff; content is read only through permission-checked tools.
