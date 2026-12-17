@@ -30,6 +30,8 @@ import { sidebar as sidebarIcon } from '@wordpress/icons';
  */
 import AiIcon from '../../../routes/ai-home/ai-icon';
 import ChatHistory from './components/ChatHistory';
+import ContextChips from './components/ContextChips';
+import ContextPicker from './components/ContextPicker';
 import ContextScope from './components/ContextScope';
 import PromptInput from './components/PromptInput';
 import Transcript from './components/Transcript';
@@ -160,11 +162,18 @@ function isNarrow(): boolean {
 /**
  * Renders the AI Workspace app shell.
  *
- * @param props      Component props.
- * @param props.data Localized data provided by the server.
+ * @param props               Component props.
+ * @param props.data          Localized data provided by the server.
+ * @param props.canAddContext Whether posts can be added as context.
  * @return The workspace app shell.
  */
-function WorkspaceApp( { data }: { data: LocalizedData } ) {
+function WorkspaceApp( {
+	data,
+	canAddContext,
+}: {
+	data: LocalizedData;
+	canAddContext: boolean;
+} ) {
 	const seed = data.seed ?? null;
 	const [ prompt, setPrompt ] = useState( () => getSeedPrompt( seed ) );
 	const seedNotice = getSeedNotice( seed );
@@ -187,9 +196,14 @@ function WorkspaceApp( { data }: { data: LocalizedData } ) {
 	const inputRef = useRef< HTMLTextAreaElement | null >( null );
 	const hasRun = useRef( false );
 	const {
+		addContext,
 		announcement,
 		clear,
+		clearContextError,
+		context,
+		contextError,
 		conversationId,
+		droppedContext,
 		dismiss,
 		entries,
 		isOpening,
@@ -199,6 +213,7 @@ function WorkspaceApp( { data }: { data: LocalizedData } ) {
 		isStopping,
 		open,
 		outcomes,
+		removeContext,
 		retry,
 		scope,
 		send,
@@ -206,7 +221,7 @@ function WorkspaceApp( { data }: { data: LocalizedData } ) {
 		settled,
 		stop,
 		summary,
-	} = useTurn( data );
+	} = useTurn( data, canAddContext );
 	const { ref: transcriptRef, stick: stickToBottom } =
 		useStickToBottom< HTMLElement >( entries );
 
@@ -216,6 +231,10 @@ function WorkspaceApp( { data }: { data: LocalizedData } ) {
 	const historyId = useInstanceId( WorkspaceApp, 'ai-workspace-history' );
 	const historyToggle = useRef< HTMLButtonElement | null >( null );
 	const historyPanel = useRef< HTMLElement | null >( null );
+	const contextUrl = data.rest.root + ( data.rest.routes[ 'context' ] ?? '' ); // eslint-disable-line dot-notation
+	const focusInput = useCallback( (): void => {
+		inputRef.current?.focus();
+	}, [] );
 
 	useEffect( () => {
 		if ( 'function' !== typeof window.matchMedia ) {
@@ -515,6 +534,16 @@ function WorkspaceApp( { data }: { data: LocalizedData } ) {
 						aria-label={ __( 'Send a message', 'ai' ) }
 						onSubmit={ ( event ) => event.preventDefault() }
 					>
+						{ '' !== contextError && (
+							<Notice
+								className="ai-workspace__context-error"
+								status="error"
+								onRemove={ clearContextError }
+							>
+								{ contextError }
+							</Notice>
+						) }
+
 						{ fromLink && (
 							<Notice
 								className="ai-workspace__prefill-notice"
@@ -545,6 +574,28 @@ function WorkspaceApp( { data }: { data: LocalizedData } ) {
 							isBusy={ isDismissing || isOpening }
 							isStopping={ isStopping || isOpening }
 							inputRef={ inputRef }
+							contextChips={
+								canAddContext && (
+									<ContextChips
+										context={ context }
+										dropped={ droppedContext }
+										onRemove={ ( id ) => {
+											void removeContext( id );
+										} }
+										onEmpty={ focusInput }
+									/>
+								)
+							}
+							contextControl={
+								canAddContext && (
+									<ContextPicker
+										searchUrl={ contextUrl }
+										context={ context }
+										onAdd={ addContext }
+										disabled={ isOpening }
+									/>
+								)
+							}
 							scopeControl={
 								<ContextScope
 									value={ scope }
@@ -575,5 +626,10 @@ domReady( () => {
 		return;
 	}
 
-	createRoot( container ).render( <WorkspaceApp data={ data } /> );
+	createRoot( container ).render(
+		<WorkspaceApp
+			data={ data }
+			canAddContext={ Boolean( data.canAddContext ) }
+		/>
+	);
 } );

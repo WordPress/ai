@@ -45,7 +45,7 @@ export default function ContextScope( {
 		value: 'general' as const,
 		label: __( 'General Knowledge', 'ai' ),
 		info: __(
-			'Gives the assistant no access to this site. No web browsing.',
+			'No access to this site, except posts you add. No web browsing.',
 			'ai'
 		),
 	};

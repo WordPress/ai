@@ -43,6 +43,14 @@ export interface ContextPost {
 	status: string;
 }
 
+/**
+ * A post a turn dropped from the chat's context.
+ */
+export interface DroppedContext {
+	id: number;
+	reason: 'not-found' | 'unavailable';
+}
+
 export interface LocalizedData {
 	rest: RestData;
 	availability: Availability;
@@ -144,6 +152,9 @@ export interface TurnResponse {
 	tool_calls: ToolCallRecord[];
 	messages: unknown[];
 	text: string;
+	/** The posts the turn used; absent when no model call was made. */
+	context?: ContextPost[];
+	context_dropped?: DroppedContext[];
 }
 
 /**
@@ -290,6 +301,7 @@ export interface StoredChat extends ChatSummary {
 	scope: string;
 	entries: unknown[];
 	write_results: unknown[];
+	context?: ContextPost[];
 }
 
 declare global {

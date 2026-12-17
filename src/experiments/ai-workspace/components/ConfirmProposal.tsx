@@ -29,6 +29,7 @@ import {
 	toProposal,
 	toProposalExecution,
 } from '../utils/proposal';
+import { notInContextMessage } from '../utils/context';
 import {
 	applyLabel,
 	bulkSelectable,
@@ -634,6 +635,15 @@ export default function ConfirmProposal( {
 				}
 				return;
 			}
+		}
+
+		const removed =
+			! narrowed && 409 === status ? notInContextMessage( payload ) : '';
+
+		if ( '' !== removed ) {
+			setState( 'error' );
+			setDetail( removed );
+			return;
 		}
 
 		if ( ! narrowed ) {
