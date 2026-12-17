@@ -200,9 +200,9 @@ test.describe( 'AI Workspace added context', () => {
 			page.getByRole( 'region', { name: 'Updated 1 change' } )
 		).toBeVisible();
 
-		await page.goto(
-			`/wp-admin/post.php?post=${ FIRST_POST }&action=edit`
-		);
+		await expect(
+			page.locator( '.ai-workspace__turn' ).nth( 1 )
+		).toContainText( "The post's title is updated.", { timeout: 30000 } );
 
 		const after = await firstPost( requestUtils );
 		expect( after.title ).toBe( NEW_TITLE );
