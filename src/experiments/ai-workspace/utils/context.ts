@@ -274,3 +274,25 @@ export function settleTurnContext(
 		narrowed: removed ? keptIds( local, contextIds( response ) ) : null,
 	};
 }
+
+/**
+ * Lists the IDs to save after a turn in which a chip was removed.
+ *
+ * @param local The chips on screen now.
+ * @param saved The IDs the chat had saved.
+ * @param sent  The chips the turn was sent with.
+ * @param used  The posts the turn used, or null when it returned none.
+ * @return The IDs to keep, never wider than what the chat holds.
+ */
+export function settledSaveIds(
+	local: ContextPost[],
+	saved: number[],
+	sent: ContextPost[],
+	used: ContextPost[] | null
+): number[] {
+	const held = used
+		? contextIds( used )
+		: Array.from( new Set( [ ...saved, ...contextIds( sent ) ] ) );
+
+	return keptIds( local, held );
+}

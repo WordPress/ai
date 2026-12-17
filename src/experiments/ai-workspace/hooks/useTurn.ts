@@ -25,6 +25,7 @@ import {
 	keptIds,
 	removeContextPost,
 	restoreContextPost,
+	settledSaveIds,
 	settleTurnContext,
 	toContextPosts,
 	toDroppedIds,
@@ -178,6 +179,9 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 	const savedContext = useRef< number[] >( [] );
 	// The IDs the running turn was sent with.
 	const turnContext = useRef< number[] >( [] );
+	const removedInTurn = useRef< { post: ContextPost; index: number }[] >(
+		[]
+	);
 	const [ scope, setScope ] = useState< ContextScope >( 'site' );
 	const [ isRunning, setIsRunning ] = useState( false );
 	const [ isStopping, setIsStopping ] = useState( false );
@@ -679,6 +683,7 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 			const sent = followUp ? [] : contextRef.current;
 
 			turnContext.current = contextIds( sent );
+			removedInTurn.current = [];
 
 			if ( ! followUp ) {
 				setDroppedContext( [] );
@@ -796,16 +801,37 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 				updateContext( settledContext.context );
 				setDroppedContext( settledContext.dropped );
 				savedContext.current = contextIds( used );
+			}
 
-				// A chip removed before the chat was saved is removed now, before any card is approved.
-				if (
-					settledContext.narrowed &&
-					'' !== conversationId.current
-				) {
-					void saveContext(
-						conversationId.current,
-						settledContext.narrowed
-					);
+			// A chip removed during the turn is saved now, whatever the outcome.
+			const removals = removedInTurn.current;
+
+			removedInTurn.current = [];
+
+			if (
+				canAddContext &&
+				removals.length > 0 &&
+				'' !== conversationId.current
+			) {
+				const used = outcome.error ? null : outcome.response?.context;
+				const error = await saveContext(
+					conversationId.current,
+					settledSaveIds(
+						contextRef.current,
+						savedContext.current,
+						sent,
+						Array.isArray( used ) ? toContextPosts( used ) : null
+					)
+				);
+
+				if ( '' !== error && started === generation.current ) {
+					let restored = contextRef.current;
+
+					removals.forEach( ( { post, index } ) => {
+						restored = restoreContextPost( restored, post, index );
+					} );
+					updateContext( restored );
+					setContextError( error );
 				}
 			}
 
@@ -1182,6 +1208,13 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 					...( duringTurn ? turnContext.current : [] ),
 				] )
 			);
+
+			if ( duringTurn ) {
+				removedInTurn.current.push( {
+					post: removed,
+					index: before.indexOf( removed ),
+				} );
+			}
 
 			updateContext( next );
 			setAnnouncement(

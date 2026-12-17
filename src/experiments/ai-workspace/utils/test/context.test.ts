@@ -19,6 +19,7 @@ import {
 	notInContextMessage,
 	removeContextPost,
 	restoreContextPost,
+	settledSaveIds,
 	settleTurnContext,
 	toContextPosts,
 	toDroppedIds,
@@ -236,5 +237,35 @@ describe( 'AI Workspace context after a turn', () => {
 			dropped: [],
 			narrowed: null,
 		} );
+	} );
+} );
+
+describe( 'AI Workspace save after a turn with a removal', () => {
+	test( 'a turn that errored narrows what was saved and sent', () => {
+		expect(
+			settledSaveIds(
+				[ post( 1 ) ],
+				[ 1, 2 ],
+				[ post( 1 ), post( 2 ) ],
+				null
+			)
+		).toEqual( [ 1 ] );
+	} );
+
+	test( 'a turn that returned posts narrows to those posts', () => {
+		expect(
+			settledSaveIds(
+				[ post( 1 ) ],
+				[ 1, 2 ],
+				[ post( 1 ) ],
+				[ post( 1 ), post( 2 ) ]
+			)
+		).toEqual( [ 1 ] );
+	} );
+
+	test( 'never widens past what the chat holds', () => {
+		expect(
+			settledSaveIds( [ post( 1 ), post( 3 ) ], [ 1 ], [], null )
+		).toEqual( [ 1 ] );
 	} );
 } );
