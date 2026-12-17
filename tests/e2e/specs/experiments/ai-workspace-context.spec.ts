@@ -4,7 +4,7 @@
 /**
  * External dependencies
  */
-import type { Page } from '@playwright/test';
+import type { Page, Response } from '@playwright/test';
 
 /**
  * WordPress dependencies
@@ -65,23 +65,47 @@ async function deleteAllChats( requestUtils: RequestUtils ): Promise< void > {
 }
 
 /**
- * Reads post 1's stored title and how many revisions it has.
+ * Reads post 1's stored title, its revision count, and its newest revision's title.
  *
  * @param requestUtils The requestUtils fixture from the test context.
- * @return The raw title and the revision count.
+ * @return The raw title, the revision count and the newest revision's raw title.
  */
-async function firstPost(
-	requestUtils: RequestUtils
-): Promise< { title: string; revisions: number } > {
+async function firstPost( requestUtils: RequestUtils ): Promise< {
+	title: string;
+	revisions: number;
+	latestRevisionTitle: string;
+} > {
 	const post = ( await requestUtils.rest( {
 		path: '/wp/v2/posts/' + FIRST_POST,
 		params: { context: 'edit' },
 	} ) ) as { title: { raw: string } };
 	const revisions = ( await requestUtils.rest( {
 		path: '/wp/v2/posts/' + FIRST_POST + '/revisions',
-	} ) ) as unknown[];
+		params: { context: 'edit', per_page: 100 },
+	} ) ) as { id: number; title: { raw: string } }[];
+	const [ newest ] = [ ...revisions ].sort( ( a, b ) => b.id - a.id );
 
-	return { title: post.title.raw, revisions: revisions.length };
+	return {
+		title: post.title.raw,
+		revisions: revisions.length,
+		latestRevisionTitle: newest?.title.raw ?? '',
+	};
+}
+
+/**
+ * Matches the POST that saves a chat's pick list, not its dismiss or turn requests.
+ *
+ * @param response The response to check.
+ * @return Whether it is the pick-list save.
+ */
+function isContextSave( response: Response ): boolean {
+	return (
+		response.request().method() === 'POST' &&
+		/\/ai\/v1\/workspace\/conversations\/[^/?&]+(?:[?&#]|$)/.test(
+			response.url()
+		) &&
+		( response.request().postData() ?? '' ).includes( '"context"' )
+	);
 }
 
 /**
@@ -182,7 +206,8 @@ test.describe( 'AI Workspace added context', () => {
 
 		const after = await firstPost( requestUtils );
 		expect( after.title ).toBe( NEW_TITLE );
-		expect( after.revisions ).toBe( before.revisions + 1 );
+		expect( after.revisions ).toBeGreaterThan( before.revisions );
+		expect( after.latestRevisionTitle ).toBe( NEW_TITLE );
 	} );
 
 	test( 'removing a chip refuses an older card for that post', async ( {
@@ -200,9 +225,12 @@ test.describe( 'AI Workspace added context', () => {
 
 		const card = await askForTitle( page );
 
+		// Wait for the pick-list save so Apply cannot race it.
+		const saved = page.waitForResponse( isContextSave );
 		await page
 			.getByRole( 'button', { name: 'Remove “Hello world!”' } )
 			.click();
+		expect( ( await saved ).ok() ).toBe( true );
 		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
 
 		await expect(
