@@ -234,7 +234,9 @@ test.describe( 'AI Workspace added context', () => {
 		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
 
 		await expect(
-			page.getByText( 'This post was removed from the chat' )
+			page
+				.getByRole( 'region', { name: 'AI Workspace' } )
+				.getByText( 'This post was removed from the chat' )
 		).toBeVisible();
 		expect( await firstPost( requestUtils ) ).toEqual( before );
 	} );
