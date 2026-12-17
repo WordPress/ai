@@ -498,11 +498,11 @@ final class Proposal_Controller {
 		$items  = isset( $proposal['items'] ) && is_array( $proposal['items'] ) ? $proposal['items'] : array();
 
 		foreach ( $items as $item ) {
-			if ( ! is_array( $item ) || ! isset( $item['key'], $item['post_id'] ) || ! in_array( $item['key'], $selected, true ) ) {
+			if ( ! is_array( $item ) || ! isset( $item['key'] ) || ! in_array( $item['key'], $selected, true ) ) {
 				continue;
 			}
 
-			if ( ! is_numeric( $item['post_id'] ) || ! in_array( (int) $item['post_id'], $picked, true ) ) {
+			if ( ! isset( $item['post_id'] ) || ! is_numeric( $item['post_id'] ) || ! in_array( (int) $item['post_id'], $picked, true ) ) {
 				return false;
 			}
 		}

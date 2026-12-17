@@ -15,6 +15,8 @@ use WordPress\AI\Abilities\AI_Workspace\Ask_User;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 use WordPress\AI\Abilities\Content\Search_Content;
+use WordPress\AI\Access_Control\Feature_Access;
+use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Model_Client_Interface;
@@ -2610,6 +2612,53 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 			$data['context_dropped']
 		);
 		$this->assertSame( array( $post_a, $post_b ), $this->saved_context( $data['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * A pick the person can't read, or of a type not exposed to abilities, is dropped as unavailable.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_drops_unreadable_and_unexposed_ids(): void {
+		register_post_type( 'wpai_unexposed', array( 'public' => true ) );
+		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
+		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'contributor' ) );
+
+		try {
+			$user_id   = $this->login_as( 'contributor' );
+			$own       = self::factory()->post->create( array( 'post_author' => $user_id ) );
+			$draft     = self::factory()->post->create(
+				array(
+					'post_status' => 'draft',
+					'post_author' => self::$user_ids['author'],
+				)
+			);
+			$unexposed = self::factory()->post->create( array( 'post_type' => 'wpai_unexposed' ) );
+
+			$response = $this->context_turn( array( 'context' => array( $draft, $own, $unexposed ) ) );
+			$data     = $response->get_data();
+
+			$this->assertSame( 200, $response->get_status() );
+			$this->assertSame( array( $own ), wp_list_pluck( $data['context'], 'id' ) );
+			$this->assertSame(
+				array(
+					array(
+						'id'     => $draft,
+						'reason' => 'unavailable',
+					),
+					array(
+						'id'     => $unexposed,
+						'reason' => 'unavailable',
+					),
+				),
+				$data['context_dropped']
+			);
+			$this->assertSame( array( $own ), $this->saved_context( $data['conversation_id'], $user_id ) );
+		} finally {
+			delete_option( Feature_Access::enabled_option( AI_Workspace::get_id() ) );
+			delete_option( Feature_Access::roles_option( AI_Workspace::get_id() ) );
+			unregister_post_type( 'wpai_unexposed' );
+		}
 	}
 
 	/**

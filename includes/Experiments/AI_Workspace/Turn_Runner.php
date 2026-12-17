@@ -305,7 +305,7 @@ final class Turn_Runner {
 		} else {
 			$parts = array( new MessagePart( $message ) );
 
-			if ( array() !== $context ) {
+			if ( array() !== $context && in_array( Tool_Selector::READ_ABILITY, $tools, true ) ) {
 				array_unshift( $parts, new MessagePart( $this->reference_line( $context ) ) );
 			}
 

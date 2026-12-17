@@ -428,6 +428,35 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A read-only tool the candidates filter adds reaches Site Context, never General Knowledge with picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_skips_filter_added_tools(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		$this->register_fixture( 'wpai-test/filter-only', array( 'annotations' => $this->safe_annotations() ) );
+
+		$add = static function ( array $candidates ): array {
+			$candidates['wpai-test/filter-only'] = '';
+
+			return $candidates;
+		};
+		add_filter( 'wpai_workspace_tool_candidates', $add, 20 );
+
+		$selector = new Tool_Selector();
+
+		$this->assertContains( 'wpai-test/filter-only', $selector->get_tool_names( Tool_Selector::SCOPE_SITE ) );
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY, Propose_Post_Changes::ABILITY ),
+			$selector->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+
+		remove_filter( 'wpai_workspace_tool_candidates', $add, 20 );
+	}
+
+	/**
 	 * Context can be read only while the read tool is on the site surface.
 	 *
 	 * @since x.x.x

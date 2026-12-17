@@ -861,7 +861,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without the read tool, General Knowledge keeps the no-access sentence.
+	 * Without the read tool, General Knowledge keeps the no-access sentence and names no posts.
 	 *
 	 * @since x.x.x
 	 */
@@ -876,6 +876,7 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $client->abilities );
 		$this->assertStringContainsString( 'no access to this site\'s content in this conversation', $client->system );
 		$this->assertStringNotContainsString( 'posts the person added', $client->system );
+		$this->assertSame( array( 'Summarize these.' ), $this->sent_user_texts( $client ) );
 	}
 
 	/**

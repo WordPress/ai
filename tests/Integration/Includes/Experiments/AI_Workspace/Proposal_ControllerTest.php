@@ -1695,6 +1695,31 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A General Knowledge item that names no post is refused, as no pick covers it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_proposal_refuses_item_without_post(): void {
+		$user_id = $this->login_as( 'owner' );
+		$this->store_scoped_conversation( Tool_Selector::SCOPE_GENERAL, array( $this->make_draft() ) );
+
+		Turn_Context::enter( self::CONVERSATION, $user_id, Tool_Selector::SCOPE_GENERAL );
+
+		try {
+			$proposal = $this->store_proposal( 1 );
+		} finally {
+			Turn_Context::leave();
+		}
+
+		$before   = $this->written_post_count();
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'workspace_post_not_in_context', $response->get_data()['code'] );
+		$this->assertSame( $before, $this->written_post_count(), 'Nothing was written.' );
+	}
+
+	/**
 	 * A Site Context change is applied whatever the chat has picked.
 	 *
 	 * @since x.x.x
