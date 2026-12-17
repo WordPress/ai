@@ -13,6 +13,7 @@ use WP_UnitTestCase;
 use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Admin_Page;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Turn_Controller;
@@ -391,6 +392,7 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 			'read a proposal'    => array( 'GET', '/ai/v1/workspace/proposals/abc', array() ),
 			'list spaces'        => array( 'GET', '/ai/v1/workspace/conversations', array() ),
 			'dismiss a question' => array( 'POST', '/ai/v1/workspace/conversations/abc/dismiss', array( 'turn_id' => '3f2b8c1e-4d5a-4b6c-8d7e-9f0a1b2c3d4e' ) ),
+			'search context'     => array( 'GET', '/ai/v1/workspace/context', array( 'search' => 'hello' ) ),
 		);
 	}
 
@@ -493,10 +495,15 @@ class AI_WorkspaceTest extends WP_UnitTestCase {
 		( new Turn_Controller() )->register_routes();
 		( new Proposal_Controller() )->register_routes();
 		( new Conversation_Controller() )->register_routes();
+		( new Context_Controller() )->register_routes();
 
 		$request = new WP_REST_Request( $method, $route );
 		if ( array() !== $body ) {
-			$request->set_body_params( $body );
+			if ( 'GET' === $method ) {
+				$request->set_query_params( $body );
+			} else {
+				$request->set_body_params( $body );
+			}
 		}
 
 		$response = rest_do_request( $request );

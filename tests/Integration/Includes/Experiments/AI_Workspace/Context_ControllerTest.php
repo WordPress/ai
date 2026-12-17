@@ -153,6 +153,57 @@ class Context_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * An author, who can't query other people's pages, still finds a published page.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_search_returns_published_pages_for_author(): void {
+		$page = self::factory()->post->create(
+			array(
+				'post_title'  => 'Heron page',
+				'post_type'   => 'page',
+				'post_status' => 'publish',
+			)
+		);
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+
+		$this->assertSame( array( $page ), wp_list_pluck( $this->search( 'Heron' )->get_data(), 'id' ) );
+	}
+
+	/**
+	 * Private posts the person can read are listed, without duplicates.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_search_returns_readable_private_posts(): void {
+		$author = self::factory()->user->create( array( 'role' => 'author' ) );
+		$mine   = self::factory()->post->create(
+			array(
+				'post_title'  => 'Lynx mine',
+				'post_status' => 'private',
+				'post_author' => $author,
+			)
+		);
+		$theirs = self::factory()->post->create(
+			array(
+				'post_title'  => 'Lynx theirs',
+				'post_status' => 'private',
+				'post_author' => self::factory()->user->create( array( 'role' => 'author' ) ),
+			)
+		);
+		$public = self::factory()->post->create( array( 'post_title' => 'Lynx public' ) );
+
+		wp_set_current_user( $author );
+		$ids = wp_list_pluck( $this->search( 'Lynx' )->get_data(), 'id' );
+		$this->assertEqualSets( array( $mine, $public ), $ids );
+		$this->assertCount( count( array_unique( $ids ) ), $ids );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'editor' ) );
+		$this->assertEqualSets( array( $mine, $theirs, $public ), wp_list_pluck( $this->search( 'Lynx' )->get_data(), 'id' ) );
+	}
+
+	/**
 	 * Post types not exposed to abilities are not searched.
 	 *
 	 * @since x.x.x

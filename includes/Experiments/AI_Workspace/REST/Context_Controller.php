@@ -109,21 +109,36 @@ final class Context_Controller {
 	 * @return \WP_REST_Response|\WP_Error The matching posts.
 	 */
 	public function search( WP_REST_Request $request ) {
-		$found = ( new Search_Content() )->execute_search_content(
-			array(
-				'search'   => (string) $request->get_param( 'search' ),
-				'per_page' => self::MAX_RESULTS,
-				'status'   => array( 'publish', 'future', 'draft', 'pending', 'private' ),
-			)
-		);
+		$search = (string) $request->get_param( 'search' );
+		$tool   = new Search_Content();
+		$found  = array();
 
-		if ( is_wp_error( $found ) ) {
-			return $found;
+		// The second, published-only pass keeps pages visible to roles that can't query drafts of them.
+		foreach ( array( array( 'publish', 'future', 'draft', 'pending', 'private' ), array( 'publish' ) ) as $statuses ) {
+			$result = $tool->execute_search_content(
+				array(
+					'search'   => $search,
+					'per_page' => self::MAX_RESULTS,
+					'status'   => $statuses,
+				)
+			);
+
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+
+			foreach ( $result['results'] as $row ) {
+				if ( isset( $found[ (int) $row['id'] ] ) ) {
+					continue;
+				}
+
+				$found[ (int) $row['id'] ] = $row;
+			}
 		}
 
 		$rows = array();
 
-		foreach ( $found['results'] as $row ) {
+		foreach ( $found as $row ) {
 			$post = get_post( (int) $row['id'] );
 
 			if ( ! $post instanceof WP_Post || ! Content_Access::can_read( $post ) ) {
