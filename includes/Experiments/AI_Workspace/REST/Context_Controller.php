@@ -147,7 +147,7 @@ final class Context_Controller {
 
 			$rows[] = array(
 				'id'     => (int) $post->ID,
-				'title'  => Content_Access::flatten_title( (string) $row['title'] ),
+				'title'  => Content_Access::title( $post ),
 				'type'   => $post->post_type,
 				'status' => $post->post_status,
 			);

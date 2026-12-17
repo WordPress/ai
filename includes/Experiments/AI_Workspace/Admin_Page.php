@@ -368,7 +368,7 @@ final class Admin_Page {
 
 		$seed['status']   = 'ready';
 		$seed['postType'] = $post->post_type;
-		$seed['title']    = Content_Access::flatten_title( (string) get_the_title( $post ) );
+		$seed['title']    = Content_Access::title( $post );
 
 		return $seed;
 	}

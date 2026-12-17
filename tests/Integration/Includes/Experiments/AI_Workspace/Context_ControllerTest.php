@@ -204,6 +204,28 @@ class Context_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Result titles are plain text, matching the chip titles a turn returns.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_search_returns_plain_titles(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$quoted  = self::factory()->post->create( array( 'post_title' => "Ocelot's den & lair" ) );
+		$private = self::factory()->post->create(
+			array(
+				'post_title'  => 'Ocelot private',
+				'post_status' => 'private',
+			)
+		);
+
+		$titles = wp_list_pluck( $this->search( 'Ocelot' )->get_data(), 'title', 'id' );
+
+		$this->assertSame( 'Ocelot’s den & lair', $titles[ $quoted ] );
+		$this->assertSame( 'Ocelot private', $titles[ $private ] );
+	}
+
+	/**
 	 * Post types not exposed to abilities are not searched.
 	 *
 	 * @since x.x.x

@@ -188,6 +188,50 @@ class Content_AccessTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that resolve() skips negative and non-numeric IDs rather than flipping their sign.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_resolve_skips_negative_and_non_numeric_ids(): void {
+		$id = self::factory()->post->create();
+
+		$result = Content_Access::resolve( array( -$id, 'abc', (string) $id ), 5 );
+
+		$this->assertSame( array( $id ), wp_list_pluck( $result['posts'], 'id' ) );
+		$this->assertSame( array(), $result['dropped'] );
+
+		$this->assertSame( array(), Content_Access::resolve( array( -$id ), 5 )['posts'] );
+	}
+
+	/**
+	 * Titles come back as plain text: entities decoded, no Private or Protected prefix.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_resolve_returns_plain_titles(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$quoted    = self::factory()->post->create( array( 'post_title' => "Don't stop & go" ) );
+		$private   = self::factory()->post->create(
+			array(
+				'post_title'  => 'Secret plans',
+				'post_status' => 'private',
+			)
+		);
+		$protected = self::factory()->post->create(
+			array(
+				'post_title'    => 'Locked notes',
+				'post_password' => 'pass',
+			)
+		);
+
+		$this->assertSame(
+			array( 'Don’t stop & go', 'Secret plans', 'Locked notes' ),
+			wp_list_pluck( Content_Access::resolve( array( $quoted, $private, $protected ), 5 )['posts'], 'title' )
+		);
+	}
+
+	/**
 	 * Tests that titles are flattened to one line.
 	 *
 	 * @since x.x.x

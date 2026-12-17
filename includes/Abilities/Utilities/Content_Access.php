@@ -121,7 +121,11 @@ final class Content_Access {
 	 * @return array{posts: list<array{id: int, title: string, type: string, status: string}>, dropped: list<array{id: int, reason: string}>} Readable posts and dropped IDs, in input order.
 	 */
 	public static function resolve( array $post_ids, int $max ): array {
-		$ids = array_slice( array_values( array_unique( array_filter( array_map( 'absint', $post_ids ) ) ) ), 0, max( 0, $max ) );
+		$ids = array_filter(
+			array_map( 'intval', array_filter( $post_ids, 'is_numeric' ) ),
+			static fn( int $id ): bool => $id > 0
+		);
+		$ids = array_slice( array_values( array_unique( $ids ) ), 0, max( 0, $max ) );
 
 		$posts   = array();
 		$dropped = array();
@@ -147,7 +151,7 @@ final class Content_Access {
 
 			$posts[] = array(
 				'id'     => $id,
-				'title'  => self::flatten_title( (string) get_the_title( $post ) ),
+				'title'  => self::title( $post ),
 				'type'   => $post->post_type,
 				'status' => $post->post_status,
 			);
@@ -160,15 +164,38 @@ final class Content_Access {
 	}
 
 	/**
-	 * Flattens and clamps a title, so an author can't smuggle a multi-line instruction into a prompt.
+	 * Returns a post's title as plain text, without the Private or Protected prefix.
 	 *
 	 * @since x.x.x
 	 *
-	 * @param string $title The post title.
-	 * @return string The single-line, length-clamped title.
+	 * @param \WP_Post $post The post.
+	 * @return string The flattened title.
+	 */
+	public static function title( WP_Post $post ): string {
+		$strip = static fn(): string => '%s';
+
+		add_filter( 'protected_title_format', $strip );
+		add_filter( 'private_title_format', $strip );
+
+		try {
+			return self::flatten_title( (string) get_the_title( $post ) );
+		} finally {
+			remove_filter( 'protected_title_format', $strip );
+			remove_filter( 'private_title_format', $strip );
+		}
+	}
+
+	/**
+	 * Decodes, flattens and clamps a title, so an author can't smuggle a multi-line instruction into a prompt.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $title The post title, possibly with HTML entities.
+	 * @return string The single-line, length-clamped plain-text title.
 	 */
 	public static function flatten_title( string $title ): string {
-		$flattened = trim( (string) preg_replace( '/\s+/u', ' ', $title ) );
+		$decoded   = html_entity_decode( $title, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+		$flattened = trim( (string) preg_replace( '/\s+/u', ' ', $decoded ) );
 
 		if ( mb_strlen( $flattened ) <= self::MAX_TITLE_LENGTH ) {
 			return $flattened;
