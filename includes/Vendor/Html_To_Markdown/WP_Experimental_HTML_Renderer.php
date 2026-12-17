@@ -65,16 +65,33 @@ class WP_Experimental_HTML_Renderer {
 	 */
 	private $stack = array();
 
+	/**
+	 * Source scopes outlive individual output blocks. A null descriptor
+	 * consumes its own closer without applying a format (e.g. A without href).
+	 *
+	 * @var array<array{string, ?WP_Experimental_HTML_Renderer_Format}>
+	 */
+	private array $active_formats = array();
+
+	/** Number of source frames already considered for this buffer. */
+	private int $applied_depth = 0;
+
+	/** Keep one space per collapsed token until more inline content arrives. */
+	private int $pending_spaces = 0;
+
 	public function __construct( string $html, ?WP_Experimental_HTML_Renderer_Options $options = null ) {
 		$this->html        = $html;
 		$this->options     = $options ?? new WP_Experimental_HTML_Renderer_Options();
-		$this->line_buffer = new WP_Experimental_HTML_Renderer_Line_Buffer();
 	}
 
 	public function to_markdown() {
 		$p            = \WP_HTML_Processor::create_fragment( $this->html );
 		$soft_limit   = $this->options->soft_line_wrap;
 		$this->output = '';
+		$this->line_buffer    = new WP_Experimental_HTML_Renderer_Line_Buffer();
+		$this->active_formats = array();
+		$this->pending_spaces = 0;
+		$this->applied_depth  = 0;
 
 		$node_finder = \apply_filters( 'html_to_markdown_starting_node_finder', null );
 		if ( \is_callable( $node_finder ) ) {
@@ -97,21 +114,7 @@ class WP_Experimental_HTML_Renderer {
 
 			switch ( $token_name ) {
 				case '#text':
-					$preserve_whitespace = $this->depths['PRE'] > 0;
-					$chunk               = $p->get_modifiable_text();
-					$chunk = $preserve_whitespace
-						? $chunk
-						: \preg_replace( '~[ \t\f\r\n]+~', ' ', $chunk );
-
-					$this->line_buffer->append_text( $chunk );
-					if (
-						! ( $this->innermost_block() instanceof WP_Experimental_HTML_Renderer_Block_Paragraph ) &&
-						$this->line_buffer->has_non_whitespace_content()
-					) {
-						$paragraph = new WP_Experimental_HTML_Renderer_Block_Paragraph();
-						$paragraph->append_line( $this->line_buffer );
-						$this->enter_block( $paragraph );
-					}
+					$this->accept_text( $p->get_modifiable_text() );
 					break;
 
 				case 'LINK':
@@ -136,21 +139,14 @@ class WP_Experimental_HTML_Renderer {
 					}
 					break;
 
-				case 'A':
-					// @todo Join with base URL of document, if available, to form URL.
-					if ( $is_closer ) {
-						$this->line_buffer->release_format();
-					} else {
-						$href = $p->get_attribute( 'href' );
-						if ( is_string( $href ) ) {
-							$this->line_buffer->require_format( new WP_Experimental_HTML_Renderer_Format_Link( $href ) );
-						}
-					}
+				case 'BR':
+					// A break has no closer. Never push it onto the format stack.
+					$this->pending_spaces = 0;
+					$this->line_buffer->append_text( "\n" );
 					break;
 
-				// Handle inline formatting.
+				case 'A':
 				case 'B':
-				case 'BR':
 				case 'CODE':
 				case 'EM':
 				case 'I':
@@ -160,17 +156,21 @@ class WP_Experimental_HTML_Renderer {
 				case 'SUB':
 				case 'SUP':
 					if ( $is_closer ) {
-						$this->line_buffer->release_format();
-					} else {
-						if ( 'CODE' === $token_name && $this->innermost_block() instanceof WP_Experimental_HTML_Renderer_Block_Code ) {
-							$this->innermost_block()->infer_language( $p );
-						}
-
-						$format = WP_Experimental_HTML_Renderer_Format_Generic::from_html_tag( $token_name );
-						if ( isset( $format ) ) {
-							$this->line_buffer->require_format( $format );
-						}
+						$this->close_format( $token_name );
+						break;
 					}
+
+					if ( 'CODE' === $token_name && $this->innermost_block() instanceof WP_Experimental_HTML_Renderer_Block_Code ) {
+						$this->innermost_block()->infer_language( $p );
+					}
+
+					if ( 'A' === $token_name ) {
+						$href   = $p->get_attribute( 'href' );
+						$format = \is_string( $href ) ? new WP_Experimental_HTML_Renderer_Format_Link( $href ) : null;
+					} else {
+						$format = WP_Experimental_HTML_Renderer_Format_Generic::from_html_tag( $token_name );
+					}
+					$this->active_formats[] = array( $token_name, $format );
 					break;
 
 				case 'BLOCKQUOTE':
@@ -231,8 +231,10 @@ class WP_Experimental_HTML_Renderer {
 					$title = $p->get_attribute( 'title' );
 					$title = \is_string( $title ) ? $title : '';
 
+					$this->prepare_content();
 					$this->line_buffer->require_format( new WP_Experimental_HTML_Renderer_Format_Image( $src, $alt, $title ) );
 					$this->line_buffer->release_format();
+					$this->ensure_paragraph();
 					break;
 
 				case 'LI':
@@ -364,12 +366,14 @@ class WP_Experimental_HTML_Renderer {
 
 				case 'TD':
 				case 'TH':
+					$this->finish_formats();
 					if ( $is_closer ) {
 						$this->line_buffer->append_text( ' | ' );
 					}
 					break;
 
 				case 'TR':
+					$this->finish_formats();
 					if ( $is_closer ) {
 						$this->line_buffer->append_text( "\n" );
 					} else {
@@ -398,6 +402,7 @@ class WP_Experimental_HTML_Renderer {
 			}
 		}
 
+		$this->finish_formats();
 		while ( \count( $this->stack ) > 0 ) {
 			$this->flush_block();
 		}
@@ -422,7 +427,92 @@ class WP_Experimental_HTML_Renderer {
 		}
 	}
 
+	/**
+	 * Only visible text starts a local span. The processor may split leading
+	 * whitespace into a token of its own, including decoded character references.
+	 */
+	private function accept_text( string $chunk ): void {
+		if ( '' === $chunk ) {
+			return;
+		}
+
+		// PRE uses the raw buffer, including whitespace-only tokens.
+		if ( $this->depths['PRE'] <= 0 ) {
+			$chunk = \preg_replace( '~[ \t\f\r\n]+~', ' ', $chunk );
+			if ( ' ' === $chunk[0] ) {
+				++$this->pending_spaces;
+				$chunk = \substr( $chunk, 1 );
+				if ( '' === $chunk ) {
+					return;
+				}
+			}
+
+			$this->prepare_content();
+			if ( ' ' === $chunk[-1] ) {
+				++$this->pending_spaces;
+				$chunk = \substr( $chunk, 0, -1 );
+			}
+		}
+
+		$this->line_buffer->append_text( $chunk );
+		$this->ensure_paragraph();
+	}
+
+	private function ensure_paragraph(): void {
+		if (
+			! ( $this->innermost_block() instanceof WP_Experimental_HTML_Renderer_Block_Paragraph ) &&
+			$this->line_buffer->has_non_whitespace_content()
+		) {
+			$paragraph = new WP_Experimental_HTML_Renderer_Block_Paragraph();
+			$paragraph->append_line( $this->line_buffer );
+			$this->enter_block( $paragraph );
+		}
+	}
+
+	/** Spaces belong inside continuing spans, but outside newly opened ones. */
+	private function prepare_content(): void {
+		if ( $this->pending_spaces > 0 ) {
+			// Moving several leading spaces outside a link can produce indented code.
+			// Preserve per-token spaces between words, and one at the block edge.
+			$count = $this->line_buffer->has_non_whitespace_content() ? $this->pending_spaces : 1;
+			$this->line_buffer->append_text( \str_repeat( ' ', $count ) );
+			$this->pending_spaces = 0;
+		}
+
+		while ( $this->applied_depth < \count( $this->active_formats ) ) {
+			$format = $this->active_formats[ $this->applied_depth++ ][1];
+			if ( null !== $format ) {
+				$this->line_buffer->require_format( $format );
+			}
+		}
+	}
+
+	private function close_format( string $tag ): void {
+		$last = \count( $this->active_formats ) - 1;
+		if ( $last < 0 || $this->active_formats[ $last ][0] !== $tag ) {
+			return;
+		}
+
+		$this->release_to_depth( $last );
+		\array_pop( $this->active_formats );
+	}
+
+	private function release_to_depth( int $depth ): void {
+		while ( $this->applied_depth > $depth ) {
+			if ( null !== $this->active_formats[ --$this->applied_depth ][1] ) {
+				$this->line_buffer->release_format();
+			}
+		}
+	}
+
+	/** End the Markdown spans, retaining HTML context for the next block. */
+	private function finish_formats(): void {
+		$this->pending_spaces = 0;
+		$this->release_to_depth( 0 );
+	}
+
 	private function close_a_paragraph() {
+		$this->finish_formats();
 		if (
 			$this->innermost_block() instanceof WP_Experimental_HTML_Renderer_Block_Paragraph &&
 			$this->line_buffer->has_non_whitespace_content()
