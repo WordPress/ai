@@ -179,17 +179,32 @@ fieldset.ai-custom-languages-field {
 		margin: 0;
 	}
 
-	.ai-custom-languages-field__list {
-		margin: 0;
-		padding: 0;
-		list-style: none;
+	// Name, code and button share one row; the inputs shrink to fit.
+	.ai-custom-languages-field__add {
+		> .ai-custom-languages-field__name {
+			flex: 2;
+			min-width: 0;
+		}
+
+		> .ai-custom-languages-field__code {
+			flex: 1;
+			min-width: 0;
+		}
+
+		> .components-button {
+			flex-shrink: 0;
+		}
 	}
 
+	// Same height for locked rows and rows with a remove button.
 	.ai-custom-languages-field__item {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		gap: var(--wpds-dimension-gap-sm, 8px);
+		min-height: 48px;
+
+		> * {
+			flex: 1;
+		}
 	}
 }
 
