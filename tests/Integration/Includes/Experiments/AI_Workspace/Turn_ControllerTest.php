@@ -20,6 +20,7 @@ use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Model_Client_Interface;
+use WordPress\AI\Experiments\AI_Workspace\Prompt_Model_Client;
 use WordPress\AI\Experiments\AI_Workspace\REST\Turn_Controller;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Runner;
@@ -1919,6 +1920,121 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Builds an assistant message asking for several search calls at once.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param list<string> $call_ids The call identifiers.
+	 * @return \WordPress\AiClient\Messages\DTO\Message The assistant message.
+	 */
+	private function parallel_search_message( array $call_ids ): Message {
+		$function_name = \WP_AI_Client_Ability_Function_Resolver::ability_name_to_function_name( self::SEARCH_ABILITY );
+		$parts         = array();
+
+		foreach ( $call_ids as $call_id ) {
+			$parts[] = new MessagePart( new FunctionCall( $call_id, $function_name, array( 'search' => $call_id ) ) );
+		}
+
+		return new Message( MessageRoleEnum::model(), $parts );
+	}
+
+	/**
+	 * A parallel call's results are stored in one message and sent one message each.
+	 *
+	 * The split is a workaround for https://github.com/WordPress/ai/issues/1546 and happens
+	 * only in the outgoing request, so a conversation saved with grouped results still works.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_parallel_results_are_stored_together_and_sent_apart(): void {
+		$user_id = $this->login_as( 'administrator' );
+
+		$first = $this->dispatch_turn(
+			new Scripted_Model_Client( array( $this->parallel_search_message( array( 'call_a', 'call_b' ) ), $this->text_message( 'Two searches.' ) ) ),
+			array( 'message' => 'Search twice' )
+		)->get_data();
+
+		$this->assertSame( Turn_Runner::STATUS_COMPLETE, $first['status'] );
+
+		$stored  = ( new Conversation_Store() )->get( $first['conversation_id'], $user_id );
+		$grouped = Message::fromArray( $stored['messages'][2] );
+
+		$this->assertTrue( $grouped->getRole()->isUser() );
+		$this->assertCount( 2, $grouped->getParts(), 'Both results are stored in one message.' );
+
+		$client = new Request_Recording_Model_Client();
+
+		$second = $this->dispatch_turn(
+			$client,
+			array(
+				'message'         => 'And now?',
+				'conversation_id' => $first['conversation_id'],
+			)
+		)->get_data();
+
+		$this->assertSame( Turn_Runner::STATUS_COMPLETE, $second['status'] );
+
+		$answers = array();
+
+		foreach ( $client->sent as $message ) {
+			$parts = $message->getParts();
+
+			if ( null === $parts[0]->getFunctionResponse() ) {
+				continue;
+			}
+
+			$this->assertCount( 1, $parts, 'Each result is sent in a message of its own.' );
+			$answers[] = (string) $parts[0]->getFunctionResponse()->getId();
+		}
+
+		$this->assertSame( array( 'call_a', 'call_b' ), $answers );
+	}
+
+	/**
+	 * A turn of many parallel calls still leaves the next turn its context.
+	 *
+	 * With one stored message per result, five rounds of eight calls would take 46 messages,
+	 * more than the 40 the replay window holds, and the next turn would replay nothing.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_turn_of_many_parallel_calls_still_fits_the_replay_window(): void {
+		$this->login_as( 'administrator' );
+
+		$rounds = array();
+
+		for ( $round = 1; $round <= Turn_Runner::DEFAULT_MAX_ROUNDS; $round++ ) {
+			$call_ids = array();
+
+			for ( $call = 1; $call <= 8; $call++ ) {
+				$call_ids[] = "call_{$round}_{$call}";
+			}
+
+			$rounds[] = $this->parallel_search_message( $call_ids );
+		}
+
+		$first = $this->dispatch_turn( new Scripted_Model_Client( $rounds ), array( 'message' => 'Search everything' ) )->get_data();
+
+		$this->assertSame( Turn_Runner::STATUS_MAX_ROUNDS, $first['status'] );
+		$this->assertCount( 40, $first['tool_calls'], 'Guard: every call ran.' );
+
+		$client = new Scripted_Model_Client( array( $this->text_message( 'Done.' ) ) );
+
+		$this->dispatch_turn(
+			$client,
+			array(
+				'message'         => 'Summarize',
+				'conversation_id' => $first['conversation_id'],
+			)
+		);
+
+		$sent = $client->calls[0]['messages'];
+
+		$this->assertSame( 'Search everything', $sent[0]->getParts()[0]->getText(), 'The previous turn is replayed.' );
+		$this->assertCount( 12, $sent, 'The previous turn, one message per reply, and the new question.' );
+	}
+
+	/**
 	 * Registers the proposal ability, which only these tests declare.
 	 *
 	 * @since 1.6.0
@@ -3013,5 +3129,48 @@ class No_Function_Calling_Model_Client extends Scripted_Model_Client {
 	 */
 	public function supports_function_calling(): bool {
 		return false;
+	}
+}
+
+/**
+ * The default model client with its request recorded and its reply canned.
+ *
+ * @since x.x.x
+ */
+class Request_Recording_Model_Client extends Prompt_Model_Client {
+
+	/**
+	 * The conversation the last request carried.
+	 *
+	 * @var list<\WordPress\AiClient\Messages\DTO\Message>
+	 */
+	public $sent = array();
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function supports_text_generation(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function supports_function_calling(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation.
+	 * @param list<string>                                   $ability_names      Declared abilities.
+	 * @param string                                         $system_instruction The system instruction.
+	 * @return \WordPress\AiClient\Messages\DTO\Message The reply.
+	 */
+	protected function generate_buffered( array $messages, array $ability_names, string $system_instruction ) {
+		$this->sent = $messages;
+
+		return new Message( MessageRoleEnum::model(), array( new MessagePart( 'Done.' ) ) );
 	}
 }

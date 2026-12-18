@@ -31,6 +31,16 @@ When enabled, the Title Generation experiment surfaces a button next to the post
 - Works for any post type that supports titles
 - Integrates with site Editorial Guidelines (`site`, `copy` categories) when configured
 
+#### Set a site-wide title style
+
+To guide the style of generated titles across your site, activate the Gutenberg plugin and enable its [Guidelines experiment](https://make.wordpress.org/ai/2026/03/23/guidelines-lands-in-gutenberg-22-7/) under **Settings > Gutenberg**.
+
+1. Go to **Settings > Guidelines** and expand the **Copy** section.
+2. Enter a rule such as "Use sentence case for English post titles." Then click **Save**.
+3. Open a post with enough content, click its title field, and click **Generate** or **Regenerate**.
+
+Title Generation includes the saved Copy guidelines in its request to the AI. The model may still return a title in a different style, so review and edit the suggestion as needed before inserting it.
+
 ### For Developers
 
 The experiment consists of two main components:
