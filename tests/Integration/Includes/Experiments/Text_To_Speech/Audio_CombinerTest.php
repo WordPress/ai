@@ -48,46 +48,29 @@ class Audio_CombinerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that strip_id3v2 removes a leading ID3v2 tag.
+	 * Test that strip_id3v2 removes a leading ID3v2 tag and leaves untagged
+	 * bytes alone, strip_id3v1 removes a trailing 128-byte TAG block, and
+	 * prepare_chunk applies the position-dependent strip rules.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_strip_id3v2_removes_leading_tag(): void {
+	public function test_strip_and_prepare_chunk(): void {
+		// Test that strip_id3v2 removes a leading ID3v2 tag.
 		$payload = "\xFF\xFBAUDIOFRAMES";
 
 		$this->assertSame( $payload, Audio_Combiner::strip_id3v2( $this->with_id3v2( $payload ) ) );
-	}
 
-	/**
-	 * Test that strip_id3v2 leaves untagged bytes alone.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_strip_id3v2_ignores_untagged_bytes(): void {
-		$payload = "\xFF\xFBAUDIOFRAMES";
-
+		// Test that strip_id3v2 leaves untagged bytes alone.
 		$this->assertSame( $payload, Audio_Combiner::strip_id3v2( $payload ) );
-	}
 
-	/**
-	 * Test that strip_id3v1 removes a trailing 128-byte TAG block.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_strip_id3v1_removes_trailing_tag(): void {
+		// Test that strip_id3v1 removes a trailing 128-byte TAG block.
 		$payload = str_repeat( "\xFF\xFB", 100 );
 		$tagged  = $payload . 'TAG' . str_repeat( "\x00", 125 );
 
 		$this->assertSame( $payload, Audio_Combiner::strip_id3v1( $tagged ) );
 		$this->assertSame( $payload, Audio_Combiner::strip_id3v1( $payload ) );
-	}
 
-	/**
-	 * Test that prepare_chunk applies the position-dependent strip rules.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_prepare_chunk_strips_by_position(): void {
+		// Test that prepare_chunk applies the position-dependent strip rules.
 		$tagged = $this->with_id3v2( 'BODY' ) . 'TAG' . str_repeat( "\x00", 125 );
 
 		// First chunk: keeps its ID3v2 header, loses its ID3v1 trailer.
@@ -101,11 +84,13 @@ class Audio_CombinerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that append_chunk builds a combined file, stripping inner tags.
+	 * Test that append_chunk builds a combined file, stripping inner tags,
+	 * and that the first append truncates leftover file contents.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_append_chunk_combines_stripped_chunks(): void {
+	public function test_append_chunk(): void {
+		// Test that append_chunk builds a combined file, stripping inner tags.
 		$file = wp_tempnam( 'wpai-tts-test' );
 
 		$first  = $this->with_id3v2( 'FIRST' );
@@ -123,14 +108,8 @@ class Audio_CombinerTest extends WP_UnitTestCase {
 		$this->assertSame( $expected, file_get_contents( $file ) );
 
 		wp_delete_file( $file );
-	}
 
-	/**
-	 * Test that the first append truncates leftover file contents.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_first_append_truncates_existing_file(): void {
+		// Test that the first append truncates leftover file contents.
 		$file = wp_tempnam( 'wpai-tts-test' );
 		file_put_contents( $file, 'LEFTOVER' ); // phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.file_ops_file_put_contents
 

@@ -61,43 +61,31 @@ class Jumbf_ReaderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A description box without the label toggle yields a null label.
+	 * Label edge cases: a description box without the label toggle yields a
+	 * null label, a label without a NUL terminator runs to the end of the
+	 * description box, and a label that is not valid UTF-8 is dropped.
+	 * LBox = 1 (64-bit XLBox) and LBox = 0 (to end of parent) are honoured.
 	 */
-	public function test_unlabelled_superbox_has_null_label(): void {
-		$jumd  = Fixtures::jumbf_box( 'jumd', str_repeat( "\x00", 16 ) . "\x01" );
-		$store = Fixtures::jumbf_box( 'jumb', $jumd );
-
-		$root = ( new Jumbf_Reader() )->parse( $store );
-
-		$this->assertNull( $root['label'] );
-	}
-
-	/**
-	 * A label without a NUL terminator runs to the end of the description
-	 * box, and a label that is not valid UTF-8 is dropped.
-	 */
-	public function test_unterminated_and_invalid_labels(): void {
+	public function test_labels_and_box_sizes(): void {
+		$reader       = new Jumbf_Reader();
+		$unlabelled   = Fixtures::jumbf_box( 'jumb', Fixtures::jumbf_box( 'jumd', str_repeat( "\x00", 16 ) . "\x01" ) );
 		$unterminated = Fixtures::jumbf_box( 'jumb', Fixtures::jumbf_box( 'jumd', str_repeat( "\x00", 16 ) . "\x03c2pa" ) );
 		$invalid      = Fixtures::jumbf_box( 'jumb', Fixtures::jumbf_box( 'jumd', str_repeat( "\x00", 16 ) . "\x03\xC3\x28\x00" ) );
 
-		$this->assertSame( 'c2pa', ( new Jumbf_Reader() )->parse( $unterminated )['label'] );
-		$this->assertNull( ( new Jumbf_Reader() )->parse( $invalid )['label'] );
-	}
+		$this->assertNull( $reader->parse( $unlabelled )['label'], 'An unlabelled superbox should have a null label.' );
+		$this->assertSame( 'c2pa', $reader->parse( $unterminated )['label'], 'An unterminated label should run to the end of the box.' );
+		$this->assertNull( $reader->parse( $invalid )['label'], 'An invalid UTF-8 label should be dropped.' );
 
-	/**
-	 * LBox = 1 (64-bit XLBox) and LBox = 0 (to end of parent) are honoured.
-	 */
-	public function test_handles_extended_and_open_ended_box_sizes(): void {
 		$jumd     = Fixtures::jumbf_box( 'jumd', str_repeat( "\x00", 16 ) . "\x03root\x00" );
 		$extended = pack( 'N', 1 ) . 'cbor' . pack( 'NN', 0, 16 + 2 ) . "\x82\x01";
 		$open     = pack( 'N', 0 ) . 'json' . '{}';
 		$store    = Fixtures::jumbf_box( 'jumb', $jumd . $extended . $open );
 
-		$root = ( new Jumbf_Reader() )->parse( $store );
+		$root = $reader->parse( $store );
 
-		$this->assertSame( array( 'cbor', 'json' ), array_column( $root['boxes'], 'type' ) );
-		$this->assertSame( "\x82\x01", substr( $store, $root['boxes'][0]['offset'], $root['boxes'][0]['length'] ) );
-		$this->assertSame( '{}', substr( $store, $root['boxes'][1]['offset'], $root['boxes'][1]['length'] ) );
+		$this->assertSame( array( 'cbor', 'json' ), array_column( $root['boxes'], 'type' ), 'Extended and open-ended boxes should both be read.' );
+		$this->assertSame( "\x82\x01", substr( $store, $root['boxes'][0]['offset'], $root['boxes'][0]['length'] ), 'XLBox length should be honoured.' );
+		$this->assertSame( '{}', substr( $store, $root['boxes'][1]['offset'], $root['boxes'][1]['length'] ), 'LBox 0 should run to the end of the parent.' );
 	}
 
 	/**
@@ -127,12 +115,17 @@ class Jumbf_ReaderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Malformed stores.
+	 * Malformed and hostile stores.
 	 *
 	 * @return array<string, array{0: string}>
 	 */
-	public function data_malformed(): array {
+	private function malformed_stores(): array {
 		$jumd = Fixtures::jumbf_box( 'jumd', str_repeat( "\x00", 16 ) . "\x03x\x00" );
+
+		$nested = Fixtures::jumbf_superbox( '63327061', 'leaf', array() );
+		for ( $i = 0; $i < 40; $i++ ) {
+			$nested = Fixtures::jumbf_superbox( '63327061', 'level', array( $nested ) );
+		}
 
 		return array(
 			'empty'                     => array( '' ),
@@ -144,41 +137,26 @@ class Jumbf_ReaderTest extends WP_UnitTestCase {
 			'child overruns parent'     => array( Fixtures::jumbf_box( 'jumb', $jumd . pack( 'N', 64 ) . 'cbor' . "\xA0" ) ),
 			'lbox below header size'    => array( Fixtures::jumbf_box( 'jumb', $jumd . pack( 'N', 4 ) . 'cbor' ) ),
 			'xlbox above 4 GiB'         => array( Fixtures::jumbf_box( 'jumb', $jumd . pack( 'N', 1 ) . 'cbor' . pack( 'NN', 1, 0 ) ) ),
+			'excessive nesting'         => array( $nested ),
+			'too many boxes'            => array( Fixtures::jumbf_superbox( '63327061', 'c2pa', array_fill( 0, 20000, Fixtures::jumbf_box( 'free', '' ) ) ) ),
 		);
 	}
 
 	/**
-	 * Malformed stores raise \UnexpectedValueException rather than a PHP error.
+	 * Malformed stores, excessive nesting and too many boxes raise
+	 * \UnexpectedValueException rather than a PHP error.
 	 *
-	 * @dataProvider data_malformed
-	 *
-	 * @param string $bytes Store bytes.
+	 * The reader is a pure function, so the cases run in one test, each
+	 * with its own assertion message.
 	 */
-	public function test_rejects_malformed_store( string $bytes ): void {
-		$this->expectException( \UnexpectedValueException::class );
-		( new Jumbf_Reader() )->parse( $bytes );
-	}
-
-	/**
-	 * Superbox nesting deeper than the bound is rejected.
-	 */
-	public function test_rejects_excessive_nesting(): void {
-		$store = Fixtures::jumbf_superbox( '63327061', 'leaf', array() );
-		for ( $i = 0; $i < 40; $i++ ) {
-			$store = Fixtures::jumbf_superbox( '63327061', 'level', array( $store ) );
+	public function test_rejects_malformed_store(): void {
+		foreach ( $this->malformed_stores() as $name => [ $bytes ] ) {
+			try {
+				( new Jumbf_Reader() )->parse( $bytes );
+				$this->fail( "Malformed store '{$name}' should raise \\UnexpectedValueException." );
+			} catch ( \UnexpectedValueException $e ) {
+				$this->addToAssertionCount( 1 );
+			}
 		}
-
-		$this->expectException( \UnexpectedValueException::class );
-		( new Jumbf_Reader() )->parse( $store );
-	}
-
-	/**
-	 * A store with more boxes than the bound is rejected.
-	 */
-	public function test_rejects_too_many_boxes(): void {
-		$store = Fixtures::jumbf_superbox( '63327061', 'c2pa', array_fill( 0, 20000, Fixtures::jumbf_box( 'free', '' ) ) );
-
-		$this->expectException( \UnexpectedValueException::class );
-		( new Jumbf_Reader() )->parse( $store );
 	}
 }

@@ -45,10 +45,14 @@ class Sidecar_WriterTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Writing a manifest produces a sidecar file with identical bytes and
-	 * a relative path under uploads/ai-c2pa.
+	 * write() persists identical bytes under uploads/ai-c2pa and returns the
+	 * relative path, falls back to .bin for a blank format, overwrites an
+	 * existing sidecar for the same attachment, and keeps sidecars for
+	 * distinct attachments apart.
 	 */
-	public function test_write_persists_bytes_and_returns_relative_path(): void {
+	public function test_write_persists_sidecars(): void {
+		// Writing a manifest produces a sidecar file with identical bytes and
+		// a relative path under uploads/ai-c2pa.
 		$payload  = str_repeat( "\x01\x02\x03\x04", 256 );
 		$manifest = new Raw_Manifest( 'jpeg', 'APP11/JUMBF', hash( 'sha256', $payload ), strlen( $payload ), $payload );
 
@@ -63,27 +67,8 @@ class Sidecar_WriterTest extends WP_UnitTestCase {
 		$absolute = trailingslashit( (string) $uploads['basedir'] ) . $relative;
 		$this->assertFileExists( $absolute );
 		$this->assertSame( $payload, file_get_contents( $absolute ) );
-	}
 
-	/**
-	 * Hardening files are written into the sidecar directory.
-	 */
-	public function test_ensure_dir_writes_hardening_files(): void {
-		$writer  = new Sidecar_Writer();
-		$basedir = $writer->ensure_dir();
-
-		$this->assertDirectoryExists( $basedir );
-		$this->assertFileExists( $basedir . '/index.php' );
-		$this->assertFileExists( $basedir . '/.htaccess' );
-
-		$htaccess = file_get_contents( $basedir . '/.htaccess' );
-		$this->assertStringContainsString( 'Require all denied', $htaccess );
-	}
-
-	/**
-	 * Filenames sanitize odd format strings.
-	 */
-	public function test_safe_format_falls_back_when_format_is_blank(): void {
+		// Filenames sanitize odd format strings.
 		$payload  = "\x00\x01\x02";
 		$manifest = new Raw_Manifest( '', 'unknown', hash( 'sha256', $payload ), strlen( $payload ), $payload );
 
@@ -91,16 +76,12 @@ class Sidecar_WriterTest extends WP_UnitTestCase {
 		$relative = $writer->write( 99, $manifest );
 
 		$this->assertSame( 'ai-c2pa/99.bin.c2pa', $relative );
-	}
 
-	/**
-	 * Writing a second manifest for the same attachment ID overwrites the
-	 * first one. Re-evaluation must replace the on-disk bytes deterministically
-	 * rather than appending or producing a stale file.
-	 */
-	public function test_write_overwrites_existing_sidecar(): void {
-		$payload_a  = str_repeat( "A", 128 );
-		$payload_b  = str_repeat( "B", 64 );
+		// Writing a second manifest for the same attachment ID overwrites the
+		// first one. Re-evaluation must replace the on-disk bytes deterministically
+		// rather than appending or producing a stale file.
+		$payload_a  = str_repeat( 'A', 128 );
+		$payload_b  = str_repeat( 'B', 64 );
 		$manifest_a = new Raw_Manifest( 'jpeg', 'APP11/JUMBF', hash( 'sha256', $payload_a ), strlen( $payload_a ), $payload_a );
 		$manifest_b = new Raw_Manifest( 'jpeg', 'APP11/JUMBF', hash( 'sha256', $payload_b ), strlen( $payload_b ), $payload_b );
 
@@ -114,15 +95,11 @@ class Sidecar_WriterTest extends WP_UnitTestCase {
 		$this->assertFileExists( $absolute );
 		$this->assertSame( $payload_b, file_get_contents( $absolute ) );
 		$this->assertSame( strlen( $payload_b ), filesize( $absolute ) );
-	}
 
-	/**
-	 * Sidecars for distinct attachment IDs coexist in the directory and never
-	 * collide with each other.
-	 */
-	public function test_writes_for_multiple_attachments_coexist(): void {
-		$payload_100 = str_repeat( "1", 32 );
-		$payload_200 = str_repeat( "2", 96 );
+		// Sidecars for distinct attachment IDs coexist in the directory and never
+		// collide with each other.
+		$payload_100  = str_repeat( '1', 32 );
+		$payload_200  = str_repeat( '2', 96 );
 		$manifest_100 = new Raw_Manifest( 'png', 'PNG/caBX', hash( 'sha256', $payload_100 ), strlen( $payload_100 ), $payload_100 );
 		$manifest_200 = new Raw_Manifest( 'webp', 'WebP/C2PA', hash( 'sha256', $payload_200 ), strlen( $payload_200 ), $payload_200 );
 
@@ -133,10 +110,10 @@ class Sidecar_WriterTest extends WP_UnitTestCase {
 		$this->assertSame( 'ai-c2pa/100.png.c2pa', $rel_100 );
 		$this->assertSame( 'ai-c2pa/200.webp.c2pa', $rel_200 );
 
-		$uploads  = wp_upload_dir( null, false );
-		$basedir  = trailingslashit( (string) $uploads['basedir'] );
-		$abs_100  = $basedir . $rel_100;
-		$abs_200  = $basedir . $rel_200;
+		$uploads = wp_upload_dir( null, false );
+		$basedir = trailingslashit( (string) $uploads['basedir'] );
+		$abs_100 = $basedir . $rel_100;
+		$abs_200 = $basedir . $rel_200;
 
 		$this->assertFileExists( $abs_100 );
 		$this->assertFileExists( $abs_200 );
@@ -145,11 +122,24 @@ class Sidecar_WriterTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * If a custom .htaccess exists, ensure_dir() must not clobber it. The
-	 * writer uses `! file_exists` guards so administrators can adjust the
-	 * directory's deny rules without each evaluation reverting them.
+	 * ensure_dir() writes hardening files into the sidecar directory and does
+	 * not clobber an administrator's custom .htaccess on later calls.
 	 */
-	public function test_ensure_dir_preserves_existing_hardening_files(): void {
+	public function test_ensure_dir_writes_and_preserves_hardening_files(): void {
+		// Hardening files are written into the sidecar directory.
+		$writer  = new Sidecar_Writer();
+		$basedir = $writer->ensure_dir();
+
+		$this->assertDirectoryExists( $basedir );
+		$this->assertFileExists( $basedir . '/index.php' );
+		$this->assertFileExists( $basedir . '/.htaccess' );
+
+		$htaccess = file_get_contents( $basedir . '/.htaccess' );
+		$this->assertStringContainsString( 'Require all denied', $htaccess );
+
+		// If a custom .htaccess exists, ensure_dir() must not clobber it. The
+		// writer uses `! file_exists` guards so administrators can adjust the
+		// directory's deny rules without each evaluation reverting them.
 		$writer  = new Sidecar_Writer();
 		$basedir = $writer->ensure_dir();
 
