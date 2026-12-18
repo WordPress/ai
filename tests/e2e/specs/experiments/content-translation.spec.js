@@ -7,10 +7,23 @@ const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
  * Internal dependencies
  */
 const {
+	enableAdvancedSettings,
 	enableExperiment,
 	disableExperiment,
 	setMinContentLength,
+	visitSettingsPage,
 } = require( '../../utils/helpers' );
+
+/**
+ * Picks a target language in the translation modal's combobox.
+ *
+ * @param {import('@playwright/test').Page} page The page object.
+ * @param {string}                          name The language name.
+ */
+const selectLanguage = async ( page, name ) => {
+	await page.getByRole( 'combobox', { name: 'Translate to' } ).click();
+	await page.getByRole( 'option', { name, exact: true } ).click();
+};
 
 const MOCKED_RESPONSE =
 	'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure';
@@ -65,9 +78,7 @@ test.describe( 'Content Translation Experiment', () => {
 		await generateButton.click();
 
 		// Fill up the modal with the required information.
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByLabel( 'Also translate the title' ).check();
 
@@ -87,6 +98,141 @@ test.describe( 'Content Translation Experiment', () => {
 
 		// Save the post.
 		await editor.saveDraft();
+	} );
+
+	test( 'Can add, reorder, translate into, and reset languages', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		await enableExperiment( admin, page, 'Content Translation' );
+
+		try {
+			await visitSettingsPage( admin );
+			await enableAdvancedSettings( page );
+
+			const field = page.getByRole( 'group', {
+				name: 'Available Languages',
+			} );
+			const rows = field.getByRole( 'listitem' );
+			const saveSettings = async () => {
+				await page
+					.getByRole( 'button', {
+						name: /Save Content Translation/,
+					} )
+					.click();
+				await expect(
+					page.getByTestId( 'snackbar' ).filter( {
+						hasText: /Content Translation settings saved\./,
+					} )
+				).toBeVisible();
+			};
+
+			// Default languages are listed and can be removed.
+			await expect( rows ).toHaveCount( 8 );
+			await expect(
+				field.getByRole( 'button', { name: 'Remove French' } )
+			).toBeVisible();
+
+			// Languages already in the list cannot be re-added.
+			await field.getByLabel( 'Language name' ).fill( 'Another French' );
+			await field.getByLabel( 'Language code' ).fill( 'fr' );
+			await field.getByRole( 'button', { name: 'Add language' } ).click();
+			await expect(
+				field.getByText( 'The language code "fr" is already in use.' )
+			).toBeVisible();
+
+			await field.getByLabel( 'Language name' ).fill( 'Marathi' );
+			await field.getByLabel( 'Language code' ).fill( 'mr' );
+			await field.getByRole( 'button', { name: 'Add language' } ).click();
+			await expect( rows.last() ).toContainText( 'Marathi' );
+
+			// Reorder with the move buttons and by dragging.
+			await field
+				.getByRole( 'button', { name: 'Move Marathi up' } )
+				.click();
+			await expect( rows.nth( 7 ) ).toContainText( 'Marathi' );
+			await rows.nth( 7 ).dragTo( rows.first() );
+			await expect( rows.first() ).toContainText( 'Marathi' );
+
+			await field
+				.getByRole( 'button', { name: 'Remove Arabic' } )
+				.click();
+			await expect( rows ).toHaveCount( 8 );
+			await saveSettings();
+
+			await admin.createNewPost( {
+				postType: 'post',
+				title: 'Test Content Translation Custom Language',
+			} );
+
+			await editor.insertBlock( {
+				name: 'core/paragraph',
+				attributes: {
+					content:
+						'This is some test content for translating into a custom language.',
+				},
+			} );
+
+			await editor.saveDraft();
+			await editor.openDocumentSettingsSidebar();
+			await page.getByRole( 'tab', { name: 'Post' } ).click();
+
+			await page
+				.getByRole( 'button', { name: 'Generate Translation' } )
+				.click();
+
+			// Admins get a link to manage the languages.
+			await expect(
+				page.getByRole( 'link', { name: /Settings → AI/ } )
+			).toHaveAttribute(
+				'href',
+				/options-general\.php\?page=ai-wp-admin/
+			);
+
+			// The first language is preselected and removed ones are gone.
+			const picker = page.getByRole( 'combobox', {
+				name: 'Translate to',
+			} );
+			await expect( picker ).toHaveText( 'Marathi' );
+			await picker.click();
+			await expect(
+				page.getByRole( 'option', { name: 'Hindi' } )
+			).toBeVisible();
+			await expect(
+				page.getByRole( 'option', { name: 'Arabic' } )
+			).toHaveCount( 0 );
+			await page.getByRole( 'option', { name: 'Marathi' } ).click();
+			await page.getByRole( 'button', { name: 'Translate' } ).click();
+
+			await expect(
+				editor.canvas
+					.getByRole( 'document', { name: 'Block: Paragraph' } )
+					.first()
+			).toHaveText( MOCKED_RESPONSE );
+
+			await editor.saveDraft();
+
+			// Resetting restores the default languages.
+			await visitSettingsPage( admin );
+			await field
+				.getByRole( 'button', { name: 'Reset to default languages' } )
+				.click();
+			await expect( rows.first() ).toContainText( 'Arabic' );
+			await expect(
+				field.getByRole( 'button', { name: 'Remove Marathi' } )
+			).toHaveCount( 0 );
+			await saveSettings();
+		} finally {
+			await requestUtils.rest( {
+				path: '/wp/v2/settings',
+				method: 'POST',
+				data: {
+					'wpai_feature_content-translation_field_languages': [],
+				},
+			} );
+		}
 	} );
 
 	test( 'Ensure the Content Translation Experiment UI is not visible when the experiment is disabled', async ( {
@@ -153,9 +299,7 @@ test.describe( 'Content Translation Experiment', () => {
 		await expect( generateButton ).toBeEnabled();
 		await generateButton.click();
 
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByRole( 'button', { name: 'Translate' } ).click();
 
@@ -226,9 +370,7 @@ test.describe( 'Content Translation Experiment', () => {
 			.getByRole( 'button', { name: 'Generate Translation' } )
 			.click();
 
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByRole( 'button', { name: 'Translate' } ).click();
 
@@ -301,9 +443,7 @@ test.describe( 'Content Translation Experiment', () => {
 			.getByRole( 'button', { name: 'Generate Translation' } )
 			.click();
 
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		// Mock the translation failure by returning a 500 error.
 		await page.route(
@@ -494,9 +634,7 @@ test.describe( 'Content Translation Experiment with a raised minimum content len
 			.getByRole( 'button', { name: 'Generate Translation' } )
 			.click();
 
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByRole( 'button', { name: 'Translate' } ).click();
 
@@ -577,9 +715,7 @@ test.describe( 'Content Translation Experiment in Template Mode', () => {
 		await generateButton.click();
 
 		// Fill up the modal with the required information.
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByLabel( 'Also translate the title' ).check();
 
