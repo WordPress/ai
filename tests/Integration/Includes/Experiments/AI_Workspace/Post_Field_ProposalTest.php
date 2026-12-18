@@ -1423,18 +1423,22 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function test_post_changes_exclude_attachments(): void {
-		$attachment_id = self::factory()->attachment->create_object( 'example.jpg', $this->make_post() );
-		$result        = $this->propose(
-			array(
-				array(
-					'post_id' => $attachment_id,
-					'field'   => 'title',
-					'value'   => 'Changed',
-				),
-			)
-		);
+		Workspace_Tools::with_exposed_attachments(
+			function (): void {
+				$attachment_id = self::factory()->attachment->create_object( 'example.jpg', $this->make_post() );
+				$result        = $this->propose(
+					array(
+						array(
+							'post_id' => $attachment_id,
+							'field'   => 'title',
+							'value'   => 'Changed',
+						),
+					)
+				);
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'workspace_post_change_invalid_post', $result->get_error_code() );
+				$this->assertWPError( $result );
+				$this->assertSame( 'workspace_post_change_invalid_post', $result->get_error_code() );
+			}
+		);
 	}
 }

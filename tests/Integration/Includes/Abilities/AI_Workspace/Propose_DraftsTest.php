@@ -392,30 +392,37 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function test_drafts_exclude_attachments(): void {
-		$user_id = $this->login_as( 'administrator' );
-		Turn_Context::enter( 'conversation-1', $user_id );
+		Workspace_Tools::with_exposed_attachments(
+			function (): void {
+				// Rebuild the post type list captured during setUp().
+				$this->register_ability();
 
-		$items                 = $this->items( 1 );
-		$items[0]['post_type'] = 'attachment';
-		$result                = wp_get_ability( Propose_Drafts::ABILITY )->execute( array( 'items' => $items ) );
+				$user_id = $this->login_as( 'administrator' );
+				Turn_Context::enter( 'conversation-1', $user_id );
 
-		$this->assertWPError( $result );
-		$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
+				$items                 = $this->items( 1 );
+				$items[0]['post_type'] = 'attachment';
+				$result                = wp_get_ability( Propose_Drafts::ABILITY )->execute( array( 'items' => $items ) );
 
-		$stored = ( new Proposal_Store() )->create( $user_id, 'conversation-1', $items );
-		$this->assertWPError( $stored );
-		$this->assertSame( 'workspace_proposal_invalid_post_type', $stored->get_error_code() );
+				$this->assertWPError( $result );
+				$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
 
-		// Recheck the post type when approving an existing proposal.
-		$items[0]['key'] = 'item-1';
-		$written         = ( new Draft_Writer() )->write(
-			array(
-				'id'              => 'proposal-attachment',
-				'conversation_id' => 'conversation-1',
-				'items'           => $items,
-			),
-			array( 'item-1' )
+				$stored = ( new Proposal_Store() )->create( $user_id, 'conversation-1', $items );
+				$this->assertWPError( $stored );
+				$this->assertSame( 'workspace_proposal_invalid_post_type', $stored->get_error_code() );
+
+				// Recheck the post type when approving an existing proposal.
+				$items[0]['key'] = 'item-1';
+				$written         = ( new Draft_Writer() )->write(
+					array(
+						'id'              => 'proposal-attachment',
+						'conversation_id' => 'conversation-1',
+						'items'           => $items,
+					),
+					array( 'item-1' )
+				);
+				$this->assertSame( 'invalid_post_type', $written['items'][0]['error_code'] );
+			}
 		);
-		$this->assertSame( 'invalid_post_type', $written['items'][0]['error_code'] );
 	}
 }

@@ -1164,17 +1164,21 @@ class Search_ContentTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function test_search_excludes_attachments(): void {
-		register_taxonomy( 'wpai_media_tag', 'attachment', array( 'public' => true ) );
+		Workspace_Tools::with_exposed_attachments(
+			function (): void {
+				register_taxonomy( 'wpai_media_tag', 'attachment', array( 'public' => true ) );
 
-		try {
-			$this->login_as( 'administrator' );
-			$result = $this->execute( array( 'post_type' => array( 'attachment' ) ) );
+				try {
+					$this->login_as( 'administrator' );
+					$result = $this->execute( array( 'post_type' => array( 'attachment' ) ) );
 
-			$this->assertWPError( $result );
-			$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
-			$this->assertNotContains( 'wpai_media_tag', Search_Filters::viewable_taxonomies() );
-		} finally {
-			unregister_taxonomy( 'wpai_media_tag' );
-		}
+					$this->assertWPError( $result );
+					$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
+					$this->assertNotContains( 'wpai_media_tag', Search_Filters::viewable_taxonomies() );
+				} finally {
+					unregister_taxonomy( 'wpai_media_tag' );
+				}
+			}
+		);
 	}
 }
