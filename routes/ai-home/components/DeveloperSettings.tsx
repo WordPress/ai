@@ -27,6 +27,15 @@ interface DeveloperSettingsProps {
 	capability: string;
 	disabled?: boolean;
 	disabledNote?: string | undefined;
+	textModelSetting?: boolean;
+}
+
+interface ModelOverrideFieldsProps {
+	featureId: string;
+	capability: string;
+	field: string;
+	disabled?: boolean;
+	disabledNote?: string | undefined;
 }
 
 export interface DeveloperLock {
@@ -44,13 +53,16 @@ interface DeveloperSelection {
  * DeveloperSettings component.
  *
  * Renders provider and model selectors for developer mode, allowing per-feature
- * AI provider and model overrides.
+ * AI provider and model overrides. Features whose main capability isn't text
+ * generation but that also make text requests get a second pair of selectors
+ * for the text model.
  *
- * @param {DeveloperSettingsProps} props              The component props.
- * @param {string}                 props.featureId    The feature ID.
- * @param {string}                 props.capability   The AI capability type for filtering models.
- * @param {boolean}                props.disabled     Whether the selects are disabled. The saved selection is kept.
- * @param {string}                 props.disabledNote Note shown under the selects while disabled.
+ * @param {DeveloperSettingsProps} props                  The component props.
+ * @param {string}                 props.featureId        The feature ID.
+ * @param {string}                 props.capability       The AI capability type for filtering models.
+ * @param {boolean}                props.disabled         Whether the selects are disabled. The saved selection is kept.
+ * @param {string}                 props.disabledNote     Note shown under the selects while disabled.
+ * @param {boolean}                props.textModelSetting Whether to also show the separate text model selectors.
  * @return {React.JSX.Element} The component.
  */
 export function DeveloperSettings( {
@@ -58,13 +70,75 @@ export function DeveloperSettings( {
 	capability,
 	disabled = false,
 	disabledNote,
+	textModelSetting = false,
 }: DeveloperSettingsProps ): React.JSX.Element {
+	const mainFields = (
+		<ModelOverrideFields
+			featureId={ featureId }
+			capability={ capability }
+			field="developer"
+			disabled={ disabled }
+			disabledNote={ disabledNote }
+		/>
+	);
+
+	if ( ! textModelSetting || capability === 'none' ) {
+		return mainFields;
+	}
+
+	return (
+		<Stack direction="column" gap="lg">
+			{ mainFields }
+			<Stack
+				className="ai-developer-mode-text-model"
+				direction="column"
+				gap="xs"
+			>
+				<h4 className="ai-developer-mode-text-model__heading">
+					{ __( 'Text model', 'ai' ) }
+				</h4>
+				<p className="ai-developer-mode-text-model__description">
+					{ __(
+						'Used for the text requests this feature makes, such as writing the image prompt from your post content.',
+						'ai'
+					) }
+				</p>
+				<ModelOverrideFields
+					featureId={ featureId }
+					capability="text_generation"
+					field="developer_text"
+				/>
+			</Stack>
+		</Stack>
+	);
+}
+
+/**
+ * Provider and model selectors for one developer-mode setting.
+ *
+ * @param {ModelOverrideFieldsProps} props              The component props.
+ * @param {string}                   props.featureId    The feature ID.
+ * @param {string}                   props.capability   The AI capability type for filtering models.
+ * @param {string}                   props.field        The developer field the selection is saved to.
+ * @param {boolean}                  props.disabled     Whether the selects are disabled. The saved selection is kept.
+ * @param {string}                   props.disabledNote Note shown under the selects while disabled.
+ * @return {React.JSX.Element} The component.
+ */
+function ModelOverrideFields( {
+	featureId,
+	capability,
+	field,
+	disabled = false,
+	disabledNote,
+}: ModelOverrideFieldsProps ): React.JSX.Element {
 	const { providers, isLoading, fetchError } = useProviders( capability );
 
 	const formWrapperRef = useRef< HTMLDivElement >( null );
 
-	const { settings, update, clear, isSaving } =
-		useDeveloperFeatureSettings( featureId );
+	const { settings, update, clear, isSaving } = useDeveloperFeatureSettings(
+		featureId,
+		field
+	);
 
 	const [ draftSettings, setDraftSettings ] =
 		useState< DeveloperSelection | null >( null );

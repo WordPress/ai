@@ -180,29 +180,11 @@ class Settings_Registration {
 				)
 			);
 
-			register_setting(
-				self::OPTION_GROUP,
-				"wpai_feature_{$feature_id}_field_developer",
-				array(
-					'type'         => 'object',
-					'default'      => array(),
-					'show_in_rest' => array(
-						'schema' => array(
-							'type'       => 'object',
-							'properties' => array(
-								'provider' => array(
-									'type'    => 'string',
-									'default' => '',
-								),
-								'model'    => array(
-									'type'    => 'string',
-									'default' => '',
-								),
-							),
-						),
-					),
-				)
-			);
+			$this->register_developer_model_setting( "wpai_feature_{$feature_id}_field_developer" );
+
+			if ( $feature instanceof Abstract_Feature && $feature->has_text_model_setting() ) {
+				$this->register_developer_model_setting( "wpai_feature_{$feature_id}_field_developer_text" );
+			}
 
 			if ( $feature instanceof Abstract_Feature && $feature->supports_access_control() ) {
 				$this->register_access_control_settings( $feature_id );
@@ -215,6 +197,39 @@ class Settings_Registration {
 
 			$feature->register_settings();
 		}
+	}
+
+	/**
+	 * Registers a developer-mode provider/model setting.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $option_name The option name.
+	 */
+	private function register_developer_model_setting( string $option_name ): void {
+		register_setting(
+			self::OPTION_GROUP,
+			$option_name,
+			array(
+				'type'         => 'object',
+				'default'      => array(),
+				'show_in_rest' => array(
+					'schema' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'provider' => array(
+								'type'    => 'string',
+								'default' => '',
+							),
+							'model'    => array(
+								'type'    => 'string',
+								'default' => '',
+							),
+						),
+					),
+				),
+			)
+		);
 	}
 
 	/**

@@ -34,6 +34,7 @@ type FeatureToggleProps = DataFormControlProps< AISettings > & {
 	usage?: FeatureUsage | null;
 	docsUrl?: string;
 	supportsAccessControl?: boolean;
+	textModelSetting?: boolean;
 };
 
 interface ConnectorApprovalState {
@@ -58,6 +59,7 @@ const AI_PLUGIN = 'ai/ai.php';
  * @param {string}                         props.docsUrl               URL of the feature's documentation.
  * @param {boolean}                        props.supportsAccessControl Whether access control applies.
  * @param {DeveloperLock}                  props.developerLock         When set, the condition that disables the developer model selects.
+ * @param {boolean}                        props.textModelSetting      Whether the feature has a separate developer text model setting.
  * @return {React.JSX.Element} The component.
  */
 export function FeatureToggle( {
@@ -70,6 +72,7 @@ export function FeatureToggle( {
 	usage,
 	docsUrl,
 	supportsAccessControl = false,
+	textModelSetting = false,
 }: FeatureToggleProps ): React.JSX.Element {
 	const checked = !! field.getValue( { item: data } );
 	const isDeveloperMode = useDeveloperModeContext();
@@ -161,6 +164,7 @@ export function FeatureToggle( {
 					capability={ capability }
 					disabled={ isDeveloperLocked }
 					disabledNote={ developerLock?.note }
+					textModelSetting={ textModelSetting }
 				/>
 			) }
 			{ checked &&

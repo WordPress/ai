@@ -24,16 +24,19 @@ const EMPTY_SETTINGS: DeveloperFeatureSettings = { provider: '', model: '' };
 /**
  * Reads and writes the developer feature settings for a specific feature.
  *
- * Settings are stored in the WordPress option `wpai_feature_{featureId}_field_developer`
+ * Settings are stored in the WordPress option `wpai_feature_{featureId}_field_{field}`
  * and exposed via the REST API settings endpoint.
  *
  * @param {string} featureId The feature ID.
+ * @param {string} field     The developer field: `developer` for the feature's main model,
+ *                           or `developer_text` for its separate text model. Default `developer`.
  * @return {UseDeveloperFeatureSettingsReturn} The settings and update functions.
  */
 export function useDeveloperFeatureSettings(
-	featureId: string
+	featureId: string,
+	field: string = 'developer'
 ): UseDeveloperFeatureSettingsReturn {
-	const fieldKey = `wpai_feature_${ featureId }_field_developer`;
+	const fieldKey = `wpai_feature_${ featureId }_field_${ field }`;
 
 	const { editedRecord, isSaving } = useSelect( ( select ) => {
 		const store: any = select( coreStore );

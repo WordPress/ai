@@ -495,12 +495,16 @@ function get_preferred_speech_models(): array {
  * Returns the developer-mode provider/model config saved for a feature.
  *
  * @since 0.9.0
+ * @since x.x.x Added the `$field` parameter.
  *
  * @param string $feature_id The feature ID (e.g. 'excerpt-generation').
+ * @param string $field      Optional. The developer field to read: 'developer' for the feature's main
+ *                           model, or 'developer_text' for the text model used by a feature whose main
+ *                           capability isn't text generation. Default 'developer'.
  * @return array{provider: string, model: string} The saved provider and model, or empty strings if unset.
  */
-function get_feature_developer_model_config( string $feature_id ): array {
-	$option = get_option( "wpai_feature_{$feature_id}_field_developer", array() );
+function get_feature_developer_model_config( string $feature_id, string $field = 'developer' ): array {
+	$option = get_option( "wpai_feature_{$feature_id}_field_{$field}", array() );
 	return array(
 		'provider' => is_array( $option ) ? ( $option['provider'] ?? '' ) : '',
 		'model'    => is_array( $option ) ? ( $option['model'] ?? '' ) : '',
@@ -544,10 +548,13 @@ function format_guidelines_for_prompt( array $categories, ?string $block_name = 
  * @param \WP_AI_Client_Prompt_Builder      $prompt_builder  The prompt builder.
  * @param string                            $feature_id      The feature ID to read settings from.
  * @param array<int, array{string, string}> $fallback_models Optional. Default models to use when no override is set.
+ * @param string                            $field           Optional. The developer field to read. See
+ *                                                           {@see get_feature_developer_model_config()}.
+ *                                                           Default 'developer'.
  * @return \WP_AI_Client_Prompt_Builder The configured prompt builder.
  */
-function set_provider_model_preference( \WP_AI_Client_Prompt_Builder $prompt_builder, string $feature_id, array $fallback_models = array() ): \WP_AI_Client_Prompt_Builder {
-	$config   = get_feature_developer_model_config( $feature_id );
+function set_provider_model_preference( \WP_AI_Client_Prompt_Builder $prompt_builder, string $feature_id, array $fallback_models = array(), string $field = 'developer' ): \WP_AI_Client_Prompt_Builder {
+	$config   = get_feature_developer_model_config( $feature_id, $field );
 	$provider = $config['provider'];
 	$model    = $config['model'];
 
