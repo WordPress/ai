@@ -29,61 +29,30 @@ final class Languages {
 	 * Returns the default target language for translation.
 	 *
 	 * @since 1.3.0
+	 * @since x.x.x Falls back to the first supported language when English (US) is not supported.
 	 *
 	 * @return string The default target language code.
 	 */
 	public static function get_default_target_language(): string {
-		return self::DEFAULT_TARGET_LANGUAGE;
+		$codes = self::get_codes();
+
+		if ( in_array( self::DEFAULT_TARGET_LANGUAGE, $codes, true ) || array() === $codes ) {
+			return self::DEFAULT_TARGET_LANGUAGE;
+		}
+
+		return $codes[0];
 	}
 
 	/**
 	 * Returns the supported languages for AI content translation.
 	 *
 	 * @since 1.3.0
-	 * @since x.x.x Appends custom languages; defaults win on a code clash.
+	 * @since x.x.x Uses the languages saved in the experiment's settings, in their saved order.
 	 *
 	 * @return array<string, string> Supported languages.
 	 */
 	public static function get_supported_languages(): array {
-		$defaults = self::get_default_languages();
-
-		// array_replace() rather than array_merge(), which would renumber numeric-string codes.
-		return array_replace( $defaults, array_diff_key( self::get_custom_languages(), $defaults ) );
-	}
-
-	/**
-	 * Returns the built-in and filtered languages, which users cannot edit.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return array<string, string> Default languages.
-	 */
-	public static function get_default_languages(): array {
-		$languages = array(
-			'ar'    => __( 'Arabic', 'ai' ),
-			'bn'    => __( 'Bengali', 'ai' ),
-			'zh-cn' => __( 'Chinese (Simplified)', 'ai' ),
-			'zh-tw' => __( 'Chinese (Traditional)', 'ai' ),
-			'nl-nl' => __( 'Dutch', 'ai' ),
-			'en-gb' => __( 'English (UK)', 'ai' ),
-			'en-us' => __( 'English (US)', 'ai' ),
-			'fr-fr' => __( 'French', 'ai' ),
-			'de-de' => __( 'German', 'ai' ),
-			'hi'    => __( 'Hindi', 'ai' ),
-			'id'    => __( 'Indonesian', 'ai' ),
-			'it-it' => __( 'Italian', 'ai' ),
-			'ja'    => __( 'Japanese', 'ai' ),
-			'ko'    => __( 'Korean', 'ai' ),
-			'pl-pl' => __( 'Polish', 'ai' ),
-			'pt-br' => __( 'Portuguese (Brazil)', 'ai' ),
-			'pt-pt' => __( 'Portuguese (Portugal)', 'ai' ),
-			'ru-ru' => __( 'Russian', 'ai' ),
-			'es-es' => __( 'Spanish', 'ai' ),
-			'sv-se' => __( 'Swedish', 'ai' ),
-			'tr-tr' => __( 'Turkish', 'ai' ),
-			'uk'    => __( 'Ukrainian', 'ai' ),
-			'vi'    => __( 'Vietnamese', 'ai' ),
-		);
+		$languages = self::get_stored_languages();
 
 		/**
 		 * Filters supported target languages for AI content translation.
@@ -92,6 +61,7 @@ final class Languages {
 		 * non-string or empty label are discarded.
 		 *
 		 * @since 1.3.0
+		 * @since x.x.x Receives the languages saved in the experiment's settings, or the defaults.
 		 *
 		 * @param array<string, string> $languages Supported languages.
 		 */
@@ -129,21 +99,37 @@ final class Languages {
 	}
 
 	/**
-	 * Returns the user-added languages stored in the experiment's settings.
+	 * Returns the built-in languages: the eight most spoken, used until the list is customized.
 	 *
 	 * @since x.x.x
 	 *
-	 * @return array<string, string> Custom languages.
+	 * @return array<string, string> Default languages.
 	 */
-	public static function get_custom_languages(): array {
-		$stored    = get_option( Content_Translation::get_field_option_name( 'custom_languages' ), array() );
+	public static function get_default_languages(): array {
+		return array(
+			'ar'    => __( 'Arabic', 'ai' ),
+			'bn'    => __( 'Bengali', 'ai' ),
+			'zh-cn' => __( 'Chinese (Simplified)', 'ai' ),
+			'en-us' => __( 'English (US)', 'ai' ),
+			'fr'    => __( 'French', 'ai' ),
+			'hi'    => __( 'Hindi', 'ai' ),
+			'pt-br' => __( 'Portuguese (Brazil)', 'ai' ),
+			'es'    => __( 'Spanish', 'ai' ),
+		);
+	}
+
+	/**
+	 * Returns the languages saved in the experiment's settings, or the defaults when none are saved.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, string> Saved languages, in their saved order.
+	 */
+	public static function get_stored_languages(): array {
+		$stored    = get_option( Content_Translation::get_field_option_name( 'languages' ), null );
 		$languages = array();
 
-		if ( ! is_array( $stored ) ) {
-			return $languages;
-		}
-
-		foreach ( $stored as $language ) {
+		foreach ( is_array( $stored ) ? $stored : array() as $language ) {
 			if ( ! is_string( $language['code'] ?? null ) || ! is_string( $language['name'] ?? null ) ) {
 				continue;
 			}
@@ -151,7 +137,33 @@ final class Languages {
 			$languages[ $language['code'] ] = $language['name'];
 		}
 
-		return $languages;
+		return array() === $languages ? self::get_default_languages() : $languages;
+	}
+
+	/**
+	 * Converts a code => name map into a list of `{code, name}` entries.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, string> $languages Languages keyed by code.
+	 * @return list<array{code: string, name: string}> Languages as a list.
+	 */
+	public static function to_list( array $languages ): array {
+		$list = array();
+
+		/*
+		 * Built with a loop rather than array_map() over array_keys(): PHP casts
+		 * numeric-string array keys to integers, which would fail a typed
+		 * string parameter under strict_types.
+		 */
+		foreach ( $languages as $code => $name ) {
+			$list[] = array(
+				'code' => (string) $code,
+				'name' => $name,
+			);
+		}
+
+		return $list;
 	}
 
 	/**
@@ -162,21 +174,7 @@ final class Languages {
 	 * @return list<array{code: string, name: string}> Supported languages for JavaScript.
 	 */
 	public static function get_supported_languages_for_js(): array {
-		$languages = array();
-
-		/*
-		 * Built with a loop rather than array_map() over array_keys(): PHP casts
-		 * numeric-string array keys to integers, which would fail a typed
-		 * string parameter under strict_types.
-		 */
-		foreach ( self::get_supported_languages() as $code => $name ) {
-			$languages[] = array(
-				'code' => (string) $code,
-				'name' => $name,
-			);
-		}
-
-		return $languages;
+		return self::to_list( self::get_supported_languages() );
 	}
 
 	/**

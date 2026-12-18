@@ -101,7 +101,7 @@ class Content_TranslationTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
-		delete_option( Content_Translation_Experiment::get_field_option_name( 'custom_languages' ) );
+		delete_option( Content_Translation_Experiment::get_field_option_name( 'languages' ) );
 		parent::tearDown();
 	}
 
@@ -311,13 +311,13 @@ class Content_TranslationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that a custom language is accepted by the schema and the target language check.
+	 * Test that a saved language is accepted by the schema and the target language check.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_custom_language_is_accepted(): void {
+	public function test_saved_language_is_accepted(): void {
 		update_option(
-			Content_Translation_Experiment::get_field_option_name( 'custom_languages' ),
+			Content_Translation_Experiment::get_field_option_name( 'languages' ),
 			array(
 				array(
 					'code' => 'mr',
@@ -336,7 +336,7 @@ class Content_TranslationTest extends WP_UnitTestCase {
 		$this->assertContains(
 			'mr',
 			$schema->invoke( $this->ability )['properties']['target_language']['enum'],
-			'Custom language codes should be in the schema enum'
+			'Saved language codes should be in the schema enum'
 		);
 
 		try {
@@ -359,7 +359,7 @@ class Content_TranslationTest extends WP_UnitTestCase {
 		$this->assertNotSame(
 			'invalid_target_language',
 			$result->get_error_code(),
-			'Custom language codes should pass target language validation'
+			'Saved language codes should pass target language validation'
 		);
 	}
 

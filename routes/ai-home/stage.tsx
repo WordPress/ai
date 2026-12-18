@@ -33,9 +33,9 @@ import { store as noticesStore } from '@wordpress/notices';
  */
 import AIIcon from './ai-icon';
 import {
-	CustomLanguagesField,
-	normalizeCustomLanguages,
-} from './components/CustomLanguagesField';
+	LanguagesField,
+	normalizeLanguages,
+} from './components/LanguagesField';
 import { EmbeddingModelField } from './components/EmbeddingModelField';
 import { EmbeddingSyncPanel } from './components/EmbeddingSyncPanel';
 import {
@@ -101,7 +101,7 @@ interface SettingsFieldData {
 	isValid?: Record< string, number >;
 	visibleWhen?: { field: string; equals: string };
 	disabledWhen?: { field: string; equals: string; note?: string };
-	edit?: 'embedding-model' | 'embedding-sync' | 'custom-languages';
+	edit?: 'embedding-model' | 'embedding-sync' | 'languages';
 	props?: Record< string, unknown >;
 }
 
@@ -539,19 +539,19 @@ const FIELD_EDIT_COMPONENTS: Record<
 			);
 		};
 	},
-	'custom-languages': ( field ) => {
-		const defaultLanguages = normalizeCustomLanguages(
+	languages: ( field ) => {
+		const defaultLanguages = normalizeLanguages(
 			// eslint-disable-next-line dot-notation
 			field.props?.[ 'defaultLanguages' ]
 		);
 		// eslint-disable-next-line dot-notation
 		const maxLanguages = Number( field.props?.[ 'maxLanguages' ] ) || 50;
 
-		return function CustomLanguagesControl(
+		return function LanguagesControl(
 			props: DataFormControlProps< FeatureSettings >
 		) {
 			return (
-				<CustomLanguagesField
+				<LanguagesField
 					{ ...props }
 					defaultLanguages={ defaultLanguages }
 					maxLanguages={ maxLanguages }

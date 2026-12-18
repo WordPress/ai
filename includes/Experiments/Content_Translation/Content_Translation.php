@@ -30,12 +30,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 class Content_Translation extends Abstract_Feature {
 
 	/**
-	 * Maximum number of custom languages that can be stored.
+	 * Maximum number of languages that can be stored.
 	 *
 	 * @since x.x.x
 	 * @var int
 	 */
-	private const MAX_CUSTOM_LANGUAGES = 50;
+	private const MAX_LANGUAGES = 50;
 
 	/**
 	 * {@inheritDoc}
@@ -47,15 +47,15 @@ class Content_Translation extends Abstract_Feature {
 
 		register_setting(
 			Settings_Registration::OPTION_GROUP,
-			static::get_field_option_name( 'custom_languages' ),
+			static::get_field_option_name( 'languages' ),
 			array(
 				'type'              => 'array',
-				'default'           => array(),
-				'sanitize_callback' => array( $this, 'sanitize_custom_languages' ),
+				'default'           => Languages::to_list( Languages::get_default_languages() ),
+				'sanitize_callback' => array( $this, 'sanitize_languages' ),
 				'show_in_rest'      => array(
 					'schema' => array(
 						'type'     => 'array',
-						'maxItems' => self::MAX_CUSTOM_LANGUAGES,
+						'maxItems' => self::MAX_LANGUAGES,
 						'items'    => array(
 							'type'                 => 'object',
 							'additionalProperties' => false,
@@ -82,7 +82,7 @@ class Content_Translation extends Abstract_Feature {
 	 * @since x.x.x
 	 */
 	public function get_preloaded_options(): array {
-		return array( static::get_field_option_name( 'custom_languages' ) );
+		return array( static::get_field_option_name( 'languages' ) );
 	}
 
 	/**
@@ -93,34 +93,27 @@ class Content_Translation extends Abstract_Feature {
 	public function get_settings_fields(): array {
 		return array(
 			array(
-				'id'      => 'custom_languages',
-				'label'   => __( 'Custom languages', 'ai' ),
-				'edit'    => 'custom-languages',
-				'default' => array(),
+				'id'      => 'languages',
+				'label'   => __( 'Available Languages', 'ai' ),
+				'edit'    => 'languages',
+				'default' => Languages::to_list( Languages::get_default_languages() ),
 				'props'   => array(
-					'defaultLanguages' => array_map(
-						static fn( $code, $name ) => array(
-							'code' => (string) $code,
-							'name' => $name,
-						),
-						array_keys( Languages::get_default_languages() ),
-						Languages::get_default_languages()
-					),
-					'maxLanguages'     => self::MAX_CUSTOM_LANGUAGES,
+					'defaultLanguages' => Languages::to_list( Languages::get_default_languages() ),
+					'maxLanguages'     => self::MAX_LANGUAGES,
 				),
 			),
 		);
 	}
 
 	/**
-	 * Sanitizes custom languages into a de-duplicated list of `{code, name}` entries.
+	 * Sanitizes languages into an ordered, de-duplicated list of `{code, name}` entries.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param mixed $value The raw option value.
-	 * @return list<array{code: string, name: string}> Sanitized custom languages.
+	 * @return list<array{code: string, name: string}> Sanitized languages.
 	 */
-	public function sanitize_custom_languages( $value ): array {
+	public function sanitize_languages( $value ): array {
 		if ( ! is_array( $value ) ) {
 			return array();
 		}
@@ -144,7 +137,7 @@ class Content_Translation extends Abstract_Feature {
 				'name' => $name,
 			);
 
-			if ( count( $languages ) >= self::MAX_CUSTOM_LANGUAGES ) {
+			if ( count( $languages ) >= self::MAX_LANGUAGES ) {
 				break;
 			}
 		}

@@ -71,7 +71,7 @@ body:has(.ai-settings-page) .components-popover {
 		svg {
 			width: 18px;
 			height: 18px;
-			fill: currentColor;
+			fill: currentcolor;
 		}
 	}
 }
@@ -164,7 +164,7 @@ fieldset.ai-embedding-model-field {
 	}
 }
 
-fieldset.ai-custom-languages-field {
+fieldset.ai-languages-field {
 	min-width: 0;
 	margin: 0;
 	padding: 0;
@@ -175,18 +175,14 @@ fieldset.ai-custom-languages-field {
 		padding: 0;
 	}
 
-	.ai-custom-languages-field__description {
-		margin: 0;
-	}
-
 	// Name, code and button share one row; the inputs shrink to fit.
-	.ai-custom-languages-field__add {
-		> .ai-custom-languages-field__name {
+	.ai-languages-field__add {
+		> .ai-languages-field__name {
 			flex: 2;
 			min-width: 0;
 		}
 
-		> .ai-custom-languages-field__code {
+		> .ai-languages-field__code {
 			flex: 1;
 			min-width: 0;
 		}
@@ -196,16 +192,43 @@ fieldset.ai-custom-languages-field {
 		}
 	}
 
-	// Same height for locked rows and rows with a remove button.
-	.ai-custom-languages-field__item {
-		display: flex;
-		align-items: center;
-		min-height: 48px;
+	.ai-languages-field__item {
+		cursor: grab;
 
-		> * {
-			flex: 1;
+		&.is-dragging {
+			opacity: 0.5;
+		}
+
+		// Drop indicator on the edge the dragged row will land on.
+		&.is-drop-before {
+			box-shadow: inset 0 2px 0 var(--wp-admin-theme-color, #3858e9);
+		}
+
+		&.is-drop-after {
+			box-shadow: inset 0 -2px 0 var(--wp-admin-theme-color, #3858e9);
 		}
 	}
+
+}
+
+.ai-languages-field__drag-clone {
+	// The default clone is transparent; give the dragged row a solid surface.
+	// @todo Drop the fallbacks when WP7.0 is no longer supported.
+	background: var(--wpds-color-background-surface-neutral-strong, var(--wpds-color-bg-surface-neutral-strong, #fff));
+	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
+	cursor: grabbing;
+}
+
+// Unscoped so the drag clone, appended to <body>, keeps the row layout.
+.ai-languages-field__handle {
+	flex-shrink: 0;
+	fill: currentcolor;
+	opacity: 0.6;
+}
+
+.ai-languages-field__label {
+	flex: 1;
+	min-width: 0;
 }
 
 .ai-embedding-sync-panel {

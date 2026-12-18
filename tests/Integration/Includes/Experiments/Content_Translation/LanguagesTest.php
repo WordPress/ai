@@ -25,7 +25,7 @@ class LanguagesTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		remove_all_filters( 'wpai_content_translation_languages' );
-		delete_option( Content_Translation::get_field_option_name( 'custom_languages' ) );
+		delete_option( Content_Translation::get_field_option_name( 'languages' ) );
 		parent::tearDown();
 	}
 
@@ -121,7 +121,7 @@ class LanguagesTest extends WP_UnitTestCase {
 	 * @since 1.3.0
 	 */
 	public function test_get_language_name_returns_name_for_supported_code(): void {
-		$this->assertSame( 'French', Languages::get_language_name( 'fr-fr' ) );
+		$this->assertSame( 'French', Languages::get_language_name( 'fr' ) );
 		$this->assertSame(
 			'Portuguese (Brazil)',
 			Languages::get_language_name( 'pt-br' )
@@ -173,14 +173,14 @@ class LanguagesTest extends WP_UnitTestCase {
 		add_filter(
 			'wpai_content_translation_languages',
 			static function ( array $languages ): array {
-				unset( $languages['fr-fr'] );
+				unset( $languages['fr'] );
 
 				return $languages;
 			}
 		);
 
-		$this->assertNotContains( 'fr-fr', Languages::get_codes() );
-		$this->assertNull( Languages::get_language_name( 'fr-fr' ) );
+		$this->assertNotContains( 'fr', Languages::get_codes() );
+		$this->assertNull( Languages::get_language_name( 'fr' ) );
 	}
 
 	/**
@@ -263,7 +263,7 @@ class LanguagesTest extends WP_UnitTestCase {
 		$this->assertNotContains( '', $codes, 'Codes that sanitize to empty should be discarded' );
 
 		// The built-in languages should still be intact.
-		$this->assertContains( 'fr-fr', $codes );
+		$this->assertContains( 'fr', $codes );
 	}
 
 	/**
@@ -326,106 +326,63 @@ class LanguagesTest extends WP_UnitTestCase {
 			Languages::get_supported_languages(),
 			'An invalid filter return value should leave the defaults intact'
 		);
-		$this->assertSame( 'French', Languages::get_language_name( 'fr-fr' ) );
+		$this->assertSame( 'French', Languages::get_language_name( 'fr' ) );
 	}
+
 	/**
-	 * Test that custom languages are appended after the defaults.
+	 * Test that the eight built-in languages are used when none are saved.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_custom_languages_are_appended_after_defaults(): void {
-		$defaults = Languages::get_default_languages();
+	public function test_defaults_are_used_when_nothing_is_saved(): void {
+		$this->assertSame(
+			array( 'ar', 'bn', 'zh-cn', 'en-us', 'fr', 'hi', 'pt-br', 'es' ),
+			Languages::get_codes()
+		);
+	}
 
-		$this->set_custom_languages(
+	/**
+	 * Test that saved languages replace the defaults and keep their order.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_saved_languages_replace_defaults_in_order(): void {
+		$this->set_languages(
 			array(
 				array(
 					'code' => 'mr',
 					'name' => 'Marathi',
 				),
-			)
-		);
-
-		$this->assertSame(
-			array_merge( array_keys( $defaults ), array( 'mr' ) ),
-			Languages::get_codes(),
-			'Custom languages should follow the defaults'
-		);
-		$this->assertSame( 'Marathi', Languages::get_language_name( 'mr' ) );
-		$this->assertContains(
-			array(
-				'code' => 'mr',
-				'name' => 'Marathi',
-			),
-			Languages::get_supported_languages_for_js()
-		);
-	}
-
-	/**
-	 * Test that a custom language cannot override a default language.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_custom_language_cannot_override_default(): void {
-		$this->set_custom_languages(
-			array(
 				array(
-					'code' => 'fr-fr',
-					'name' => 'Renamed French',
+					'code' => 'fr',
+					'name' => 'Français',
 				),
 			)
 		);
 
-		$this->assertSame( 'French', Languages::get_language_name( 'fr-fr' ) );
-		$this->assertContains(
-			array(
-				'code' => 'fr-fr',
-				'name' => 'French',
-			),
-			Languages::get_supported_languages_for_js()
-		);
+		$this->assertSame( array( 'mr', 'fr' ), Languages::get_codes() );
+		$this->assertSame( 'Français', Languages::get_language_name( 'fr' ) );
+		$this->assertNull( Languages::get_language_name( 'ar' ), 'Removed defaults should not be supported' );
 	}
 
 	/**
-	 * Test that a filter-added language wins over a stored custom language with the same code.
+	 * Test that an empty saved list falls back to the defaults.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_filter_added_language_wins_over_custom_language(): void {
-		$this->set_custom_languages(
-			array(
-				array(
-					'code' => 'eo',
-					'name' => 'Custom Esperanto',
-				),
-			)
-		);
+	public function test_empty_saved_list_falls_back_to_defaults(): void {
+		$this->set_languages( array() );
 
-		add_filter(
-			'wpai_content_translation_languages',
-			static function ( array $languages ): array {
-				$languages['eo'] = 'Esperanto';
-
-				return $languages;
-			}
-		);
-
-		$this->assertSame( 'Esperanto', Languages::get_language_name( 'eo' ) );
-		$this->assertContains(
-			array(
-				'code' => 'eo',
-				'name' => 'Esperanto',
-			),
-			Languages::get_supported_languages_for_js()
-		);
+		$this->assertSame( Languages::get_default_languages(), Languages::get_supported_languages() );
 	}
 
 	/**
-	 * Test that the filter does not receive custom languages.
+	 * Test that the filter receives the saved languages.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_filter_does_not_receive_custom_languages(): void {
-		$this->set_custom_languages(
+	public function test_filter_receives_saved_languages(): void {
+		$this->set_languages(
 			array(
 				array(
 					'code' => 'mr',
@@ -447,16 +404,38 @@ class LanguagesTest extends WP_UnitTestCase {
 
 		Languages::get_supported_languages();
 
-		$this->assertArrayNotHasKey( 'mr', $received );
+		$this->assertSame( array( 'mr' => 'Marathi' ), $received );
 	}
 
 	/**
-	 * Test that malformed stored custom languages are ignored.
+	 * Test that the default target language falls back to the first language without English (US).
 	 *
 	 * @since x.x.x
 	 */
-	public function test_get_custom_languages_ignores_malformed_entries(): void {
-		$this->set_custom_languages(
+	public function test_default_target_language_falls_back_to_first_language(): void {
+		$this->set_languages(
+			array(
+				array(
+					'code' => 'mr',
+					'name' => 'Marathi',
+				),
+				array(
+					'code' => 'hi',
+					'name' => 'Hindi',
+				),
+			)
+		);
+
+		$this->assertSame( 'mr', Languages::get_default_target_language() );
+	}
+
+	/**
+	 * Test that malformed saved languages are ignored.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_stored_languages_ignores_malformed_entries(): void {
+		$this->set_languages(
 			array(
 				'not-an-array',
 				array( 'code' => 'mr' ),
@@ -472,27 +451,27 @@ class LanguagesTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( array( 'mr' => 'Marathi' ), Languages::get_custom_languages() );
+		$this->assertSame( array( 'mr' => 'Marathi' ), Languages::get_stored_languages() );
 	}
 
 	/**
-	 * Test that a non-array stored value yields no custom languages.
+	 * Test that a non-array saved value falls back to the defaults.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_get_custom_languages_with_non_array_option(): void {
-		$this->set_custom_languages( 'not-an-array' );
+	public function test_get_stored_languages_with_non_array_option(): void {
+		$this->set_languages( 'not-an-array' );
 
-		$this->assertSame( array(), Languages::get_custom_languages() );
+		$this->assertSame( Languages::get_default_languages(), Languages::get_stored_languages() );
 	}
 
 	/**
-	 * Stores custom languages directly, bypassing the setting's sanitizer.
+	 * Stores languages directly, bypassing the setting's sanitizer.
 	 *
 	 * @param mixed $value The raw option value.
 	 */
-	private function set_custom_languages( $value ): void {
-		remove_all_filters( 'sanitize_option_' . Content_Translation::get_field_option_name( 'custom_languages' ) );
-		update_option( Content_Translation::get_field_option_name( 'custom_languages' ), $value );
+	private function set_languages( $value ): void {
+		remove_all_filters( 'sanitize_option_' . Content_Translation::get_field_option_name( 'languages' ) );
+		update_option( Content_Translation::get_field_option_name( 'languages' ), $value );
 	}
 }
