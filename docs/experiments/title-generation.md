@@ -39,7 +39,7 @@ To guide the style of generated titles across your site, activate the Gutenberg 
 2. Enter a rule such as "Use sentence case for English post titles." Then click **Save**.
 3. Open a post with enough content, click its title field, and click **Generate** or **Regenerate**.
 
-Title Generation includes the saved Copy guidelines in its request to the AI. The model may still return a title in a different style, so review and edit the suggestion as needed before inserting it. Title Generation also works when Gutenberg or its Guidelines experiment is disabled.
+Title Generation includes the saved Copy guidelines in its request to the AI. The model may still return a title in a different style, so review and edit the suggestion as needed before inserting it.
 
 ### For Developers
 
