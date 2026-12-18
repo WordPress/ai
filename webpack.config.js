@@ -30,6 +30,11 @@ module.exports = {
 			'src/admin/ai-request-logs',
 			'index.tsx'
 		),
+		'admin/ai-usage-limits': path.resolve(
+			process.cwd(),
+			'src/admin/ai-usage-limits',
+			'index.tsx'
+		),
 		'admin/dashboard': path.resolve(
 			process.cwd(),
 			'src/admin/dashboard',

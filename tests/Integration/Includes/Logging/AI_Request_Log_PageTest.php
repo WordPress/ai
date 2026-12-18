@@ -12,6 +12,7 @@ use WP_Connector_Registry;
 use WP_UnitTestCase;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Page;
+use WordPress\AI\Logging\Monthly_Usage;
 use WordPress\AI\Logging\Usage_Limit_Monitor;
 
 /**
@@ -218,7 +219,7 @@ class AI_Request_Log_PageTest extends WP_UnitTestCase {
 		$method->setAccessible( true );
 
 		$this->assertNull( $method->invoke( $this->page ) );
-		$this->assertNull( $method->invoke( new AI_Request_Log_Page( $this->manager, new Usage_Limit_Monitor( $this->manager, 0, 80 ) ) ) );
+		$this->assertNull( $method->invoke( new AI_Request_Log_Page( $this->manager, new Usage_Limit_Monitor( new Monthly_Usage( $this->manager ), 0, 80 ) ) ) );
 	}
 
 	/**
@@ -239,7 +240,7 @@ class AI_Request_Log_PageTest extends WP_UnitTestCase {
 			)
 		);
 
-		$monitor = new Usage_Limit_Monitor( $this->manager, 1000, 80 );
+		$monitor = new Usage_Limit_Monitor( new Monthly_Usage( $this->manager ), 1000, 80 );
 		$monitor->register();
 
 		$this->assertStringContainsString( 'wpai-usage-limit-notice', get_echo( 'do_action', array( 'admin_notices' ) ) );

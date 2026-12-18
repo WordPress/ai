@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Logging;
 
+use WordPress\AI\Connector_Approval\Caller_Identifier;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -43,7 +45,7 @@ class AI_Request_Log_Repository {
 	/**
 	 * Maximum length of a stored source key, matching the indexed column width.
 	 */
-	private const SOURCE_KEY_MAX_BYTES = 191;
+	public const SOURCE_KEY_MAX_BYTES = 191;
 
 	/**
 	 * Chunk size for batched delete operations.
@@ -58,11 +60,11 @@ class AI_Request_Log_Repository {
 	private AI_Request_Log_Schema $schema;
 
 	/**
-	 * Installed plugin names keyed by slug, loaded on first use.
+	 * Looks up display names for plugins, themes and core, loaded on first use.
 	 *
-	 * @var array<string, string>|null
+	 * @var \WordPress\AI\Connector_Approval\Caller_Identifier|null
 	 */
-	private ?array $plugin_names = null;
+	private ?Caller_Identifier $identifier = null;
 
 	/**
 	 * Constructor.
@@ -344,26 +346,54 @@ class AI_Request_Log_Repository {
 	}
 
 	/**
-	 * Gets the total tokens used since a point in time.
+	 * Gets the tokens used since a point in time, in total, by source, and by user.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param string $since_gmt GMT MySQL datetime (Y-m-d H:i:s) to count from, inclusive.
-	 * @return int Total tokens used since the given time.
+	 * @return array{total: int, by_source: array<string, int>, by_user: array<int, int>} Total tokens, tokens keyed
+	 *     by source key, and tokens keyed by user ID. Requests without a detected source or a logged-in user count
+	 *     towards the total only. The source breakdown is empty when the `source` column has not been added yet.
 	 */
-	public function get_tokens_since( string $since_gmt ): int {
+	public function get_token_usage_since( string $since_gmt ): array {
 		global $wpdb;
 
 		$table_name = $this->schema->get_table_name();
+		$source     = $this->schema->has_source_column() ? 'source' : 'NULL';
 
-		$total = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Cached by the caller.
+		// One grouped query fills every breakdown; there are only as many rows as source and user pairs.
+		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Cached by the caller.
 			$wpdb->prepare(
-				"SELECT COALESCE(SUM(tokens_total), 0) FROM {$table_name} WHERE timestamp >= %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"SELECT {$source} AS source, user_id, COALESCE(SUM(tokens_total), 0) AS tokens FROM {$table_name} WHERE timestamp >= %s GROUP BY {$source}, user_id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$since_gmt
-			)
+			),
+			ARRAY_A
 		);
 
-		return (int) $total;
+		$usage = array(
+			'total'     => 0,
+			'by_source' => array(),
+			'by_user'   => array(),
+		);
+
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$tokens          = (int) $row['tokens'];
+			$usage['total'] += $tokens;
+
+			if ( isset( $row['source'] ) && '' !== $row['source'] ) {
+				$key                        = (string) $row['source'];
+				$usage['by_source'][ $key ] = ( $usage['by_source'][ $key ] ?? 0 ) + $tokens;
+			}
+
+			$user_id = (int) ( $row['user_id'] ?? 0 );
+			if ( $user_id <= 0 ) {
+				continue;
+			}
+
+			$usage['by_user'][ $user_id ] = ( $usage['by_user'][ $user_id ] ?? 0 ) + $tokens;
+		}
+
+		return $usage;
 	}
 
 	/**
@@ -610,7 +640,9 @@ class AI_Request_Log_Repository {
 	public function invalidate_caches(): void {
 		$this->invalidate_filter_cache();
 		$this->invalidate_summary_cache();
-		delete_transient( Usage_Limit_Monitor::USAGE_TRANSIENT );
+
+		// Logs were deleted, so this month's cached usage may now be too high.
+		Monthly_Usage::flush();
 	}
 
 	/**
@@ -1006,7 +1038,7 @@ class AI_Request_Log_Repository {
 	 * @param array<string, mixed> $context Log context.
 	 * @return string|null Source key, or null when the source is unknown.
 	 */
-	private static function build_source_key( array $context ): ?string {
+	public static function build_source_key( array $context ): ?string {
 		$source = $context['source'] ?? null;
 
 		if ( ! is_array( $source ) ) {
@@ -1034,7 +1066,7 @@ class AI_Request_Log_Repository {
 	 * @param string|null $key Source key in `type:slug` form.
 	 * @return array{type: string, slug: string, name: string} Source details. The name is empty for unknown sources.
 	 */
-	private function describe_source( ?string $key ): array {
+	public function describe_source( ?string $key ): array {
 		if ( null === $key || false === strpos( $key, ':' ) ) {
 			return array(
 				'type' => '',
@@ -1045,57 +1077,17 @@ class AI_Request_Log_Repository {
 
 		[ $type, $slug ] = explode( ':', $key, 2 );
 
-		switch ( $type ) {
-			case 'plugin':
-				$name = $this->get_plugin_names()[ $slug ] ?? $slug;
-				break;
-			case 'theme':
-				$theme = wp_get_theme( $slug );
-				$name  = $theme->exists() ? (string) $theme->get( 'Name' ) : $slug;
-				break;
-			case 'core':
-				$name = __( 'WordPress Core', 'ai' );
-				break;
-			default:
-				$name = $slug;
+		if ( null === $this->identifier ) {
+			$this->identifier = new Caller_Identifier();
 		}
+
+		$name = $this->identifier->get_name( $type, $slug );
 
 		return array(
 			'type' => $type,
 			'slug' => $slug,
 			'name' => '' !== $name ? $name : $slug,
 		);
-	}
-
-	/**
-	 * Returns installed plugin names keyed by plugin directory, or file name for single-file plugins.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return array<string, string> Plugin names keyed by slug.
-	 */
-	private function get_plugin_names(): array {
-		if ( null !== $this->plugin_names ) {
-			return $this->plugin_names;
-		}
-
-		if ( ! function_exists( 'get_plugins' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/plugin.php';
-		}
-
-		$this->plugin_names = array();
-
-		foreach ( get_plugins() as $basename => $data ) {
-			$slug = explode( '/', (string) $basename )[0];
-
-			if ( isset( $this->plugin_names[ $slug ] ) || ! isset( $data['Name'] ) || ! is_string( $data['Name'] ) || '' === $data['Name'] ) {
-				continue;
-			}
-
-			$this->plugin_names[ $slug ] = $data['Name'];
-		}
-
-		return $this->plugin_names;
 	}
 
 	/**

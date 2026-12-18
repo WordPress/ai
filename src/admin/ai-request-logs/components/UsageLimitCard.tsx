@@ -9,23 +9,12 @@ import { Meter } from '@wordpress/ui';
 /**
  * Internal dependencies
  */
+import { getLimitStateLabel, LIMIT_STATE_TONES } from '../status';
 import type { UsageLimitStatus } from '../types';
 
 interface UsageLimitCardProps {
 	usageLimit: UsageLimitStatus;
 }
-
-const STATE_LABELS: Record< UsageLimitStatus[ 'state' ], string > = {
-	ok: __( 'Within limit', 'ai' ),
-	warning: __( 'Approaching limit', 'ai' ),
-	exceeded: __( 'Limit exceeded', 'ai' ),
-};
-
-const STATE_TONES = {
-	ok: 'success',
-	warning: 'warning',
-	exceeded: 'error',
-} as const;
 
 /**
  * Shows this month's token usage against the monthly limit.
@@ -53,10 +42,12 @@ const UsageLimitCard: React.FC< UsageLimitCardProps > = ( { usageLimit } ) => {
 			<CardBody>
 				<div className="ai-request-logs__usage-limit-header">
 					<h2>{ __( 'Monthly token limit', 'ai' ) }</h2>
-					<span className="ai-request-logs__usage-limit-state">
+					<span
+						className={ `ai-request-logs__limit-state is-${ state }` }
+					>
 						{ blocking
 							? __( 'Requests paused', 'ai' )
-							: STATE_LABELS[ state ] }
+							: getLimitStateLabel( state ) }
 					</span>
 				</div>
 				<Meter.Root
@@ -67,13 +58,16 @@ const UsageLimitCard: React.FC< UsageLimitCardProps > = ( { usageLimit } ) => {
 					getAriaValueText={ () =>
 						sprintf(
 							/* translators: 1: Percentage used. */
-							__( '%1$s%% used', 'ai' ),
+							__(
+								'%1$s%% of the monthly token limit used',
+								'ai'
+							),
 							percent.toLocaleString()
 						)
 					}
 				>
 					<Meter.Track>
-						<Meter.Indicator tone={ STATE_TONES[ state ] } />
+						<Meter.Indicator tone={ LIMIT_STATE_TONES[ state ] } />
 						<span
 							className="ai-request-logs__usage-limit-marker"
 							style={ { left: `${ threshold }%` } }
@@ -98,8 +92,12 @@ const UsageLimitCard: React.FC< UsageLimitCardProps > = ( { usageLimit } ) => {
 							__( 'AI requests are paused until %s.', 'ai' ),
 							resetsOn
 						) }{ ' ' }
+					{ __(
+						'Counts the input and output tokens of every AI request, not the number of requests.',
+						'ai'
+					) }{ ' ' }
 					<a href={ usageLimit.settings_url }>
-						{ __( 'Change limit', 'ai' ) }
+						{ __( 'Change token limit', 'ai' ) }
 					</a>
 				</p>
 			</CardBody>
