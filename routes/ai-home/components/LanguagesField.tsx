@@ -31,6 +31,7 @@ type LanguagesFieldProps = DataFormControlProps< Settings > & {
  * Normalizes a stored languages option into a list of code/name pairs.
  *
  * @param {unknown} value The raw option value.
+ *
  * @return {Language[]} The languages.
  */
 export function normalizeLanguages( value: unknown ): Language[] {
@@ -51,6 +52,7 @@ export function normalizeLanguages( value: unknown ): Language[] {
  * @param {Language[]} list The list.
  * @param {number}     from The index to move from.
  * @param {number}     to   The index to move to.
+ *
  * @return {Language[]} The reordered list.
  */
 function move( list: Language[], from: number, to: number ): Language[] {
@@ -69,6 +71,7 @@ function move( list: Language[], from: number, to: number ): Language[] {
  * @param {(value: Settings) => void} props.onChange         The change handler.
  * @param {Language[]}                props.defaultLanguages The built-in languages, for resetting.
  * @param {number}                    props.maxLanguages     Maximum number of languages.
+ *
  * @return {React.JSX.Element} The component.
  */
 export function LanguagesField( {
@@ -149,8 +152,6 @@ export function LanguagesField( {
 		setDropIndex( null );
 	};
 
-	// Same pattern as the block editor's List View: Draggable moves a clone,
-	// and a drop zone over the list picks the row under the pointer.
 	const dropZoneRef = useDropZone( {
 		onDragOver( event: DragEvent ) {
 			if ( dragIndex === null ) {
@@ -309,7 +310,6 @@ export function LanguagesField( {
 												) }
 												isDestructive
 												size="compact"
-												// At least one language must remain.
 												disabled={
 													languages.length === 1
 												}
@@ -348,8 +348,6 @@ export function LanguagesField( {
 				align="flex-end"
 			>
 				<TextControl
-					// Explicit IDs: DataForm's own controls use a separate
-					// instance counter, so generated IDs can collide.
 					id={ `${ field.id }-name` }
 					className="ai-languages-field__name"
 					label={ __( 'Language name', 'ai' ) }
@@ -357,7 +355,6 @@ export function LanguagesField( {
 					onChange={ setName }
 					placeholder={ __( 'Greek', 'ai' ) }
 					__next40pxDefaultSize
-					__nextHasNoMarginBottom
 				/>
 				<TextControl
 					id={ `${ field.id }-code` }
@@ -367,7 +364,6 @@ export function LanguagesField( {
 					onChange={ setCode }
 					placeholder="el"
 					__next40pxDefaultSize
-					__nextHasNoMarginBottom
 				/>
 				<Button
 					variant="secondary"

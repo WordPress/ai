@@ -71,7 +71,7 @@ body:has(.ai-settings-page) .components-popover {
 		svg {
 			width: 18px;
 			height: 18px;
-			fill: currentcolor;
+			fill: currentColor;
 		}
 	}
 }
@@ -212,8 +212,6 @@ fieldset.ai-languages-field {
 }
 
 .ai-languages-field__drag-clone {
-	// The default clone is transparent; give the dragged row a solid surface.
-	// @todo Drop the fallbacks when WP7.0 is no longer supported.
 	background: var(--wpds-color-background-surface-neutral-strong, var(--wpds-color-bg-surface-neutral-strong, #fff));
 	box-shadow: 0 2px 6px rgba(0, 0, 0, 0.15);
 	cursor: grabbing;
