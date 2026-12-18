@@ -266,9 +266,10 @@ class Content_TranslationTest extends WP_UnitTestCase {
 		$this->assertSame( Content_Translation::get_field_option_name( 'custom_languages' ), $fields[0]['id'] );
 		$this->assertSame( 'custom-languages', $fields[0]['edit'] );
 		$this->assertSame( 50, $fields[0]['props']['maxLanguages'] );
-		$this->assertContains( 'fr-fr', $fields[0]['props']['defaultLanguages'] );
-		$this->assertContains( 'eo', $fields[0]['props']['defaultLanguages'], 'Filter-added languages should be locked' );
-		$this->assertNotContains( 'mr', $fields[0]['props']['defaultLanguages'], 'Custom languages should not be locked' );
+		$default_codes = array_column( $fields[0]['props']['defaultLanguages'], 'code' );
+		$this->assertContains( 'fr-fr', $default_codes );
+		$this->assertContains( 'eo', $default_codes, 'Filter-added languages should be locked' );
+		$this->assertNotContains( 'mr', $default_codes, 'Custom languages should not be locked' );
 	}
 
 	/**

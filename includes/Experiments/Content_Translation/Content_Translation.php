@@ -98,7 +98,14 @@ class Content_Translation extends Abstract_Feature {
 				'edit'    => 'custom-languages',
 				'default' => array(),
 				'props'   => array(
-					'defaultLanguages' => array_map( 'strval', array_keys( Languages::get_default_languages() ) ),
+					'defaultLanguages' => array_map(
+						static fn( $code, $name ) => array(
+							'code' => (string) $code,
+							'name' => $name,
+						),
+						array_keys( Languages::get_default_languages() ),
+						Languages::get_default_languages()
+					),
 					'maxLanguages'     => self::MAX_CUSTOM_LANGUAGES,
 				),
 			),

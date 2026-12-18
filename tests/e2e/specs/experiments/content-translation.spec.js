@@ -119,6 +119,14 @@ test.describe( 'Content Translation Experiment', () => {
 				).toBeVisible();
 			};
 
+			// Default languages are listed but cannot be removed.
+			await expect(
+				field.getByRole( 'listitem' ).filter( { hasText: 'French' } )
+			).toBeVisible();
+			await expect(
+				field.getByRole( 'button', { name: 'Remove French' } )
+			).toHaveCount( 0 );
+
 			// Default languages cannot be re-added.
 			await field.getByLabel( 'Language name' ).fill( 'Another French' );
 			await field.getByLabel( 'Language code' ).fill( 'fr-fr' );
@@ -132,7 +140,9 @@ test.describe( 'Content Translation Experiment', () => {
 			await field.getByLabel( 'Language name' ).fill( 'Marathi' );
 			await field.getByLabel( 'Language code' ).fill( 'mr' );
 			await field.getByRole( 'button', { name: 'Add language' } ).click();
-			await expect( field.getByText( 'Marathi (mr)' ) ).toBeVisible();
+			await expect(
+				field.getByRole( 'button', { name: 'Remove Marathi' } )
+			).toBeVisible();
 			await saveSettings();
 
 			await admin.createNewPost( {
@@ -173,7 +183,9 @@ test.describe( 'Content Translation Experiment', () => {
 			await field
 				.getByRole( 'button', { name: 'Remove Marathi' } )
 				.click();
-			await expect( field.getByText( 'Marathi (mr)' ) ).toHaveCount( 0 );
+			await expect(
+				field.getByRole( 'button', { name: 'Remove Marathi' } )
+			).toHaveCount( 0 );
 			await saveSettings();
 
 			await admin.createNewPost( {

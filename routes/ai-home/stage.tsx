@@ -32,7 +32,10 @@ import { store as noticesStore } from '@wordpress/notices';
  * Internal dependencies
  */
 import AIIcon from './ai-icon';
-import { CustomLanguagesField } from './components/CustomLanguagesField';
+import {
+	CustomLanguagesField,
+	normalizeCustomLanguages,
+} from './components/CustomLanguagesField';
 import { EmbeddingModelField } from './components/EmbeddingModelField';
 import { EmbeddingSyncPanel } from './components/EmbeddingSyncPanel';
 import {
@@ -537,11 +540,10 @@ const FIELD_EDIT_COMPONENTS: Record<
 		};
 	},
 	'custom-languages': ( field ) => {
-		// eslint-disable-next-line dot-notation
-		const rawDefaults = field.props?.[ 'defaultLanguages' ];
-		const defaultLanguages = Array.isArray( rawDefaults )
-			? ( rawDefaults as string[] )
-			: [];
+		const defaultLanguages = normalizeCustomLanguages(
+			// eslint-disable-next-line dot-notation
+			field.props?.[ 'defaultLanguages' ]
+		);
 		// eslint-disable-next-line dot-notation
 		const maxLanguages = Number( field.props?.[ 'maxLanguages' ] ) || 50;
 
