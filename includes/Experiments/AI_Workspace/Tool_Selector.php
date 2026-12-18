@@ -11,6 +11,8 @@ namespace WordPress\AI\Experiments\AI_Workspace;
 
 use WP_Ability;
 use WordPress\AI\Abilities\AI_Workspace\Ask_User;
+use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
+use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -360,11 +362,17 @@ final class Tool_Selector {
 	 * Returns the ability names to declare for a scope.
 	 *
 	 * @since 1.6.0
+	 * @since x.x.x Added the `$context_post_ids` parameter.
 	 *
-	 * @param string $scope The conversation scope.
+	 * @param string    $scope            The conversation scope.
+	 * @param list<int> $context_post_ids Optional. The chat's picked post IDs. Default empty.
 	 * @return list<string> The ability names to declare.
 	 */
-	public function get_tool_names( string $scope ): array {
+	public function get_tool_names( string $scope, array $context_post_ids = array() ): array {
+		if ( self::SCOPE_GENERAL === $scope && array() !== $context_post_ids ) {
+			return $this->get_context_tool_names();
+		}
+
 		if ( self::SCOPE_SITE !== $scope ) {
 			return array();
 		}
@@ -384,6 +392,34 @@ final class Tool_Selector {
 		}
 
 		return $names;
+	}
+
+	/**
+	 * Reports whether the current user may be given picked posts to read.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool True when the read tool is on the site surface.
+	 */
+	public function can_read_context(): bool {
+		return in_array( Read_Content_Bodies::ABILITY, $this->get_tool_names( self::SCOPE_SITE ), true );
+	}
+
+	/**
+	 * Returns the General Knowledge tools for picked posts: read, then propose, if the site surface has them.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return list<string> The ability names to declare.
+	 */
+	private function get_context_tool_names(): array {
+		$site_names = $this->get_tool_names( self::SCOPE_SITE );
+
+		if ( ! in_array( Read_Content_Bodies::ABILITY, $site_names, true ) ) {
+			return array();
+		}
+
+		return array_values( array_intersect( array( Read_Content_Bodies::ABILITY, Propose_Post_Changes::ABILITY ), $site_names ) );
 	}
 
 	/**

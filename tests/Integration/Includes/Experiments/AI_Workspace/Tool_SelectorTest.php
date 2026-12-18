@@ -18,6 +18,7 @@ use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 use WordPress\AI\Abilities\Content\Search_Content;
 use WordPress\AI\Abilities\Site\Find_Admin_Screens;
 use WordPress\AI\Abilities\Site\Get_Site_Info;
+use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Policy;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Test_Update_Kind;
@@ -361,6 +362,131 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 			array(),
 			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL )
 		);
+	}
+
+	/**
+	 * General Knowledge with no picks declares no tools.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_without_picks_declares_nothing(): void {
+		$this->use_curated_surface_only();
+
+		$this->assertSame( array(), ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL ) );
+		$this->assertSame( array(), ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array() ) );
+	}
+
+	/**
+	 * General Knowledge with picks declares the read and propose tools to an editor.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_read_and_propose(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY, Propose_Post_Changes::ABILITY ),
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+	}
+
+	/**
+	 * Without `edit_posts`, General Knowledge with picks declares only the read tool.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_only_read_without_edit_posts(): void {
+		$this->use_curated_surface_only();
+		// Workspace access is per role, so a subscriber can be granted it.
+		$this->login_as( 'subscriber' );
+
+		$this->assertFalse( current_user_can( 'edit_posts' ) );
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY ),
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+	}
+
+	/**
+	 * Filtering the read tool out leaves General Knowledge with no tools, even for an editor.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_nothing_when_read_tool_filtered_out(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'remove_read_candidate' ), 20 );
+
+		$selector = new Tool_Selector();
+
+		$this->assertContains( Propose_Post_Changes::ABILITY, $selector->get_tool_names( Tool_Selector::SCOPE_SITE ) );
+		$this->assertSame( array(), $selector->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) ) );
+
+		remove_filter( 'wpai_workspace_tool_candidates', array( $this, 'remove_read_candidate' ), 20 );
+	}
+
+	/**
+	 * A read-only tool the candidates filter adds reaches Site Context, never General Knowledge with picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_skips_filter_added_tools(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		$this->register_fixture( 'wpai-test/filter-only', array( 'annotations' => $this->safe_annotations() ) );
+
+		$add = static function ( array $candidates ): array {
+			$candidates['wpai-test/filter-only'] = '';
+
+			return $candidates;
+		};
+		add_filter( 'wpai_workspace_tool_candidates', $add, 20 );
+
+		$selector = new Tool_Selector();
+
+		$this->assertContains( 'wpai-test/filter-only', $selector->get_tool_names( Tool_Selector::SCOPE_SITE ) );
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY, Propose_Post_Changes::ABILITY ),
+			$selector->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+
+		remove_filter( 'wpai_workspace_tool_candidates', $add, 20 );
+	}
+
+	/**
+	 * Context can be read only while the read tool is on the site surface.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_can_read_context_false_when_read_tool_removed(): void {
+		$this->use_curated_surface_only();
+
+		$this->assertTrue( ( new Tool_Selector() )->can_read_context() );
+
+		( new Tool_Policy() )->exclude_from_surface( Read_Content_Bodies::ABILITY );
+
+		$this->assertFalse( ( new Tool_Selector() )->can_read_context() );
+		$this->assertSame(
+			Tool_Selector::REASON_GENERAL_SCOPE,
+			( new Tool_Selector() )->get_unavailability_reason( Tool_Selector::SCOPE_GENERAL )
+		);
+	}
+
+	/**
+	 * Removes the read tool from the workspace candidate list.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, string> $candidates The candidate map.
+	 * @return array<string, string> The filtered candidate map.
+	 */
+	public function remove_read_candidate( array $candidates ): array {
+		unset( $candidates[ Read_Content_Bodies::ABILITY ] );
+
+		return $candidates;
 	}
 
 	/**
@@ -904,6 +1030,48 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 		$this->assertTrue(
 			wp_has_ability( $ability_name ),
 			sprintf( 'The fixture ability %s must register before the selector can be asked about it.', $ability_name )
+		);
+	}
+
+	/**
+	 * Every declared tool is read-only or a proposal kind, in each scope.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_declared_tool_scopes
+	 *
+	 * @param string     $scope The scope.
+	 * @param list<int>  $picks The picked post IDs.
+	 */
+	public function test_every_declared_tool_is_read_only_or_a_proposal_kind( string $scope, array $picks ): void {
+		$this->use_curated_surface_only();
+
+		$names = ( new Tool_Selector() )->get_tool_names( $scope, $picks );
+		$this->assertNotEmpty( $names );
+
+		$proposals = ( new Proposal_Store() )->proposal_abilities();
+
+		foreach ( $names as $name ) {
+			$annotations = wp_get_ability( $name )->get_meta_item( 'annotations' );
+
+			$this->assertTrue(
+				in_array( $name, $proposals, true ) || ( is_array( $annotations ) && true === ( $annotations['readonly'] ?? null ) ),
+				sprintf( '%s must be read-only or a proposal kind.', $name )
+			);
+		}
+	}
+
+	/**
+	 * Data provider for the declared tool scopes.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: string, 1: list<int>}> The scopes and picks.
+	 */
+	public function data_declared_tool_scopes(): array {
+		return array(
+			'site'               => array( Tool_Selector::SCOPE_SITE, array() ),
+			'general with picks' => array( Tool_Selector::SCOPE_GENERAL, array( 12 ) ),
 		);
 	}
 

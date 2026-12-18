@@ -1,0 +1,81 @@
+{
+	"description": "A General Knowledge turn with post 1 added as context: the model reads it through ai/read-content-bodies, then proposes a new title through ai/propose-post-changes, which ends the turn. Entry 2 answers the one follow-up turn the workspace runs after the person approves or discards the change.",
+	"sequence": [
+		{
+			"id": "msg_e2e_context_general_round_1",
+			"type": "message",
+			"role": "assistant",
+			"model": "claude-sonnet-5",
+			"content": [
+				{
+					"type": "text",
+					"text": "Let me read the post you added."
+				},
+				{
+					"type": "tool_use",
+					"id": "toolu_e2e_context_general_read",
+					"name": "wpab__ai__read-content-bodies",
+					"input": {
+						"ids": [ 1 ]
+					}
+				}
+			],
+			"stop_reason": "tool_use",
+			"stop_sequence": null,
+			"usage": {
+				"input_tokens": 420,
+				"output_tokens": 40
+			}
+		},
+		{
+			"id": "msg_e2e_context_general_round_2",
+			"type": "message",
+			"role": "assistant",
+			"model": "claude-sonnet-5",
+			"content": [
+				{
+					"type": "text",
+					"text": "I will propose a clearer title for it."
+				},
+				{
+					"type": "tool_use",
+					"id": "toolu_e2e_context_general_propose",
+					"name": "wpab__ai__propose-post-changes",
+					"input": {
+						"items": [
+							{
+								"post_id": 1,
+								"field": "title",
+								"value": "Welcome to the site"
+							}
+						]
+					}
+				}
+			],
+			"stop_reason": "tool_use",
+			"stop_sequence": null,
+			"usage": {
+				"input_tokens": 900,
+				"output_tokens": 60
+			}
+		},
+		{
+			"id": "msg_e2e_context_general_round_3",
+			"type": "message",
+			"role": "assistant",
+			"model": "claude-sonnet-5",
+			"content": [
+				{
+					"type": "text",
+					"text": "The post's title is updated."
+				}
+			],
+			"stop_reason": "end_turn",
+			"stop_sequence": null,
+			"usage": {
+				"input_tokens": 1300,
+				"output_tokens": 12
+			}
+		}
+	]
+}

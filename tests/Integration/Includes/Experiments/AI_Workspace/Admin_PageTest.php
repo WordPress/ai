@@ -9,6 +9,8 @@ namespace WordPress\AI\Tests\Integration\Experiments\AI_Workspace;
 
 use WP_UnitTestCase;
 use WordPress\AI\Experiments\AI_Workspace\Admin_Page;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 
 /**
  * Admin_Page prompt seed test case.
@@ -27,6 +29,8 @@ class Admin_PageTest extends WP_UnitTestCase {
 
 		add_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 	}
 
 	/**
@@ -35,6 +39,22 @@ class Admin_PageTest extends WP_UnitTestCase {
 	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
+		unregister_post_type( 'wpai_hidden' );
+
+		foreach ( array( 'post', 'page' ) as $post_type ) {
+			$object = get_post_type_object( $post_type );
+			if ( ! $object ) {
+				continue;
+			}
+
+			// Unsetting a property WP 7.2 declares leaves it uninitialized, so restore the default.
+			if ( property_exists( \WP_Post_Type::class, 'show_in_abilities' ) ) {
+				$object->show_in_abilities = true;
+			} else {
+				unset( $object->show_in_abilities );
+			}
+		}
+
 		unset( $_GET[ Admin_Page::PROMPT_QUERY_ARG ], $_GET[ Admin_Page::POST_QUERY_ARG ] );
 		remove_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
 		$this->reset_enqueue_registries();
@@ -104,6 +124,49 @@ class Admin_PageTest extends WP_UnitTestCase {
 		$this->assertSame( 'list my drafts', $seed['prompt'] );
 		$this->assertSame( 0, $seed['postId'] );
 		$this->assertSame( '', $seed['title'] );
+	}
+
+	/**
+	 * A post of a type outside the abilities surface is not handed over, even if the user can read it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_seed_unavailable_for_type_without_show_in_abilities() {
+		register_post_type( 'wpai_hidden', array( 'public' => true ) );
+		$post_id = $this->factory->post->create(
+			array(
+				'post_type'  => 'wpai_hidden',
+				'post_title' => 'Hidden type',
+			)
+		);
+
+		$seed = $this->seed_for( array( Admin_Page::POST_QUERY_ARG => (string) $post_id ) );
+
+		$this->assertSame( 'unavailable', $seed['status'] );
+		$this->assertSame( $post_id, $seed['postId'] );
+		$this->assertSame( '', $seed['title'] );
+		$this->assertSame( '', $seed['postType'] );
+	}
+
+	/**
+	 * The page data says whether the chat may add context posts.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_page_data_reports_can_add_context() {
+		$this->reset_enqueue_registries();
+		( new Admin_Page() )->enqueue_assets();
+
+		$data    = (string) wp_scripts()->get_data( 'ai_workspace', 'data' );
+		$start   = strpos( $data, '{' );
+		$end     = strrpos( $data, '}' );
+		$decoded = json_decode( substr( $data, (int) $start, (int) $end - (int) $start + 1 ), true );
+
+		$this->assertIsArray( $decoded );
+		$this->assertArrayHasKey( 'canAddContext', $decoded );
+		// Top-level scalars are localized as strings: "1" or "".
+		$this->assertSame( ( new Tool_Selector() )->can_read_context(), (bool) $decoded['canAddContext'] );
+		$this->assertSame( Context_Controller::CONTEXT_ROUTE, $decoded['rest']['routes']['context'] );
 	}
 
 	/**

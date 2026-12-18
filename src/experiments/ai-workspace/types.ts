@@ -16,7 +16,8 @@ export interface RestData {
 /**
  * Outcome of resolving a handoff; `prompt` (from the command palette) takes precedence over a post.
  */
-export type SeedStatus = 'ready' | 'denied' | 'not-found' | 'prompt';
+export type SeedStatus =
+	'ready' | 'denied' | 'not-found' | 'unavailable' | 'prompt';
 
 /**
  * The post or prompt a handoff opened the workspace with.
@@ -32,9 +33,29 @@ export interface WorkspaceSeed {
 	prompt: string;
 }
 
+/**
+ * A post added to the chat as context.
+ */
+export interface ContextPost {
+	id: number;
+	title: string;
+	type: string;
+	status: string;
+}
+
+/**
+ * A post a turn dropped from the chat's context.
+ */
+export interface DroppedContext {
+	id: number;
+	reason: 'not-found' | 'unavailable';
+}
+
 export interface LocalizedData {
 	rest: RestData;
 	availability: Availability;
+	/** Whether the assistant can be given posts to read; `'1'` or `''`, as localized scalars are strings. */
+	canAddContext: '1' | '';
 	connectorsUrl: string;
 	/** Null when the workspace was opened directly. */
 	seed: WorkspaceSeed | null;
@@ -131,6 +152,9 @@ export interface TurnResponse {
 	tool_calls: ToolCallRecord[];
 	messages: unknown[];
 	text: string;
+	/** The posts the turn used; absent when no model call was made. */
+	context?: ContextPost[];
+	context_dropped?: DroppedContext[];
 }
 
 /**
@@ -277,6 +301,7 @@ export interface StoredChat extends ChatSummary {
 	scope: string;
 	entries: unknown[];
 	write_results: unknown[];
+	context?: ContextPost[];
 }
 
 declare global {

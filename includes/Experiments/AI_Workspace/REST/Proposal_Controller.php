@@ -20,6 +20,7 @@ use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Draft_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Kind;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Runner;
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\DTO\UserMessage;
@@ -296,10 +297,11 @@ final class Proposal_Controller {
 			);
 		}
 
-		$user_id = get_current_user_id();
+		$user_id      = get_current_user_id();
+		$conversation = $this->conversations->get( $conversation_id, $user_id );
 
 		// With its chat gone, the person can no longer see what they would be approving.
-		if ( null === $this->conversations->get( $conversation_id, $user_id ) ) {
+		if ( null === $conversation ) {
 			$this->store->delete( $proposal_id, $user_id );
 
 			Agent_Audit::proposal( 'proposal_refused', Turn_Runner::LOG_STATUS_DENIED, $proposal, array(), 'workspace_proposal_chat_deleted' );
@@ -336,6 +338,16 @@ final class Proposal_Controller {
 					array( 'status' => 400 )
 				);
 			}
+		}
+
+		if ( ! $this->selected_posts_picked( $proposal, $selected, $conversation ) ) {
+			Agent_Audit::proposal( 'proposal_refused', Turn_Runner::LOG_STATUS_DENIED, $proposal, array(), 'workspace_post_not_in_context' );
+
+			return new WP_Error(
+				'workspace_post_not_in_context',
+				__( 'This post was removed from the chat, so the change was not made.', 'ai' ),
+				array( 'status' => 409 )
+			);
 		}
 
 		$kind = $this->store->kind_of( $proposal );
@@ -465,6 +477,37 @@ final class Proposal_Controller {
 				'proposal' => $this->present( $proposal ),
 			)
 		);
+	}
+
+	/**
+	 * Reports whether each selected item of a General Knowledge proposal is on a post still picked in its chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, mixed> $proposal     The stored proposal.
+	 * @param list<string>         $selected     The selected item keys.
+	 * @param array<string, mixed> $conversation The proposal's conversation.
+	 * @return bool True when the selection may be written.
+	 */
+	private function selected_posts_picked( array $proposal, array $selected, array $conversation ): bool {
+		if ( ! isset( $proposal['scope'] ) || Tool_Selector::SCOPE_GENERAL !== $proposal['scope'] ) {
+			return true;
+		}
+
+		$picked = Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() );
+		$items  = isset( $proposal['items'] ) && is_array( $proposal['items'] ) ? $proposal['items'] : array();
+
+		foreach ( $items as $item ) {
+			if ( ! is_array( $item ) || ! isset( $item['key'] ) || ! in_array( $item['key'], $selected, true ) ) {
+				continue;
+			}
+
+			if ( ! isset( $item['post_id'] ) || ! is_numeric( $item['post_id'] ) || ! in_array( (int) $item['post_id'], $picked, true ) ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**
