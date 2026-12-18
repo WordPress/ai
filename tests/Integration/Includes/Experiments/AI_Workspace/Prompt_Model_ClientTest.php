@@ -188,6 +188,42 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Thinking from earlier turns is dropped, while the current turn keeps its own.
+	 *
+	 * @since 1.7.0
+	 */
+	public function test_earlier_turn_thoughts_are_dropped_and_current_turn_keeps_them(): void {
+		$messages = $this->conversation_with_thought( 'signature-123' );
+
+		$current_kept = Prompt_Model_Client::without_earlier_thoughts( $messages, 0 );
+		$this->assertCount( 1, $this->thought_parts( $current_kept ) );
+
+		$earlier_dropped = Prompt_Model_Client::without_earlier_thoughts( $messages, 2 );
+		$this->assertCount( 3, $earlier_dropped );
+		$this->assertCount( 0, $this->thought_parts( $earlier_dropped ) );
+		$this->assertSame( 'Here is a series.', $earlier_dropped[1]->getParts()[0]->getText() );
+	}
+
+	/**
+	 * An earlier model message that held only thinking is removed entirely.
+	 *
+	 * @since 1.7.0
+	 */
+	public function test_earlier_thought_only_message_is_removed(): void {
+		$messages = array(
+			new Message( MessageRoleEnum::user(), array( new MessagePart( 'Hello' ) ) ),
+			new Message( MessageRoleEnum::model(), array( new MessagePart( 'Only thinking.', MessagePartChannelEnum::thought(), 'signature-1' ) ) ),
+			new Message( MessageRoleEnum::user(), array( new MessagePart( 'Continue' ) ) ),
+		);
+
+		$kept = Prompt_Model_Client::without_earlier_thoughts( $messages, 2 );
+
+		$this->assertCount( 2, $kept );
+		$this->assertTrue( $kept[0]->getRole()->isUser() );
+		$this->assertTrue( $kept[1]->getRole()->isUser() );
+	}
+
+	/**
 	 * Returns core timeouts and the timeout a round uses for each.
 	 *
 	 * @since 1.6.0

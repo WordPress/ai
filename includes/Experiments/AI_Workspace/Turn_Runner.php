@@ -312,6 +312,13 @@ final class Turn_Runner {
 		$max_rounds = $this->get_max_rounds();
 		$first_new  = $follow_up ? count( $history ) : count( $history ) - 1;
 
+		// Earlier turns' thinking was produced under a different instruction and tool list; replaying it fails (#1511).
+		// Only the replay sent to the model drops it; the stored history keeps its indices for the slice below.
+		$stored_history = $history;
+		$tail_size      = count( $history ) - $first_new;
+		$history        = Prompt_Model_Client::without_earlier_thoughts( $history, $first_new );
+		$replayed_count = count( $history );
+
 		// A stale marker from an earlier turn must not cancel this one.
 		$this->store->clear_cancellation( $conversation_id, $user_id );
 
@@ -324,7 +331,11 @@ final class Turn_Runner {
 			Turn_Context::leave();
 		}
 
-		$history    = $loop['history'];
+		// Re-attach the stored earlier turns, then the messages this turn added, at their original indices.
+		$history    = array_merge(
+			array_slice( $stored_history, 0, $first_new ),
+			array_slice( $loop['history'], $replayed_count - $tail_size )
+		);
 		$status     = $loop['status'];
 		$rounds     = $loop['rounds'];
 		$tool_calls = $loop['tool_calls'];
