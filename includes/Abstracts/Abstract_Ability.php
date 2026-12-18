@@ -13,11 +13,7 @@ use ReflectionClass;
 use WP_Ability;
 use WP_Error;
 
-use WordPress\AiClient\AiClient;
-
 use function WordPress\AI\format_guidelines_for_prompt;
-use function WordPress\AI\get_feature_developer_model_config;
-use function WordPress\AI\get_preferred_models_for_text_generation;
 
 /**
  * Base implementation for a WordPress Ability.
@@ -364,11 +360,7 @@ abstract class Abstract_Ability extends WP_Ability {
 	 *
 	 * Reads the developer-configured provider/model for the given feature class and applies it
 	 * to the prompt builder. Falls back to the supplied model preference list when no override
-	 * is saved.
-	 *
-	 * If the saved model can't be loaded (e.g. its provider plugin was deactivated), the saved
-	 * provider is still enforced, so the request never moves to a different provider: it uses
-	 * another model of that provider, or fails with a WP_Error when the provider is gone.
+	 * is saved. See {@see \WordPress\AI\set_provider_model_preference()}.
 	 *
 	 * @since 0.9.0
 	 *
@@ -378,32 +370,7 @@ abstract class Abstract_Ability extends WP_Ability {
 	 * @return \WP_AI_Client_Prompt_Builder The prompt builder.
 	 */
 	protected function set_provider_model_preference( \WP_AI_Client_Prompt_Builder $prompt_builder, string $feature_class, array $fallback_models = array() ): \WP_AI_Client_Prompt_Builder {
-		$config   = get_feature_developer_model_config( $feature_class::get_id() );
-		$provider = $config['provider'];
-		$model    = $config['model'];
-
-		if ( $provider && $model ) {
-			try {
-				return $prompt_builder->using_model(
-					AiClient::defaultRegistry()->getProviderModel( $provider, $model )
-				);
-			} catch ( \Throwable $e ) {
-				// Saved model unavailable: fall through and keep the saved provider.
-				unset( $e );
-			}
-		}
-
-		if ( $provider ) {
-			$prompt_builder->using_provider( $provider );
-		}
-
-		if ( empty( $fallback_models ) ) {
-			$fallback_models = get_preferred_models_for_text_generation();
-		}
-
-		$prompt_builder->using_model_preference( ...$fallback_models );
-
-		return $prompt_builder;
+		return \WordPress\AI\set_provider_model_preference( $prompt_builder, $feature_class::get_id(), $fallback_models );
 	}
 
 	/**

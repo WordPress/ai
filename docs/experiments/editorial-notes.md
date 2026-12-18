@@ -291,6 +291,7 @@ async function reviewBlock( blockType, blockContent, existingNotes = [] ) {
 - Valid AI credentials configured in `Settings → Connectors`
 - User must have `edit_posts` capability (or `edit_post` for the specific post when a post ID is provided)
 - The block editor must be active (classic editor is not supported)
+- If `Settings → Discussion` requires comment authors to fill out a name and email, the user's profile needs an email address. Core applies this setting to Notes too, so Editorial Notes shows a message and doesn't run the review when the email address is missing. This check can be removed once Core stops applying the setting to Notes.
 
 ### Performance
 
