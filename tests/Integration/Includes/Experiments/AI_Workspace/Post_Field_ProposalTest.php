@@ -1578,4 +1578,29 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		$this->assertSame( 2, $result['item_count'] );
 		$this->assertIsArray( ( new Proposal_Store() )->get( $result['proposal_id'], get_current_user_id() ), 'The proposal is stored.' );
 	}
+
+	/**
+	 * The workspace cannot propose a title change for an attachment.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_post_changes_exclude_attachments(): void {
+		Workspace_Tools::with_exposed_attachments(
+			function (): void {
+				$attachment_id = self::factory()->attachment->create_object( 'example.jpg', $this->make_post() );
+				$result        = $this->propose(
+					array(
+						array(
+							'post_id' => $attachment_id,
+							'field'   => 'title',
+							'value'   => 'Changed',
+						),
+					)
+				);
+
+				$this->assertWPError( $result );
+				$this->assertSame( 'workspace_post_change_invalid_post', $result->get_error_code() );
+			}
+		);
+	}
 }

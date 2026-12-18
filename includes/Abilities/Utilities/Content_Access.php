@@ -10,7 +10,6 @@ declare( strict_types=1 );
 namespace WordPress\AI\Abilities\Utilities;
 
 use WP_Post;
-use WP_Post_Type;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -42,13 +41,7 @@ final class Content_Access {
 	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
 	 */
 	public static function exposed_post_types(): array {
-		$exposed_post_types = array();
-
-		foreach ( get_post_types( array( 'show_in_abilities' => true ), 'objects' ) as $post_type_object ) {
-			$exposed_post_types[ $post_type_object->name ] = $post_type_object;
-		}
-
-		return $exposed_post_types;
+		return Exposed_Post_Types::all();
 	}
 
 	/**
@@ -67,8 +60,7 @@ final class Content_Access {
 
 		$checked_post_ids[ $post->ID ] = true;
 
-		$post_type = get_post_type_object( $post->post_type );
-		if ( ! $post_type instanceof WP_Post_Type || empty( $post_type->show_in_abilities ) ) {
+		if ( null === Exposed_Post_Types::get( $post->post_type ) ) {
 			return false;
 		}
 
@@ -76,7 +68,7 @@ final class Content_Access {
 			return true;
 		}
 
-		// Resolves an attachment's `inherit` through its parent.
+		// Resolves an `inherit` status through its parent.
 		$post_status = get_post_status( $post );
 		if ( ! is_string( $post_status ) ) {
 			return false;

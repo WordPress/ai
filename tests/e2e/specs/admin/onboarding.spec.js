@@ -425,15 +425,17 @@ test.describe( 'Get started guide', () => {
 
 		await expect(
 			guide.getByRole( 'heading', {
-				name: '1 tool is on. Let me show you the first one.',
+				name: '2 tools are on. Let me show you the first one.',
 			} )
 		).toBeVisible();
 
 		const settings = await getSettings( requestUtils );
 		expect( settings.wpai_onboarding_use_cases ).toEqual( [ 'chat' ] );
 		expect( settings[ 'wpai_feature_ai-workspace_enabled' ] ).toBe( true );
+		expect( settings[ 'wpai_feature_mcp-adapter_enabled' ] ).toBe( true );
 		expect( settings.wpai_onboarding_enabled_features ).toEqual( [
 			'ai-workspace',
+			'mcp-adapter',
 		] );
 
 		// The next step is the Workspace itself.

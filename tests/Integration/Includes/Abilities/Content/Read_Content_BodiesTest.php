@@ -776,4 +776,23 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $result['unavailable'] );
 		$this->assertArrayNotHasKey( 'not_in_context', $result );
 	}
+
+	/**
+	 * An attachment cannot be read by ID even when its parent is readable.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_read_excludes_attachments(): void {
+		Workspace_Tools::with_exposed_attachments(
+			function (): void {
+				$this->login_as( 'administrator' );
+				$parent_id     = self::factory()->post->create();
+				$attachment_id = self::factory()->attachment->create_object( 'example.jpg', $parent_id );
+				$result        = $this->execute( array( 'ids' => array( $attachment_id ) ) );
+
+				$this->assertSame( array(), $result['posts'] );
+				$this->assertSame( array( $attachment_id ), $result['unavailable'] );
+			}
+		);
+	}
 }

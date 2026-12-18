@@ -13,6 +13,7 @@ namespace WordPress\AI\Abilities\Content;
 
 use WP_Post;
 use WordPress\AI\Abilities\Utilities\Content_Access;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 
 // Exit if accessed directly.
@@ -92,7 +93,7 @@ final class Read_Content_Bodies {
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
 	public function get_ability_args(): ?array {
-		if ( array() === $this->get_exposed_post_types() ) {
+		if ( array() === Exposed_Post_Types::all() ) {
 			return null;
 		}
 
@@ -138,7 +139,7 @@ final class Read_Content_Bodies {
 			return false;
 		}
 
-		return array() !== $this->get_exposed_post_types();
+		return array() !== Exposed_Post_Types::all();
 	}
 
 	/**
@@ -225,19 +226,6 @@ final class Read_Content_Bodies {
 		}
 
 		return $ids;
-	}
-
-	/**
-	 * Returns the post types exposed through the Abilities API, keyed by name.
-	 *
-	 * Not cached: post types can be re-registered between registration and use.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
-	 */
-	private function get_exposed_post_types(): array {
-		return Content_Access::exposed_post_types();
 	}
 
 	/**

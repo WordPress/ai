@@ -15,6 +15,7 @@ use WP_Post;
 use WP_Post_Type;
 use WP_Query;
 use WordPress\AI\Abilities\Utilities\Content_Access;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -108,7 +109,7 @@ final class Search_Content {
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
 	public function get_ability_args(): ?array {
-		$post_types = array_keys( $this->get_exposed_post_types() );
+		$post_types = array_keys( Exposed_Post_Types::all() );
 		if ( empty( $post_types ) ) {
 			return null;
 		}
@@ -344,7 +345,7 @@ final class Search_Content {
 	 * @return array{queryable: list<string>, dropped: list<string>} The searchable post types and the ones the status gate removed.
 	 */
 	private function resolve_post_types( array $input ): array {
-		$exposed   = $this->get_exposed_post_types();
+		$exposed   = Exposed_Post_Types::all();
 		$requested = array_map( 'sanitize_key', $this->parse_list_input( $input, 'post_type' ) );
 
 		if ( array() === $requested ) {
@@ -433,19 +434,6 @@ final class Search_Content {
 		$count_query = new WP_Query( $count_args );
 
 		return (int) $count_query->found_posts;
-	}
-
-	/**
-	 * Returns the post types exposed through the Abilities API, keyed by name.
-	 *
-	 * Not cached: post types can be re-registered between registration and use.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
-	 */
-	private function get_exposed_post_types(): array {
-		return Content_Access::exposed_post_types();
 	}
 
 	/**
