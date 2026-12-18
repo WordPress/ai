@@ -15,6 +15,7 @@ use WP_Error;
 use WP_Post;
 use WP_Taxonomy;
 use WP_Term;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;

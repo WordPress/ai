@@ -14,6 +14,7 @@ namespace WordPress\AI\Abilities\Content;
 use WP_Post;
 use WP_Post_Type;
 use WP_Query;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;

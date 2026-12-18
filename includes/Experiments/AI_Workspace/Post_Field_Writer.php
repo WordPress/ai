@@ -12,7 +12,7 @@ namespace WordPress\AI\Experiments\AI_Workspace;
 use WP_Error;
 use WP_Post;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
-use WordPress\AI\Abilities\Content\Exposed_Post_Types;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;

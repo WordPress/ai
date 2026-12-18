@@ -2,12 +2,12 @@
 /**
  * Resolves post types exposed to content and workspace post abilities.
  *
- * @package WordPress\AI\Abilities\Content
+ * @package WordPress\AI\Abilities\Utilities
  */
 
 declare( strict_types=1 );
 
-namespace WordPress\AI\Abilities\Content;
+namespace WordPress\AI\Abilities\Utilities;
 
 use WP_Post_Type;
 
@@ -15,7 +15,7 @@ use WP_Post_Type;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Class - Exposed_Post_Types
+ * Shared helper to get post types that are exposed to Abilities.
  *
  * Core exposes attachments to media abilities, so content and draft abilities
  * must exclude them even when `show_in_abilities` is true.

@@ -12,6 +12,7 @@ declare( strict_types=1 );
 namespace WordPress\AI\Abilities\Content;
 
 use WP_Post;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
