@@ -10,6 +10,7 @@ namespace WordPress\AI\Tests\Integration\Includes\Abilities\Content;
 use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Content\Search_Content;
+use WordPress\AI\Abilities\Content\Search_Filters;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 
 /**
@@ -1155,5 +1156,29 @@ class Search_ContentTest extends WP_UnitTestCase {
 		}
 
 		return array( 'do_not_allow' );
+	}
+
+	/**
+	 * Media types and their taxonomies are excluded from content search.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_search_excludes_attachments(): void {
+		Workspace_Tools::with_exposed_attachments(
+			function (): void {
+				register_taxonomy( 'wpai_media_tag', 'attachment', array( 'public' => true ) );
+
+				try {
+					$this->login_as( 'administrator' );
+					$result = $this->execute( array( 'post_type' => array( 'attachment' ) ) );
+
+					$this->assertWPError( $result );
+					$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
+					$this->assertNotContains( 'wpai_media_tag', Search_Filters::viewable_taxonomies() );
+				} finally {
+					unregister_taxonomy( 'wpai_media_tag' );
+				}
+			}
+		);
 	}
 }
