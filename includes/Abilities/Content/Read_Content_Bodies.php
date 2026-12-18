@@ -12,7 +12,6 @@ declare( strict_types=1 );
 namespace WordPress\AI\Abilities\Content;
 
 use WP_Post;
-use WP_Post_Type;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -90,7 +89,7 @@ final class Read_Content_Bodies {
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
 	public function get_ability_args(): ?array {
-		if ( array() === $this->get_exposed_post_types() ) {
+		if ( array() === Exposed_Post_Types::all() ) {
 			return null;
 		}
 
@@ -136,7 +135,7 @@ final class Read_Content_Bodies {
 			return false;
 		}
 
-		return array() !== $this->get_exposed_post_types();
+		return array() !== Exposed_Post_Types::all();
 	}
 
 	/**
@@ -212,25 +211,6 @@ final class Read_Content_Bodies {
 	}
 
 	/**
-	 * Returns the post types exposed through the Abilities API, keyed by name.
-	 *
-	 * Not cached: post types can be re-registered between registration and use.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
-	 */
-	private function get_exposed_post_types(): array {
-		$exposed_post_types = array();
-
-		foreach ( get_post_types( array( 'show_in_abilities' => true ), 'objects' ) as $post_type_object ) {
-			$exposed_post_types[ $post_type_object->name ] = $post_type_object;
-		}
-
-		return $exposed_post_types;
-	}
-
-	/**
 	 * Checks if a post can be read by the current user.
 	 *
 	 * Mirrors {@see Search_Content}'s check, itself a mirror of the REST posts controller.
@@ -248,8 +228,7 @@ final class Read_Content_Bodies {
 
 		$checked_post_ids[ $post->ID ] = true;
 
-		$post_type = get_post_type_object( $post->post_type );
-		if ( ! $post_type instanceof WP_Post_Type || empty( $post_type->show_in_abilities ) ) {
+		if ( null === Exposed_Post_Types::get( $post->post_type ) ) {
 			return false;
 		}
 
@@ -257,7 +236,6 @@ final class Read_Content_Bodies {
 			return true;
 		}
 
-		// Resolves an attachment's `inherit` through its parent.
 		$post_status = get_post_status( $post );
 		if ( ! is_string( $post_status ) ) {
 			return false;

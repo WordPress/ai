@@ -48,7 +48,7 @@ final class Search_Filters {
 	public static function viewable_taxonomies(): array {
 		$taxonomies = array();
 
-		foreach ( get_post_types( array( 'show_in_abilities' => true ) ) as $post_type ) {
+		foreach ( array_keys( Exposed_Post_Types::all() ) as $post_type ) {
 			foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
 				if ( ! $taxonomy instanceof WP_Taxonomy || ! is_taxonomy_viewable( $taxonomy ) ) {
 					continue;

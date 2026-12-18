@@ -11,6 +11,7 @@ namespace WordPress\AI\Abilities\AI_Workspace;
 
 use WP_Error;
 use WP_Post_Type;
+use WordPress\AI\Abilities\Content\Exposed_Post_Types;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 
@@ -102,7 +103,7 @@ final class Propose_Drafts {
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
 	public function get_ability_args(): ?array {
-		$post_types = array_keys( $this->get_exposed_post_types() );
+		$post_types = array_keys( Exposed_Post_Types::all() );
 
 		if ( array() === $post_types ) {
 			return null;
@@ -145,7 +146,7 @@ final class Propose_Drafts {
 	public function check_permission( $input = array() ): bool {
 		unset( $input );
 
-		foreach ( $this->get_exposed_post_types() as $post_type_object ) {
+		foreach ( Exposed_Post_Types::all() as $post_type_object ) {
 			// phpcs:ignore WordPress.WP.Capabilities.Undetermined -- Capability is resolved from the post type's capability object.
 			if ( current_user_can( $this->post_type_cap( $post_type_object, 'create_posts' ) ) ) {
 				return true;
@@ -281,23 +282,6 @@ final class Propose_Drafts {
 				'note'                  => array( 'type' => 'string' ),
 			),
 		);
-	}
-
-	/**
-	 * Returns the post types exposed through the Abilities API, keyed by name.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
-	 */
-	private function get_exposed_post_types(): array {
-		$exposed = array();
-
-		foreach ( get_post_types( array( 'show_in_abilities' => true ), 'objects' ) as $post_type_object ) {
-			$exposed[ $post_type_object->name ] = $post_type_object;
-		}
-
-		return $exposed;
 	}
 
 	/**

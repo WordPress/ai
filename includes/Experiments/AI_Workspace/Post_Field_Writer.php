@@ -11,8 +11,8 @@ namespace WordPress\AI\Experiments\AI_Workspace;
 
 use WP_Error;
 use WP_Post;
-use WP_Post_Type;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes;
+use WordPress\AI\Abilities\Content\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -177,11 +177,10 @@ final class Post_Field_Writer implements Proposal_Kind {
 			);
 		}
 
-		$post_type_object = get_post_type_object( $post->post_type );
+		$post_type_object = Exposed_Post_Types::get( $post->post_type );
 
 		if (
-			! $post_type_object instanceof WP_Post_Type
-			|| empty( $post_type_object->show_in_abilities )
+			null === $post_type_object
 			|| false !== wp_is_post_revision( $post )
 			|| false !== wp_is_post_autosave( $post )
 		) {

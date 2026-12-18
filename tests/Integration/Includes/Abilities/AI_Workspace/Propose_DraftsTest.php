@@ -11,6 +11,7 @@ use ReflectionProperty;
 use WP_Ability;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
+use WordPress\AI\Experiments\AI_Workspace\Draft_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 use WordPress\AI\Logging\Logging_Integration;
@@ -383,5 +384,38 @@ class Propose_DraftsTest extends WP_UnitTestCase {
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
+	}
+
+	/**
+	 * Attachments cannot be proposed or written as drafts.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_drafts_exclude_attachments(): void {
+		$user_id = $this->login_as( 'administrator' );
+		Turn_Context::enter( 'conversation-1', $user_id );
+
+		$items                 = $this->items( 1 );
+		$items[0]['post_type'] = 'attachment';
+		$result                = wp_get_ability( Propose_Drafts::ABILITY )->execute( array( 'items' => $items ) );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
+
+		$stored = ( new Proposal_Store() )->create( $user_id, 'conversation-1', $items );
+		$this->assertWPError( $stored );
+		$this->assertSame( 'workspace_proposal_invalid_post_type', $stored->get_error_code() );
+
+		// Recheck the post type when approving an existing proposal.
+		$items[0]['key'] = 'item-1';
+		$written         = ( new Draft_Writer() )->write(
+			array(
+				'id'              => 'proposal-attachment',
+				'conversation_id' => 'conversation-1',
+				'items'           => $items,
+			),
+			array( 'item-1' )
+		);
+		$this->assertSame( 'invalid_post_type', $written['items'][0]['error_code'] );
 	}
 }
