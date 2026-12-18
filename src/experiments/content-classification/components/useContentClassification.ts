@@ -406,7 +406,7 @@ async function addTermToPost(
  * @param taxonomy The taxonomy slug (e.g., 'category').
  * @param restBase The REST base for the taxonomy (e.g., 'categories').
  * @param termName The term name.
- * @param parentId Optional parent term ID for hierarchical taxonomies.
+ * @param parentId Optional parent term ID to match for hierarchical taxonomies.
  * @return The term ID, or null if not found and could not be created.
  */
 async function findOrCreateTerm(
@@ -421,6 +421,7 @@ async function findOrCreateTerm(
 			path: addQueryArgs( `/wp/v2/${ restBase }`, {
 				search: termName,
 				per_page: 100,
+				...( parentId !== undefined ? { parent: parentId } : {} ),
 			} ),
 		} );
 
@@ -429,7 +430,8 @@ async function findOrCreateTerm(
 			const match = searchResults.find(
 				( t: any ) =>
 					decodeEntities( t.name ).toLowerCase() ===
-					termName.toLowerCase()
+						termName.toLowerCase() &&
+					( parentId === undefined || t.parent === parentId )
 			);
 			if ( match ) {
 				return match.id;
@@ -438,7 +440,7 @@ async function findOrCreateTerm(
 
 		// Create new term
 		const data: Record< string, unknown > = { name: termName };
-		if ( parentId ) {
+		if ( parentId !== undefined ) {
 			data[ 'parent' ] = parentId; // eslint-disable-line dot-notation
 		}
 
