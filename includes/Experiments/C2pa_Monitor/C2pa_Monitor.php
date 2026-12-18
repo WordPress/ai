@@ -374,13 +374,13 @@ class C2pa_Monitor extends Abstract_Feature {
 		if ( $present ) {
 			if ( self::VERIFY_TOOL_URL !== $this->get_verify_tool_url( $post_id ) ) {
 				return esc_html__(
-					'C2PA Content Credentials were detected in this file. The original image URL is pre-filled in the Content Authenticity Initiative verify tool.',
+					'C2PA Content Credentials were detected in the original uploaded image (generated sub-sizes do not carry embedded credentials). The original image URL is pre-filled in the Content Authenticity Initiative verify tool.',
 					'ai'
 				);
 			}
 
 			return esc_html__(
-				'C2PA Content Credentials were detected in this file. To verify them, download the original image and drag it into the Content Authenticity Initiative verify tool.',
+				'C2PA Content Credentials were detected in the original uploaded image (generated sub-sizes do not carry embedded credentials). To verify them, download the original image and drag it into the Content Authenticity Initiative verify tool.',
 				'ai'
 			);
 		}
