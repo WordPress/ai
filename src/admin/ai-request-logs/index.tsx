@@ -442,6 +442,7 @@ const App: React.FC = () => {
 
 				<SourceUsage
 					sources={ summary.by_source ?? [] }
+					limitsUrl={ settings.limitsUrl }
 					onSelectSource={ handleSelectSource }
 				/>
 

@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import type { ProviderMetadataMap } from '../types/providers';
+import type { LimitState } from './status';
 
 export type SummaryPeriod =
 	'minute' | 'hour' | 'day' | 'week' | 'month' | 'all';
@@ -94,7 +95,7 @@ export interface UsageLimitStatus {
 	threshold: number;
 	used: number;
 	percent: number;
-	state: 'ok' | 'warning' | 'exceeded';
+	state: LimitState;
 	resets_at: string;
 	blocking: boolean;
 	settings_url: string;
@@ -115,6 +116,7 @@ export interface LocalizedSettings {
 		filters: FilterOptions;
 	};
 	usageLimit: UsageLimitStatus | null;
+	limitsUrl: string;
 	connectorsUrl: string;
 	providerMetadata: ProviderMetadataMap;
 }
