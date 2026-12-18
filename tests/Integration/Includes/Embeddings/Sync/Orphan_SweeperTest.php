@@ -115,97 +115,59 @@ class Orphan_SweeperTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that covered, indexable objects keep their vectors.
+	 * Tests which vectors a sweep removes.
+	 *
+	 * A covered, indexable object keeps its vectors. A non-indexable object of a covered subtype loses
+	 * them for every model. A missing object, or an object of a subtype no target covers (whatever its
+	 * status), loses only this target's vectors: without a covering target, other models' rows are left
+	 * to their own targets' sweeps.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_sweep_keeps_covered_indexable_objects(): void {
+	public function test_sweep_removes_orphans(): void {
 		$post_id = self::factory()->post->create();
 		$this->seed( $post_id );
 
-		$page = $this->sweeper->sweep( $this->target, 'post', 0, 10 );
-
-		$this->assertSame( 0, $page['removed'] );
-		$this->assertSame( 1, $page['checked'] );
-		$this->assertSame( $post_id, $page['last_id'] );
-		$this->assertCount( 1, $this->repository->get( 'post', $post_id, self::PROVIDER, self::MODEL ) );
-	}
-
-	/**
-	 * Tests that a non-indexable object of a covered subtype loses its vectors for every model.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_sweep_deletes_covered_draft_for_every_model(): void {
 		$draft_id = self::factory()->post->create( array( 'post_status' => 'draft' ) );
 		$this->seed( $draft_id );
 		$this->seed( $draft_id, self::OTHER );
 
-		$page = $this->sweeper->sweep( $this->target, 'post', 0, 10 );
+		$pages = array();
+		foreach ( array( 'publish', 'draft' ) as $status ) {
+			$page_id = self::factory()->post->create(
+				array(
+					'post_type'   => 'page',
+					'post_status' => $status,
+				)
+			);
+			$this->seed( $page_id, self::MODEL, 'post', 'page' );
+			$this->seed( $page_id, self::OTHER, 'post', 'page' );
 
-		$this->assertSame( 1, $page['removed'] );
-		$this->assertSame( array(), $this->repository->get( 'post', $draft_id, self::PROVIDER, self::MODEL ) );
-		$this->assertSame( array(), $this->repository->get( 'post', $draft_id, self::PROVIDER, self::OTHER ) );
-	}
+			$pages[ $status ] = $page_id;
+		}
 
-	/**
-	 * Tests that a missing object loses only this target's vectors.
-	 *
-	 * Without a subtype no registered target can be shown to cover it, so other models' rows are
-	 * left to their own targets' sweeps.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_sweep_deletes_missing_object_for_this_model_only(): void {
 		$missing_id = 999999;
 		$this->seed( $missing_id );
 		$this->seed( $missing_id, self::OTHER );
 
 		$page = $this->sweeper->sweep( $this->target, 'post', 0, 10 );
 
-		$this->assertSame( 1, $page['removed'] );
-		$this->assertSame( array(), $this->repository->get( 'post', $missing_id, self::PROVIDER, self::MODEL ) );
-		$this->assertCount( 1, $this->repository->get( 'post', $missing_id, self::PROVIDER, self::OTHER ) );
-	}
+		$this->assertSame( 4, $page['removed'], 'The draft, the missing object and both uncovered pages are removed.' );
+		$this->assertSame( 5, $page['checked'], 'Every stored object is checked.' );
+		$this->assertSame( $missing_id, $page['last_id'], 'The page ends at the highest stored ID.' );
 
-	/**
-	 * Tests that an object of a subtype no target covers loses only this target's vectors, whatever its status.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @dataProvider data_uncovered_statuses
-	 *
-	 * @param string $status Post status of the uncovered page.
-	 */
-	public function test_sweep_deletes_uncovered_subtype_for_this_model_only( string $status ): void {
-		$page_id = self::factory()->post->create(
-			array(
-				'post_type'   => 'page',
-				'post_status' => $status,
-			)
-		);
-		$this->seed( $page_id, self::MODEL, 'post', 'page' );
-		$this->seed( $page_id, self::OTHER, 'post', 'page' );
+		$this->assertCount( 1, $this->repository->get( 'post', $post_id, self::PROVIDER, self::MODEL ), 'A covered, indexable object keeps its vectors.' );
 
-		$page = $this->sweeper->sweep( $this->target, 'post', 0, 10 );
+		$this->assertSame( array(), $this->repository->get( 'post', $draft_id, self::PROVIDER, self::MODEL ), 'A covered draft loses this model.' );
+		$this->assertSame( array(), $this->repository->get( 'post', $draft_id, self::PROVIDER, self::OTHER ), 'A covered draft loses every model.' );
 
-		$this->assertSame( 1, $page['removed'] );
-		$this->assertSame( array(), $this->repository->get( 'post', $page_id, self::PROVIDER, self::MODEL ) );
-		$this->assertCount( 1, $this->repository->get( 'post', $page_id, self::PROVIDER, self::OTHER ) );
-	}
+		$this->assertSame( array(), $this->repository->get( 'post', $missing_id, self::PROVIDER, self::MODEL ), 'A missing object loses this model.' );
+		$this->assertCount( 1, $this->repository->get( 'post', $missing_id, self::PROVIDER, self::OTHER ), 'A missing object keeps other models.' );
 
-	/**
-	 * Data provider for uncovered objects.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @return array<string, array{0: string}> Cases.
-	 */
-	public function data_uncovered_statuses(): array {
-		return array(
-			'indexable'     => array( 'publish' ),
-			'non-indexable' => array( 'draft' ),
-		);
+		foreach ( $pages as $status => $page_id ) {
+			$this->assertSame( array(), $this->repository->get( 'post', $page_id, self::PROVIDER, self::MODEL ), "An uncovered {$status} page loses this model." );
+			$this->assertCount( 1, $this->repository->get( 'post', $page_id, self::PROVIDER, self::OTHER ), "An uncovered {$status} page keeps other models." );
+		}
 	}
 
 	/**

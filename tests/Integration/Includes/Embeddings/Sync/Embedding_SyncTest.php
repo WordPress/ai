@@ -128,27 +128,17 @@ class Embedding_SyncTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a consumer registered after init still activates sync.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_late_registration_activates(): void {
-		$this->sync->init();
-		$this->assertFalse( $this->sync->is_active() );
-
-		$this->register();
-
-		$this->assertTrue( $this->sync->is_active() );
-	}
-
-	/**
-	 * Tests the status shape and coverage numbers.
+	 * Tests that a consumer registered after init still activates sync, and the status shape and coverage numbers.
 	 *
 	 * @since 1.5.0
 	 */
 	public function test_get_status(): void {
-		$this->register();
 		$this->sync->init();
+		$this->assertFalse( $this->sync->is_active(), 'Inactive without consumers.' );
+
+		$this->register();
+
+		$this->assertTrue( $this->sync->is_active(), 'A consumer registered after init activates sync.' );
 
 		self::factory()->post->create_many( 2 );
 		$this->sync->run_worker();
