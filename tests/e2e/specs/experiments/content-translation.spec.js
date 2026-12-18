@@ -14,6 +14,17 @@ const {
 	visitSettingsPage,
 } = require( '../../utils/helpers' );
 
+/**
+ * Picks a target language in the translation modal's combobox.
+ *
+ * @param {import('@playwright/test').Page} page The page object.
+ * @param {string}                          name The language name.
+ */
+const selectLanguage = async ( page, name ) => {
+	await page.getByRole( 'combobox', { name: 'Translate to' } ).click();
+	await page.getByRole( 'option', { name, exact: true } ).click();
+};
+
 const MOCKED_RESPONSE =
 	'Edit or Delete Your First WordPress Post to Begin Your Blogging Adventure';
 
@@ -67,9 +78,7 @@ test.describe( 'Content Translation Experiment', () => {
 		await generateButton.click();
 
 		// Fill up the modal with the required information.
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByLabel( 'Also translate the title' ).check();
 
@@ -131,9 +140,7 @@ test.describe( 'Content Translation Experiment', () => {
 			await field.getByLabel( 'Language code' ).fill( 'fr' );
 			await field.getByRole( 'button', { name: 'Add language' } ).click();
 			await expect(
-				field.getByText(
-					'The language code "fr" is already in use.'
-				)
+				field.getByText( 'The language code "fr" is already in use.' )
 			).toBeVisible();
 
 			await field.getByLabel( 'Language name' ).fill( 'Marathi' );
@@ -176,12 +183,27 @@ test.describe( 'Content Translation Experiment', () => {
 				.getByRole( 'button', { name: 'Generate Translation' } )
 				.click();
 
-			// The first language is preselected and removed ones are gone.
-			const picker = page.getByLabel( 'Translate to' );
-			await expect( picker ).toHaveValue( 'mr' );
+			// Admins get a link to manage the languages.
 			await expect(
-				picker.getByRole( 'option', { name: 'Arabic' } )
+				page.getByRole( 'link', { name: /Settings → AI/ } )
+			).toHaveAttribute(
+				'href',
+				/options-general\.php\?page=ai-wp-admin/
+			);
+
+			// The first language is preselected and removed ones are gone.
+			const picker = page.getByRole( 'combobox', {
+				name: 'Translate to',
+			} );
+			await expect( picker ).toHaveText( 'Marathi' );
+			await picker.click();
+			await expect(
+				page.getByRole( 'option', { name: 'Hindi' } )
+			).toBeVisible();
+			await expect(
+				page.getByRole( 'option', { name: 'Arabic' } )
 			).toHaveCount( 0 );
+			await page.getByRole( 'option', { name: 'Marathi' } ).click();
 			await page.getByRole( 'button', { name: 'Translate' } ).click();
 
 			await expect(
@@ -277,9 +299,7 @@ test.describe( 'Content Translation Experiment', () => {
 		await expect( generateButton ).toBeEnabled();
 		await generateButton.click();
 
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByRole( 'button', { name: 'Translate' } ).click();
 
@@ -350,9 +370,7 @@ test.describe( 'Content Translation Experiment', () => {
 			.getByRole( 'button', { name: 'Generate Translation' } )
 			.click();
 
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByRole( 'button', { name: 'Translate' } ).click();
 
@@ -425,9 +443,7 @@ test.describe( 'Content Translation Experiment', () => {
 			.getByRole( 'button', { name: 'Generate Translation' } )
 			.click();
 
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		// Mock the translation failure by returning a 500 error.
 		await page.route(
@@ -618,9 +634,7 @@ test.describe( 'Content Translation Experiment with a raised minimum content len
 			.getByRole( 'button', { name: 'Generate Translation' } )
 			.click();
 
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByRole( 'button', { name: 'Translate' } ).click();
 
@@ -701,9 +715,7 @@ test.describe( 'Content Translation Experiment in Template Mode', () => {
 		await generateButton.click();
 
 		// Fill up the modal with the required information.
-		await page.getByLabel( 'Translate to' ).selectOption( {
-			label: 'French',
-		} );
+		await selectLanguage( page, 'French' );
 
 		await page.getByLabel( 'Also translate the title' ).check();
 

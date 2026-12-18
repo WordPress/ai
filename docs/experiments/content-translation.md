@@ -97,7 +97,7 @@ The list is filterable with `wpai_content_translation_languages`.
 
 ### Customizing Languages
 
-Administrators can add, remove and reorder languages in the **Available Languages** field of the experiment's settings in **Settings -> AI** (shown when **Advanced settings** is on). Rows can be dragged or moved with the up and down buttons, and **Reset to default languages** restores the list above. The editor's **Translate to** picker follows this order and preselects the first language. Each language has a name, which is sent to the model, and a code. The list is shared by everyone on the site and must keep at least one language.
+Administrators can add, remove and reorder languages in the **Available Languages** field of the experiment's settings in **Settings -> AI** (shown when **Advanced settings** is on). Rows can be dragged or moved with the up and down buttons, and **Reset to default languages** restores the list above. The editor's **Translate to** picker follows this order and preselects the first language. Each language has a name, which is sent to the model, and a code. The list is shared by everyone on the site and must keep at least one language. Users who can manage options also see a link to these settings below **Translate to**.
 
 Languages are stored in the `wpai_feature_content-translation_field_languages` option as an ordered list of `{ code, name }` objects, saved through `/wp/v2/settings`. Codes are normalized with `sanitize_key()`, names with `sanitize_text_field()`, and the list is capped at 50 entries. An empty or missing option falls back to the defaults.
 

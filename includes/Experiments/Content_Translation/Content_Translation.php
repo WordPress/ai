@@ -13,6 +13,7 @@ use WordPress\AI\Abilities\Content_Translation\Content_Translation as Content_Tr
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Asset_Loader;
 use WordPress\AI\Experiments\Experiment_Category;
+use WordPress\AI\Settings\Settings_Page;
 use WordPress\AI\Settings\Settings_Registration;
 
 use function WordPress\AI\get_min_content_length;
@@ -246,6 +247,7 @@ class Content_Translation extends Abstract_Feature {
 					'content-translation',
 					Content_Translation_Ability::DEFAULT_MIN_CONTENT_LENGTH
 				),
+				'settingsUrl'      => current_user_can( 'manage_options' ) ? Settings_Page::get_url() : '',
 			)
 		);
 	}
