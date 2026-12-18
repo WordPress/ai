@@ -91,7 +91,7 @@ test.describe( 'Content Translation Experiment', () => {
 		await editor.saveDraft();
 	} );
 
-	test( 'Can add, translate into, and remove a custom language', async ( {
+	test( 'Can add, reorder, translate into, and reset languages', async ( {
 		admin,
 		editor,
 		page,
@@ -104,8 +104,9 @@ test.describe( 'Content Translation Experiment', () => {
 			await enableAdvancedSettings( page );
 
 			const field = page.getByRole( 'group', {
-				name: 'Custom languages',
+				name: 'Available Languages',
 			} );
+			const rows = field.getByRole( 'listitem' );
 			const saveSettings = async () => {
 				await page
 					.getByRole( 'button', {
@@ -119,30 +120,39 @@ test.describe( 'Content Translation Experiment', () => {
 				).toBeVisible();
 			};
 
-			// Default languages are listed but cannot be removed.
-			await expect(
-				field.getByRole( 'listitem' ).filter( { hasText: 'French' } )
-			).toBeVisible();
+			// Default languages are listed and can be removed.
+			await expect( rows ).toHaveCount( 8 );
 			await expect(
 				field.getByRole( 'button', { name: 'Remove French' } )
-			).toHaveCount( 0 );
+			).toBeVisible();
 
-			// Default languages cannot be re-added.
+			// Languages already in the list cannot be re-added.
 			await field.getByLabel( 'Language name' ).fill( 'Another French' );
-			await field.getByLabel( 'Language code' ).fill( 'fr-fr' );
+			await field.getByLabel( 'Language code' ).fill( 'fr' );
 			await field.getByRole( 'button', { name: 'Add language' } ).click();
 			await expect(
 				field.getByText(
-					'The language code "fr-fr" is already in use.'
+					'The language code "fr" is already in use.'
 				)
 			).toBeVisible();
 
 			await field.getByLabel( 'Language name' ).fill( 'Marathi' );
 			await field.getByLabel( 'Language code' ).fill( 'mr' );
 			await field.getByRole( 'button', { name: 'Add language' } ).click();
-			await expect(
-				field.getByRole( 'button', { name: 'Remove Marathi' } )
-			).toBeVisible();
+			await expect( rows.last() ).toContainText( 'Marathi' );
+
+			// Reorder with the move buttons and by dragging.
+			await field
+				.getByRole( 'button', { name: 'Move Marathi up' } )
+				.click();
+			await expect( rows.nth( 7 ) ).toContainText( 'Marathi' );
+			await rows.nth( 7 ).dragTo( rows.first() );
+			await expect( rows.first() ).toContainText( 'Marathi' );
+
+			await field
+				.getByRole( 'button', { name: 'Remove Arabic' } )
+				.click();
+			await expect( rows ).toHaveCount( 8 );
 			await saveSettings();
 
 			await admin.createNewPost( {
@@ -165,9 +175,13 @@ test.describe( 'Content Translation Experiment', () => {
 			await page
 				.getByRole( 'button', { name: 'Generate Translation' } )
 				.click();
-			await page.getByLabel( 'Translate to' ).selectOption( {
-				label: 'Marathi',
-			} );
+
+			// The first language is preselected and removed ones are gone.
+			const picker = page.getByLabel( 'Translate to' );
+			await expect( picker ).toHaveValue( 'mr' );
+			await expect(
+				picker.getByRole( 'option', { name: 'Arabic' } )
+			).toHaveCount( 0 );
 			await page.getByRole( 'button', { name: 'Translate' } ).click();
 
 			await expect(
@@ -178,45 +192,22 @@ test.describe( 'Content Translation Experiment', () => {
 
 			await editor.saveDraft();
 
-			// Removing the language takes it out of the language picker.
+			// Resetting restores the default languages.
 			await visitSettingsPage( admin );
 			await field
-				.getByRole( 'button', { name: 'Remove Marathi' } )
+				.getByRole( 'button', { name: 'Reset to default languages' } )
 				.click();
+			await expect( rows.first() ).toContainText( 'Arabic' );
 			await expect(
 				field.getByRole( 'button', { name: 'Remove Marathi' } )
 			).toHaveCount( 0 );
 			await saveSettings();
-
-			await admin.createNewPost( {
-				postType: 'post',
-				title: 'Test Content Translation Removed Language',
-			} );
-			await editor.insertBlock( {
-				name: 'core/paragraph',
-				attributes: {
-					content:
-						'This is some test content for checking a removed language.',
-				},
-			} );
-			await editor.openDocumentSettingsSidebar();
-			await page.getByRole( 'tab', { name: 'Post' } ).click();
-			await page
-				.getByRole( 'button', { name: 'Generate Translation' } )
-				.click();
-
-			await expect(
-				page
-					.getByLabel( 'Translate to' )
-					.getByRole( 'option', { name: 'Marathi' } )
-			).toHaveCount( 0 );
 		} finally {
 			await requestUtils.rest( {
 				path: '/wp/v2/settings',
 				method: 'POST',
 				data: {
-					'wpai_feature_content-translation_field_custom_languages':
-						[],
+					'wpai_feature_content-translation_field_languages': [],
 				},
 			} );
 		}
