@@ -34,6 +34,7 @@ class Content_Translation extends Abstract_Feature {
 	 * Maximum number of languages that can be stored.
 	 *
 	 * @since x.x.x
+	 *
 	 * @var int
 	 */
 	private const MAX_LANGUAGES = 50;

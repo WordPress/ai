@@ -99,7 +99,7 @@ final class Languages {
 	}
 
 	/**
-	 * Returns the built-in languages: the eight most spoken, used until the list is customized.
+	 * Returns the built-in languages, used until the list is customized.
 	 *
 	 * @since x.x.x
 	 *
