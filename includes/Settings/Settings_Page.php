@@ -49,6 +49,17 @@ class Settings_Page {
 	public const DEFAULT_ACCESS_ROLES = array( 'administrator', 'editor' ); // phpcs:ignore SlevomatCodingStandard.Classes.DisallowMultiConstantDefinition -- This is used as an array const.
 
 	/**
+	 * Returns the settings page URL.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return string The settings page URL.
+	 */
+	public static function get_url(): string {
+		return admin_url( 'options-general.php?page=' . self::PAGE_SLUG );
+	}
+
+	/**
 	 * Initializes the settings page hooks.
 	 *
 	 * @since 0.7.0
