@@ -7,6 +7,8 @@ const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
  * Internal dependencies
  */
 const {
+	activateMockScenario,
+	deactivateMockScenario,
 	disableExperiment,
 	enableExperiment,
 	seedCredentials,
@@ -121,6 +123,36 @@ test.describe( 'Table Caption Generation Experiment', () => {
 			'innerHTML',
 			markup
 		);
+	} );
+
+	test( 'Preserves meaningful quotation marks in generated captions', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		await enableExperiment( admin, page, EXPERIMENT );
+		const table = await openTable( admin, editor );
+		await activateMockScenario( requestUtils, 'table-caption-quotes' );
+
+		try {
+			await page
+				.getByRole( 'button', {
+					name: 'Regenerate caption',
+					exact: true,
+				} )
+				.click();
+			const expected = 'Storage included with "Pro"';
+			await expect(
+				page.getByRole( 'textbox', { name: 'Suggested caption' } )
+			).toHaveValue( expected );
+			await page.getByRole( 'button', { name: 'Apply caption' } ).click();
+			await expect( table.locator( 'figcaption' ) ).toHaveText(
+				expected
+			);
+		} finally {
+			await deactivateMockScenario( requestUtils );
+		}
 	} );
 
 	test( 'Shows an error for an empty table without replacing its caption', async ( {

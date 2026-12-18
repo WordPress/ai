@@ -1,0 +1,29 @@
+{
+	"sequence": [
+		{
+			"id": "resp_e2e_table_caption_quotes",
+			"object": "response",
+			"status": "completed",
+			"model": "gpt-4o-2024-07-18",
+			"output": [
+				{
+					"type": "message",
+					"role": "assistant",
+					"status": "completed",
+					"content": [
+						{
+							"type": "output_text",
+							"text": "Storage included with \"Pro\"",
+							"annotations": []
+						}
+					]
+				}
+			],
+			"usage": {
+				"input_tokens": 30,
+				"output_tokens": 7,
+				"total_tokens": 37
+			}
+		}
+	]
+}
