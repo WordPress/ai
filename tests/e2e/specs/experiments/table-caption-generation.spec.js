@@ -63,12 +63,20 @@ async function openTable( admin, editor, empty = false ) {
 	} );
 	await editor.insertBlock( {
 		name: 'core/group',
-		innerBlocks: [ 'Billed monthly.', 'Unrelated later information.' ].map(
-			( content ) => ( {
+		innerBlocks: [
+			{
+				name: 'core/image',
+				attributes: {
+					url: '/wp-content/plugins/ai/assets/images/showcase-image-generation.webp',
+					caption: 'Billed <strong>monthly</strong>.',
+					alt: 'Image description that must not be included in context.',
+				},
+			},
+			{
 				name: 'core/paragraph',
-				attributes: { content },
-			} )
-		),
+				attributes: { content: 'Unrelated later information.' },
+			},
+		],
 	} );
 	await editor.saveDraft();
 	await editor.openDocumentSettingsSidebar();
@@ -109,7 +117,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 			.getByRole( 'button', { name: 'Regenerate caption', exact: true } )
 			.click();
 		expect( ( await captionRequest ).postDataJSON().input.context ).toBe(
-			'Monthly hosting prices are in US dollars.\nPrices exclude tax.\nBilled monthly.'
+			'Monthly hosting prices are in US dollars.\nPrices exclude tax.\nBilled <strong>monthly</strong>.'
 		);
 
 		const preview = page.getByRole( 'textbox', {
