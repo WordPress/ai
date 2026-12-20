@@ -10,8 +10,8 @@ namespace WordPress\AI\Tests\Integration\Includes\Logging;
 use ReflectionMethod;
 use ReflectionProperty;
 use WP_UnitTestCase;
-use WordPress\AiClient\AiClient;
 use WordPress\AI\Logging\Request_Source_Detector;
+use WordPress\AiClient\AiClient;
 
 /**
  * Request_Source_Detector test case.
@@ -184,6 +184,32 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 		}
 
 		$this->assertSame( 'ai', $source['slug'] );
+	}
+
+	/**
+	 * Providers without a plugin directory are ignored, and a broken registration does not throw.
+	 */
+	public function test_get_registered_provider_dirs_ignores_unusable_providers(): void {
+		$registry = AiClient::defaultRegistry();
+		$property = new ReflectionProperty( $registry, 'registeredIdsToClassNames' );
+		$property->setAccessible( true );
+		$original = $property->getValue( $registry );
+		$property->setValue(
+			$registry,
+			array(
+				'wpai-internal-class' => 'stdClass',           // Has no file.
+				'wpai-outside-dir'    => 'WP_Error',           // Lives outside the plugins directory.
+				'wpai-missing-class'  => 'WPAI_Missing_Class', // Cannot be reflected.
+			)
+		);
+
+		try {
+			$dirs = $this->invoke( 'get_registered_provider_dirs', $this->plugins_dir() );
+		} finally {
+			$property->setValue( $registry, $original );
+		}
+
+		$this->assertSame( array(), $dirs );
 	}
 
 	/**
