@@ -164,7 +164,10 @@ class Agent_AuditTest extends WP_UnitTestCase {
 		$this->assertSame( (string) $user_id, (string) $rows[0]['user_id'] );
 		$this->assertSame( '12', (string) $rows[0]['duration_ms'] );
 		$this->assertSame( 'It broke.', $rows[0]['error_message'] );
-		$this->assertSame( $context, json_decode( (string) $rows[0]['context'], true ) );
+		$stored = json_decode( (string) $rows[0]['context'], true );
+		$this->assertSame( 'ai', $stored['source']['slug'] );
+		unset( $stored['source'] );
+		$this->assertSame( $context, $stored );
 	}
 
 	/**

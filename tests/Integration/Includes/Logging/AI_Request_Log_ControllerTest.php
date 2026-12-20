@@ -227,7 +227,8 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 				'status'  => 'error',
 			)
 		);
-		$unattributed = $this->insert_log();
+		// An empty source stands for a row logged before sources were recorded.
+		$unattributed = $this->insert_log( array( 'context' => array( 'source' => array() ) ) );
 
 		$cases = array(
 			array( 'plugin:example', '', array( $success, $error, $timeout ) ),

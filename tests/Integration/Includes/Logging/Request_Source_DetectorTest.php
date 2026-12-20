@@ -8,7 +8,9 @@
 namespace WordPress\AI\Tests\Integration\Includes\Logging;
 
 use ReflectionMethod;
+use ReflectionProperty;
 use WP_UnitTestCase;
+use WordPress\AiClient\AiClient;
 use WordPress\AI\Logging\Request_Source_Detector;
 
 /**
@@ -119,6 +121,68 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 
 		$this->assertIsArray( $source );
 		$this->assertSame( 'plugin', $source['type'] );
+		$this->assertSame( 'ai', $source['slug'] );
+	}
+
+	/**
+	 * Code in a symlinked plugin is credited to the plugin, not to the core file that called it.
+	 */
+	public function test_detect_attributes_symlinked_plugin(): void {
+		global $wp_plugin_paths;
+
+		$target = trailingslashit( get_temp_dir() ) . 'wpai-symlink-target';
+		$link   = $this->plugins_dir() . 'wpai-symlinked';
+
+		wp_mkdir_p( $target );
+		file_put_contents( $target . '/wpai-symlinked.php', "<?php\nreturn static function ( \$detector ) {\n\treturn \$detector->detect();\n};\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
+		symlink( $target, $link );
+
+		$original_paths = $wp_plugin_paths;
+
+		try {
+			wp_register_plugin_realpath( $link . '/wpai-symlinked.php' );
+			$callback = require $link . '/wpai-symlinked.php';
+			$source   = $callback( $this->detector );
+		} finally {
+			$wp_plugin_paths = $original_paths; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restoring the test's own change.
+			wp_delete_file( $target . '/wpai-symlinked.php' );
+			unlink( $link ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- Removing the symlink itself.
+			rmdir( $target ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test fixture.
+		}
+
+		$this->assertSame( 'wpai-symlinked', $source['slug'] );
+		$this->assertSame( 'wpai-symlinked/wpai-symlinked.php', $source['file'] );
+	}
+
+	/**
+	 * A provider registered with the AI Client is infrastructure, even without a connector plugin file.
+	 */
+	public function test_detect_skips_registered_provider_plugin(): void {
+		if ( 0 !== strpos( wp_normalize_path( __FILE__ ), $this->plugins_dir() ) ) {
+			$this->markTestSkipped( 'The plugin is not installed inside WP_PLUGIN_DIR.' );
+		}
+
+		$dir  = $this->plugins_dir() . 'wpai-test-provider';
+		$file = $dir . '/provider.php';
+
+		wp_mkdir_p( $dir );
+		file_put_contents( $file, "<?php\nclass WPAI_Detector_Test_Provider {\n\tpublic static function run( \$detector ) {\n\t\treturn \$detector->detect();\n\t}\n}\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
+		require_once $file;
+
+		$registry = AiClient::defaultRegistry();
+		$property = new ReflectionProperty( $registry, 'registeredIdsToClassNames' );
+		$property->setAccessible( true );
+		$original = $property->getValue( $registry );
+		$property->setValue( $registry, array_merge( $original, array( 'wpai-detector-test' => 'WPAI_Detector_Test_Provider' ) ) );
+
+		try {
+			$source = \WPAI_Detector_Test_Provider::run( $this->detector );
+		} finally {
+			$property->setValue( $registry, $original );
+			wp_delete_file( $file );
+			rmdir( $dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test fixture.
+		}
+
 		$this->assertSame( 'ai', $source['slug'] );
 	}
 

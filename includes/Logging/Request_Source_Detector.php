@@ -9,6 +9,10 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Logging;
 
+use ReflectionClass;
+use Throwable;
+use WordPress\AiClient\AiClient;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -34,7 +38,7 @@ class Request_Source_Detector {
 				continue;
 			}
 
-			$file = wp_normalize_path( $frame['file'] );
+			$file = $this->resolve_symlinked_path( wp_normalize_path( $frame['file'] ) );
 
 			if ( $this->is_infrastructure_file( $file ) ) {
 				continue;
@@ -52,6 +56,31 @@ class Request_Source_Detector {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Maps a symlinked plugin's real path back to its path in the plugins directory.
+	 *
+	 * Same mapping as plugin_basename(), which only returns paths relative to the plugin directories.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $file Normalized absolute file path.
+	 * @return string The path inside the plugins or mu-plugins directory, or the path unchanged.
+	 */
+	private function resolve_symlinked_path( string $file ): string {
+		global $wp_plugin_paths;
+
+		$paths = (array) $wp_plugin_paths;
+		arsort( $paths );
+
+		foreach ( $paths as $dir => $realdir ) {
+			if ( 0 === strpos( $file, trailingslashit( $realdir ) ) ) {
+				return $dir . substr( $file, strlen( $realdir ) );
+			}
+		}
+
+		return $file;
 	}
 
 	/**
@@ -77,9 +106,11 @@ class Request_Source_Detector {
 	 * @return bool
 	 */
 	private function is_infrastructure_file( string $file ): bool {
-		$logging_dir = wp_normalize_path( __DIR__ ) . '/';
+		$logging_dir = $this->resolve_symlinked_path( wp_normalize_path( __DIR__ ) . '/' );
+		// The public helpers, such as log_ai_request(), call on behalf of their caller.
+		$helpers_file = $this->resolve_symlinked_path( wp_normalize_path( dirname( __DIR__ ) . '/helpers.php' ) );
 
-		if ( 0 === strpos( $file, $logging_dir ) || false !== strpos( $file, '/vendor/' ) ) {
+		if ( 0 === strpos( $file, $logging_dir ) || $helpers_file === $file || false !== strpos( $file, '/vendor/' ) ) {
 			return true;
 		}
 
@@ -119,6 +150,45 @@ class Request_Source_Detector {
 			}
 
 			$dirs[] = $plugins_dir . $slug . '/';
+		}
+
+		return array_merge( $dirs, $this->get_registered_provider_dirs( $plugins_dir ) );
+	}
+
+	/**
+	 * Plugin directories of the providers registered with the AI Client.
+	 *
+	 * Only core's built-in connectors declare a plugin file, so other providers are found by class.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $plugins_dir Normalized plugins directory with a trailing slash.
+	 * @return list<string>
+	 */
+	private function get_registered_provider_dirs( string $plugins_dir ): array {
+		$dirs = array();
+
+		try {
+			$registry = AiClient::defaultRegistry();
+
+			foreach ( $registry->getRegisteredProviderIds() as $provider_id ) {
+				$file = ( new ReflectionClass( $registry->getProviderClassName( $provider_id ) ) )->getFileName();
+
+				if ( ! is_string( $file ) ) {
+					continue;
+				}
+
+				$file = $this->resolve_symlinked_path( wp_normalize_path( $file ) );
+
+				// A provider bundled in vendor/ belongs to a plugin that makes its own requests.
+				if ( 0 !== strpos( $file, $plugins_dir ) || false !== strpos( $file, '/vendor/' ) ) {
+					continue;
+				}
+
+				$dirs[] = $plugins_dir . explode( '/', substr( $file, strlen( $plugins_dir ) ) )[0] . '/';
+			}
+		} catch ( Throwable $e ) {
+			return $dirs;
 		}
 
 		return $dirs;

@@ -687,7 +687,7 @@ class AI_Request_Log_Repository {
 		}
 
 		if ( 'failed' === $args['status'] ) {
-			$where[] = "status <> 'success'";
+			$where[] = "status NOT IN ('success','skipped','denied')";
 		} elseif ( ! empty( $args['status'] ) ) {
 			$where[]  = 'status = %s';
 			$values[] = $args['status'];
@@ -977,7 +977,7 @@ class AI_Request_Log_Repository {
 			source,
 			COUNT(*) as requests,
 			COALESCE(SUM(tokens_total), 0) as tokens,
-			SUM(CASE WHEN status = 'success' THEN 0 ELSE 1 END) as errors
+			SUM(CASE WHEN status IN ('success','skipped','denied') THEN 0 ELSE 1 END) as errors
 			FROM {$table_name}
 			WHERE 1=1 {$date_condition}
 			GROUP BY source

@@ -679,6 +679,22 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that skipped and denied events are not counted or listed as failures.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_skipped_and_denied_are_not_failures(): void {
+		foreach ( array( 'success', 'skipped', 'denied', 'error', 'timeout' ) as $status ) {
+			$this->insert_log( array( 'status' => $status ) );
+		}
+
+		$failed = $this->repository->query( array( 'status' => 'failed' ) );
+
+		$this->assertSame( 2, $failed['total'] );
+		$this->assertSame( 2, $this->repository->get_summary( 'all', true )['by_source'][0]['errors'] );
+	}
+
+	/**
 	 * Tests that cached summaries store source counts without translated names.
 	 *
 	 * @since x.x.x
