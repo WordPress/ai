@@ -147,7 +147,7 @@ class Logging_Http_TransporterTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that frames inside a registered AI provider plugin are skipped.
+	 * Tests that frames inside a registered AI provider plugin are recognized.
 	 *
 	 * Without this skip, an AI request initiated by the AI plugin would be
 	 * attributed to the provider plugin since its class sits between the
@@ -164,7 +164,13 @@ class Logging_Http_TransporterTest extends WP_UnitTestCase {
 
 		$file = wp_normalize_path( WP_PLUGIN_DIR . '/' . $registered_slug . '/src/Provider/Anything.php' );
 
-		$this->assertTrue( $this->call_is_infrastructure_file( $file ) );
+		$detector = new Request_Source_Detector();
+		$dirs     = new \ReflectionMethod( $detector, 'get_provider_dirs' );
+		$in_dirs  = new \ReflectionMethod( $detector, 'is_in_dirs' );
+		$dirs->setAccessible( true );
+		$in_dirs->setAccessible( true );
+
+		$this->assertTrue( $in_dirs->invoke( $detector, $file, $dirs->invoke( $detector ) ) );
 	}
 
 	/**

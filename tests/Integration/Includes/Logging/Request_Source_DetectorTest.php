@@ -187,6 +187,54 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A provider plugin is credited only when no other plugin or theme is on the stack.
+	 */
+	public function test_attribute_files_prefers_the_caller_over_the_provider(): void {
+		$provider      = $this->plugins_dir() . 'my-provider/src/model.php';
+		$provider_dirs = array( $this->plugins_dir() . 'my-provider/' );
+		$consumer      = $this->plugins_dir() . 'consumer/consumer.php';
+		$core          = wp_normalize_path( ABSPATH . 'wp-includes/class-wp-hook.php' );
+
+		$called = $this->invoke( 'attribute_files', array( $provider, $core, $consumer ), $provider_dirs, false );
+		$own    = $this->invoke( 'attribute_files', array( $provider, $core ), $provider_dirs, false );
+
+		$this->assertSame( 'consumer', $called['slug'] );
+		$this->assertSame( 'my-provider', $own['slug'] );
+	}
+
+	/**
+	 * A provider registered from an mu-plugin is found, as a directory or a single file.
+	 */
+	public function test_get_registered_provider_dirs_includes_mu_plugins(): void {
+		$mu_dir = trailingslashit( wp_normalize_path( WPMU_PLUGIN_DIR ) );
+		$file   = $mu_dir . 'wpai-mu-provider.php';
+
+		$created_dir = ! is_dir( $mu_dir );
+		wp_mkdir_p( $mu_dir );
+		file_put_contents( $file, "<?php\nclass WPAI_Detector_Mu_Provider {}\n" ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
+		require_once $file;
+
+		$registry = AiClient::defaultRegistry();
+		$property = new ReflectionProperty( $registry, 'registeredIdsToClassNames' );
+		$property->setAccessible( true );
+		$original = $property->getValue( $registry );
+		$property->setValue( $registry, array( 'wpai-mu-provider' => 'WPAI_Detector_Mu_Provider' ) );
+
+		try {
+			$dirs = $this->invoke( 'get_registered_provider_dirs', $this->plugins_dir() );
+		} finally {
+			$property->setValue( $registry, $original );
+			wp_delete_file( $file );
+
+			if ( $created_dir ) {
+				rmdir( $mu_dir ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir -- Test fixture.
+			}
+		}
+
+		$this->assertSame( array( $file ), $dirs );
+	}
+
+	/**
 	 * Providers without a plugin directory are ignored, and a broken registration does not throw.
 	 */
 	public function test_get_registered_provider_dirs_ignores_unusable_providers(): void {

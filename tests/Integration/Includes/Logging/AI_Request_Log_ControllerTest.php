@@ -227,11 +227,18 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 				'status'  => 'error',
 			)
 		);
+		$skipped = $this->insert_log(
+			array(
+				'context' => $context,
+				'status'  => 'skipped',
+			)
+		);
 		// An empty source stands for a row logged before sources were recorded.
 		$unattributed = $this->insert_log( array( 'context' => array( 'source' => array() ) ) );
 
 		$cases = array(
-			array( 'plugin:example', '', array( $success, $error, $timeout ) ),
+			array( 'plugin:example', '', array( $success, $error, $timeout, $skipped ) ),
+			array( 'plugin:example', 'skipped', array( $skipped ) ),
 			array( 'plugin:example', 'failed', array( $error, $timeout ) ),
 			array( 'plugin:Example', 'failed', array( $other_source ) ),
 			array( 'unattributed', '', array( $unattributed ) ),

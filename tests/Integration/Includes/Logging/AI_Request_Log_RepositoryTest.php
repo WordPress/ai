@@ -691,7 +691,11 @@ class AI_Request_Log_RepositoryTest extends WP_UnitTestCase {
 		$failed = $this->repository->query( array( 'status' => 'failed' ) );
 
 		$this->assertSame( 2, $failed['total'] );
-		$this->assertSame( 2, $this->repository->get_summary( 'all', true )['by_source'][0]['errors'] );
+		$summary = $this->repository->get_summary( 'all', true );
+
+		$this->assertSame( 2, $summary['by_source'][0]['errors'] );
+		// One success out of three rated requests: skipped and denied are left out.
+		$this->assertSame( 33.33, $summary['success_rate'] );
 	}
 
 	/**
