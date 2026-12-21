@@ -199,11 +199,14 @@ class Source_Limit_Enforcer {
 			return null;
 		}
 
-		$status = $this->build_status( $key, $limits[ $key ], $this->usage->get_by_source()[ $key ] ?? 0 );
+		$used = $this->usage->get_by_source()[ $key ] ?? 0;
 
-		if ( Usage_Limit_Monitor::STATE_EXCEEDED !== $status['state'] ) {
+		// Checked before building the status, which reads every plugin's headers to find the name.
+		if ( Usage_Limit_Monitor::STATE_EXCEEDED !== $this->get_state( $used, $limits[ $key ] ) ) {
 			return null;
 		}
+
+		$status = $this->build_status( $key, $limits[ $key ], $used );
 
 		// Log one row per source per PHP request, so a feature that retries or loops is not logged many times.
 		if ( ! isset( $this->logged_blocks[ $key ] ) ) {
@@ -295,14 +298,24 @@ class Source_Limit_Enforcer {
 			return;
 		}
 
+		$limits = $this->limits->get_limits();
+
+		if ( array() === $limits ) {
+			return;
+		}
+
+		$usage   = $this->usage->get_by_source();
 		$blocked = array();
 		$warning = array();
 
-		foreach ( $this->get_statuses() as $status ) {
-			if ( Usage_Limit_Monitor::STATE_EXCEEDED === $status['state'] ) {
-				$blocked[] = $status['name'];
-			} elseif ( Usage_Limit_Monitor::STATE_WARNING === $status['state'] ) {
-				$warning[] = $status['name'];
+		foreach ( $limits as $key => $limit ) {
+			$state = $this->get_state( $usage[ $key ] ?? 0, $limit );
+
+			// Only look up the names the notices need, as this runs on every admin screen.
+			if ( Usage_Limit_Monitor::STATE_EXCEEDED === $state ) {
+				$blocked[] = $this->manager->describe_source( $key )['name'];
+			} elseif ( Usage_Limit_Monitor::STATE_WARNING === $state ) {
+				$warning[] = $this->manager->describe_source( $key )['name'];
 			}
 		}
 
@@ -343,6 +356,17 @@ class Source_Limit_Enforcer {
 			'warning',
 			'wpai-source-limit-notice'
 		);
+	}
+
+	/**
+	 * Works out the usage state of a source with a limit.
+	 *
+	 * @param int $used  Tokens used this month.
+	 * @param int $limit Monthly token limit.
+	 * @return string One of the Usage_Limit_Monitor::STATE_* constants.
+	 */
+	private function get_state( int $used, int $limit ): string {
+		return Usage_Limit_Monitor::evaluate( $used, $limit, $this->threshold )['state'];
 	}
 
 	/**
