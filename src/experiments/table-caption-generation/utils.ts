@@ -98,7 +98,13 @@ export function getSnapshot(
 		siblings[ index + 1 ],
 	].map( ( sibling ) =>
 		sibling
-			? flattenBlocks( [ sibling ] ).map( getBlockHTML ).filter( Boolean )
+			? flattenBlocks( [ sibling ] )
+					.map( getBlockHTML )
+					.filter( ( html ) => {
+						const template = document.createElement( 'template' );
+						template.innerHTML = html;
+						return Boolean( template.content.textContent?.trim() );
+					} )
 			: []
 	);
 	// Keep the closest preceding text and reserve space for following text.
