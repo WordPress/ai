@@ -11,6 +11,7 @@ use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Image\Generate_Image_Prompt;
 use WordPress\AI\Abstracts\Abstract_Feature;
+use WordPress\AI\Features\Image_Generation\Image_Generation;
 
 /**
  * Test experiment for Image_Prompt_Generation Ability tests.
@@ -565,5 +566,68 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 		$result = $method->invoke( $ability, array( 'content' => 'Tüm ürünlerde %50 indirim.' ) );
 
 		$this->assertSame( 'Üzerinde "%50 indirim" yazan bir mağaza vitrini.', $result );
+	}
+
+	/**
+	 * Calls the private get_prompt_builder() method.
+	 *
+	 * @param string $prompt The prompt.
+	 * @return \WP_AI_Client_Prompt_Builder|\WP_Error The result.
+	 */
+	private function get_prompt_builder( string $prompt ) {
+		$method = new \ReflectionMethod( Generate_Image_Prompt::class, 'get_prompt_builder' );
+		$method->setAccessible( true );
+
+		return $method->invoke( $this->ability, $prompt );
+	}
+
+	/**
+	 * Test that get_prompt_builder() reads the Image Generation feature's text model override,
+	 * not its image model override.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_prompt_builder_reads_image_generation_text_model_config(): void {
+		$text_option  = 'wpai_feature_' . Image_Generation::get_id() . '_field_developer_text';
+		$image_option = 'wpai_feature_' . Image_Generation::get_id() . '_field_developer';
+		$reads        = array();
+
+		$track_read = static function ( $pre, $option ) use ( &$reads ) {
+			$reads[] = $option;
+			return $pre;
+		};
+		add_filter( "pre_option_{$text_option}", $track_read, 10, 2 );
+		add_filter( "pre_option_{$image_option}", $track_read, 10, 2 );
+
+		$this->get_prompt_builder( 'A WordPress meetup.' );
+
+		remove_filter( "pre_option_{$text_option}", $track_read, 10 );
+		remove_filter( "pre_option_{$image_option}", $track_read, 10 );
+
+		$this->assertContains( $text_option, $reads, 'Image prompt generation must honor the text model override.' );
+		$this->assertNotContains( $image_option, $reads, 'Image prompt generation must not use the image model override.' );
+	}
+
+	/**
+	 * Test that get_prompt_builder() returns a WP_Error, instead of moving to another
+	 * provider, when the saved text provider is no longer registered.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_prompt_builder_returns_wp_error_when_saved_text_provider_is_unavailable(): void {
+		$option_name = 'wpai_feature_' . Image_Generation::get_id() . '_field_developer_text';
+		update_option(
+			$option_name,
+			array(
+				'provider' => 'deactivated-provider',
+				'model'    => 'some-model',
+			)
+		);
+
+		$result = $this->get_prompt_builder( 'A WordPress meetup.' );
+
+		delete_option( $option_name );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
 	}
 }

@@ -285,6 +285,7 @@ class Settings_Page {
 				'usage'                 => $feature instanceof Abstract_Feature ? $feature->get_usage() : array(),
 				'docsUrl'               => self::get_feature_docs_url( $feature ),
 				'supportsAccessControl' => $feature instanceof Abstract_Feature && $feature->supports_access_control(),
+				'textModelSetting'      => $feature instanceof Abstract_Feature && $feature->has_text_model_setting(),
 			);
 		}
 

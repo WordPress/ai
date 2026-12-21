@@ -102,6 +102,14 @@ abstract class Abstract_Feature implements Feature {
 	private bool $access_control;
 
 	/**
+	 * Whether the feature also makes text generation requests that need their own model setting.
+	 *
+	 * @since x.x.x
+	 * @var bool
+	 */
+	private bool $text_model_setting;
+
+	/**
 	 * Constructor.
 	 *
 	 * Loads feature metadata and initializes properties.
@@ -143,7 +151,8 @@ abstract class Abstract_Feature implements Feature {
 		$this->capability  = $metadata['capability'] ?? 'text_generation';
 		$this->usage       = self::normalize_usage( $metadata['usage'] ?? array() );
 
-		$this->access_control = (bool) ( $metadata['access_control'] ?? false );
+		$this->access_control     = (bool) ( $metadata['access_control'] ?? false );
+		$this->text_model_setting = (bool) ( $metadata['text_model_setting'] ?? false );
 	}
 
 	/**
@@ -177,7 +186,8 @@ abstract class Abstract_Feature implements Feature {
 	 * Loads feature metadata.
 	 *
 	 * Must return an array with keys: label, description.
-	 * Optionally includes: category, stability, image, capability, usage, access_control.
+	 * Optionally includes: category, stability, image, capability, usage, access_control,
+	 * text_model_setting.
 	 *
 	 * The `usage` key summarizes, in short user-facing phrases, when the
 	 * feature runs, what it sends to the AI provider, and how many requests
@@ -192,9 +202,16 @@ abstract class Abstract_Feature implements Feature {
 	 * opt in only once it registers its abilities with
 	 * register_feature_ability() and its UI hooks in register_ui().
 	 *
+	 * The `text_model_setting` key is for features whose `capability` isn't
+	 * text generation but that also make text generation requests (for
+	 * example, writing an image prompt before generating the image). It adds
+	 * a separate developer-mode provider/model setting for those text
+	 * requests, stored in `wpai_feature_{id}_field_developer_text`.
+	 *
 	 * @since 0.6.0
 	 * @since 1.5.0 Added the `usage` key.
 	 * @since 1.6.0 Added the `access_control` key.
+	 * @since x.x.x Added the `text_model_setting` key.
 	 *
 	 * @return array{
 	 *  label: string,
@@ -204,6 +221,7 @@ abstract class Abstract_Feature implements Feature {
 	 *  image?: string,
 	 *  capability?: string,
 	 *  access_control?: bool,
+	 *  text_model_setting?: bool,
 	 *  usage?: array{
 	 *    trigger?: 'automatic'|'on_demand'|'none',
 	 *    runs?: string,
@@ -459,6 +477,17 @@ abstract class Abstract_Feature implements Feature {
 	 */
 	public function supports_access_control(): bool {
 		return $this->access_control;
+	}
+
+	/**
+	 * Checks whether the feature has a separate developer-mode setting for its text model.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool True if the feature's text generation requests can use their own provider/model.
+	 */
+	public function has_text_model_setting(): bool {
+		return $this->text_model_setting;
 	}
 
 	/**
