@@ -161,6 +161,18 @@ The sidecar contains the raw C2PA manifest bytes extracted verbatim from the upl
 
 The `.htaccess` / `index.php` hardening is defense-in-depth (directory-listing suppression and Apache deny), not a confidentiality boundary. Because the underlying data is not sensitive, the Apache-only nature of `.htaccess` is acceptable; the nginx snippet above is provided for operators who prefer to block direct access anyway. If a future pass captures data that is *not* already present in the public original (for example decoded PII), storage should move to a non-public location at that time.
 
+## Original file vs. generated sub-sizes
+
+WordPress's GD and Imagick image editors strip C2PA container segments (JPEG `APP11`/JUMBF, PNG `caBX`, and WebP `C2PA`) when generating intermediate image sub-sizes and `-scaled` copies.
+
+Copying the original manifest bytes onto a resized sub-size is intentionally not done: a C2PA manifest's cryptographic hard binding hashes the exact bytes of the original image, so re-embedding that manifest on resized bytes would produce an **invalid** credential.
+
+As a result:
+
+- **The original uploaded file** (resolved via `wp_get_original_image_path()` / `wp_get_original_image_url()`) and the captured sidecar under `wp-content/uploads/ai-c2pa/` are the canonical sources of Content Credentials for an attachment.
+- **Generated image sub-sizes intentionally carry no embedded C2PA credentials.** Always download or reference the original uploaded file when verifying credentials externally.
+- Fresh cryptographic signing of generated sub-sizes (producing a valid derived manifest chain) is tracked separately in [#1058](https://github.com/WordPress/ai/issues/1058).
+
 ## Why a sidecar instead of postmeta?
 
 C2PA manifests in the wild can run into the hundreds of kilobytes. Persisting that as serialized postmeta would balloon `wp_postmeta`, slow list-table queries, and bloat REST responses for every consumer that fetches attachment meta. Sidecars are reversible, cheap, and mirror how core treats `wp_get_original_image_path()` (data lives next to the image, the database holds a reference).
@@ -216,5 +228,5 @@ The badge intentionally does not use the Content Credentials "CR" trustmark or w
 
 - [#954](https://github.com/WordPress/ai/issues/954) — Cryptographic verification in-browser via `@contentauth/sdk` (targeting 1.4.0); the verify link currently delegates to the CAI Verify tool.
 - Using the Content Credentials "CR" trustmark for the grid badge, pending C2PA conformance and [#954](https://github.com/WordPress/ai/issues/954) (see [#955](https://github.com/WordPress/ai/issues/955)).
-- [#956](https://github.com/WordPress/ai/issues/956) — Preserving manifests through WordPress's GD / Imagick subsize pipeline.
+- [#1058](https://github.com/WordPress/ai/issues/1058) — Fresh cryptographic signing of WordPress-generated image sub-sizes.
 - [#957](https://github.com/WordPress/ai/issues/957) — Pre-filling the CAI Verify tool with a publicly reachable attachment URL (`?source=`).

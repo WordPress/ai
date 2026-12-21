@@ -9,11 +9,14 @@ import { store as editorStore } from '@wordpress/editor';
  * Internal dependencies
  */
 import {
+	flattenBlocks,
 	getBlockHTML,
 	getPostContentBlockContext,
 	getRichTextHTML,
 } from '../../utils/blocks';
 import type { TableAttributes, TableData, TableSnapshot } from './types';
+
+const MAX_CONTEXT_BLOCKS = 3;
 
 /**
  * Serializes table cells without including the existing caption.
@@ -90,10 +93,29 @@ export function getSnapshot(
 	const index = siblings.findIndex(
 		( sibling ) => sibling.clientId === clientId
 	);
-	const context = [ siblings[ index - 1 ], siblings[ index + 1 ] ]
-		.map( ( sibling ) => ( sibling ? getBlockHTML( sibling ) : '' ) )
-		.filter( Boolean )
-		.join( '\n' );
+	const [ before = [], after = [] ] = [ -1, 1 ].map( ( direction ) => {
+		let siblingIndex = index + direction;
+		// Layout-only blocks should not hide nearby text.
+		while (
+			siblings[ siblingIndex ]?.name === 'core/spacer' ||
+			siblings[ siblingIndex ]?.name === 'core/separator'
+		) {
+			siblingIndex += direction;
+		}
+		const sibling = siblings[ siblingIndex ];
+		return sibling
+			? flattenBlocks( [ sibling ] ).map( getBlockHTML ).filter( Boolean )
+			: [];
+	} );
+	// Keep the closest preceding text and reserve space for following text.
+	const beforeCount = Math.min(
+		before.length,
+		MAX_CONTEXT_BLOCKS - ( after.length ? 1 : 0 )
+	);
+	const context = [
+		...before.slice( before.length - beforeCount ),
+		...after.slice( 0, MAX_CONTEXT_BLOCKS - beforeCount ),
+	].join( '\n' );
 	const postEditor = selectFn( editorStore );
 	const title = String( postEditor.getEditedPostAttribute( 'title' ) ?? '' );
 

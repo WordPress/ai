@@ -2142,6 +2142,46 @@ class HelpersTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that set_provider_model_preference() leaves the model choice to the AI Client when no models are preferred.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_set_provider_model_preference_skips_model_preference_when_no_models_are_preferred(): void {
+		update_option( 'wpai_feature_test-feature_field_developer', array( 'provider' => 'openai' ) );
+		add_filter( 'wpai_preferred_text_models', '__return_empty_array' );
+
+		$builder = new class() extends \WP_AI_Client_Prompt_Builder {
+			/**
+			 * The calls made, as method name and arguments.
+			 *
+			 * @var list<array{0: string, 1: array<int, mixed>}>
+			 */
+			public $calls = array();
+
+			public function __construct() {
+				// Intentionally does not call the parent constructor.
+			}
+
+			/**
+			 * Records a builder call.
+			 *
+			 * @param string            $name      The method.
+			 * @param array<int, mixed> $arguments The arguments.
+			 * @return self The builder.
+			 */
+			public function __call( string $name, array $arguments ): self {
+				$this->calls[] = array( $name, $arguments );
+
+				return $this;
+			}
+		};
+
+		\WordPress\AI\set_provider_model_preference( $builder, 'test-feature', array() );
+
+		$this->assertSame( array( array( 'using_provider', array( 'openai' ) ) ), $builder->calls );
+	}
+
+	/**
 	 * Test get_provider_availability_data() returns expected structure.
 	 *
 	 * @since 1.0.0

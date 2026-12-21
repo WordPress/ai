@@ -213,7 +213,11 @@ class Speech_Generator {
 			$prompt_builder->using_provider( $config['provider'] );
 		}
 
-		$prompt_builder->using_model_preference( ...get_preferred_speech_models() );
+		$preferred_models = get_preferred_speech_models();
+
+		if ( ! empty( $preferred_models ) ) {
+			$prompt_builder->using_model_preference( ...$preferred_models );
+		}
 
 		return $prompt_builder;
 	}

@@ -19,12 +19,13 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 
 	/**
 	 * Byte offsets into buffer where the format for the given format index
-	 * starts to apply or ends: positive if starting, negative if ending.
+	 * starts to apply or ends: nonnegative for opens, bitwise complement for closes.
+	 * This distinguishes opening and closing at byte zero (e.g. an image).
 	 *
 	 * Example:
 	 *
 	 *     $buffer         = 'The dog did it!';
-	 *     $format_offsets = array( 4, -7 );
+	 *     $format_offsets = array( 4, -8 );
 	 *     $format_indices = array( 0, 0 );
 	 *     $formats        = array( new InlineFormat_Generic( 'emphasizing' ) );
 	 *
@@ -35,8 +36,7 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 	private array $format_offsets = array();
 
 	/**
-	 * Relates an index in the {@see self::$format_offsets} array to a format in
-	 * the {@see self::$formats} array; used to asosociate start and end of formats.
+	 * Format index for each opening or closing event in {@see self::$format_offsets}.
 	 *
 	 * @see self::$formats
 	 *
@@ -44,14 +44,46 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 	 */
 	private array $format_indices = array();
 
+	/**
+	 * Stack of indices into {@see self::$formats} for formats still open.
+	 *
+	 * @var int[]
+	 */
 	private array $open_formats = array();
+
+	private int $image_count = 0;
+
+	/**
+	 * Number of registered formats when inline content last arrived.
+	 *
+	 * The monotonically increasing format index also tells us whether
+	 * content arrived after a format opened. At closing, an index below
+	 * this count means the format enclosed content.
+	 *
+	 * For <strong>Hello<em></em></strong> the comparison works as follows.
+	 *
+	 *     Event          Index   Count   Index < Count
+	 *     Open STRONG      0       0
+	 *     Append "Hello"   -       1
+	 *     Open EM          1       1
+	 *     Close EM         1       1     1 < 1  false
+	 *     Close STRONG     0       1     0 < 1  true
+	 */
+	private int $format_count_at_last_content = 0;
+
+	/**
+	 * Spans that enclosed no inline content, keyed by format index.
+	 *
+	 * @var array<int, bool>
+	 */
+	private array $empty_inline_spans = array();
 
 	private bool $contains_non_whitespace = false;
 
 	/**
-	 * References to inline formats and their state.
+	 * Inline formats in registration order.
 	 *
-	 * @see self::$format_offset
+	 * @see self::$format_offsets
 	 * @see self::$format_indices
 	 *
 	 * @var array<WP_Experimental_HTML_Renderer_Format>
@@ -60,38 +92,59 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 
 	public function append_text( string $text ) {
 		$this->buffer .= $text;
-		if ( ! $this->contains_non_whitespace ) {
-			$this->contains_non_whitespace = \strspn( $text, " \t\n" ) !== \strlen( $text );
+		if ( \strspn( $text, " \t\f\r\n" ) !== \strlen( $text ) ) {
+			$this->contains_non_whitespace      = true;
+			$this->format_count_at_last_content = \count( $this->formats );
 		}
 	}
 
 	public function require_format( WP_Experimental_HTML_Renderer_Format $format ) {
-		$next_format_at         = \count( $this->formats );
-		$this->open_formats[]   = $next_format_at;
+		$next_format_at = \count( $this->formats );
+
+		if ( $format instanceof WP_Experimental_HTML_Renderer_Format_Image ) {
+			++$this->image_count;
+
+			// Alternative text contributes content to enclosing formats.
+			if ( '' !== $format->alt_text ) {
+				$this->format_count_at_last_content = $next_format_at;
+			}
+		}
+
+		$this->formats[]      = $format;
+		$this->open_formats[] = $next_format_at;
+
 		$this->format_offsets[] = \strlen( $this->buffer );
 		$this->format_indices[] = $next_format_at;
-		$this->formats[]        = $format;
 	}
 
 	public function release_format() {
-		$this->format_offsets[] = -\strlen( $this->buffer );
+		// assert( ! empty( $this->open_formats ) );
+		if ( empty( $this->open_formats ) ) {
+			return;
+		}
 
-		/*
-		 * Sometimes, the line buffer has been replaced by the time that the
-		 * format is released. What could cause this to happen?
-		 */
-//		assert( count( $this->open_formats ) > 0 );
-		$this->format_indices[] = \array_pop( $this->open_formats );
+		$index              = \array_pop( $this->open_formats );
+		$has_inline_content = $index < $this->format_count_at_last_content;
+		$is_image           = $this->formats[ $index ] instanceof WP_Experimental_HTML_Renderer_Format_Image;
+
+		if ( ! $has_inline_content && ! $is_image ) {
+			// An image with empty alt contributes syntax only if it stands alone.
+			$this->empty_inline_spans[ $index ] = true;
+		}
+
+		$this->format_offsets[] = ~\strlen( $this->buffer );
+		$this->format_indices[] = $index;
 	}
 
 	public function raw_buffer(): string {
 		return $this->buffer;
 	}
 
-	public function flush( WP_Experimental_HTML_Renderer_Options $options ): string {
+	public function flush( WP_Experimental_HTML_Renderer_Options $options, bool $for_wrapping = false ): string {
 		$offsets      = $this->format_offsets;
 		$indices      = $this->format_indices;
 		$formats      = $this->formats;
+		$sole_image   = $this->is_sole_image();
 		$was_at       = 0;
 		$buffer       = '';
 		$length       = \strlen( $this->buffer );
@@ -100,7 +153,6 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 			'bolding'        => 0,
 			'emphasizing'    => 0,
 			'monospacing'    => 0,
-			'newlining'      => 0,
 			'quoting'        => 0,
 			'striking-out'   => 0,
 			'subscripting'   => 0,
@@ -110,7 +162,6 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 			'bolding'      => array( '**' ),
 			'emphasizing'  => array( '_' ),
 			'monospacing'  => array( '`' ),
-			'newlining'    => array( "\n" ),
 			'quoting'      => array( '“', '”', '‘', '’' ),
 			'striking-out' => array( '~' ),
 		);
@@ -124,17 +175,11 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 		for ( $i = 0; $i < \count( $offsets ); $i++ ) {
 			$at     = $offsets[ $i ];
 			$state  = $at < 0 ? 'exiting' : 'entering';
-			$at     = \abs( $at );
+			$at     = $at < 0 ? ~$at : $at;
 			$index  = $indices[ $i ];
-
-			// @todo Why is this necessary?
-			if ( ! isset( $index ) ) {
-				goto next;
-			}
-
 			$format = $formats[ $index ];
 
-			if ( $at > $was_at ) {
+			if ( $at > $was_at && ! $sole_image ) {
 				$chunk   = \substr( $this->buffer, $was_at, $at - $was_at );
 				foreach ( $effects as $effect => $depth ) {
 					if ( $depth > 0 && isset( $replacements[ $effect ] ) ) {
@@ -142,6 +187,10 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 					}
 				}
 				$buffer .= $chunk;
+			}
+
+			if ( ! $sole_image && isset( $this->empty_inline_spans[ $index ] ) ) {
+				goto next;
 			}
 
 			if ( $format instanceof WP_Experimental_HTML_Renderer_Format_Generic ) {
@@ -164,17 +213,7 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 						$buffer .= ')';
 					}
 				} elseif ( ( 0 === $depth && 'entering' === $state ) || ( $depth === 1 && 'exiting' === $state ) ) {
-					$matching_offset = null;
-
-					for ( $k = 0; $k < \count( $indices ); $k++ ) {
-						if ( $k !== $i && $indices[ $k ] === $index ) {
-							$matching_offset = $offsets[ $k ];
-						}
-					}
-
-					if ( ! isset( $matching_offset ) || \abs( $matching_offset ) !== $at ) {
-						$buffer .= $syntax[ $type ][0];
-					}
+					$buffer .= $syntax[ $type ][0];
 				}
 
 				$effects[ $type ] += 'entering' === $state ? 1 : -1;
@@ -198,37 +237,23 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 				}
 
 				if ( 'entering' === $state ) {
-					$buffer .= "\u{E0001}[";
+					$buffer .= $for_wrapping ? "\u{E0001}[" : '[';
 				} else {
-					$buffer .= "]({$url})\u{E007F}";
+					$buffer .= "]({$url})" . ( $for_wrapping ? "\u{E007F}" : '' );
 				}
 			}
 
 			if ( $format instanceof WP_Experimental_HTML_Renderer_Format_Image ) {
-				/*
-				 * There’s a special case for “block images,” which comprise
-				 * the entirety of the line buffer. In these cases, the image
-				 * should behave more like a block than a format. It might be
-				 * best to handle this elsewhere, but the determination is
-				 * complex. For example, it could be the case that _any_ image
-				 * inside of a PICTURE or FIGURE element should turn into a
-				 * block image, but that information won’t be known here.
-				 */
-				if (
-					1 === \count( $formats ) &&
-					'' === \trim( $this->buffer, " \r\t\f\n" )
-				) {
-					return '' !== $format->title
-						? "![{$format->alt_text}]({$format->src_url} \"{$format->title}\")"
-						: "![{$format->alt_text}]({$format->src_url})";
+				// A sole image can still be surrounded by a link or other format.
+				if ( 'entering' === $state ) {
+					if ( $sole_image ) {
+						$buffer .= '' !== $format->title
+							? "![{$format->alt_text}]({$format->src_url} \"{$format->title}\")"
+							: "![{$format->alt_text}]({$format->src_url})";
+					} elseif ( '' !== $format->alt_text ) {
+						$buffer .= "⌊{$format->alt_text}⌉";
+					}
 				}
-
-				if ( '' === $format->alt_text || 'exiting' === $state ) {
-					$formats[ $index ] = null;
-					goto next;
-				}
-
-				$buffer .= "⌊{$format->alt_text}⌉";
 			}
 
 			next:
@@ -242,25 +267,16 @@ class WP_Experimental_HTML_Renderer_Line_Buffer {
 		return \rtrim( $buffer, " \t\f\r\n" );
 	}
 
+	/** A single image may still be enclosed in a link or other format. */
+	public function is_sole_image(): bool {
+		return 1 === $this->image_count && ! $this->contains_non_whitespace;
+	}
+
 	public function is_empty(): bool {
 		return ! $this->has_non_whitespace_content();
 	}
 
 	public function has_non_whitespace_content(): bool {
-		if ( $this->contains_non_whitespace ) {
-			return true;
-		}
-
-		/*
-		 * If a line buffer comprises only an image, it is a block image
-		 * and therefore not empty in the normal sense.
-		 */
-		foreach ( $this->formats as $format ) {
-			if ( $format instanceof WP_Experimental_HTML_Renderer_Format_Image ) {
-				return true;
-			}
-		}
-
-		return false;
+		return $this->contains_non_whitespace || $this->image_count > 0;
 	}
 }

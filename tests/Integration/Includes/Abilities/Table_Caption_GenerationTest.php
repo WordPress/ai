@@ -310,11 +310,23 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 	 */
 	public function caption_responses(): array {
 		return array(
-			'markup and quotes' => array( ' "<strong>Hosting plans</strong>" ', 'Hosting plans' ),
-			'ampersand'         => array( 'Workshop Session &amp; Room', 'Workshop Session & Room' ),
-			'literal tag'       => array( 'HTML &lt;table&gt; element reference', 'HTML <table> element reference' ),
-			'script markup'     => array( '<script>alert(1)</script>Hosting plans', 'Hosting plans' ),
-			'Unicode'           => array( '料金と容量の比較 — %50 discount', '料金と容量の比較 — %50 discount' ),
+			'markup and quotes'   => array( ' "<strong>Hosting plans</strong>" ', 'Hosting plans' ),
+			'ampersand'           => array( 'Workshop Session &amp; Room', 'Workshop Session & Room' ),
+			'literal tag'         => array( 'HTML &lt;table&gt; element reference', 'HTML <table> element reference' ),
+			'script markup'       => array( '<script>alert(1)</script>Hosting plans', 'Hosting plans' ),
+			'Unicode'             => array( '料金と容量の比較 — %50 discount', '料金と容量の比較 — %50 discount' ),
+			'trailing quote'      => array( 'Storage included with "Pro"', 'Storage included with "Pro"' ),
+			'leading quote'       => array( '"Pro" plan storage', '"Pro" plan storage' ),
+			'decade apostrophe'   => array( "'90s album sales by region", "'90s album sales by region" ),
+			'possessive'          => array( "Teachers'", "Teachers'" ),
+			'quoted names'        => array( '"Pro" and "Starter"', '"Pro" and "Starter"' ),
+			'single-quoted names' => array( "'Pro' and 'Starter'", "'Pro' and 'Starter'" ),
+			'single wrapper'      => array( " 'Hosting plans' ", 'Hosting plans' ),
+			'encoded wrapper'     => array( '&quot;Hosting plans&quot;', 'Hosting plans' ),
+			'encoded name'        => array( 'Storage included with &quot;Pro&quot;', 'Storage included with "Pro"' ),
+			'wrapped apostrophe'  => array( "\"'90s album sales\"", "'90s album sales" ),
+			'wrapped whitespace'  => array( '"   Hosting plans   "', 'Hosting plans' ),
+			'mismatched quotes'   => array( "\"Hosting plans'", "\"Hosting plans'" ),
 		);
 	}
 
@@ -322,13 +334,33 @@ class Table_Caption_GenerationTest extends WP_UnitTestCase {
 	 * Tests that an empty sanitized response returns a useful error.
 	 *
 	 * @since x.x.x
+	 * @dataProvider empty_caption_responses
+	 *
+	 * @param string $response Provider output with no caption text.
 	 */
-	public function test_rejects_empty_provider_response(): void {
-		$this->mock_response( '<strong></strong>' );
+	public function test_rejects_empty_provider_response( string $response ): void {
+		$this->mock_response( $response );
 		$result = $this->ability->execute( $this->input );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'no_results', $result->get_error_code() );
+	}
+
+	/**
+	 * Provides empty, formatting-only, and quote-only provider output.
+	 *
+	 * @return array<string, array<string>> Invalid captions.
+	 */
+	public function empty_caption_responses(): array {
+		return array(
+			'empty'          => array( '' ),
+			'HTML only'      => array( '<strong></strong>' ),
+			'whitespace'     => array( " \t\n " ),
+			'quoted spaces'  => array( '"   "' ),
+			'quotes only'    => array( "\"\"''" ),
+			'single quote'   => array( "'" ),
+			'encoded quotes' => array( '&quot;&quot;' ),
+		);
 	}
 
 	/**

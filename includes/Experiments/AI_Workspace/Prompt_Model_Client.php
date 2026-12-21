@@ -103,7 +103,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 * @return \WordPress\AiClient\Messages\DTO\Message|non-empty-list<\WordPress\AiClient\Messages\DTO\Message>|\WP_Error The assistant message, the assistant messages when the reply came as several, or an error.
 	 */
 	public function generate( array $messages, array $ability_names, string $system_instruction, ?callable $on_text = null ) {
-		$messages = self::without_unsigned_thoughts( $messages );
+		$messages = self::with_one_function_response_per_message( self::without_unsigned_thoughts( $messages ) );
 
 		if ( null !== $on_text && null !== $this->driver ) {
 			$streamed = $this->driver->stream( $messages, $ability_names, $system_instruction, $on_text );
@@ -159,6 +159,62 @@ class Prompt_Model_Client implements Model_Client_Interface {
 		}
 
 		return $kept;
+	}
+
+	/**
+	 * Splits a message holding several tool results into one message per result.
+	 *
+	 * Workaround for https://github.com/WordPress/ai/issues/1546. The PHP AI Client's
+	 * OpenAI-compatible base, which Mistral, Ollama and other providers build on, throws on a
+	 * message holding more than one function response, so the results of a parallel tool call
+	 * never reach the model. Only the outgoing request changes: the stored history keeps one
+	 * message per reply, so conversations saved before this change are covered and the replay
+	 * window is unaffected. Remove once the oldest supported WordPress bundles a PHP AI Client
+	 * with the proposed fix.
+	 *
+	 * @since x.x.x
+	 *
+	 * @see https://github.com/WordPress/php-ai-client/issues/286
+	 * @see https://github.com/WordPress/php-ai-client/pull/288
+	 *
+	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The conversation.
+	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The conversation, with each tool result in a message of its own.
+	 */
+	public static function with_one_function_response_per_message( array $messages ): array {
+		$split = array();
+
+		foreach ( $messages as $message ) {
+			$parts = $message->getParts();
+
+			if ( ! $message->getRole()->isUser() || count( $parts ) < 2 || ! self::holds_only_function_responses( $parts ) ) {
+				$split[] = $message;
+				continue;
+			}
+
+			foreach ( $parts as $part ) {
+				$split[] = new Message( $message->getRole(), array( $part ) );
+			}
+		}
+
+		return $split;
+	}
+
+	/**
+	 * Reports whether every part is a function response.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<\WordPress\AiClient\Messages\DTO\MessagePart> $parts The message parts.
+	 * @return bool True when every part is a function response.
+	 */
+	private static function holds_only_function_responses( array $parts ): bool {
+		foreach ( $parts as $part ) {
+			if ( ! $part->getType()->isFunctionResponse() ) {
+				return false;
+			}
+		}
+
+		return true;
 	}
 
 	/**

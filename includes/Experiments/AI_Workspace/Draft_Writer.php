@@ -12,6 +12,7 @@ namespace WordPress\AI\Experiments\AI_Workspace;
 use WP_Error;
 use WP_Post_Type;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -141,9 +142,9 @@ final class Draft_Writer extends Proposal_Writer {
 			? sanitize_key( $item['post_type'] )
 			: 'post';
 
-		$post_type_object = get_post_type_object( $post_type );
+		$post_type_object = Exposed_Post_Types::get( $post_type );
 
-		if ( ! $post_type_object instanceof WP_Post_Type || empty( $post_type_object->show_in_abilities ) ) {
+		if ( null === $post_type_object ) {
 			return new WP_Error(
 				'workspace_proposal_invalid_post_type',
 				__( 'That post type cannot be written to by the assistant.', 'ai' ),
@@ -241,9 +242,9 @@ final class Draft_Writer extends Proposal_Writer {
 
 		$started = microtime( true );
 
-		$post_type_object = get_post_type_object( $post_type );
+		$post_type_object = Exposed_Post_Types::get( $post_type );
 
-		if ( ! $post_type_object instanceof WP_Post_Type || empty( $post_type_object->show_in_abilities ) ) {
+		if ( null === $post_type_object ) {
 			$this->log( $item, $proposal_id, $conversation_id, 'error', 0, 'invalid_post_type', 'The post type is no longer writable.' );
 
 			return $this->outcome( $item, 'failed', 0, 'invalid_post_type', __( 'That post type can no longer be written to.', 'ai' ) );

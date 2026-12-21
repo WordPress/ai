@@ -14,6 +14,8 @@ use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\Enums\MessagePartChannelEnum;
 use WordPress\AiClient\Messages\Enums\MessageRoleEnum;
+use WordPress\AiClient\Tools\DTO\FunctionCall;
+use WordPress\AiClient\Tools\DTO\FunctionResponse;
 
 /**
  * Prompt_Model_Client test case.
@@ -255,6 +257,185 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A site that prefers no text models leaves the model choice to the AI Client.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_round_skips_model_preference_when_no_models_are_preferred(): void {
+		add_filter( 'wpai_preferred_text_models', '__return_empty_array' );
+
+		$builder = new Recording_Prompt_Builder();
+		$client  = new Builder_Exposing_Model_Client();
+
+		$client->prepare( $builder, array(), 'system' );
+
+		$this->assertSame(
+			array(
+				array( 'using_system_instruction', array( 'system' ) ),
+				array( 'using_max_tokens', array( Prompt_Model_Client::MAX_OUTPUT_TOKENS ) ),
+			),
+			$builder->calls
+		);
+	}
+
+	/**
+	 * Returns a function-response part for a call.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $call_id The call ID.
+	 * @return \WordPress\AiClient\Messages\DTO\MessagePart The part.
+	 */
+	private function result_part( string $call_id ): MessagePart {
+		return new MessagePart( new FunctionResponse( $call_id, 'ai__search-content', array( 'wp_tool_result' => array( 'status' => 'success' ) ) ) );
+	}
+
+	/**
+	 * Returns a conversation whose last message holds the results of a parallel tool call.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The conversation.
+	 */
+	private function conversation_with_grouped_results(): array {
+		return array(
+			new Message( MessageRoleEnum::user(), array( new MessagePart( 'What is on this site?' ) ) ),
+			new Message(
+				MessageRoleEnum::model(),
+				array(
+					new MessagePart( new FunctionCall( 'call_a', 'ai__search-content', array( 'search' => 'hello' ) ) ),
+					new MessagePart( new FunctionCall( 'call_b', 'ai__search-content', array( 'search' => 'world' ) ) ),
+				)
+			),
+			new Message( MessageRoleEnum::user(), array( $this->result_part( 'call_a' ), $this->result_part( 'call_b' ) ) ),
+		);
+	}
+
+	/**
+	 * Describes how the tool results of a sent conversation are spread over its messages.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The sent conversation.
+	 * @return list<string> One entry per message holding a tool result, listing its call IDs.
+	 */
+	private function result_messages( array $messages ): array {
+		$shape = array();
+
+		foreach ( $messages as $message ) {
+			$ids = array();
+
+			foreach ( $message->getParts() as $part ) {
+				$response = $part->getFunctionResponse();
+
+				if ( null === $response ) {
+					continue;
+				}
+
+				$ids[] = (string) $response->getId();
+			}
+
+			if ( array() === $ids ) {
+				continue;
+			}
+
+			$this->assertTrue( $message->getRole()->isUser(), 'A tool result is sent as a user message.' );
+			$shape[] = implode( ',', $ids );
+		}
+
+		return $shape;
+	}
+
+	/**
+	 * The results of a parallel tool call are sent one message each, in call order.
+	 *
+	 * Workaround for https://github.com/WordPress/ai/issues/1546: the PHP AI Client's
+	 * OpenAI-compatible providers reject a message holding more than one function response.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_grouped_tool_results_are_sent_one_message_each(): void {
+		$client = new Fallback_Recording_Model_Client();
+
+		$client->generate( $this->conversation_with_grouped_results(), array(), 'system' );
+
+		$this->assertCount( 4, $client->sent );
+		$this->assertSame( array( 'call_a', 'call_b' ), $this->result_messages( $client->sent ) );
+		$this->assertSame( 'What is on this site?', $client->sent[0]->getParts()[0]->getText() );
+		$this->assertCount( 2, $client->sent[1]->getParts(), 'The model message keeps both calls.' );
+	}
+
+	/**
+	 * A streamed round gets the same split conversation as a buffered one.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_grouped_tool_results_are_split_before_streaming(): void {
+		$driver = new Canned_Stream_Driver();
+		$client = new Fallback_Recording_Model_Client( $driver );
+
+		$client->generate( $this->conversation_with_grouped_results(), array(), 'system', static function (): void {} );
+
+		$this->assertFalse( $client->buffered_was_used );
+		$this->assertSame( array( 'call_a', 'call_b' ), $this->result_messages( $driver->received ) );
+	}
+
+	/**
+	 * Grouped results read back from a saved conversation are split too.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_saved_grouped_tool_results_are_split(): void {
+		$saved = array_map(
+			static function ( Message $message ): Message {
+				return Message::fromArray( $message->toArray() );
+			},
+			$this->conversation_with_grouped_results()
+		);
+
+		$sent = Prompt_Model_Client::with_one_function_response_per_message( $saved );
+
+		$this->assertSame( array( 'call_a', 'call_b' ), $this->result_messages( $sent ) );
+	}
+
+	/**
+	 * Returns messages the split leaves alone.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: \WordPress\AiClient\Messages\DTO\Message}> The messages.
+	 */
+	public function data_messages_sent_unchanged(): array {
+		return array(
+			'single tool result'       => array( new Message( MessageRoleEnum::user(), array( $this->result_part( 'call_a' ) ) ) ),
+			'plain user text'          => array( new Message( MessageRoleEnum::user(), array( new MessagePart( 'One' ), new MessagePart( 'Two' ) ) ) ),
+			'tool result with text'    => array( new Message( MessageRoleEnum::user(), array( $this->result_part( 'call_a' ), new MessagePart( 'Note' ) ) ) ),
+			'model message with calls' => array(
+				new Message(
+					MessageRoleEnum::model(),
+					array(
+						new MessagePart( new FunctionCall( 'call_a', 'ai__search-content', array() ) ),
+						new MessagePart( new FunctionCall( 'call_b', 'ai__search-content', array() ) ),
+					)
+				),
+			),
+		);
+	}
+
+	/**
+	 * Only a user message made entirely of several tool results is split.
+	 *
+	 * @dataProvider data_messages_sent_unchanged
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \WordPress\AiClient\Messages\DTO\Message $message The message.
+	 */
+	public function test_other_messages_are_sent_unchanged( Message $message ): void {
+		$this->assertSame( array( $message ), Prompt_Model_Client::with_one_function_response_per_message( array( $message ) ) );
+	}
+
+	/**
 	 * The timeout raise is removed once the round's request is built.
 	 *
 	 * @since 1.6.0
@@ -311,6 +492,13 @@ class Fallback_Recording_Model_Client extends Prompt_Model_Client {
 class Canned_Stream_Driver implements Stream_Driver_Interface {
 
 	/**
+	 * The conversation the driver received.
+	 *
+	 * @var list<\WordPress\AiClient\Messages\DTO\Message>
+	 */
+	public $received = array();
+
+	/**
 	 * {@inheritDoc}
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation.
@@ -320,6 +508,8 @@ class Canned_Stream_Driver implements Stream_Driver_Interface {
 	 * @return \WordPress\AiClient\Messages\DTO\Message The streamed reply.
 	 */
 	public function stream( array $messages, array $ability_names, string $system_instruction, callable $on_text ): ?Message {
+		$this->received = $messages;
+
 		$on_text( 'streamed reply' );
 
 		return new Message( MessageRoleEnum::model(), array( new MessagePart( 'streamed reply' ) ) );
