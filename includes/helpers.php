@@ -570,7 +570,9 @@ function set_provider_model_preference( \WP_AI_Client_Prompt_Builder $prompt_bui
 		$fallback_models = get_preferred_models_for_text_generation();
 	}
 
-	$prompt_builder->using_model_preference( ...$fallback_models );
+	if ( ! empty( $fallback_models ) ) {
+		$prompt_builder->using_model_preference( ...$fallback_models );
+	}
 
 	return $prompt_builder;
 }
