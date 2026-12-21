@@ -70,8 +70,8 @@ class AI_Request_Logging extends Abstract_Feature {
 	 */
 	protected function load_metadata(): array {
 		return array(
-			'label'       => __( 'AI Request Logging', 'ai' ),
-			'description' => __( 'Logs AI requests for observability and debugging. View detailed logs and set monthly token limits under Tools.', 'ai' ),
+			'label'       => __( 'AI Request Logging and Usage Limits', 'ai' ),
+			'description' => __( 'Logs AI requests for observability and debugging, and lets you set monthly token limits for the whole site or for each plugin and theme. Find the logs and the limits under Tools.', 'ai' ),
 			'category'    => Experiment_Category::ADMIN,
 			'capability'  => 'none',
 			'usage'       => array(

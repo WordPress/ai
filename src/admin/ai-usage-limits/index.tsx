@@ -83,7 +83,12 @@ const App: React.FC = () => {
 				limit: Number( response[ names.limit ] ?? limit ),
 				threshold: Number( response[ names.threshold ] ?? threshold ),
 			} ) );
-			showNotice( 'success', __( 'Site-wide token limit saved.', 'ai' ) );
+			showNotice(
+				'success',
+				0 === limit && siteLimit.limit > 0
+					? __( 'Site-wide token limit removed.', 'ai' )
+					: __( 'Site-wide token limit saved.', 'ai' )
+			);
 
 			return true;
 		} catch ( apiError ) {
@@ -150,6 +155,7 @@ const App: React.FC = () => {
 				<SourceLimits
 					sources={ settings.sources }
 					limits={ sourceLimits }
+					sourcesSetInCode={ settings.sourcesSetInCode }
 					threshold={ siteLimit.threshold }
 					resetsOn={ resetsOn }
 					connectorApprovalUrl={ settings.connectorApprovalUrl }

@@ -36,43 +36,45 @@ class Source_Token_Limits {
 	 * @return array<string, int> Limits keyed by source key. Sources without a limit are left out.
 	 */
 	public function get_limits(): array {
-		$limits = $this->sanitize_limits( get_option( self::OPTION, array() ) );
-
-		/**
-		 * Filters the monthly token limit for each plugin, theme, or core source.
-		 *
-		 * Keys are source keys such as `plugin:my-plugin`, `theme:twentytwentyfive`
-		 * or `core:wordpress`. AI requests from a source are blocked once it has used
-		 * its whole limit this month. Remove a key, or set it to 0, for no limit.
-		 *
-		 * @since x.x.x
-		 *
-		 * @param array<string, int> $limits Monthly token limits keyed by source key.
-		 */
-		return $this->sanitize_limits( apply_filters( 'wpai_source_token_limits', $limits ) );
+		return $this->filter_limits( $this->get_saved_limits() );
 	}
 
 	/**
-	 * Gets one source's monthly token limit.
+	 * Whether the `wpai_source_token_limits` filter would replace a limit saved for a source.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param string $source Source key.
-	 * @return int Monthly token limit, or 0 when the source has none.
+	 * @param int    $limit  Limit about to be saved, or 0 to remove it.
+	 * @return bool True when the limit in effect would differ from the saved one.
 	 */
-	public function get_limit( string $source ): int {
-		return $this->get_limits()[ $source ] ?? 0;
+	public function is_set_in_code( string $source, int $limit ): bool {
+		$saved = $this->with_limit( $this->get_saved_limits(), $source, $limit );
+
+		return ( $saved[ $source ] ?? 0 ) !== ( $this->filter_limits( $saved )[ $source ] ?? 0 );
 	}
 
 	/**
-	 * Whether any source has a limit.
+	 * Gets the source keys whose limit is decided by code.
 	 *
 	 * @since x.x.x
 	 *
-	 * @return bool
+	 * @return list<string> Source keys.
 	 */
-	public function has_limits(): bool {
-		return array() !== $this->get_limits();
+	public function get_sources_set_in_code(): array {
+		$saved    = $this->get_saved_limits();
+		$filtered = $this->filter_limits( $saved );
+		$sources  = array();
+
+		foreach ( array_keys( $saved + $filtered ) as $source ) {
+			if ( ( $saved[ $source ] ?? 0 ) === ( $filtered[ $source ] ?? 0 ) ) {
+				continue;
+			}
+
+			$sources[] = (string) $source;
+		}
+
+		return $sources;
 	}
 
 	/**
@@ -89,18 +91,67 @@ class Source_Token_Limits {
 			return false;
 		}
 
-		$limits = $this->sanitize_limits( get_option( self::OPTION, array() ) );
+		$limits = $this->with_limit( $this->get_saved_limits(), $source, $limit );
 
+		ksort( $limits );
+		update_option( self::OPTION, $limits, false );
+
+		return true;
+	}
+
+	/**
+	 * Gets the limits saved in the option, before the filter runs.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, int> Limits keyed by source key.
+	 */
+	private function get_saved_limits(): array {
+		return $this->sanitize_limits( get_option( self::OPTION, array() ) );
+	}
+
+	/**
+	 * Runs limits through the `wpai_source_token_limits` filter.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, int> $limits Saved limits.
+	 * @return array<string, int> Limits in effect.
+	 */
+	private function filter_limits( array $limits ): array {
+		/**
+		 * Filters the monthly token limit for each plugin, theme, or core source.
+		 *
+		 * Keys are source keys such as `plugin:my-plugin`, `theme:twentytwentyfive`
+		 * or `core:wordpress`. AI requests from a source are blocked once it has used
+		 * its whole limit this month. Remove a key, or set it to 0, for no limit.
+		 * A limit set here can't be changed on the AI Usage Limits screen.
+		 *
+		 * @since x.x.x
+		 *
+		 * @param array<string, int> $limits Monthly token limits keyed by source key.
+		 */
+		return $this->sanitize_limits( apply_filters( 'wpai_source_token_limits', $limits ) );
+	}
+
+	/**
+	 * Sets or removes one source's limit in a list of limits.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, int> $limits Limits keyed by source key.
+	 * @param string             $source Source key.
+	 * @param int                $limit  Monthly token limit, or 0 to remove the limit.
+	 * @return array<string, int> Updated limits.
+	 */
+	private function with_limit( array $limits, string $source, int $limit ): array {
 		if ( $limit > 0 ) {
 			$limits[ $source ] = $limit;
 		} else {
 			unset( $limits[ $source ] );
 		}
 
-		ksort( $limits );
-		update_option( self::OPTION, $limits, false );
-
-		return true;
+		return $limits;
 	}
 
 	/**

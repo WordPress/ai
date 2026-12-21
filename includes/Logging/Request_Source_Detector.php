@@ -9,8 +9,6 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Logging;
 
-use WordPress\AI\Connector_Approval\Caller_Identifier;
-
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -19,24 +17,6 @@ defined( 'ABSPATH' ) || exit;
  * @since x.x.x
  */
 class Request_Source_Detector {
-
-	/**
-	 * Classifies files as plugins, mu-plugins or themes.
-	 *
-	 * @var \WordPress\AI\Connector_Approval\Caller_Identifier
-	 */
-	private Caller_Identifier $identifier;
-
-	/**
-	 * Constructor.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param \WordPress\AI\Connector_Approval\Caller_Identifier|null $identifier Optional file classifier.
-	 */
-	public function __construct( ?Caller_Identifier $identifier = null ) {
-		$this->identifier = $identifier ?? new Caller_Identifier();
-	}
 
 	/**
 	 * Detects which plugin, theme, or core file initiated the current call.
@@ -168,72 +148,133 @@ class Request_Source_Detector {
 	/**
 	 * Matches a file path to a WordPress source type.
 	 *
-	 * Plugins, mu-plugins and themes are classified by Connector Approval's
-	 * Caller_Identifier, so both features describe the same code the same way.
-	 *
 	 * @since 1.0.0
 	 *
 	 * @param string $file Normalized absolute file path.
 	 * @return array<string, string>|null Source metadata.
 	 */
 	private function match_request_source( string $file ): ?array {
-		$extension = $this->identifier->classify_file( $file );
+		$plugin_source = $this->match_plugin_source( $file );
 
-		if ( null === $extension ) {
-			return $this->match_core_source( $file );
+		if ( null !== $plugin_source ) {
+			return $plugin_source;
 		}
 
-		[ , $slug ] = explode( ':', Caller_Identifier::extension_key( $extension ), 2 );
+		$mu_plugin_source = $this->match_mu_plugin_source( $file );
+
+		if ( null !== $mu_plugin_source ) {
+			return $mu_plugin_source;
+		}
+
+		$theme_source = $this->match_theme_source( $file );
+
+		if ( null !== $theme_source ) {
+			return $theme_source;
+		}
+
+		return $this->match_core_source( $file );
+	}
+
+	/**
+	 * Matches plugin file paths.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string $file Normalized absolute file path.
+	 * @return array<string, string>|null Source metadata.
+	 */
+	private function match_plugin_source( string $file ): ?array {
+		$plugins_dir = trailingslashit( wp_normalize_path( WP_PLUGIN_DIR ) );
+
+		if ( 0 !== strpos( $file, $plugins_dir ) ) {
+			return null;
+		}
+
+		$relative = substr( $file, strlen( $plugins_dir ) );
+		$segments = explode( '/', $relative );
+		$slug     = $segments[0] ?? '';
 
 		if ( '' === $slug ) {
 			return null;
 		}
 
 		return array(
-			'type' => $extension['type'],
+			'type' => 'plugin',
 			'slug' => $slug,
-			'name' => $extension['name'],
-			'file' => $this->get_relative_path( $file, $extension['type'], $slug ),
+			'name' => 'ai' === $slug ? __( 'AI', 'ai' ) : $slug,
+			'file' => $relative,
 		);
 	}
 
 	/**
-	 * Gets a file's path relative to the directory its plugin, mu-plugin or theme lives in.
+	 * Matches mu-plugin file paths.
 	 *
-	 * @since x.x.x
+	 * @since 1.0.0
 	 *
 	 * @param string $file Normalized absolute file path.
-	 * @param string $type Source type.
-	 * @param string $slug Source slug.
-	 * @return string Relative path, or the absolute path when it is outside that directory.
+	 * @return array<string, string>|null Source metadata.
 	 */
-	private function get_relative_path( string $file, string $type, string $slug ): string {
-		switch ( $type ) {
-			case Caller_Identifier::TYPE_MU_PLUGIN:
-				$bases = array( WPMU_PLUGIN_DIR );
-				break;
-			case Caller_Identifier::TYPE_THEME:
-				// Match every registered theme root, as Caller_Identifier does.
-				$bases = array_map(
-					static function ( $root ): string {
-						return WP_CONTENT_DIR . $root;
-					},
-					array_filter( (array) get_theme_roots(), 'is_string' )
-				);
-				break;
-			default:
-				$bases = array( WP_PLUGIN_DIR );
+	private function match_mu_plugin_source( string $file ): ?array {
+		$mu_plugins_dir = trailingslashit( wp_normalize_path( WPMU_PLUGIN_DIR ) );
+
+		if ( 0 !== strpos( $file, $mu_plugins_dir ) ) {
+			return null;
 		}
 
-		foreach ( $bases as $base ) {
-			$base = trailingslashit( wp_normalize_path( $base ) );
+		$relative = substr( $file, strlen( $mu_plugins_dir ) );
+		$segments = explode( '/', $relative );
+		$slug     = $segments[0] ?? '';
 
-			if ( 0 === strpos( $file, $base . $slug ) ) {
-				return substr( $file, strlen( $base ) );
-			}
+		if ( '' === $slug ) {
+			return null;
 		}
 
-		return $file;
+		$name = preg_replace( '/\.php$/', '', $slug );
+
+		if ( ! is_string( $name ) || '' === $name ) {
+			$name = $slug;
+		}
+
+		return array(
+			'type' => 'mu-plugin',
+			'slug' => $name,
+			'name' => $name,
+			'file' => $relative,
+		);
+	}
+
+	/**
+	 * Matches theme file paths.
+	 *
+	 * @since 1.0.0
+	 *
+	 * @param string $file Normalized absolute file path.
+	 * @return array<string, string>|null Source metadata.
+	 */
+	private function match_theme_source( string $file ): ?array {
+		$themes_dir = trailingslashit( wp_normalize_path( get_theme_root() ) );
+
+		if ( 0 !== strpos( $file, $themes_dir ) ) {
+			return null;
+		}
+
+		$relative = substr( $file, strlen( $themes_dir ) );
+		$segments = explode( '/', $relative );
+		$slug     = $segments[0] ?? '';
+
+		if ( '' === $slug ) {
+			return null;
+		}
+
+		$theme = wp_get_theme( $slug );
+		$name  = $theme->exists() ? $theme->get( 'Name' ) : false;
+
+		return array(
+			'type' => 'theme',
+			'slug' => $slug,
+			'name' => is_string( $name ) && '' !== $name ? $name : $slug,
+			'file' => $relative,
+		);
 	}
 
 	/**
@@ -256,9 +297,9 @@ class Request_Source_Detector {
 			}
 
 			return array(
-				'type' => Caller_Identifier::TYPE_CORE,
+				'type' => 'core',
 				'slug' => 'wordpress',
-				'name' => $this->identifier->get_name( Caller_Identifier::TYPE_CORE, 'wordpress' ),
+				'name' => __( 'WordPress Core', 'ai' ),
 				'file' => substr( $file, strlen( trailingslashit( wp_normalize_path( ABSPATH ) ) ) ),
 			);
 		}

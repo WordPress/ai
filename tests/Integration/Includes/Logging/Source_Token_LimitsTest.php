@@ -76,14 +76,12 @@ class Source_Token_LimitsTest extends WP_UnitTestCase {
 	public function test_set_and_clear_limit(): void {
 		$limits = new Source_Token_Limits();
 
-		$this->assertFalse( $limits->has_limits() );
+		$this->assertSame( array(), $limits->get_limits() );
 		$this->assertTrue( $limits->set_limit( 'plugin:my-plugin', 5000 ) );
-		$this->assertSame( 5000, $limits->get_limit( 'plugin:my-plugin' ) );
 		$this->assertSame( array( 'plugin:my-plugin' => 5000 ), $limits->get_limits() );
 
 		$this->assertTrue( $limits->set_limit( 'plugin:my-plugin', 0 ) );
-		$this->assertSame( 0, $limits->get_limit( 'plugin:my-plugin' ) );
-		$this->assertFalse( $limits->has_limits() );
+		$this->assertSame( array(), $limits->get_limits() );
 	}
 
 	/**
@@ -134,5 +132,62 @@ class Source_Token_LimitsTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( array( 'theme:filtered' => 250 ), $limits->get_limits() );
+	}
+
+	/**
+	 * A limit the filter replaces is reported as set in code.
+	 */
+	public function test_is_set_in_code(): void {
+		$limits = new Source_Token_Limits();
+		$limits->set_limit( 'plugin:stored', 100 );
+
+		$this->assertFalse( $limits->is_set_in_code( 'plugin:stored', 0 ) );
+		$this->assertFalse( $limits->is_set_in_code( 'plugin:other', 500 ) );
+
+		add_filter(
+			'wpai_source_token_limits',
+			static function ( array $value ): array {
+				$value['plugin:filtered'] = 250;
+				unset( $value['plugin:removed'] );
+
+				return $value;
+			}
+		);
+
+		// Removing or changing a limit the filter sets would not take effect.
+		$this->assertTrue( $limits->is_set_in_code( 'plugin:filtered', 0 ) );
+		$this->assertTrue( $limits->is_set_in_code( 'plugin:filtered', 1000 ) );
+		// Nor would setting one the filter removes.
+		$this->assertTrue( $limits->is_set_in_code( 'plugin:removed', 1000 ) );
+		$this->assertFalse( $limits->is_set_in_code( 'plugin:removed', 0 ) );
+		// Sources the filter leaves alone can be changed.
+		$this->assertFalse( $limits->is_set_in_code( 'plugin:stored', 0 ) );
+		$this->assertFalse( $limits->is_set_in_code( 'plugin:stored', 300 ) );
+	}
+
+	/**
+	 * Sources whose limit the filter decides are listed.
+	 */
+	public function test_get_sources_set_in_code(): void {
+		$limits = new Source_Token_Limits();
+		$limits->set_limit( 'plugin:kept', 100 );
+		$limits->set_limit( 'plugin:removed', 100 );
+
+		$this->assertSame( array(), $limits->get_sources_set_in_code() );
+
+		add_filter(
+			'wpai_source_token_limits',
+			static function ( array $value ): array {
+				unset( $value['plugin:removed'] );
+				$value['theme:added'] = 250;
+
+				return $value;
+			}
+		);
+
+		$sources = $limits->get_sources_set_in_code();
+		sort( $sources );
+
+		$this->assertSame( array( 'plugin:removed', 'theme:added' ), $sources );
 	}
 }

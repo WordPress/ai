@@ -157,6 +157,7 @@ class Usage_Limits_Page {
 			'siteLimit'            => $this->get_site_limit_data(),
 			'sources'              => $this->get_source_usage(),
 			'sourceLimits'         => $this->source_limit_enforcer->get_statuses( true ),
+			'sourcesSetInCode'     => $this->source_limit_enforcer->get_limits_store()->get_sources_set_in_code(),
 			'logsUrl'              => AI_Request_Log_Page::get_url(),
 			'connectorApprovalUrl' => '' !== $approval_url ? $approval_url : null,
 		);

@@ -44,6 +44,8 @@ export interface UsageLimitsSettings {
 	siteLimit: SiteLimit;
 	sources: SourceMonthlyUsage[];
 	sourceLimits: SourceLimitStatus[];
+	/** Source keys whose limit the wpai_source_token_limits filter decides. */
+	sourcesSetInCode: string[];
 	logsUrl: string;
 	connectorApprovalUrl: string | null;
 }

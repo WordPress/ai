@@ -49,8 +49,11 @@
 		max-width: 320px;
 	}
 
-	// Line the button up with the inputs, under their labels.
-	.components-button {
+	// Line the buttons up with the inputs, under their labels.
+	.ai-usage-limits__form-actions {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 8px;
 		margin-top: 24px;
 	}
 }

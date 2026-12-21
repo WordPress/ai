@@ -51,6 +51,10 @@
 		font-size: 14px;
 		font-weight: 600;
 	}
+
+	+ .ai-request-logs__source-description {
+		margin-top: 8px;
+	}
 }
 
 .ai-request-logs__usage-limit-meter {
@@ -127,6 +131,11 @@
 	justify-content: flex-end;
 	align-items: center;
 	gap: 4px 12px;
+}
+
+.ai-request-logs__source-limit-note {
+	color: #757575;
+	font-style: italic;
 }
 
 .ai-request-logs__source-limit-form {

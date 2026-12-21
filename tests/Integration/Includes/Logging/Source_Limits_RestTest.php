@@ -94,11 +94,19 @@ class Source_Limits_RestTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * GET lists statuses for sources with limits.
+	 * Gets the saved limits.
+	 *
+	 * @return array<string, int>
 	 */
-	public function test_get_lists_statuses(): void {
+	private function saved_limits(): array {
+		return ( new Source_Token_Limits() )->get_limits();
+	}
+
+	/**
+	 * POST returns statuses for sources with limits.
+	 */
+	public function test_post_returns_statuses(): void {
 		$this->login_admin();
-		( new Source_Token_Limits() )->set_limit( 'plugin:chatty-plugin', 1000 );
 
 		$this->manager->log(
 			array(
@@ -116,7 +124,12 @@ class Source_Limits_RestTest extends WP_UnitTestCase {
 			)
 		);
 
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', self::ROUTE ) );
+		$response = $this->post(
+			array(
+				'source' => 'plugin:chatty-plugin',
+				'limit'  => 1000,
+			)
+		);
 		$data     = $response->get_data();
 
 		$this->assertSame( 200, $response->get_status() );
@@ -125,6 +138,44 @@ class Source_Limits_RestTest extends WP_UnitTestCase {
 		$this->assertSame( 250, $data[0]['used'] );
 		$this->assertSame( 25, $data[0]['percent'] );
 		$this->assertSame( 'ok', $data[0]['state'] );
+	}
+
+	/**
+	 * The route only accepts POST.
+	 */
+	public function test_get_is_not_registered(): void {
+		$this->login_admin();
+
+		$this->assertSame( 404, rest_get_server()->dispatch( new WP_REST_Request( 'GET', self::ROUTE ) )->get_status() );
+	}
+
+	/**
+	 * POST refuses a change the `wpai_source_token_limits` filter would replace.
+	 */
+	public function test_post_refuses_limit_set_in_code(): void {
+		$this->login_admin();
+
+		add_filter(
+			'wpai_source_token_limits',
+			static function ( array $limits ): array {
+				$limits['plugin:filtered'] = 500;
+
+				return $limits;
+			}
+		);
+
+		$response = $this->post(
+			array(
+				'source' => 'plugin:filtered',
+				'limit'  => 0,
+			)
+		);
+
+		remove_all_filters( 'wpai_source_token_limits' );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'wpai_source_limit_set_in_code', $response->as_error()->get_error_code() );
+		$this->assertFalse( get_option( Source_Token_Limits::OPTION ) );
 	}
 
 	/**
@@ -142,7 +193,7 @@ class Source_Limits_RestTest extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 'theme:twentytwentyfive', $response->get_data()[0]['source'] );
-		$this->assertSame( 5000, ( new Source_Token_Limits() )->get_limit( 'theme:twentytwentyfive' ) );
+		$this->assertSame( array( 'theme:twentytwentyfive' => 5000 ), $this->saved_limits() );
 
 		$response = $this->post(
 			array(
@@ -153,7 +204,7 @@ class Source_Limits_RestTest extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( array(), $response->get_data() );
-		$this->assertFalse( ( new Source_Token_Limits() )->has_limits() );
+		$this->assertSame( array(), $this->saved_limits() );
 	}
 
 	/**
@@ -180,16 +231,15 @@ class Source_Limits_RestTest extends WP_UnitTestCase {
 				)
 			)->get_status()
 		);
-		$this->assertFalse( ( new Source_Token_Limits() )->has_limits() );
+		$this->assertSame( array(), $this->saved_limits() );
 	}
 
 	/**
-	 * Only administrators can read or change limits.
+	 * Only administrators can change limits.
 	 */
 	public function test_requires_manage_options(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
-		$this->assertSame( 403, rest_get_server()->dispatch( new WP_REST_Request( 'GET', self::ROUTE ) )->get_status() );
 		$this->assertSame(
 			403,
 			$this->post(
@@ -199,6 +249,6 @@ class Source_Limits_RestTest extends WP_UnitTestCase {
 				)
 			)->get_status()
 		);
-		$this->assertFalse( ( new Source_Token_Limits() )->has_limits() );
+		$this->assertSame( array(), $this->saved_limits() );
 	}
 }

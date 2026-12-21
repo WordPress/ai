@@ -11,7 +11,10 @@ use WP_REST_Request;
 use WP_UnitTestCase;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
+use WordPress\AI\Logging\Monthly_Usage;
 use WordPress\AI\Logging\REST\AI_Request_Log_Controller;
+use WordPress\AI\Logging\Source_Limit_Enforcer;
+use WordPress\AI\Logging\Source_Token_Limits;
 
 /**
  * AI_Request_Log_Controller test case.
@@ -50,7 +53,7 @@ class AI_Request_Log_ControllerTest extends WP_UnitTestCase {
 		$this->manager = new AI_Request_Log_Manager();
 		$this->manager->init();
 
-		$this->controller = new AI_Request_Log_Controller( $this->manager );
+		$this->controller = new AI_Request_Log_Controller( $this->manager, new Source_Limit_Enforcer( new Monthly_Usage( $this->manager ), $this->manager, new Source_Token_Limits(), 80 ) );
 
 		add_action(
 			'rest_api_init',

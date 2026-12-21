@@ -16,7 +16,7 @@ const {
 	visitUsageLimitsPage,
 } = require( '../../utils/helpers' );
 
-const EXPERIMENT_LABEL = 'AI Request Logging';
+const EXPERIMENT_LABEL = 'AI Request Logging and Usage Limits';
 const PAGE_HEADING = 'AI Request Logs';
 
 test.describe( 'AI Request Logging Experiment', () => {

@@ -29,11 +29,15 @@ interface LimitCellProps {
 	usage?: LimitUsage | undefined;
 	/** Help text under the input. */
 	help: string;
+	/** Whether code sets this limit, so it can't be changed here. */
+	setInCode?: boolean;
 	onSaveLimit: ( key: string, limit: number ) => Promise< boolean >;
 }
 
 /**
  * Shows a monthly token limit, with an inline form to set, change, or remove it.
+ *
+ * A limit set in code with the `wpai_source_token_limits` filter is shown without the form.
  *
  * @param {LimitCellProps} props Component props.
  */
@@ -43,6 +47,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 	limit,
 	usage,
 	help,
+	setInCode = false,
 	onSaveLimit,
 } ) => {
 	const [ editing, setEditing ] = useState( false );
@@ -65,8 +70,10 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 	};
 
 	if ( editing ) {
-		const parsed = parseInt( value, 10 );
-		const isValid = Number.isFinite( parsed ) && parsed >= 0;
+		const parsed = /^\d+$/.test( value.trim() )
+			? parseInt( value, 10 )
+			: NaN;
+		const isValid = parsed >= 1;
 
 		return (
 			<form
@@ -82,7 +89,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					__next40pxDefaultSize
 					__nextHasNoMarginBottom
 					type="number"
-					min={ 0 }
+					min={ 1 }
 					step={ 1 }
 					label={ sprintf(
 						/* translators: %s: Plugin, theme, or core name. */
@@ -104,6 +111,22 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 				>
 					{ __( 'Save', 'ai' ) }
 				</Button>
+				{ limit > 0 && (
+					<Button
+						variant="secondary"
+						size="compact"
+						isDestructive
+						onClick={ () => save( 0 ) }
+						disabled={ saving }
+						aria-label={ sprintf(
+							/* translators: %s: Plugin, theme, or core name. */
+							__( 'Remove the monthly token limit for %s', 'ai' ),
+							name
+						) }
+					>
+						{ __( 'Remove limit', 'ai' ) }
+					</Button>
+				) }
 				<Button
 					variant="tertiary"
 					size="compact"
@@ -116,7 +139,17 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 		);
 	}
 
+	const setInCodeNote = setInCode && (
+		<span className="ai-request-logs__source-limit-note">
+			{ __( 'Set in code', 'ai' ) }
+		</span>
+	);
+
 	if ( limit <= 0 ) {
+		if ( setInCode ) {
+			return setInCodeNote;
+		}
+
 		return (
 			<Button
 				variant="link"
@@ -156,17 +189,19 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					{ getLimitStateLabel( usage.state ) }
 				</span>
 			) }
-			<Button
-				variant="link"
-				onClick={ startEditing }
-				aria-label={ sprintf(
-					/* translators: %s: Plugin, theme, or core name. */
-					__( 'Edit the monthly token limit for %s', 'ai' ),
-					name
-				) }
-			>
-				{ __( 'Edit', 'ai' ) }
-			</Button>
+			{ setInCodeNote || (
+				<Button
+					variant="link"
+					onClick={ startEditing }
+					aria-label={ sprintf(
+						/* translators: %s: Plugin, theme, or core name. */
+						__( 'Edit the monthly token limit for %s', 'ai' ),
+						name
+					) }
+				>
+					{ __( 'Edit', 'ai' ) }
+				</Button>
+			) }
 		</div>
 	);
 };
