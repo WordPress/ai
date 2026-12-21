@@ -284,11 +284,12 @@ test.describe( 'AI Request Logging Experiment', () => {
 					name: 'Set a monthly token limit for AI',
 				} )
 				.click();
-			await sourceRow
-				.getByRole( 'spinbutton', {
-					name: 'Monthly token limit for AI',
-				} )
-				.fill( '500' );
+			const limitInput = sourceRow.getByRole( 'spinbutton', {
+				name: 'Monthly token limit for AI',
+			} );
+			// Opening and closing the form keeps keyboard focus in the row.
+			await expect( limitInput ).toBeFocused();
+			await limitInput.fill( '500' );
 			await sourceRow
 				.getByRole( 'button', { name: 'Save', exact: true } )
 				.click();
@@ -296,6 +297,11 @@ test.describe( 'AI Request Logging Experiment', () => {
 			await expect(
 				sourceRow.getByText( 'Limit exceeded' )
 			).toBeVisible();
+			await expect(
+				sourceRow.getByRole( 'button', {
+					name: 'Edit the monthly token limit for AI',
+				} )
+			).toBeFocused();
 			await expect(
 				page
 					.getByTestId( 'snackbar' )
@@ -399,6 +405,17 @@ test.describe( 'AI Request Logging Experiment', () => {
 			await expect(
 				page.getByRole( 'heading', { name: 'AI Usage Limits' } )
 			).toBeVisible();
+
+			// Removing the limit also removes the button, so focus moves to the field.
+			await page
+				.getByRole( 'button', { name: 'Remove limit', exact: true } )
+				.click();
+			await expect(
+				page.getByRole( 'spinbutton', {
+					name: 'Monthly token limit',
+					exact: true,
+				} )
+			).toBeFocused();
 		} finally {
 			await setSiteLimit( 0 );
 		}

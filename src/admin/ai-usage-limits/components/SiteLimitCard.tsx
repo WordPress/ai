@@ -3,7 +3,7 @@
  */
 import { Button, TextControl } from '@wordpress/components';
 import { useInstanceId } from '@wordpress/compose';
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
 /**
@@ -50,6 +50,7 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 		String( siteLimit.threshold )
 	);
 	const [ saving, setSaving ] = useState( false );
+	const limitInputRef = useRef< HTMLInputElement >( null );
 
 	const hasLimit = siteLimit.limit > 0;
 	const parsedLimit = '' === limit.trim() ? 0 : parseWholeNumber( limit );
@@ -71,10 +72,20 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 
 	const save = async ( newLimit: number, newThreshold: number ) => {
 		setSaving( true );
-		if ( await onSave( newLimit, newThreshold ) ) {
+		const saved = await onSave( newLimit, newThreshold );
+		if ( saved ) {
 			setLimit( newLimit > 0 ? String( newLimit ) : '' );
 		}
 		setSaving( false );
+
+		return saved;
+	};
+
+	const removeLimit = async () => {
+		// The button goes away with the limit, so focus moves to the empty field.
+		if ( await save( 0, siteLimit.threshold ) ) {
+			limitInputRef.current?.focus();
+		}
 	};
 
 	return (
@@ -143,7 +154,8 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 					) }
 					value={ limit }
 					onChange={ setLimit }
-					disabled={ saving }
+					readOnly={ saving }
+					ref={ limitInputRef }
 				/>
 				<TextControl
 					__next40pxDefaultSize
@@ -162,7 +174,7 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 					) }
 					value={ threshold }
 					onChange={ setThreshold }
-					disabled={ saving }
+					readOnly={ saving }
 				/>
 				<div className="ai-usage-limits__form-actions">
 					<Button
@@ -180,7 +192,7 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 							__next40pxDefaultSize
 							variant="secondary"
 							isDestructive
-							onClick={ () => save( 0, siteLimit.threshold ) }
+							onClick={ removeLimit }
 							disabled={ saving }
 							accessibleWhenDisabled
 						>

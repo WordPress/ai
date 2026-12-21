@@ -2,7 +2,7 @@
  * WordPress dependencies
  */
 import { Button, TextControl } from '@wordpress/components';
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
 /**
@@ -53,10 +53,26 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 	const [ editing, setEditing ] = useState( false );
 	const [ value, setValue ] = useState( '' );
 	const [ saving, setSaving ] = useState( false );
+	const moveFocusRef = useRef< boolean >( false );
+
+	// Opening or closing the form removes the focused button, so focus moves to what replaces it.
+	const toggleEditing = ( isEditing: boolean ) => {
+		moveFocusRef.current = true;
+		setEditing( isEditing );
+	};
+
+	const focusOnMount = (
+		node: HTMLInputElement | HTMLButtonElement | null
+	) => {
+		if ( moveFocusRef.current && node ) {
+			node.focus();
+			moveFocusRef.current = false;
+		}
+	};
 
 	const startEditing = () => {
 		setValue( limit > 0 ? String( limit ) : '' );
-		setEditing( true );
+		toggleEditing( true );
 	};
 
 	const save = async ( newLimit: number ) => {
@@ -65,7 +81,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 		setSaving( false );
 
 		if ( saved ) {
-			setEditing( false );
+			toggleEditing( false );
 		}
 	};
 
@@ -100,7 +116,8 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					help={ help }
 					value={ value }
 					onChange={ setValue }
-					disabled={ saving }
+					readOnly={ saving }
+					ref={ focusOnMount }
 				/>
 				<Button
 					variant="primary"
@@ -108,6 +125,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					type="submit"
 					isBusy={ saving }
 					disabled={ saving || ! isValid }
+					accessibleWhenDisabled
 				>
 					{ __( 'Save', 'ai' ) }
 				</Button>
@@ -118,6 +136,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 						isDestructive
 						onClick={ () => save( 0 ) }
 						disabled={ saving }
+						accessibleWhenDisabled
 						aria-label={ sprintf(
 							/* translators: %s: Plugin, theme, or core name. */
 							__( 'Remove the monthly token limit for %s', 'ai' ),
@@ -130,8 +149,9 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 				<Button
 					variant="tertiary"
 					size="compact"
-					onClick={ () => setEditing( false ) }
+					onClick={ () => toggleEditing( false ) }
 					disabled={ saving }
+					accessibleWhenDisabled
 				>
 					{ __( 'Cancel', 'ai' ) }
 				</Button>
@@ -153,6 +173,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 		return (
 			<Button
 				variant="link"
+				ref={ focusOnMount }
 				onClick={ startEditing }
 				aria-label={ sprintf(
 					/* translators: %s: Plugin, theme, or core name. */
@@ -192,6 +213,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 			{ setInCodeNote || (
 				<Button
 					variant="link"
+					ref={ focusOnMount }
 					onClick={ startEditing }
 					aria-label={ sprintf(
 						/* translators: %s: Plugin, theme, or core name. */
