@@ -295,6 +295,20 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The error is plain text, so a plugin name is not shown with HTML entities.
+	 */
+	public function test_block_message_is_plain_text(): void {
+		$source         = self::source();
+		$source['slug'] = "a & b's plugin";
+
+		$this->detector->source = $source;
+		$this->limits->set_limit( "plugin:a & b's plugin", 1000 );
+		$this->log_tokens( 1000, $source );
+
+		$this->assertStringContainsString( "a & b's plugin has exceeded", (string) $this->generate() );
+	}
+
+	/**
 	 * Embedding requests are blocked with a provider error, which sync defers instead of failing.
 	 */
 	public function test_blocks_embeddings_with_a_provider_error(): void {

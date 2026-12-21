@@ -153,7 +153,7 @@ class Source_Limit_Enforcer {
 			return;
 		}
 
-		throw new TokenLimitReachedException( esc_html( $this->get_blocked_message( $status ) ), (int) $status['limit'] );
+		throw new TokenLimitReachedException( $this->get_blocked_message( $status ), (int) $status['limit'] ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Core returns this as a plain-text WP_Error message, which is escaped where it is shown.
 	}
 
 	/**
