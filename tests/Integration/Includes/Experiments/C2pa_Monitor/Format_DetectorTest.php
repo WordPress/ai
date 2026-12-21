@@ -73,210 +73,139 @@ class Format_DetectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * JPEG/APP11 manifest is located and returns a non-empty segment list.
+	 * Synthetic manifests are located in every supported container:
+	 * single- and multi-segment JPEG/APP11 (also when surrounded by other
+	 * APP segments, or many APP segments under the JPEG_MAX_SEGMENTS cap),
+	 * PNG/caBX, simple and extended WebP, and odd-length WebP payloads that
+	 * need a pad byte. A continuation segment too short to hold the 16-byte
+	 * prefix is skipped.
 	 */
-	public function test_find_manifest_jpeg_app11(): void {
+	public function test_find_manifest_locates_synthetic_manifests(): void {
+		$detector = new Format_Detector();
+
 		$path    = $this->tmp_dir . '/with-c2pa.jpg';
 		$payload = Fixtures::synthetic_manifest_payload( 256 );
 		Fixtures::write_jpeg_with_c2pa( $path, $payload );
-
-		$detector = new Format_Detector();
 		$location = $detector->find_manifest_location( $path, 'jpeg' );
-
-		$this->assertIsArray( $location );
+		$this->assertIsArray( $location, 'JPEG/APP11 manifest should be located.' );
 		$this->assertSame( 'jpeg', $location['format'] );
 		$this->assertSame( 'APP11/JUMBF', $location['container'] );
 		$this->assertSame( strlen( Fixtures::build_c2pa_jumbf_store( $payload ) ), $location['total_length'] );
 		$this->assertCount( 1, $location['segments'] );
-	}
 
-	/**
-	 * PNG/caBX manifest is located.
-	 */
-	public function test_find_manifest_png_cabx(): void {
+		$path          = $this->tmp_dir . '/multi.jpg';
+		$payload       = Fixtures::synthetic_manifest_payload( 600 );
+		$segment_count = 3;
+		Fixtures::write_jpeg_with_c2pa_multi_segment( $path, $payload, $segment_count );
+		$location = $detector->find_manifest_location( $path, 'jpeg' );
+		$this->assertIsArray( $location, 'Multi-segment JPEG manifest should be located.' );
+		$this->assertSame( 'APP11/JUMBF', $location['container'] );
+		$this->assertCount( $segment_count, $location['segments'], 'All APP11 segments sharing a box instance should be collected.' );
+		$this->assertSame( strlen( Fixtures::build_c2pa_jumbf_store( $payload ) ), $location['total_length'], 'Multi-segment total should equal the sum of slices.' );
+
+		$path    = $this->tmp_dir . '/interleaved.jpg';
+		$payload = Fixtures::synthetic_manifest_payload( 256 );
+		Fixtures::write_jpeg_with_app_segments_around_c2pa( $path, $payload );
+		$location = $detector->find_manifest_location( $path, 'jpeg' );
+		$this->assertIsArray( $location, 'C2PA should be located among APP0/APP1/APP2 segments.' );
+		$this->assertSame( strlen( Fixtures::build_c2pa_jumbf_store( $payload ) ), $location['total_length'] );
+
+		$path    = $this->tmp_dir . '/many-ok.jpg';
+		$payload = Fixtures::synthetic_manifest_payload( 128 );
+		Fixtures::write_jpeg_with_many_app_segments( $path, 100, $payload );
+		$location = $detector->find_manifest_location( $path, 'jpeg' );
+		$this->assertIsArray( $location, 'C2PA should be located after many APP segments under the cap.' );
+		$this->assertSame( strlen( Fixtures::build_c2pa_jumbf_store( $payload ) ), $location['total_length'] );
+
 		$path    = $this->tmp_dir . '/with-c2pa.png';
 		$payload = Fixtures::synthetic_manifest_payload( 512 );
 		Fixtures::write_png_with_c2pa( $path, $payload );
-
-		$detector = new Format_Detector();
 		$location = $detector->find_manifest_location( $path, 'png' );
-
-		$this->assertIsArray( $location );
+		$this->assertIsArray( $location, 'PNG/caBX manifest should be located.' );
 		$this->assertSame( 'PNG/caBX', $location['container'] );
 		$this->assertSame( strlen( $payload ), $location['total_length'] );
-	}
 
-	/**
-	 * WebP/C2PA manifest is located.
-	 */
-	public function test_find_manifest_webp(): void {
 		$path    = $this->tmp_dir . '/with-c2pa.webp';
 		$payload = Fixtures::synthetic_manifest_payload( 384 );
 		Fixtures::write_webp_with_c2pa( $path, $payload );
-
-		$detector = new Format_Detector();
 		$location = $detector->find_manifest_location( $path, 'webp' );
-
-		$this->assertIsArray( $location );
+		$this->assertIsArray( $location, 'WebP/C2PA manifest should be located.' );
 		$this->assertSame( 'WebP/C2PA', $location['container'] );
 		$this->assertSame( strlen( $payload ), $location['total_length'] );
+
+		$path    = $this->tmp_dir . '/ext.webp';
+		$payload = Fixtures::synthetic_manifest_payload( 384 );
+		Fixtures::write_webp_extended_with_c2pa( $path, $payload );
+		$location = $detector->find_manifest_location( $path, 'webp' );
+		$this->assertIsArray( $location, 'Extended WebP (VP8X + EXIF + C2PA + VP8L) manifest should be located.' );
+		$this->assertSame( 'WebP/C2PA', $location['container'] );
+		$this->assertSame( strlen( $payload ), $location['total_length'] );
+
+		$path = $this->tmp_dir . '/odd.webp';
+		Fixtures::write_webp_with_c2pa_odd_length( $path, str_repeat( 'X', 257 ), 'EXIFTRAILING' );
+		$location = $detector->find_manifest_location( $path, 'webp' );
+		$this->assertIsArray( $location, 'Odd-length WebP payload should be located.' );
+		$this->assertSame( 257, $location['total_length'], 'Odd-length WebP should report the unpadded length.' );
+
+		// A valid first segment followed by a continuation segment that is
+		// too short to hold the 16-byte prefix (CI+En+Z+LBox+TBox).
+		$jumbf      = Fixtures::build_c2pa_jumbf_store( str_repeat( 'A', 64 ) );
+		$seg1_inner = 'JP' . pack( 'n', 1 ) . pack( 'N', 1 ) . $jumbf;
+		$seg2_inner = 'JP' . pack( 'n', 1 ) . pack( 'N', 2 ) . substr( $jumbf, 0, 4 );
+		$bytes      = "\xFF\xD8";
+		$bytes     .= "\xFF\xEB" . pack( 'n', strlen( $seg1_inner ) + 2 ) . $seg1_inner;
+		$bytes     .= "\xFF\xEB" . pack( 'n', strlen( $seg2_inner ) + 2 ) . $seg2_inner;
+		$bytes     .= "\xFF\xDA\x00\x02";
+		$bytes     .= "\xFF\xD9";
+		$path       = $this->tmp_dir . '/short-cont.jpg';
+		file_put_contents( $path, $bytes );
+		$location = $detector->find_manifest_location( $path, 'jpeg' );
+		$this->assertIsArray( $location, 'The first segment should be found despite a short continuation.' );
+		$this->assertCount( 1, $location['segments'], 'A too-short continuation segment should be skipped.' );
 	}
 
 	/**
-	 * Container files without C2PA segments return null.
+	 * Detection returns null without throwing for containers without C2PA,
+	 * truncated JPEGs, generic (non-C2PA) JUMBF, and JPEGs over the segment
+	 * cap even when a legitimate C2PA segment lives past the cap.
 	 */
-	public function test_find_manifest_returns_null_when_no_c2pa(): void {
+	public function test_find_manifest_returns_null_without_usable_manifest(): void {
+		$detector = new Format_Detector();
+
 		$jpeg = $this->tmp_dir . '/clean.jpg';
 		$png  = $this->tmp_dir . '/clean.png';
 		$webp = $this->tmp_dir . '/clean.webp';
 		Fixtures::write_jpeg_without_c2pa( $jpeg );
 		Fixtures::write_png_without_c2pa( $png );
 		Fixtures::write_webp_without_c2pa( $webp );
+		$this->assertNull( $detector->find_manifest_location( $jpeg, 'jpeg' ), 'Clean JPEG should return null.' );
+		$this->assertNull( $detector->find_manifest_location( $png, 'png' ), 'Clean PNG should return null.' );
+		$this->assertNull( $detector->find_manifest_location( $webp, 'webp' ), 'Clean WebP should return null.' );
 
-		$detector = new Format_Detector();
-
-		$this->assertNull( $detector->find_manifest_location( $jpeg, 'jpeg' ) );
-		$this->assertNull( $detector->find_manifest_location( $png, 'png' ) );
-		$this->assertNull( $detector->find_manifest_location( $webp, 'webp' ) );
-	}
-
-	/**
-	 * Truncated JPEG never throws and returns null.
-	 */
-	public function test_find_manifest_handles_truncated_jpeg(): void {
 		$path = $this->tmp_dir . '/trunc.jpg';
 		Fixtures::write_jpeg_truncated( $path );
+		$this->assertNull( $detector->find_manifest_location( $path, 'jpeg' ), 'Truncated JPEG should return null.' );
 
-		$detector = new Format_Detector();
-		$this->assertNull( $detector->find_manifest_location( $path, 'jpeg' ) );
-	}
-
-	/**
-	 * Multi-segment JPEG: APP11 segments sharing a Box Instance Number must
-	 * all be collected, and the total length must equal the sum of payload
-	 * slices.
-	 */
-	public function test_find_manifest_jpeg_app11_spans_multiple_segments(): void {
-		$path           = $this->tmp_dir . '/multi.jpg';
-		$payload        = Fixtures::synthetic_manifest_payload( 600 );
-		$segment_count  = 3;
-		Fixtures::write_jpeg_with_c2pa_multi_segment( $path, $payload, $segment_count );
-
-		$detector = new Format_Detector();
-		$location = $detector->find_manifest_location( $path, 'jpeg' );
-
-		$this->assertIsArray( $location );
-		$this->assertSame( 'APP11/JUMBF', $location['container'] );
-		$this->assertCount( $segment_count, $location['segments'] );
-		$this->assertSame( strlen( Fixtures::build_c2pa_jumbf_store( $payload ) ), $location['total_length'] );
-	}
-
-	/**
-	 * APP11 segments carrying generic JUMBF (not C2PA) must be ignored.
-	 */
-	public function test_find_manifest_jpeg_ignores_non_c2pa_jumbf(): void {
 		$path = $this->tmp_dir . '/jumbf-other.jpg';
 		Fixtures::write_jpeg_with_jumbf_non_c2pa( $path );
+		$this->assertNull( $detector->find_manifest_location( $path, 'jpeg' ), 'Non-C2PA JUMBF should be ignored.' );
 
-		$detector = new Format_Detector();
-		$this->assertNull( $detector->find_manifest_location( $path, 'jpeg' ) );
-	}
-
-	/**
-	 * C2PA must be located even when surrounded by other APP segments
-	 * (APP0/JFIF, APP1/EXIF, APP2/ICC).
-	 */
-	public function test_find_manifest_jpeg_with_other_app_segments_present(): void {
-		$path    = $this->tmp_dir . '/interleaved.jpg';
-		$payload = Fixtures::synthetic_manifest_payload( 256 );
-		Fixtures::write_jpeg_with_app_segments_around_c2pa( $path, $payload );
-
-		$detector = new Format_Detector();
-		$location = $detector->find_manifest_location( $path, 'jpeg' );
-
-		$this->assertIsArray( $location );
-		$this->assertSame( strlen( Fixtures::build_c2pa_jumbf_store( $payload ) ), $location['total_length'] );
-	}
-
-	/**
-	 * Detection must bail when the JPEG segment cap is exceeded, even if a
-	 * legitimate C2PA segment lives past the cap.
-	 */
-	public function test_find_manifest_bails_when_jpeg_max_segments_exceeded(): void {
-		$path    = $this->tmp_dir . '/many.jpg';
-		$payload = Fixtures::synthetic_manifest_payload( 128 );
-		Fixtures::write_jpeg_with_many_app_segments( $path, 5050, $payload );
-
-		$detector = new Format_Detector();
-		$this->assertNull( $detector->find_manifest_location( $path, 'jpeg' ) );
-	}
-
-	/**
-	 * Detection succeeds when the C2PA segment is preceded by many APP
-	 * segments under the JPEG_MAX_SEGMENTS cap. Sanity check on the cap test
-	 * above so the failure mode is clearly attributable to the cap, not to
-	 * any APP-walking bug.
-	 */
-	public function test_find_manifest_succeeds_with_many_app_segments_under_cap(): void {
-		$path    = $this->tmp_dir . '/many-ok.jpg';
-		$payload = Fixtures::synthetic_manifest_payload( 128 );
-		Fixtures::write_jpeg_with_many_app_segments( $path, 100, $payload );
-
-		$detector = new Format_Detector();
-		$location = $detector->find_manifest_location( $path, 'jpeg' );
-
-		$this->assertIsArray( $location );
-		$this->assertSame( strlen( Fixtures::build_c2pa_jumbf_store( $payload ) ), $location['total_length'] );
-	}
-
-	/**
-	 * Extended WebP (VP8X + EXIF + C2PA + VP8L) must still surface the C2PA
-	 * chunk.
-	 */
-	public function test_find_manifest_webp_extended_container(): void {
-		$path    = $this->tmp_dir . '/ext.webp';
-		$payload = Fixtures::synthetic_manifest_payload( 384 );
-		Fixtures::write_webp_extended_with_c2pa( $path, $payload );
-
-		$detector = new Format_Detector();
-		$location = $detector->find_manifest_location( $path, 'webp' );
-
-		$this->assertIsArray( $location );
-		$this->assertSame( 'WebP/C2PA', $location['container'] );
-		$this->assertSame( strlen( $payload ), $location['total_length'] );
-	}
-
-	/**
-	 * Odd-length C2PA payload requires a single pad byte to be consumed
-	 * before the next chunk header is read. Detection must report the
-	 * correct unpadded length and the trailing chunk must remain reachable
-	 * (verified indirectly by reading the C2PA bytes back via Manifest_Reader
-	 * in the reader tests).
-	 */
-	public function test_find_manifest_webp_handles_odd_length_padding(): void {
-		$path    = $this->tmp_dir . '/odd.webp';
-		$payload = str_repeat( 'X', 257 );
-		Fixtures::write_webp_with_c2pa_odd_length( $path, $payload, 'EXIFTRAILING' );
-
-		$detector = new Format_Detector();
-		$location = $detector->find_manifest_location( $path, 'webp' );
-
-		$this->assertIsArray( $location );
-		$this->assertSame( 257, $location['total_length'] );
+		$path = $this->tmp_dir . '/many.jpg';
+		Fixtures::write_jpeg_with_many_app_segments( $path, 5050, Fixtures::synthetic_manifest_payload( 128 ) );
+		$this->assertNull( $detector->find_manifest_location( $path, 'jpeg' ), 'Detection should bail past the JPEG segment cap.' );
 	}
 
 	/**
 	 * Real signed JPEG (XCA.jpg, two APP11 segments): the reassembled total
-	 * matches the LBox declared in the file's own JUMBF superbox header.
-	 *
-	 * This is a self-validating assertion — it does not hardcode a magic
-	 * number but reads the declared length from the file itself, so it proves
-	 * the slicer is correctly preserving the LBox/TBox prefix.
+	 * matches the LBox declared in the file's own JUMBF superbox header,
+	 * which proves the slicer preserves the LBox/TBox prefix. A real JPEG
+	 * with no APP11 segments (A.jpg) returns null.
 	 */
-	public function test_find_manifest_real_jpeg_matches_declared_lbox(): void {
-		$path = dirname( __DIR__, 4 ) . '/fixtures/c2pa/XCA.jpg';
-		if ( ! is_file( $path ) ) {
-			$this->markTestSkipped( 'XCA.jpg fixture not found.' );
+	public function test_find_manifest_in_real_jpegs(): void {
+		$path  = dirname( __DIR__, 4 ) . '/fixtures/c2pa/XCA.jpg';
+		$plain = dirname( __DIR__, 4 ) . '/fixtures/c2pa/A.jpg';
+		if ( ! is_file( $path ) || ! is_file( $plain ) ) {
+			$this->markTestSkipped( 'XCA.jpg or A.jpg fixture not found.' );
 		}
 
 		$detector = new Format_Detector();
@@ -288,64 +217,16 @@ class Format_DetectorTest extends WP_UnitTestCase {
 		// Read LBox from the file's first JUMBF superbox (segment 1, payload+8, 4 bytes uint32 BE).
 		$fh = fopen( $path, 'rb' );
 		$this->assertNotFalse( $fh );
-		$seg1_offset = $location['segments'][0][0];
-		fseek( $fh, $seg1_offset, SEEK_SET );
+		fseek( $fh, $location['segments'][0][0], SEEK_SET );
 		$lbox_raw = fread( $fh, 4 );
 		fclose( $fh );
 		$this->assertIsString( $lbox_raw );
 		$this->assertSame( 4, strlen( $lbox_raw ) );
 		$unpacked = unpack( 'N', $lbox_raw );
-		$lbox     = (int) $unpacked[1];
 
-		$this->assertSame( $lbox, $location['total_length'] );
+		$this->assertSame( (int) $unpacked[1], $location['total_length'], 'Total should match the declared LBox.' );
 		$this->assertSame( 126523, $location['total_length'] );
-	}
 
-	/**
-	 * Real JPEG with no APP11 segments (A.jpg) must return null.
-	 */
-	public function test_real_jpeg_without_manifest_returns_null(): void {
-		$path = dirname( __DIR__, 4 ) . '/fixtures/c2pa/A.jpg';
-		if ( ! is_file( $path ) ) {
-			$this->markTestSkipped( 'A.jpg fixture not found.' );
-		}
-
-		$detector = new Format_Detector();
-		$this->assertNull( $detector->find_manifest_location( $path, 'jpeg' ) );
-	}
-
-	/**
-	 * A continuation segment whose payload_length is below 16 bytes must be
-	 * rejected, covering the new >= 16 length guard on continuation segments.
-	 */
-	public function test_find_manifest_rejects_continuation_segment_too_short(): void {
-		// Build a JPEG with a valid first segment followed by a continuation
-		// segment that is too short to hold the 16-byte prefix (CI+En+Z+LBox+TBox).
-		$path = $this->tmp_dir . '/short-cont.jpg';
-
-		$jumbf  = Fixtures::build_c2pa_jumbf_store( str_repeat( 'A', 64 ) );
-		$lbox_tbox = substr( $jumbf, 0, 8 );
-
-		// Segment 1 (Z=1): full first segment.
-		$seg1_inner = 'JP' . pack( 'n', 1 ) . pack( 'N', 1 ) . $jumbf;
-
-		// Segment 2 (Z=2): only 12 bytes of payload (too short; minimum is 16).
-		// CI+En+Z (8 bytes) + 4 bytes of LBox = 12 bytes total.
-		$seg2_inner = 'JP' . pack( 'n', 1 ) . pack( 'N', 2 ) . substr( $lbox_tbox, 0, 4 );
-
-		$bytes  = "\xFF\xD8";
-		$bytes .= "\xFF\xEB" . pack( 'n', strlen( $seg1_inner ) + 2 ) . $seg1_inner;
-		$bytes .= "\xFF\xEB" . pack( 'n', strlen( $seg2_inner ) + 2 ) . $seg2_inner;
-		$bytes .= "\xFF\xDA\x00\x02";
-		$bytes .= "\xFF\xD9";
-
-		file_put_contents( $path, $bytes );
-
-		$detector = new Format_Detector();
-		$location = $detector->find_manifest_location( $path, 'jpeg' );
-
-		// The first segment must be found; the second is too short and must be skipped.
-		$this->assertIsArray( $location );
-		$this->assertCount( 1, $location['segments'] );
+		$this->assertNull( $detector->find_manifest_location( $plain, 'jpeg' ), 'A.jpg has no manifest.' );
 	}
 }

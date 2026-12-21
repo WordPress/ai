@@ -64,17 +64,8 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 	 * {@inheritDoc}
 	 */
 	public function tearDown(): void {
-		delete_option( Exposure_Overrides::OPTION_NAME );
+		$this->reset_exposure_state();
 		remove_all_filters( 'wp_register_ability_args' );
-		$defaults = new \ReflectionProperty( Exposure_Overrides::class, 'registration_defaults' );
-		$defaults->setAccessible( true );
-		$defaults->setValue( null, array() );
-
-		foreach ( array( 'ai-test/mcp-settings', 'ai-test/mcp-deprecated', 'ai/mcp-test-class' ) as $name ) {
-			if ( wp_has_ability( $name ) ) {
-				wp_unregister_ability( $name );
-			}
-		}
 
 		global $wp_rest_server;
 		$wp_rest_server = null;
@@ -83,27 +74,21 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the settings route is registered.
+	 * Tests that the settings route is registered and that unauthenticated and non-admin
+	 * requests are rejected.
 	 */
-	public function test_route_is_registered() {
+	public function test_route_and_permissions(): void {
+		// Tests that the settings route is registered.
 		$routes = rest_get_server()->get_routes();
 		$this->assertArrayHasKey( '/ai/v1/mcp/settings', $routes );
-	}
 
-	/**
-	 * Tests that unauthenticated requests are rejected.
-	 */
-	public function test_get_requires_authentication() {
+		// Tests that unauthenticated requests are rejected.
 		wp_set_current_user( 0 );
 
 		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/mcp/settings' ) );
 		$this->assertSame( 401, $response->get_status() );
-	}
 
-	/**
-	 * Tests that non-admin users are rejected.
-	 */
-	public function test_get_requires_manage_options() {
+		// Tests that non-admin users are rejected.
 		wp_set_current_user( self::$subscriber_id );
 
 		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/mcp/settings' ) );
@@ -111,9 +96,11 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests the GET response shape.
+	 * Tests the GET response shape, that the payload describes the companion plugin's install
+	 * state, and that the companion plugin slug is filterable.
 	 */
-	public function test_get_returns_settings() {
+	public function test_get_returns_settings(): void {
+		// Tests the GET response shape.
 		wp_set_current_user( self::$admin_id );
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai/get-post' => false ) );
 
@@ -126,12 +113,50 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 		$this->assertIsArray( $data['abilities'] );
 		$this->assertArrayHasKey( 'overrides', $data );
 		$this->assertSame( array( 'ai/get-post' => false ), $data['overrides'] );
+
+		// Tests that the payload describes the companion plugin's install state.
+		wp_set_current_user( self::$admin_id );
+
+		// On multisite, installing plugins requires super admin.
+		if ( is_multisite() ) {
+			grant_super_admin( self::$admin_id );
+		}
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/mcp/settings' ) );
+		$plugin   = $response->get_data()['plugin'];
+
+		if ( is_multisite() ) {
+			revoke_super_admin( self::$admin_id );
+		}
+
+		$this->assertSame( 'mcp-adapter', $plugin['slug'] );
+		$this->assertSame( 'missing', $plugin['status'], 'The adapter is not installed in the test environment.' );
+		$this->assertNull( $plugin['file'] );
+		$this->assertIsBool( $plugin['can_install'] );
+		$this->assertIsBool( $plugin['can_activate'] );
+		$this->assertTrue( $plugin['can_install'], 'Users who can install plugins should be reported as able to install.' );
+
+		// Tests that the companion plugin slug is filterable.
+		wp_set_current_user( self::$admin_id );
+		add_filter(
+			'wpai_mcp_adapter_plugin_slug',
+			static function (): string {
+				return 'hello-dolly';
+			}
+		);
+
+		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/mcp/settings' ) );
+		$this->assertSame( 'hello-dolly', $response->get_data()['plugin']['slug'] );
+
+		remove_all_filters( 'wpai_mcp_adapter_plugin_slug' );
 	}
 
 	/**
-	 * Tests that POST persists overrides.
+	 * Tests that POST persists overrides, accepts and coerces string booleans from
+	 * form-encoded requests, and removes the stored entry for a null override.
 	 */
-	public function test_post_saves_overrides() {
+	public function test_post_saves_overrides(): void {
+		// Tests that POST persists overrides.
 		wp_set_current_user( self::$admin_id );
 
 		$request = new WP_REST_Request( 'POST', '/ai/v1/mcp/settings' );
@@ -154,12 +179,36 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 			),
 			get_option( Exposure_Overrides::OPTION_NAME )
 		);
-	}
 
-	/**
-	 * Tests that a null override removes the stored entry.
-	 */
-	public function test_post_null_removes_override() {
+		$this->reset_exposure_state();
+
+		// Tests that string booleans from form-encoded requests are accepted and coerced.
+		wp_set_current_user( self::$admin_id );
+
+		$request = new WP_REST_Request( 'POST', '/ai/v1/mcp/settings' );
+		$request->set_body_params(
+			array(
+				'overrides' => array(
+					'ai/get-post'    => 'true',
+					'ai/delete-post' => '0',
+				),
+			)
+		);
+
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 200, $response->get_status() );
+
+		$this->assertSame(
+			array(
+				'ai/get-post'    => true,
+				'ai/delete-post' => false,
+			),
+			get_option( Exposure_Overrides::OPTION_NAME )
+		);
+
+		$this->reset_exposure_state();
+
+		// Tests that a null override removes the stored entry.
 		wp_set_current_user( self::$admin_id );
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai/get-post' => false ) );
 
@@ -169,6 +218,25 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( array(), get_option( Exposure_Overrides::OPTION_NAME ) );
+	}
+
+	/**
+	 * Clears saved overrides, stashed registration defaults and test abilities, so one test
+	 * can register the same ability under several scenarios.
+	 */
+	private function reset_exposure_state(): void {
+		delete_option( Exposure_Overrides::OPTION_NAME );
+		$defaults = new \ReflectionProperty( Exposure_Overrides::class, 'registration_defaults' );
+		$defaults->setAccessible( true );
+		$defaults->setValue( null, array() );
+
+		foreach ( array( 'ai-test/mcp-settings', 'ai-test/mcp-deprecated', 'ai/mcp-test-class' ) as $name ) {
+			if ( ! wp_has_ability( $name ) ) {
+				continue;
+			}
+
+			wp_unregister_ability( $name );
+		}
 	}
 
 	/**
@@ -217,9 +285,12 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that abilities report both effective and default exposure.
+	 * Tests that abilities report both effective and default exposure, that removing an
+	 * override restores the registration default in the same response, and that a
+	 * class-based plugin ability reports the experiment's default.
 	 */
-	public function test_get_reports_effective_and_default_exposure() {
+	public function test_get_reports_exposure(): void {
+		// Tests that abilities report both effective and default exposure.
 		wp_set_current_user( self::$admin_id );
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai-test/mcp-settings' => false ) );
 		add_filter( 'wp_register_ability_args', array( Exposure_Overrides::class, 'filter_ability_args' ), 100, 2 );
@@ -232,12 +303,10 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 		$this->assertNotNull( $ability );
 		$this->assertFalse( $ability['exposed'], 'Effective exposure should honor the override.' );
 		$this->assertTrue( $ability['default'], 'Default exposure should be the registration-time value.' );
-	}
 
-	/**
-	 * Tests that removing an override restores the registration default in the same response.
-	 */
-	public function test_post_null_removal_reports_fresh_exposure() {
+		$this->reset_exposure_state();
+
+		// Tests that removing an override restores the registration default in the same response.
 		wp_set_current_user( self::$admin_id );
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai-test/mcp-settings' => false ) );
 		add_filter( 'wp_register_ability_args', array( Exposure_Overrides::class, 'filter_ability_args' ), 100, 2 );
@@ -255,84 +324,37 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 		$ability = $this->find_test_ability( $response );
 		$this->assertNotNull( $ability );
 		$this->assertTrue( $ability['exposed'], 'Removing the override should restore the registration default in the response.' );
-	}
 
-	/**
-	 * Tests that string booleans from form-encoded requests are accepted and coerced.
-	 */
-	public function test_post_accepts_string_booleans() {
+		$this->reset_exposure_state();
+
+		// Tests that a class-based plugin ability reports the experiment's default.
 		wp_set_current_user( self::$admin_id );
+		add_filter( 'wp_register_ability_args', array( Exposure_Overrides::class, 'filter_ability_args' ), 100, 2 );
 
-		$request = new WP_REST_Request( 'POST', '/ai/v1/mcp/settings' );
-		$request->set_body_params(
-			array(
-				'overrides' => array(
-					'ai/get-post'    => 'true',
-					'ai/delete-post' => '0',
-				),
-			)
-		);
-
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 200, $response->get_status() );
-
-		$this->assertSame(
-			array(
-				'ai/get-post'    => true,
-				'ai/delete-post' => false,
-			),
-			get_option( Exposure_Overrides::OPTION_NAME )
-		);
-	}
-
-	/**
-	 * Tests that the payload describes the companion plugin's install state.
-	 */
-	public function test_get_reports_plugin_install_state() {
-		wp_set_current_user( self::$admin_id );
-
-		// On multisite, installing plugins requires super admin.
-		if ( is_multisite() ) {
-			grant_super_admin( self::$admin_id );
-		}
+		Class_Ability_Fixture::register( 'ai/mcp-test-class' );
 
 		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/mcp/settings' ) );
-		$plugin   = $response->get_data()['plugin'];
-
-		if ( is_multisite() ) {
-			revoke_super_admin( self::$admin_id );
-		}
-
-		$this->assertSame( 'mcp-adapter', $plugin['slug'] );
-		$this->assertSame( 'missing', $plugin['status'], 'The adapter is not installed in the test environment.' );
-		$this->assertNull( $plugin['file'] );
-		$this->assertIsBool( $plugin['can_install'] );
-		$this->assertIsBool( $plugin['can_activate'] );
-		$this->assertTrue( $plugin['can_install'], 'Users who can install plugins should be reported as able to install.' );
-	}
-
-	/**
-	 * Tests that the companion plugin slug is filterable.
-	 */
-	public function test_plugin_slug_is_filterable() {
-		wp_set_current_user( self::$admin_id );
-		add_filter(
-			'wpai_mcp_adapter_plugin_slug',
-			static function (): string {
-				return 'hello-dolly';
+		$ability  = null;
+		foreach ( $response->get_data()['abilities'] as $row ) {
+			if ( 'ai/mcp-test-class' !== $row['name'] ) {
+				continue;
 			}
-		);
 
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/mcp/settings' ) );
-		$this->assertSame( 'hello-dolly', $response->get_data()['plugin']['slug'] );
+			$ability = $row;
+		}
 
-		remove_all_filters( 'wpai_mcp_adapter_plugin_slug' );
+		$this->assertNotNull( $ability );
+		$this->assertTrue( wp_get_ability( 'ai/mcp-test-class' )->get_meta()['mcp']['public'], 'The adapter must see the ability as exposed.' );
+		$this->assertTrue( $ability['exposed'] );
+		$this->assertTrue( $ability['default'] );
 	}
 
 	/**
-	 * Tests that the adapter's own meta-abilities are not listed for toggling.
+	 * Tests that the adapter's own meta-abilities and deprecated abilities are not listed for
+	 * toggling.
 	 */
-	public function test_adapter_meta_abilities_are_excluded() {
+	public function test_listing_excludes_adapter_and_deprecated_abilities(): void {
+		// Tests that the adapter's own meta-abilities are not listed for toggling.
 		wp_set_current_user( self::$admin_id );
 
 		global $wp_current_filter;
@@ -358,12 +380,8 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 		wp_unregister_ability( 'mcp-adapter/test-meta' );
 
 		$this->assertNotContains( 'mcp-adapter/test-meta', $names, 'The adapter namespace must not be listed on the MCP Access screen.' );
-	}
 
-	/**
-	 * Tests that deprecated abilities are not listed for toggling.
-	 */
-	public function test_deprecated_abilities_are_excluded() {
+		// Tests that deprecated abilities are not listed for toggling.
 		wp_set_current_user( self::$admin_id );
 
 		$this->register_test_ability(
@@ -384,9 +402,34 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that overrides for deprecated abilities are rejected.
+	 * Tests that overrides for invalid ability names, the adapter's own abilities and
+	 * deprecated abilities are rejected, while a stale override for a deprecated ability can
+	 * still be removed.
 	 */
-	public function test_post_rejects_deprecated_override() {
+	public function test_post_rejects_invalid_overrides(): void {
+		// Tests that invalid ability names are rejected.
+		wp_set_current_user( self::$admin_id );
+
+		$request = new WP_REST_Request( 'POST', '/ai/v1/mcp/settings' );
+		$request->set_body_params( array( 'overrides' => array( 'Not A Valid Name!' => true ) ) );
+
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 400, $response->get_status() );
+
+		$this->reset_exposure_state();
+
+		// Tests that overrides for the adapter's own abilities are rejected.
+		wp_set_current_user( self::$admin_id );
+
+		$request = new WP_REST_Request( 'POST', '/ai/v1/mcp/settings' );
+		$request->set_body_params( array( 'overrides' => array( 'mcp-adapter/discover-abilities' => false ) ) );
+
+		$response = rest_get_server()->dispatch( $request );
+		$this->assertSame( 400, $response->get_status() );
+
+		$this->reset_exposure_state();
+
+		// Tests that overrides for deprecated abilities are rejected.
 		wp_set_current_user( self::$admin_id );
 
 		$this->register_test_ability(
@@ -404,35 +447,10 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 
 		$response = rest_get_server()->dispatch( $request );
 		$this->assertSame( 400, $response->get_status() );
-	}
 
-	/**
-	 * Tests that a class-based plugin ability reports the experiment's default.
-	 */
-	public function test_plugin_ability_reports_exposed_default() {
-		wp_set_current_user( self::$admin_id );
-		add_filter( 'wp_register_ability_args', array( Exposure_Overrides::class, 'filter_ability_args' ), 100, 2 );
+		$this->reset_exposure_state();
 
-		Class_Ability_Fixture::register( 'ai/mcp-test-class' );
-
-		$response = rest_get_server()->dispatch( new WP_REST_Request( 'GET', '/ai/v1/mcp/settings' ) );
-		$ability  = null;
-		foreach ( $response->get_data()['abilities'] as $row ) {
-			if ( 'ai/mcp-test-class' === $row['name'] ) {
-				$ability = $row;
-			}
-		}
-
-		$this->assertNotNull( $ability );
-		$this->assertTrue( wp_get_ability( 'ai/mcp-test-class' )->get_meta()['mcp']['public'], 'The adapter must see the ability as exposed.' );
-		$this->assertTrue( $ability['exposed'] );
-		$this->assertTrue( $ability['default'] );
-	}
-
-	/**
-	 * Tests that a stale override for a deprecated ability can still be removed.
-	 */
-	public function test_post_allows_removing_deprecated_override() {
+		// Tests that a stale override for a deprecated ability can still be removed.
 		wp_set_current_user( self::$admin_id );
 		update_option( Exposure_Overrides::OPTION_NAME, array( 'ai-test/mcp-deprecated' => false ) );
 
@@ -453,31 +471,5 @@ class Settings_ControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertArrayNotHasKey( 'ai-test/mcp-deprecated', Exposure_Overrides::get_overrides() );
-	}
-
-	/**
-	 * Tests that overrides for the adapter's own abilities are rejected.
-	 */
-	public function test_post_rejects_adapter_namespace_override() {
-		wp_set_current_user( self::$admin_id );
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/mcp/settings' );
-		$request->set_body_params( array( 'overrides' => array( 'mcp-adapter/discover-abilities' => false ) ) );
-
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 400, $response->get_status() );
-	}
-
-	/**
-	 * Tests that invalid ability names are rejected.
-	 */
-	public function test_post_rejects_invalid_ability_name() {
-		wp_set_current_user( self::$admin_id );
-
-		$request = new WP_REST_Request( 'POST', '/ai/v1/mcp/settings' );
-		$request->set_body_params( array( 'overrides' => array( 'Not A Valid Name!' => true ) ) );
-
-		$response = rest_get_server()->dispatch( $request );
-		$this->assertSame( 400, $response->get_status() );
 	}
 }

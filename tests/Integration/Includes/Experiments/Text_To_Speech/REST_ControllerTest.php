@@ -66,11 +66,15 @@ class REST_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that POST starts a background job.
+	 * Test that, for an administrator, POST starts a background job, GET
+	 * returns idle status for a fresh post, DELETE removes generated audio and
+	 * its meta, a missing post returns 404, and POST errors when no provider
+	 * supports text to speech.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_post_starts_job(): void {
+	public function test_admin_requests(): void {
+		// Test that POST starts a background job.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$post_id = self::factory()->post->create( array( 'post_content' => 'Some content to read.' ) );
 
@@ -80,14 +84,8 @@ class REST_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 'pending', $response->get_data()['status'] );
 		$this->assertNotFalse( wp_next_scheduled( Job_Manager::CRON_HOOK, array( $post_id ) ) );
-	}
 
-	/**
-	 * Test that GET returns idle status for a fresh post.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_returns_idle_status(): void {
+		// Test that GET returns idle status for a fresh post.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$post_id = self::factory()->post->create();
 
@@ -97,48 +95,8 @@ class REST_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 'idle', $response->get_data()['status'] );
 		$this->assertSame( 0, $response->get_data()['audio_id'] );
-	}
 
-	/**
-	 * Test that a subscriber cannot trigger generation.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_post_denied_for_subscriber(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
-		$post_id = self::factory()->post->create();
-
-		$request  = new WP_REST_Request( 'POST', '/ai/v1/text-to-speech/' . $post_id );
-		$response = rest_do_request( $request );
-
-		$this->assertSame( 403, $response->get_status() );
-	}
-
-	/**
-	 * Test that POST errors when no provider supports text to speech.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_post_errors_without_tts_support(): void {
-		remove_all_filters( 'wpai_has_text_to_speech_support' );
-		add_filter( 'wpai_has_text_to_speech_support', '__return_false' );
-
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-		$post_id = self::factory()->post->create( array( 'post_content' => 'Some content.' ) );
-
-		$request  = new WP_REST_Request( 'POST', '/ai/v1/text-to-speech/' . $post_id );
-		$response = rest_do_request( $request );
-
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'unsupported', $response->get_data()['code'] );
-	}
-
-	/**
-	 * Test that DELETE removes generated audio and its meta.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_delete_removes_audio(): void {
+		// Test that DELETE removes generated audio and its meta.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$post_id       = self::factory()->post->create( array( 'post_content' => 'Some content to read.' ) );
 		$attachment_id = self::factory()->attachment->create_object(
@@ -159,14 +117,48 @@ class REST_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 0, $response->get_data()['audio_id'] );
 		$this->assertNull( get_post( $attachment_id ) );
 		$this->assertSame( '', get_post_meta( $post_id, Job_Manager::META_AUDIO_ID, true ) );
+
+		// Test that a missing post returns 404.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$request  = new WP_REST_Request( 'GET', '/ai/v1/text-to-speech/999999' );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 404, $response->get_status() );
+
+		// Test that POST errors when no provider supports text to speech.
+		remove_all_filters( 'wpai_has_text_to_speech_support' );
+		add_filter( 'wpai_has_text_to_speech_support', '__return_false' );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$post_id = self::factory()->post->create( array( 'post_content' => 'Some content.' ) );
+
+		$request  = new WP_REST_Request( 'POST', '/ai/v1/text-to-speech/' . $post_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'unsupported', $response->get_data()['code'] );
 	}
 
 	/**
-	 * Test that a subscriber cannot delete audio.
+	 * Test that subscribers cannot trigger generation or delete audio, a user
+	 * who can edit the post but cannot delete the audio attachment is denied
+	 * (and the attachment survives), and the routes apply feature access
+	 * control themselves since they are not abilities.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_delete_denied_for_subscriber(): void {
+	public function test_requests_are_denied_without_permission(): void {
+		// Test that a subscriber cannot trigger generation.
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$post_id = self::factory()->post->create();
+
+		$request  = new WP_REST_Request( 'POST', '/ai/v1/text-to-speech/' . $post_id );
+		$response = rest_do_request( $request );
+
+		$this->assertSame( 403, $response->get_status() );
+
+		// Test that a subscriber cannot delete audio.
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
 		$post_id = self::factory()->post->create();
 
@@ -174,15 +166,9 @@ class REST_ControllerTest extends WP_UnitTestCase {
 		$response = rest_do_request( $request );
 
 		$this->assertSame( 403, $response->get_status() );
-	}
 
-	/**
-	 * Test that a user who can edit the post but cannot delete the audio
-	 * attachment (owned by another user) is denied.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_delete_denied_without_attachment_delete_cap(): void {
+		// Test that a user who can edit the post but cannot delete the audio
+		// attachment (owned by another user) is denied.
 		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		$other_id  = self::factory()->user->create( array( 'role' => 'administrator' ) );
 
@@ -207,28 +193,8 @@ class REST_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 403, $response->get_status() );
 		// The attachment must survive a denied request.
 		$this->assertNotNull( get_post( $attachment_id ) );
-	}
 
-	/**
-	 * Test that a missing post returns 404.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_missing_post_returns_404(): void {
-		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
-
-		$request  = new WP_REST_Request( 'GET', '/ai/v1/text-to-speech/999999' );
-		$response = rest_do_request( $request );
-
-		$this->assertSame( 404, $response->get_status() );
-	}
-
-	/**
-	 * The TTS routes are not abilities, so they must apply feature access control themselves.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_post_denied_for_user_without_feature_access(): void {
+		// The TTS routes are not abilities, so they must apply feature access control themselves.
 		update_option( Feature_Access::enabled_option( 'text-to-speech' ), true );
 		update_option( Feature_Access::roles_option( 'text-to-speech' ), array( 'administrator' ) );
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );

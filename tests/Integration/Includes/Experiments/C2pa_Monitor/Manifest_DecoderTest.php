@@ -87,7 +87,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), array( 'c2pa.actions.v2' => $actions ) ) )
 		);
 
-		list( $decoded, $errors ) = $this->decode( $store );
+		[ $decoded, $errors ] = $this->decode( $store );
 
 		$this->assertSame( array(), $errors );
 		$this->assertSame(
@@ -121,10 +121,13 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * v1 claim_generator strings and softwareAgent strings normalize into the
-	 * same { name, version } shape as v2.
+	 * v1 claims normalize into the same { name, version } shape as v2:
+	 * claim_generator and softwareAgent strings become names, and a
+	 * structured claim_generator_info list wins over the string.
 	 */
-	public function test_normalizes_v1_generator_strings(): void {
+	public function test_normalizes_v1_generators(): void {
+		// v1 claim_generator strings and softwareAgent strings normalize into the
+		// same { name, version } shape as v2.
 		$claim   = Fixtures::cbor( array( 'claim_generator' => 'make_test_images/0.33.1 c2pa-rs/0.33.1' ) );
 		$actions = Fixtures::cbor(
 			array(
@@ -140,7 +143,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			array( Fixtures::c2pa_manifest( 'urn:uuid:v1', 'c2pa.claim', $claim, array( 'c2pa.actions' => $actions ) ) )
 		);
 
-		list( $decoded, $errors ) = $this->decode( $store );
+		[ $decoded, $errors ] = $this->decode( $store );
 
 		$this->assertSame( array(), $errors );
 		$this->assertSame(
@@ -158,12 +161,8 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			$decoded['actions'][0]['softwareAgent']
 		);
 		$this->assertNull( $decoded['digital_source_type'] );
-	}
 
-	/**
-	 * A v1 claim's structured claim_generator_info list wins over the string.
-	 */
-	public function test_v1_claim_prefers_claim_generator_info(): void {
+		// A v1 claim's structured claim_generator_info list wins over the string.
 		$claim = Fixtures::cbor(
 			array(
 				'claim_generator'      => 'legacy/1.0',
@@ -177,7 +176,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 		);
 		$store = Fixtures::build_c2pa_store( array( Fixtures::c2pa_manifest( 'urn:uuid:v1', 'c2pa.claim', $claim ) ) );
 
-		list( $decoded ) = $this->decode( $store );
+		[ $decoded ] = $this->decode( $store );
 
 		$this->assertSame(
 			array(
@@ -189,22 +188,20 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The last manifest in the store is the active one.
+	 * The last manifest in the store is the active one, including an
+	 * update manifest (c2um).
 	 */
-	public function test_reads_last_manifest_as_active(): void {
+	public function test_selects_last_manifest_as_active(): void {
+		// The last manifest in the store is the active one.
 		$parent = Fixtures::c2pa_manifest( 'urn:c2pa:parent', 'c2pa.claim', Fixtures::cbor( array( 'claim_generator' => 'parent/1' ) ) );
 		$active = Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim() );
 
-		list( $decoded ) = $this->decode( Fixtures::build_c2pa_store( array( $parent, $active ) ) );
+		[ $decoded ] = $this->decode( Fixtures::build_c2pa_store( array( $parent, $active ) ) );
 
 		$this->assertSame( 'urn:c2pa:active', $decoded['manifest_label'] );
 		$this->assertSame( 'Test Generator', $decoded['claim_generator']['name'] );
-	}
 
-	/**
-	 * An update manifest (c2um) can be the active manifest.
-	 */
-	public function test_update_manifest_can_be_active(): void {
+		// An update manifest (c2um) can be the active manifest.
 		$standard = Fixtures::c2pa_manifest( 'urn:c2pa:standard', 'c2pa.claim', Fixtures::cbor( array( 'claim_generator' => 'standard/1' ) ) );
 		$update   = Fixtures::jumbf_superbox(
 			'6332756d',
@@ -212,7 +209,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			array( Fixtures::jumbf_superbox( '6332636c', 'c2pa.claim.v2', array( Fixtures::jumbf_box( 'cbor', $this->v2_claim() ) ) ) )
 		);
 
-		list( $decoded, $errors ) = $this->decode( Fixtures::build_c2pa_store( array( $standard, $update ) ) );
+		[ $decoded, $errors ] = $this->decode( Fixtures::build_c2pa_store( array( $standard, $update ) ) );
 
 		$this->assertSame( array(), $errors );
 		$this->assertSame( 'urn:c2pa:update', $decoded['manifest_label'] );
@@ -220,39 +217,66 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A claim that decodes to something other than a map is reported.
+	 * Claim failures are reported under decode_claim: a claim that is not
+	 * a map, a claim superbox without a cbor box, a manifest without a
+	 * claim box, and a malformed claim (which keeps the decoded actions).
 	 */
-	public function test_claim_that_is_not_a_map_is_reported(): void {
+	public function test_claim_failures_are_reported(): void {
+		// A claim that decodes to something other than a map is reported.
 		$store = Fixtures::build_c2pa_store( array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', Fixtures::cbor( 'not a map' ) ) ) );
 
-		list( $decoded, $errors ) = $this->decode( $store );
+		[ $decoded, $errors ] = $this->decode( $store );
 
 		$this->assertNull( $decoded['claim_generator'] );
 		$this->assertSame( array( 'decode_claim' ), array_column( $errors, 'stage' ) );
-	}
 
-	/**
-	 * A claim superbox without a cbor content box is reported.
-	 */
-	public function test_claim_without_cbor_box_is_reported(): void {
+		// A claim superbox without a cbor content box is reported.
 		$manifest = Fixtures::jumbf_superbox(
 			'63326d61',
 			'urn:c2pa:active',
 			array( Fixtures::jumbf_superbox( '6332636c', 'c2pa.claim.v2', array( Fixtures::jumbf_box( 'json', '{}' ) ) ) )
 		);
 
-		list( $decoded, $errors ) = $this->decode( Fixtures::build_c2pa_store( array( $manifest ) ) );
+		[ $decoded, $errors ] = $this->decode( Fixtures::build_c2pa_store( array( $manifest ) ) );
 
 		$this->assertNull( $decoded['claim_generator'] );
 		$this->assertSame( array( 'decode_claim' ), array_column( $errors, 'stage' ) );
 		$this->assertSame( 'c2pa.claim.v2 has no CBOR content box.', $errors[0]['message'] );
+
+		// A manifest without a claim box is reported.
+		$manifest = Fixtures::jumbf_superbox( '63326d61', 'urn:c2pa:active', array() );
+
+		[ $decoded, $errors ] = $this->decode( Fixtures::build_c2pa_store( array( $manifest ) ) );
+
+		$this->assertSame( 'urn:c2pa:active', $decoded['manifest_label'] );
+		$this->assertNull( $decoded['claim_generator'] );
+		$this->assertSame( array( 'decode_claim' ), array_column( $errors, 'stage' ) );
+
+		// A claim that fails to decode is reported, while actions still decode.
+		$actions = Fixtures::cbor( array( 'actions' => array( array( 'action' => 'c2pa.created' ) ) ) );
+		$store   = Fixtures::build_c2pa_store(
+			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', "\xBF\x61", array( 'c2pa.actions.v2' => $actions ) ) )
+		);
+
+		[ $decoded, $errors ] = $this->decode( $store );
+
+		$this->assertIsArray( $decoded );
+		$this->assertNull( $decoded['claim_generator'] );
+		$this->assertSame( array( 'c2pa.created' ), array_column( $decoded['actions'], 'action' ) );
+		$this->assertCount( 1, $errors );
+		$this->assertSame( 'decode_claim', $errors[0]['stage'] );
+		$this->assertStringStartsWith( 'c2pa.claim.v2: ', $errors[0]['message'] );
 	}
 
 	/**
-	 * A generator map without a name is skipped silently; an actions assertion
-	 * without an actions list is skipped and reported.
+	 * Assertion failures are reported under decode_assertion: an actions
+	 * assertion without an actions list (a nameless generator is skipped
+	 * silently), a malformed actions assertion, and an undecodable
+	 * assertion whose long label is capped in the error message.
 	 */
-	public function test_skips_nameless_generator_and_actionless_assertion(): void {
+	public function test_assertion_failures_are_reported(): void {
+		// A generator map without a name is skipped silently; an actions assertion
+		// without an actions list is skipped and reported.
 		$claim = Fixtures::cbor( array( 'claim_generator_info' => array( 'version' => '1.0' ) ) );
 		$store = Fixtures::build_c2pa_store(
 			array(
@@ -265,19 +289,45 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			)
 		);
 
-		list( $decoded, $errors ) = $this->decode( $store );
+		[ $decoded, $errors ] = $this->decode( $store );
 
 		$this->assertSame( array( 'decode_assertion' ), array_column( $errors, 'stage' ) );
 		$this->assertStringStartsWith( 'c2pa.actions.v2', $errors[0]['message'] );
 		$this->assertNull( $decoded['claim_generator'] );
 		$this->assertSame( array(), $decoded['actions'] );
+
+		// A malformed actions assertion is reported and skipped.
+		$store = Fixtures::build_c2pa_store(
+			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), array( 'c2pa.actions.v2' => "\x9A\xFF\xFF\xFF\xFF" ) ) )
+		);
+
+		[ $decoded, $errors ] = $this->decode( $store );
+
+		$this->assertSame( 'Test Generator', $decoded['claim_generator']['name'] );
+		$this->assertSame( array(), $decoded['actions'] );
+		$this->assertSame( array( 'decode_assertion' ), array_column( $errors, 'stage' ) );
+
+		// Box labels from the file are capped in error messages, like every
+		// other stored string, so they cannot bloat the record.
+		$label = 'c2pa.actions__' . str_repeat( '9', 100000 );
+		$store = Fixtures::build_c2pa_store(
+			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), array( $label => "\xFF" ) ) )
+		);
+
+		[ , $errors ] = $this->decode( $store );
+
+		$this->assertSame( array( 'decode_assertion' ), array_column( $errors, 'stage' ) );
+		$this->assertLessThan( 512, strlen( $errors[0]['message'] ) );
 	}
 
 	/**
-	 * A v2 action may name its agent by index into the assertion's
-	 * softwareAgents list instead of inline (C2PA 2.2 §18.14.4.4).
+	 * Actions resolve softwareAgentIndex references, are collected across
+	 * multi-instance assertions, and the digital source type comes only from
+	 * a c2pa.created action.
 	 */
-	public function test_resolves_software_agent_index(): void {
+	public function test_collects_actions_and_source_type(): void {
+		// A v2 action may name its agent by index into the assertion's
+		// softwareAgents list instead of inline (C2PA 2.2 §18.14.4.4).
 		$actions = Fixtures::cbor(
 			array(
 				'actions'        => array(
@@ -303,7 +353,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), array( 'c2pa.actions.v2' => $actions ) ) )
 		);
 
-		list( $decoded, $errors ) = $this->decode( $store );
+		[ $decoded, $errors ] = $this->decode( $store );
 
 		$this->assertSame( array(), $errors );
 		$this->assertSame(
@@ -314,29 +364,9 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			$decoded['actions'][0]['softwareAgent']
 		);
 		$this->assertNull( $decoded['actions'][1]['softwareAgent'] );
-	}
 
-	/**
-	 * Box labels from the file are capped in error messages, like every
-	 * other stored string, so they cannot bloat the record.
-	 */
-	public function test_long_label_is_capped_in_errors(): void {
-		$label = 'c2pa.actions__' . str_repeat( '9', 100000 );
-		$store = Fixtures::build_c2pa_store(
-			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), array( $label => "\xFF" ) ) )
-		);
-
-		list( , $errors ) = $this->decode( $store );
-
-		$this->assertSame( array( 'decode_assertion' ), array_column( $errors, 'stage' ) );
-		$this->assertLessThan( 512, strlen( $errors[0]['message'] ) );
-	}
-
-	/**
-	 * Actions are collected across multi-instance assertions, and the digital
-	 * source type comes from c2pa.created, not an earlier action.
-	 */
-	public function test_collects_actions_across_assertion_instances(): void {
+		// Actions are collected across multi-instance assertions, and the digital
+		// source type comes from c2pa.created, not an earlier action.
 		$first  = Fixtures::cbor(
 			array(
 				'actions' => array(
@@ -372,17 +402,13 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			)
 		);
 
-		list( $decoded ) = $this->decode( $store );
+		[ $decoded ] = $this->decode( $store );
 
 		$this->assertSame( array( 'c2pa.placed', 'c2pa.created' ), array_column( $decoded['actions'], 'action' ) );
 		$this->assertSame( self::TRAINED_ALGORITHMIC_MEDIA, $decoded['digital_source_type'] );
-	}
 
-	/**
-	 * Without a c2pa.created action, source types on other actions are not
-	 * reported as the asset's origin.
-	 */
-	public function test_digital_source_type_requires_created_action(): void {
+		// Without a c2pa.created action, source types on other actions are not
+		// reported as the asset's origin.
 		$actions = Fixtures::cbor(
 			array(
 				'actions' => array(
@@ -401,17 +427,19 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), array( 'c2pa.actions.v2' => $actions ) ) )
 		);
 
-		list( $decoded ) = $this->decode( $store );
+		[ $decoded ] = $this->decode( $store );
 
 		$this->assertNull( $decoded['digital_source_type'] );
 		$this->assertSame( self::TRAINED_ALGORITHMIC_MEDIA, $decoded['actions'][1]['digitalSourceType'] );
 	}
 
 	/**
-	 * Byte strings, non-strings, entries without an action and unknown keys
-	 * never reach the record.
+	 * Invalid values never reach the record, long strings are truncated
+	 * and the action list is capped.
 	 */
-	public function test_drops_invalid_values(): void {
+	public function test_sanitizes_and_bounds_values(): void {
+		// Byte strings, non-strings, entries without an action and unknown keys
+		// never reach the record.
 		$binary  = (object) array( 'raw' => Fixtures::cbor_head( 2, 2 ) . "\xFF\xFE" );
 		$actions = Fixtures::cbor(
 			array(
@@ -433,7 +461,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), array( 'c2pa.actions.v2' => $actions ) ) )
 		);
 
-		list( $decoded, $errors ) = $this->decode( $store );
+		[ $decoded, $errors ] = $this->decode( $store );
 
 		$this->assertSame( array(), $errors );
 		$this->assertSame(
@@ -448,12 +476,8 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			$decoded['actions']
 		);
 		$this->assertNotFalse( wp_json_encode( $decoded ) );
-	}
 
-	/**
-	 * Long strings are truncated and the action list is capped.
-	 */
-	public function test_bounds_strings_and_action_count(): void {
+		// Long strings are truncated and the action list is capped.
 		$entries = array_fill( 0, 150, array( 'action' => 'c2pa.edited' ) );
 		$store   = Fixtures::build_c2pa_store(
 			array(
@@ -466,57 +490,10 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 			)
 		);
 
-		list( $decoded ) = $this->decode( $store );
+		[ $decoded ] = $this->decode( $store );
 
 		$this->assertSame( 256, mb_strlen( $decoded['claim_generator']['name'] ) );
 		$this->assertCount( 100, $decoded['actions'] );
-	}
-
-	/**
-	 * A claim that fails to decode is reported, while actions still decode.
-	 */
-	public function test_malformed_claim_keeps_partial_result(): void {
-		$actions = Fixtures::cbor( array( 'actions' => array( array( 'action' => 'c2pa.created' ) ) ) );
-		$store   = Fixtures::build_c2pa_store(
-			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', "\xBF\x61", array( 'c2pa.actions.v2' => $actions ) ) )
-		);
-
-		list( $decoded, $errors ) = $this->decode( $store );
-
-		$this->assertIsArray( $decoded );
-		$this->assertNull( $decoded['claim_generator'] );
-		$this->assertSame( array( 'c2pa.created' ), array_column( $decoded['actions'], 'action' ) );
-		$this->assertCount( 1, $errors );
-		$this->assertSame( 'decode_claim', $errors[0]['stage'] );
-		$this->assertStringStartsWith( 'c2pa.claim.v2: ', $errors[0]['message'] );
-	}
-
-	/**
-	 * A malformed actions assertion is reported and skipped.
-	 */
-	public function test_malformed_actions_assertion_is_reported(): void {
-		$store = Fixtures::build_c2pa_store(
-			array( Fixtures::c2pa_manifest( 'urn:c2pa:active', 'c2pa.claim.v2', $this->v2_claim(), array( 'c2pa.actions.v2' => "\x9A\xFF\xFF\xFF\xFF" ) ) )
-		);
-
-		list( $decoded, $errors ) = $this->decode( $store );
-
-		$this->assertSame( 'Test Generator', $decoded['claim_generator']['name'] );
-		$this->assertSame( array(), $decoded['actions'] );
-		$this->assertSame( array( 'decode_assertion' ), array_column( $errors, 'stage' ) );
-	}
-
-	/**
-	 * A manifest without a claim box is reported.
-	 */
-	public function test_missing_claim_is_reported(): void {
-		$manifest = Fixtures::jumbf_superbox( '63326d61', 'urn:c2pa:active', array() );
-
-		list( $decoded, $errors ) = $this->decode( Fixtures::build_c2pa_store( array( $manifest ) ) );
-
-		$this->assertSame( 'urn:c2pa:active', $decoded['manifest_label'] );
-		$this->assertNull( $decoded['claim_generator'] );
-		$this->assertSame( array( 'decode_claim' ), array_column( $errors, 'stage' ) );
 	}
 
 	/**
@@ -531,7 +508,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 		);
 
 		foreach ( $cases as $name => $bytes ) {
-			list( $decoded, $errors ) = $this->decode( $bytes );
+			[ $decoded, $errors ] = $this->decode( $bytes );
 
 			$this->assertNull( $decoded, $name );
 			$this->assertSame( array( 'decode_jumbf' ), array_column( $errors, 'stage' ), $name );
@@ -552,7 +529,7 @@ class Manifest_DecoderTest extends WP_UnitTestCase {
 		$manifest = ( new Manifest_Reader() )->read( $path, $location );
 		$this->assertNotNull( $manifest );
 
-		list( $decoded, $errors ) = $this->decode( $manifest->bytes );
+		[ $decoded, $errors ] = $this->decode( $manifest->bytes );
 
 		$this->assertSame( array(), $errors );
 		$this->assertSame( 'contentauth:urn:uuid:ee7fc739-e619-44d3-a110-c9ff5dd2588d', $decoded['manifest_label'] );

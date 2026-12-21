@@ -25,7 +25,7 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	/**
 	 * The Job_Manager under test.
 	 *
-	 * @var Job_Manager
+	 * @var \WordPress\AI\Experiments\Text_To_Speech\Job_Manager
 	 */
 	private $job_manager;
 
@@ -92,16 +92,20 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		while ( wp_next_scheduled( Job_Manager::CRON_HOOK, array( $post_id ) ) && $guard < 50 ) {
 			wp_unschedule_event( (int) wp_next_scheduled( Job_Manager::CRON_HOOK, array( $post_id ) ), Job_Manager::CRON_HOOK, array( $post_id ) );
 			$this->job_manager->process_chunk( $post_id );
-			$guard++;
+			++$guard;
 		}
 	}
 
 	/**
-	 * Test that start_job() records a pending job and schedules a cron event.
+	 * Test that start_job() records a pending job and schedules a cron event,
+	 * stores a temp file path that survives meta unslashing (as a Windows path
+	 * would not without normalizing), rejects posts with no content, and
+	 * rejects a second start while a job is running.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_start_job_schedules_cron_event(): void {
+	public function test_start_job(): void {
+		// Test that start_job() records a pending job and schedules a cron event.
 		$post_id = $this->create_post();
 
 		$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
@@ -110,15 +114,9 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		$this->assertSame( 'pending', $result['status'] );
 		$this->assertNotFalse( wp_next_scheduled( Job_Manager::CRON_HOOK, array( $post_id ) ) );
 		$this->assertIsArray( get_post_meta( $post_id, Job_Manager::META_JOB, true ) );
-	}
 
-	/**
-	 * Test that the stored temp file path survives the unslashing that the
-	 * metadata API performs, as a Windows path would not without normalizing.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_start_job_stores_a_temp_path_that_survives_meta_unslashing(): void {
+		// Test that the stored temp file path survives the unslashing that the
+		// metadata API performs, as a Windows path would not without normalizing.
 		$post_id = $this->create_post();
 
 		add_filter( 'upload_dir', array( $this, 'filter_windows_upload_dir' ) );
@@ -130,6 +128,23 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		$this->assertIsArray( $job );
 		$this->assertStringStartsWith( 'C:/windows-basedir/', $job['temp_file'] );
 		$this->assertStringNotContainsString( '\\', $job['temp_file'] );
+
+		// Test that start_job() rejects posts with no content.
+		$post_id = $this->create_post( '' );
+
+		$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'no_content', $result->get_error_code() );
+
+		// Test that start_job() rejects a second start while a job is running.
+		$post_id = $this->create_post();
+
+		$this->job_manager->start_job( $post_id, get_current_user_id() );
+		$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'job_in_progress', $result->get_error_code() );
 	}
 
 	/**
@@ -147,41 +162,16 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that start_job() rejects posts with no content.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_start_job_requires_content(): void {
-		$post_id = $this->create_post( '' );
-
-		$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'no_content', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that start_job() rejects a second start while a job is running.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_start_job_blocks_duplicate_jobs(): void {
-		$post_id = $this->create_post();
-
-		$this->job_manager->start_job( $post_id, get_current_user_id() );
-		$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'job_in_progress', $result->get_error_code() );
-	}
-
-	/**
 	 * Test that a job WP-Cron never starts is failed and unscheduled after the
-	 * pending timeout, and can then be restarted.
+	 * (filterable) pending timeout and can then be restarted, and that a
+	 * processing job is only failed once the request timeout, cron lock, and
+	 * slack have all elapsed.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_pending_job_expires_and_can_restart(): void {
+	public function test_stale_jobs_expire(): void {
+		// Test that a job WP-Cron never starts is failed and unscheduled after the
+		// pending timeout, and can then be restarted.
 		$post_id = $this->create_post();
 
 		$this->job_manager->start_job( $post_id, get_current_user_id() );
@@ -201,14 +191,8 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
 		$this->assertIsArray( $result );
 		$this->assertSame( 'pending', $result['status'] );
-	}
 
-	/**
-	 * Test that the pending timeout is filterable.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_pending_timeout_is_filterable(): void {
+		// Test that the pending timeout is filterable.
 		$post_id = $this->create_post();
 
 		$this->job_manager->start_job( $post_id, get_current_user_id() );
@@ -224,15 +208,9 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		remove_filter( 'wpai_tts_pending_timeout', $filter );
 
 		$this->assertSame( 'pending', $status );
-	}
 
-	/**
-	 * Test that a processing job is only failed once the request timeout,
-	 * cron lock, and slack have all elapsed.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_processing_job_expires_after_request_timeout(): void {
+		// Test that a processing job is only failed once the request timeout,
+		// cron lock, and slack have all elapsed.
 		$post_id = $this->create_post();
 
 		$this->job_manager->start_job( $post_id, get_current_user_id() );
@@ -254,11 +232,14 @@ class Job_ManagerTest extends WP_UnitTestCase {
 
 	/**
 	 * Test that job-state meta keys are protected so they stay out of the
-	 * Custom Fields meta box.
+	 * Custom Fields meta box, and that META_KEYS lists every post meta key
+	 * constant, so uninstall and delete_audio() remove a newly added key too.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_job_state_meta_is_protected(): void {
+	public function test_meta_keys(): void {
+		// Test that job-state meta keys are protected so they stay out of the
+		// Custom Fields meta box.
 		foreach (
 			array(
 				Job_Manager::META_AUDIO_ID,
@@ -270,6 +251,18 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		) {
 			$this->assertTrue( is_protected_meta( $meta_key, 'post' ), $meta_key );
 		}
+
+		// Tests that META_KEYS lists every post meta key constant, so uninstall and
+		// delete_audio() remove a newly added key too.
+		$meta_constants = array_filter(
+			( new \ReflectionClass( Job_Manager::class ) )->getConstants(),
+			static function ( $value, string $name ): bool {
+				return 0 === strpos( $name, 'META_' ) && is_string( $value );
+			},
+			ARRAY_FILTER_USE_BOTH
+		);
+
+		$this->assertEqualsCanonicalizing( array_values( $meta_constants ), Job_Manager::META_KEYS );
 	}
 
 	/**
@@ -333,45 +326,17 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that audio for a password-protected post is private, so core's
-	 * REST media endpoints never hand its URL to visitors.
+	 * Test that audio for an unpublished post is private and follows the post
+	 * when it is published (including by cron) and unpublished, and that audio
+	 * for a password-protected post is private, so core's REST media endpoints
+	 * never hand its URL to visitors.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_audio_for_password_protected_post_is_hidden_from_rest(): void {
-		$post_id = self::factory()->post->create(
-			array(
-				'post_content'  => 'First sentence here. Second sentence here.',
-				'post_password' => 'secret',
-			)
-		);
-
-		$this->job_manager->start_job( $post_id, get_current_user_id() );
-		$this->run_all_chunk_events( $post_id );
-
-		$audio_id = $this->job_manager->get_status( $post_id )['audio_id'];
-		$this->assertGreaterThan( 0, $audio_id );
-		$this->assertSame( 'private', get_post( $audio_id )->post_status );
-		$this->assertNotEmpty( wp_get_attachment_url( $audio_id ), 'The player still needs the file URL.' );
-
-		wp_set_current_user( 0 );
-
-		$single = rest_do_request( new \WP_REST_Request( 'GET', '/wp/v2/media/' . $audio_id ) );
-		$this->assertSame( 401, $single->get_status() );
-
-		$list = new \WP_REST_Request( 'GET', '/wp/v2/media' );
-		$list->set_param( 'parent', $post_id );
-		$this->assertSame( array(), rest_do_request( $list )->get_data() );
-	}
-
-	/**
-	 * Test that audio for an unpublished post is private, so core's Media
-	 * Library never lists it to users who cannot read the post, and that it
-	 * follows the post when it is published, including by cron, and unpublished.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_audio_is_private_until_the_post_is_published(): void {
+	public function test_audio_visibility_follows_the_post(): void {
+		// Test that audio for an unpublished post is private, so core's Media
+		// Library never lists it to users who cannot read the post, and that it
+		// follows the post when it is published, including by cron, and unpublished.
 		( new Text_To_Speech() )->register();
 
 		$post_id = self::factory()->post->create(
@@ -400,6 +365,32 @@ class Job_ManagerTest extends WP_UnitTestCase {
 			)
 		);
 		$this->assertSame( 'private', get_post( $audio_id )->post_status );
+
+		// Test that audio for a password-protected post is private, so core's
+		// REST media endpoints never hand its URL to visitors.
+		$post_id = self::factory()->post->create(
+			array(
+				'post_content'  => 'First sentence here. Second sentence here.',
+				'post_password' => 'secret',
+			)
+		);
+
+		$this->job_manager->start_job( $post_id, get_current_user_id() );
+		$this->run_all_chunk_events( $post_id );
+
+		$audio_id = $this->job_manager->get_status( $post_id )['audio_id'];
+		$this->assertGreaterThan( 0, $audio_id );
+		$this->assertSame( 'private', get_post( $audio_id )->post_status );
+		$this->assertNotEmpty( wp_get_attachment_url( $audio_id ), 'The player still needs the file URL.' );
+
+		wp_set_current_user( 0 );
+
+		$single = rest_do_request( new \WP_REST_Request( 'GET', '/wp/v2/media/' . $audio_id ) );
+		$this->assertSame( 401, $single->get_status() );
+
+		$list = new \WP_REST_Request( 'GET', '/wp/v2/media' );
+		$list->set_param( 'parent', $post_id );
+		$this->assertSame( array(), rest_do_request( $list )->get_data() );
 	}
 
 	/**
@@ -463,12 +454,32 @@ class Job_ManagerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that a multi-chunk job is refused before anything is generated or
-	 * scheduled when the provider cannot output MP3.
+	 * Test that a single-chunk job does not require MP3, so providers that
+	 * output other audio formats still work for short posts, while a
+	 * multi-chunk job is refused before anything is generated or scheduled
+	 * when the provider cannot output MP3.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_multi_chunk_job_requires_mp3_provider(): void {
+	public function test_mp3_is_required_only_for_multi_chunk_jobs(): void {
+		// Test that a single-chunk job does not require MP3, so providers that
+		// output other audio formats still work for short posts.
+		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
+		Fake_Speech_Provider::install( array( 'audio/wav' ) );
+
+		$post_id = $this->create_post();
+
+		try {
+			$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
+		} finally {
+			Fake_Speech_Provider::uninstall();
+		}
+
+		$this->assertIsArray( $result );
+		$this->assertSame( 'pending', $result['status'] );
+
+		// Test that a multi-chunk job is refused before anything is generated or
+		// scheduled when the provider cannot output MP3.
 		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
 		Fake_Speech_Provider::install( array( 'audio/wav' ) );
 		add_filter(
@@ -490,28 +501,6 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		$this->assertSame( 'tts_mp3_unsupported', $result->get_error_code() );
 		$this->assertFalse( wp_next_scheduled( Job_Manager::CRON_HOOK, array( $post_id ) ) );
 		$this->assertSame( '', get_post_meta( $post_id, Job_Manager::META_JOB, true ) );
-	}
-
-	/**
-	 * Test that a single-chunk job does not require MP3, so providers that
-	 * output other audio formats still work for short posts.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_single_chunk_job_does_not_require_mp3(): void {
-		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
-		Fake_Speech_Provider::install( array( 'audio/wav' ) );
-
-		$post_id = $this->create_post();
-
-		try {
-			$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
-		} finally {
-			Fake_Speech_Provider::uninstall();
-		}
-
-		$this->assertIsArray( $result );
-		$this->assertSame( 'pending', $result['status'] );
 	}
 
 	/**
@@ -594,11 +583,15 @@ class Job_ManagerTest extends WP_UnitTestCase {
 
 	/**
 	 * Test that a chunk event leaves the job alone while another runner holds
-	 * the post's lock, and schedules a fallback retry.
+	 * the post's lock (scheduling a fallback retry), and that a chunk whose job
+	 * was restarted while it was generating is dropped instead of being
+	 * written into the new job.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_process_chunk_skips_when_lock_is_held(): void {
+	public function test_process_chunk_concurrency(): void {
+		// Test that a chunk event leaves the job alone while another runner holds
+		// the post's lock, and schedules a fallback retry.
 		$post_id = $this->create_post();
 
 		$this->job_manager->start_job( $post_id, get_current_user_id() );
@@ -619,15 +612,9 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		$this->assertGreaterThanOrEqual( time() + Job_Manager::LOCKED_RETRY_SECONDS - 1, $retry_at );
 
 		$other_runner->release();
-	}
 
-	/**
-	 * Test that a chunk whose job was restarted while it was generating is
-	 * dropped instead of being written into the new job.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_process_chunk_drops_result_of_superseded_job(): void {
+		// Test that a chunk whose job was restarted while it was generating is
+		// dropped instead of being written into the new job.
 		$post_id = $this->create_post();
 
 		$this->job_manager->start_job( $post_id, get_current_user_id() );
@@ -674,11 +661,15 @@ class Job_ManagerTest extends WP_UnitTestCase {
 
 	/**
 	 * Test that regeneration deletes the previous audio attachment only after
-	 * the new one exists.
+	 * the new one exists, delete_audio() removes the attachment and all TTS
+	 * meta, and a generation failure marks the job errored while preserving
+	 * previously generated audio.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_regeneration_deletes_old_attachment(): void {
+	public function test_regeneration_deletion_and_failure(): void {
+		// Test that regeneration deletes the previous audio attachment only after
+		// the new one exists.
 		$post_id = $this->create_post();
 
 		$this->job_manager->start_job( $post_id, get_current_user_id() );
@@ -692,51 +683,8 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		$this->assertNotSame( $first_id, $second_id );
 		$this->assertNull( get_post( $first_id ) );
 		$this->assertNotNull( get_post( $second_id ) );
-	}
 
-	/**
-	 * Test that a generation failure marks the job errored and preserves any
-	 * previously generated audio.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_failed_generation_marks_job_errored(): void {
-		$post_id = $this->create_post();
-
-		// Successful first generation.
-		$this->job_manager->start_job( $post_id, get_current_user_id() );
-		$this->run_all_chunk_events( $post_id );
-		$first_id = $this->job_manager->get_status( $post_id )['audio_id'];
-
-		// Second generation fails.
-		add_filter(
-			'wpai_tts_pre_generate_chunk',
-			static function () {
-				return new WP_Error( 'tts_failed', 'Provider exploded.' );
-			},
-			20
-		);
-
-		$this->job_manager->start_job( $post_id, get_current_user_id() );
-		$this->run_all_chunk_events( $post_id );
-
-		$status = $this->job_manager->get_status( $post_id );
-
-		$this->assertSame( 'error', $status['status'] );
-		$this->assertSame( 'Provider exploded.', $status['error'] );
-		// Old audio untouched.
-		$this->assertSame( $first_id, $status['audio_id'] );
-		$this->assertNotNull( get_post( $first_id ) );
-		// Job blob cleaned up.
-		$this->assertSame( '', get_post_meta( $post_id, Job_Manager::META_JOB, true ) );
-	}
-
-	/**
-	 * Test that delete_audio() removes the attachment and all TTS meta.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_delete_audio_removes_attachment_and_meta(): void {
+		// Test that delete_audio() removes the attachment and all TTS meta.
 		$post_id = $this->create_post();
 
 		$this->job_manager->start_job( $post_id, get_current_user_id() );
@@ -774,23 +722,36 @@ class Job_ManagerTest extends WP_UnitTestCase {
 
 		// No chunk event is left scheduled.
 		$this->assertFalse( wp_next_scheduled( Job_Manager::CRON_HOOK, array( $post_id ) ) );
-	}
 
-	/**
-	 * Tests that META_KEYS lists every post meta key constant, so uninstall and
-	 * delete_audio() remove a newly added key too.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_meta_keys_lists_every_meta_key_constant(): void {
-		$meta_constants = array_filter(
-			( new \ReflectionClass( Job_Manager::class ) )->getConstants(),
-			static function ( $value, string $name ): bool {
-				return 0 === strpos( $name, 'META_' ) && is_string( $value );
+		// Test that a generation failure marks the job errored and preserves any
+		// previously generated audio.
+		$post_id = $this->create_post();
+
+		// Successful first generation.
+		$this->job_manager->start_job( $post_id, get_current_user_id() );
+		$this->run_all_chunk_events( $post_id );
+		$first_id = $this->job_manager->get_status( $post_id )['audio_id'];
+
+		// Second generation fails.
+		add_filter(
+			'wpai_tts_pre_generate_chunk',
+			static function () {
+				return new WP_Error( 'tts_failed', 'Provider exploded.' );
 			},
-			ARRAY_FILTER_USE_BOTH
+			20
 		);
 
-		$this->assertEqualsCanonicalizing( array_values( $meta_constants ), Job_Manager::META_KEYS );
+		$this->job_manager->start_job( $post_id, get_current_user_id() );
+		$this->run_all_chunk_events( $post_id );
+
+		$status = $this->job_manager->get_status( $post_id );
+
+		$this->assertSame( 'error', $status['status'] );
+		$this->assertSame( 'Provider exploded.', $status['error'] );
+		// Old audio untouched.
+		$this->assertSame( $first_id, $status['audio_id'] );
+		$this->assertNotNull( get_post( $first_id ) );
+		// Job blob cleaned up.
+		$this->assertSame( '', get_post_meta( $post_id, Job_Manager::META_JOB, true ) );
 	}
 }
