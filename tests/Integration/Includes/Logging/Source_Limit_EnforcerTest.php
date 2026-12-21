@@ -135,7 +135,6 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 	 * Tear down test case.
 	 */
 	protected function tearDown(): void {
-		remove_all_filters( 'wpai_enforce_source_limits' );
 		remove_all_filters( 'wpai_usage_limit_send_email' );
 		remove_all_filters( 'wpai_usage_limit_email_recipients' );
 		remove_filter( 'pre_wp_mail', array( $this, 'capture_email' ) );
@@ -353,31 +352,6 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 		$this->detector->source = null;
 
 		$this->assertNull( $this->generate() );
-	}
-
-	/**
-	 * The `wpai_enforce_source_limits` filter can let a request through.
-	 */
-	public function test_enforce_filter_can_allow_request(): void {
-		$this->limits->set_limit( self::SOURCE_KEY, 1000 );
-		$this->log_tokens( 2000 );
-
-		$seen = null;
-		add_filter(
-			'wpai_enforce_source_limits',
-			static function ( bool $enforce, array $source, array $status ) use ( &$seen ): bool {
-				$seen = array( $source, $status );
-
-				return false;
-			},
-			10,
-			3
-		);
-
-		$this->assertNull( $this->generate() );
-		$this->assertSame( 'chatty-plugin', $seen[0]['slug'] );
-		$this->assertSame( Usage_Limit_Monitor::STATE_EXCEEDED, $seen[1]['state'] );
-		$this->assertSame( array(), $this->get_blocked_rows() );
 	}
 
 	/**

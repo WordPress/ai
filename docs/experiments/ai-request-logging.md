@@ -175,10 +175,6 @@ add_filter( 'wpai_source_token_limits', function( $limits ) {
 } );
 ```
 
-### `wpai_enforce_source_limits`
-Filters whether to block a request from a source that has exceeded its monthly limit. Receives the source (`type`, `slug`, `name`, `file`) and its usage status. Return `false` to let the request through, for every source or only some.
-
-
 ## AI Usage Limits Screen
 Every monthly token limit is set on `Tools → AI Usage Limits` (`Usage_Limits_Page`, `src/admin/ai-usage-limits`), not on the logs screen, so viewing logs and deciding which requests may run stay apart. The screen exists while AI Request Logging is on, because usage is counted from the logs. It has:
 

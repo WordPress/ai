@@ -205,21 +205,6 @@ class Source_Limit_Enforcer {
 			return null;
 		}
 
-		/**
-		 * Filters whether to block an AI request from a source that exceeded its monthly token limit.
-		 *
-		 * Return false to let the request through, for every source or only some.
-		 *
-		 * @since x.x.x
-		 *
-		 * @param bool                 $enforce Whether to block the request. Default true.
-		 * @param array<string, mixed> $source  Source that made the request: type, slug, name and file.
-		 * @param array<string, mixed> $status  The source's usage status from Source_Limit_Enforcer::get_statuses().
-		 */
-		if ( ! apply_filters( 'wpai_enforce_source_limits', true, $source, $status ) ) {
-			return null;
-		}
-
 		// Log one row per source per PHP request, so a feature that retries or loops is not logged many times.
 		if ( ! isset( $this->logged_blocks[ $key ] ) ) {
 			$this->logged_blocks[ $key ] = true;
