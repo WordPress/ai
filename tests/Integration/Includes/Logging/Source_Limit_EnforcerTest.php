@@ -341,10 +341,11 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Other sources keep working when one source is over its limit.
+	 * A source under its own limit keeps working when another source is over its limit.
 	 */
 	public function test_only_blocks_the_source_over_its_limit(): void {
 		$this->limits->set_limit( self::SOURCE_KEY, 1000 );
+		$this->limits->set_limit( 'theme:quiet-theme', 1000 );
 		$this->log_tokens( 5000 );
 
 		$this->detector->source = array(
