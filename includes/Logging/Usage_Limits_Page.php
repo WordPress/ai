@@ -185,7 +185,7 @@ class Usage_Limits_Page {
 	/**
 	 * Builds the site-wide limit data.
 	 *
-	 * @return array{limit: int, threshold: int, used: int, settings: array{limit: string, threshold: string}} Limit, alert threshold, tokens used this month, and the option names to save them under.
+	 * @return array{limit: int, threshold: int, used: int, setInCode: bool, settings: array{limit: string, threshold: string}} Limit, alert threshold, tokens used this month, whether code decides the limit, and the option names to save them under.
 	 */
 	private function get_site_limit_data(): array {
 		$status = $this->usage_limit_monitor->get_status();
@@ -195,6 +195,8 @@ class Usage_Limits_Page {
 			'threshold' => $status['threshold'],
 			// Counted even without a limit, so administrators can pick one.
 			'used'      => $this->usage_limit_monitor->get_month_usage( true ),
+			// A limit saved here would not take effect while the filter decides it.
+			'setInCode' => has_filter( 'wpai_monthly_token_limit' ),
 			'settings'  => $this->setting_names,
 		);
 	}

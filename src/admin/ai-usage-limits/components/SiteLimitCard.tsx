@@ -148,13 +148,20 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 					step={ 1 }
 					label={ __( 'Monthly token limit', 'ai' ) }
 					placeholder={ __( 'No limit', 'ai' ) }
-					help={ __(
-						'Tokens per calendar month for the whole site. Leave empty for no limit.',
-						'ai'
-					) }
+					help={
+						siteLimit.setInCode
+							? __(
+									'This limit is set in code with the wpai_monthly_token_limit filter, so it can’t be changed here.',
+									'ai'
+								)
+							: __(
+									'Tokens per calendar month for the whole site. Leave empty for no limit.',
+									'ai'
+								)
+					}
 					value={ limit }
 					onChange={ setLimit }
-					readOnly={ saving }
+					readOnly={ saving || siteLimit.setInCode }
 					ref={ limitInputRef }
 				/>
 				<TextControl
@@ -187,7 +194,7 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 					>
 						{ __( 'Save', 'ai' ) }
 					</Button>
-					{ hasLimit && (
+					{ hasLimit && ! siteLimit.setInCode && (
 						<Button
 							__next40pxDefaultSize
 							variant="secondary"

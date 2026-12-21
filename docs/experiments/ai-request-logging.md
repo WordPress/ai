@@ -138,7 +138,7 @@ add_filter( 'wpai_request_log_retention_days', function() {
 ```
 
 ### `wpai_monthly_token_limit`
-Filters the monthly token limit used for usage warnings. Defaults to the **Monthly token limit** setting. Return `0` to turn the warnings off.
+Filters the monthly token limit used for usage warnings. Defaults to the **Monthly token limit** setting. Return `0` to turn the warnings off. While this filter is in use, the AI Usage Limits screen shows its limit as read-only, and only the alert threshold can be changed there.
 
 ```php
 add_filter( 'wpai_monthly_token_limit', function() {
