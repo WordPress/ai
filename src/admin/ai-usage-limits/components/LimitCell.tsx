@@ -8,9 +8,9 @@ import { __, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import { getLimitStateLabel } from '../status';
-import { formatNumber } from './SummaryCards';
-import type { LimitState } from '../status';
+import { formatNumber } from '../../ai-request-logs/components/SummaryCards';
+import { getLimitStateLabel } from '../../ai-request-logs/status';
+import type { LimitState } from '../../ai-request-logs/status';
 
 export interface LimitUsage {
 	used: number;
@@ -25,8 +25,8 @@ interface LimitCellProps {
 	name: string;
 	/** Current monthly token limit; 0 means none. */
 	limit: number;
-	/** This month's usage against the limit, when it is tracked for this row. */
-	usage?: LimitUsage | undefined;
+	/** This month's usage against the limit. */
+	usage: LimitUsage;
 	/** Help text under the input. */
 	help: string;
 	/** Whether code sets this limit, so it can't be changed here. */
@@ -189,27 +189,19 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 	return (
 		<div className="ai-request-logs__source-limit">
 			<span className="ai-request-logs__source-limit-usage">
-				{ usage
-					? sprintf(
-							/* translators: 1: Tokens used this month. 2: Monthly token limit. 3: Percentage of the token limit used. */
-							__( '%1$s / %2$s tokens (%3$s%%)', 'ai' ),
-							formatNumber( usage.used ),
-							formatNumber( limit ),
-							usage.percent.toLocaleString()
-						)
-					: sprintf(
-							/* translators: %s: Monthly token limit. */
-							__( '%s tokens', 'ai' ),
-							formatNumber( limit )
-						) }
+				{ sprintf(
+					/* translators: 1: Tokens used this month. 2: Monthly token limit. 3: Percentage of the token limit used. */
+					__( '%1$s / %2$s tokens (%3$s%%)', 'ai' ),
+					formatNumber( usage.used ),
+					formatNumber( limit ),
+					usage.percent.toLocaleString()
+				) }
 			</span>
-			{ usage && (
-				<span
-					className={ `ai-request-logs__limit-state is-${ usage.state }` }
-				>
-					{ getLimitStateLabel( usage.state ) }
-				</span>
-			) }
+			<span
+				className={ `ai-request-logs__limit-state is-${ usage.state }` }
+			>
+				{ getLimitStateLabel( usage.state ) }
+			</span>
 			{ setInCodeNote || (
 				<Button
 					variant="link"

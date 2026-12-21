@@ -8,10 +8,10 @@ import { __, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import LimitCell from '../../ai-request-logs/components/LimitCell';
 import { getTypeLabel } from '../../ai-request-logs/components/SourceUsage';
 import { formatNumber } from '../../ai-request-logs/components/SummaryCards';
 import { evaluateLimit } from '../evaluate';
+import LimitCell from './LimitCell';
 import type { SourceLimitStatus, SourceMonthlyUsage } from '../types';
 
 interface SourceLimitsProps {
