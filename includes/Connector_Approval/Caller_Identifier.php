@@ -237,9 +237,6 @@ final class Caller_Identifier {
 	/**
 	 * Returns the display name for an extension identified by type and slug.
 	 *
-	 * Accepts the slug half of a source key stored in the AI request logs, so
-	 * a stored key can be shown without a file path.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param string $type One of the TYPE_* constants.

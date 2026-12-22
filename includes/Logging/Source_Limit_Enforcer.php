@@ -19,14 +19,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Enforces per-source monthly token limits.
  *
- * Listens to the AI client's before-generation events, works out which plugin, theme,
- * or core file is making the request, and stops it once that source has exceeded its
- * monthly token limit. Blocked requests are logged as failures so they show up on
- * the AI Request Logs screen. Model support and credential checks are not affected.
- *
- * Nothing is blocked for a source without a limit. Usage is checked before each
- * request, so the request that crosses a limit still runs; the ones after it are blocked.
- *
  * @since x.x.x
  */
 class Source_Limit_Enforcer {
@@ -113,12 +105,9 @@ class Source_Limit_Enforcer {
 	/**
 	 * Registers the hooks that enforce limits and show notices.
 	 *
-	 * Usage is kept current by the shared Monthly_Usage counter.
-	 *
 	 * @since x.x.x
 	 */
 	public function register(): void {
-		// Early priority, so a blocked request is stopped before other listeners start tracking it.
 		add_action( 'wp_ai_client_before_generate_result', array( $this, 'maybe_block_generation' ), 1 );
 		add_action( 'wp_ai_client_before_generate_embedding', array( $this, 'maybe_block_embedding' ), 1 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
@@ -138,8 +127,6 @@ class Source_Limit_Enforcer {
 	/**
 	 * Stops a generation request when its source has exceeded its monthly limit.
 	 *
-	 * Core turns the exception into a `prompt_token_limit_reached` error for prompt builder callers.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param object $event The before-generate event.
@@ -158,9 +145,6 @@ class Source_Limit_Enforcer {
 
 	/**
 	 * Stops an embedding request when its source has exceeded its monthly limit.
-	 *
-	 * Throws a provider-level sync error, so background embedding sync pauses the model and
-	 * defers its content instead of using up retry attempts and failing it.
 	 *
 	 * @since x.x.x
 	 *
@@ -252,9 +236,6 @@ class Source_Limit_Enforcer {
 
 	/**
 	 * Emails administrators the first time a source is blocked in a month.
-	 *
-	 * Uses the same filters as the site-wide limit's emails: `wpai_usage_limit_send_email`
-	 * and `wpai_usage_limit_email_recipients`. The status has a `source` key.
 	 *
 	 * @since x.x.x
 	 *

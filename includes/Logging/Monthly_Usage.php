@@ -14,11 +14,6 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Counts the tokens AI requests have used since the start of the month, in total and by source.
  *
- * The count is cached for five minutes and topped up as requests are logged,
- * so checking usage does not recount the whole log table each time. Topping up
- * keeps the original expiry, so the count is still recounted every five minutes.
- * Every usage limit reads from this one cache.
- *
  * @since x.x.x
  */
 class Monthly_Usage {
@@ -54,8 +49,6 @@ class Monthly_Usage {
 	/**
 	 * Keeps the cached usage current as requests are logged.
 	 *
-	 * Runs before the default priority so limit checks on the same action see the new total.
-	 *
 	 * @since x.x.x
 	 */
 	public function register(): void {
@@ -88,8 +81,6 @@ class Monthly_Usage {
 
 	/**
 	 * Adds a newly logged request to the cached usage.
-	 *
-	 * When nothing is cached for this month, the next read counts it from the logs.
 	 *
 	 * @since x.x.x
 	 *
