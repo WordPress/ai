@@ -408,7 +408,7 @@ export function LanguagesField( {
 						variant="link"
 						onClick={ () => {
 							nameInputRef.current?.focus();
-							update( defaultLanguages );
+							update( [] );
 							setError( '' );
 						} }
 					>
