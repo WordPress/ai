@@ -106,10 +106,10 @@ export function getSnapshot(
 		const sibling = siblings[ siblingIndex ];
 		return sibling
 			? flattenBlocks( [ sibling ] )
-					.map( ( nearbyBlock: BlockWithContent ) =>
-						nearbyBlock.name === 'core/image'
-							? getRichTextHTML( nearbyBlock.attributes.caption )
-							: getBlockHTML( nearbyBlock )
+					.map(
+						( nearbyBlock: BlockWithContent ) =>
+							getBlockHTML( nearbyBlock ) ||
+							getRichTextHTML( nearbyBlock.attributes.caption )
 					)
 					.filter( Boolean )
 			: [];

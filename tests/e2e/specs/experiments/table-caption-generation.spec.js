@@ -27,15 +27,28 @@ const SUGGESTION =
 async function openTable( admin, editor, empty = false ) {
 	await admin.createNewPost( { title: 'Table caption generation test' } );
 	await editor.insertBlock( {
-		name: 'core/list',
+		name: 'core/group',
 		innerBlocks: [
-			'Older hosting information.',
-			'Monthly hosting prices are in US dollars.',
-			'Prices exclude tax.',
-		].map( ( content ) => ( {
-			name: 'core/list-item',
-			attributes: { content },
-		} ) ),
+			{
+				name: 'core/list',
+				innerBlocks: [
+					'Older hosting information.',
+					'Monthly hosting prices are in US dollars.',
+					'Prices exclude tax.',
+				].map( ( content ) => ( {
+					name: 'core/list-item',
+					attributes: { content },
+				} ) ),
+			},
+			{
+				name: 'core/audio',
+				attributes: {
+					src: '/hosting-plans.mp3',
+					preload: 'none',
+					caption: 'Prices in <em>USD</em> per month.',
+				},
+			},
+		],
 	} );
 	await editor.insertBlock( { name: 'core/spacer' } );
 	await editor.insertBlock( {
@@ -119,7 +132,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 			.getByRole( 'button', { name: 'Regenerate caption', exact: true } )
 			.click();
 		expect( ( await captionRequest ).postDataJSON().input.context ).toBe(
-			'Monthly hosting prices are in US dollars.\nPrices exclude tax.\nBilled <strong>monthly</strong>.'
+			'Prices exclude tax.\nPrices in <em>USD</em> per month.\nBilled <strong>monthly</strong>.'
 		);
 
 		const preview = page.getByRole( 'textbox', {
