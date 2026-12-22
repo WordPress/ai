@@ -257,6 +257,28 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A site that prefers no text models leaves the model choice to the AI Client.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_round_skips_model_preference_when_no_models_are_preferred(): void {
+		add_filter( 'wpai_preferred_text_models', '__return_empty_array' );
+
+		$builder = new Recording_Prompt_Builder();
+		$client  = new Builder_Exposing_Model_Client();
+
+		$client->prepare( $builder, array(), 'system' );
+
+		$this->assertSame(
+			array(
+				array( 'using_system_instruction', array( 'system' ) ),
+				array( 'using_max_tokens', array( Prompt_Model_Client::MAX_OUTPUT_TOKENS ) ),
+			),
+			$builder->calls
+		);
+	}
+
+	/**
 	 * Returns a function-response part for a call.
 	 *
 	 * @since x.x.x

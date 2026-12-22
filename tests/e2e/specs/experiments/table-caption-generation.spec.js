@@ -37,6 +37,7 @@ async function openTable( admin, editor, empty = false ) {
 			attributes: { content },
 		} ) ),
 	} );
+	await editor.insertBlock( { name: 'core/spacer' } );
 	await editor.insertBlock( {
 		name: 'core/table',
 		attributes: {
@@ -61,6 +62,7 @@ async function openTable( admin, editor, empty = false ) {
 			caption: ORIGINAL_CAPTION,
 		},
 	} );
+	await editor.insertBlock( { name: 'core/separator' } );
 	await editor.insertBlock( {
 		name: 'core/group',
 		innerBlocks: [
