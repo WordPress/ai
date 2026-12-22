@@ -9,6 +9,7 @@ import { store as editorStore } from '@wordpress/editor';
  * Internal dependencies
  */
 import {
+	type BlockWithContent,
 	flattenBlocks,
 	getBlockHTML,
 	getPostContentBlockContext,
@@ -104,7 +105,13 @@ export function getSnapshot(
 		}
 		const sibling = siblings[ siblingIndex ];
 		return sibling
-			? flattenBlocks( [ sibling ] ).map( getBlockHTML ).filter( Boolean )
+			? flattenBlocks( [ sibling ] )
+					.map(
+						( nearbyBlock: BlockWithContent ) =>
+							getBlockHTML( nearbyBlock ) ||
+							getRichTextHTML( nearbyBlock.attributes.caption )
+					)
+					.filter( Boolean )
 			: [];
 	} );
 	// Keep the closest preceding text and reserve space for following text.
