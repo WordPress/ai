@@ -221,6 +221,7 @@ export function LanguagesField( {
 								key={ language.code }
 								elementId={ rowId }
 								transferData={ { code: language.code } }
+								__experimentalTransferDataType="wpai-language"
 								cloneClassname="ai-languages-field__drag-clone"
 								appendToOwnerDocument
 								onDragStart={ () => setDragIndex( index ) }

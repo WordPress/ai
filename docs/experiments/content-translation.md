@@ -176,7 +176,7 @@ curl -X POST "https://yoursite.com/wp-json/wp-abilities/v1/abilities/ai/content-
   }'
 ```
 
-When `target_language` is omitted, the ability uses `en-us`.
+When `target_language` is omitted, the ability uses `en-us`, or the first supported language if `en-us` has been removed.
 
 #### Example 4: Using JavaScript (Fetch API)
 
