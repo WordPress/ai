@@ -1,0 +1,108 @@
+<?php
+/**
+ * Tells commenters that their comment is checked by an AI service.
+ *
+ * @package WordPress\AI
+ */
+
+declare( strict_types=1 );
+
+namespace WordPress\AI\Experiments\Comment_Moderation;
+
+use function WordPress\AI\has_ai_credentials;
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Adds an AI notice, linked to the privacy policy, to comment forms.
+ *
+ * @since x.x.x
+ */
+final class Form_Notice {
+
+	/**
+	 * Owning experiment.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var \WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation
+	 */
+	private Comment_Moderation $experiment;
+
+	/**
+	 * Draft checker, when draft checks are enabled.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var \WordPress\AI\Experiments\Comment_Moderation\Draft_Check|null
+	 */
+	private ?Draft_Check $draft_check;
+
+	/**
+	 * Creates the notice for the Comment Moderation experiment.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation $experiment  Owning experiment.
+	 * @param \WordPress\AI\Experiments\Comment_Moderation\Draft_Check|null    $draft_check Draft checker, or null when draft checks are off.
+	 */
+	public function __construct( Comment_Moderation $experiment, ?Draft_Check $draft_check = null ) {
+		$this->experiment  = $experiment;
+		$this->draft_check = $draft_check;
+	}
+
+	/**
+	 * Prints the notice inside the comment form.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int|string $post_id Post the comment form is for. Empty when a theme fires the action without one.
+	 */
+	public function render( $post_id = 0 ): void {
+		$post_id = absint( $post_id );
+
+		if ( ! $post_id ) {
+			$post_id = (int) get_the_ID();
+		}
+
+		echo wp_kses_post( $this->get_notice( $post_id ) );
+	}
+
+	/**
+	 * Returns the notice markup for a post's comment form.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $post_id Post the comment form is for.
+	 * @return string Notice markup, or an empty string when no notice applies.
+	 */
+	public function get_notice( int $post_id ): string {
+		if ( ! has_ai_credentials() || ( ! is_user_logged_in() && ! $this->experiment->should_moderate_guests() ) ) {
+			return '';
+		}
+
+		$checks_drafts = null !== $this->draft_check && $this->draft_check->can_check( $post_id );
+
+		if ( ! $checks_drafts && ! $this->experiment->should_show_form_notice() ) {
+			return '';
+		}
+
+		$text = $checks_drafts
+			? __( 'Your comment text is sent to this site’s AI provider for review before you post.', 'ai' )
+			: __( 'Your comment is sent to this site’s AI provider for review when you post it.', 'ai' );
+		$link = get_the_privacy_policy_link();
+
+		$notice = '<p class="wpai-comment-form-notice">' . esc_html( $text ) . ( $link ? ' ' . $link : '' ) . '</p>';
+
+		/**
+		 * Filters the AI notice shown in comment forms.
+		 *
+		 * @since x.x.x
+		 *
+		 * @param string $notice        Notice markup. Return an empty string to hide it.
+		 * @param int    $post_id       Post the comment form is for.
+		 * @param bool   $checks_drafts Whether the form checks drafts before they are posted.
+		 */
+		return (string) apply_filters( 'wpai_comment_moderation_form_notice', $notice, $post_id, $checks_drafts );
+	}
+}

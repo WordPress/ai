@@ -333,11 +333,13 @@ class Comment_Moderation extends Abstract_Feature {
 		// Moderate new comments.
 		add_action( 'wp_insert_comment', array( $this, 'moderate_comment' ) );
 
-		if ( ! $this->should_check_drafts() ) {
+		$draft_check = $this->should_check_drafts() ? new Draft_Check( $this ) : null;
+		add_action( 'comment_form', array( new Form_Notice( $this, $draft_check ), 'render' ) );
+
+		if ( ! $draft_check ) {
 			return;
 		}
 
-		$draft_check = new Draft_Check( $this );
 		add_action( 'comment_form', array( $draft_check, 'render' ) );
 		add_action( 'rest_api_init', array( $draft_check, 'register_route' ) );
 	}
@@ -417,6 +419,17 @@ class Comment_Moderation extends Abstract_Feature {
 
 		register_setting(
 			Settings_Registration::OPTION_GROUP,
+			static::get_field_option_name( 'show_form_notice' ),
+			array(
+				'type'              => 'boolean',
+				'default'           => false,
+				'sanitize_callback' => 'rest_sanitize_boolean',
+				'show_in_rest'      => true,
+			)
+		);
+
+		register_setting(
+			Settings_Registration::OPTION_GROUP,
 			static::get_field_option_name( 'moderate_guests' ),
 			array(
 				'type'              => 'boolean',
@@ -449,6 +462,13 @@ class Comment_Moderation extends Abstract_Feature {
 				'description' => __( 'Sends draft text to your AI provider after a pause or on submission. Applies to guests if automatic guest moderation is enabled.', 'ai' ),
 				'default'     => false,
 			),
+			array(
+				'id'          => 'show_form_notice',
+				'label'       => __( 'Show an AI notice in comment forms', 'ai' ),
+				'type'        => 'boolean',
+				'description' => __( 'Tells commenters that their comment is sent to your AI provider, with a link to your privacy policy. Always shown while comments are checked before submission.', 'ai' ),
+				'default'     => false,
+			),
 		);
 	}
 
@@ -461,6 +481,17 @@ class Comment_Moderation extends Abstract_Feature {
 	 */
 	private function should_check_drafts(): bool {
 		return (bool) get_option( static::get_field_option_name( 'check_drafts' ), false );
+	}
+
+	/**
+	 * Checks whether to show the AI notice in comment forms.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool Whether the administrator opted in.
+	 */
+	public function should_show_form_notice(): bool {
+		return (bool) get_option( static::get_field_option_name( 'show_form_notice' ), false );
 	}
 
 	/**

@@ -13,6 +13,7 @@ const {
 } = require( '../../utils/helpers' );
 
 const setting = 'wpai_feature_comment-moderation_field_check_drafts';
+const noticeSetting = 'wpai_feature_comment-moderation_field_show_form_notice';
 const route = '**/*ai/v1/comment-draft-check*';
 const toxic = 'This is a mean and toxic comment.';
 const constructive = 'This plugin did not work for me.';
@@ -51,6 +52,7 @@ test.describe( 'Comment draft moderation', () => {
 		await updateSettings( requestUtils, {
 			'wpai_feature_comment-moderation_enabled': false,
 			[ setting ]: false,
+			[ noticeSetting ]: false,
 		} );
 		await Promise.all(
 			postIds.splice( 0 ).map( ( postId ) =>
@@ -422,6 +424,41 @@ test.describe( 'Comment draft moderation', () => {
 		await expect(
 			page.getByText( /your comment is awaiting moderation/i )
 		).toBeVisible();
+	} );
+
+	test( 'shows the draft notice above the comment field', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		const post = await createPost( requestUtils );
+		await page.goto( post.link );
+		const notice = page.locator( '.wpai-comment-form-notice' );
+		await expect( notice ).toHaveText(
+			'Your comment text is sent to this site’s AI provider for review before you post.'
+		);
+		const noticeId = await notice.getAttribute( 'id' );
+		await expect( page.locator( '#comment' ) ).toHaveAttribute(
+			'aria-describedby',
+			new RegExp( `\\b${ noticeId }\\b` )
+		);
+		const noticeBox = await notice.boundingBox();
+		const fieldBox = await page.locator( '#comment' ).boundingBox();
+		expect( noticeBox.y ).toBeLessThan( fieldBox.y );
+	} );
+
+	test( 'shows the opt-in notice when draft checks are off', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		await updateSettings( requestUtils, {
+			[ setting ]: false,
+			[ noticeSetting ]: true,
+		} );
+		const post = await createPost( requestUtils );
+		await page.goto( post.link );
+		await expect( page.locator( '.wpai-comment-form-notice' ) ).toHaveText(
+			'Your comment is sent to this site’s AI provider for review when you post it.'
+		);
 	} );
 
 	test( 'saves the draft settings from the AI settings screen', async ( {
