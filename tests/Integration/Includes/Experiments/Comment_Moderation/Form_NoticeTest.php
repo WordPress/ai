@@ -104,6 +104,30 @@ class Form_NoticeTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Checks that the settings screen field saves the option that turns the notice on.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_settings_field_turns_notice_on(): void {
+		$experiment = new Comment_Moderation();
+		$fields     = wp_list_pluck( $experiment->get_settings_fields_metadata(), 'type', 'id' );
+		$option     = Comment_Moderation::get_field_option_name( 'show_form_notice' );
+
+		$this->assertSame( 'boolean', $fields[ $option ] ?? null );
+
+		$experiment->register_settings();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/settings' );
+		$request->set_body_params( array( $option => 'true' ) );
+		$this->assertSame( 200, rest_get_server()->dispatch( $request )->get_status() );
+
+		wp_set_current_user( 0 );
+
+		$this->assertStringContainsString( esc_html( self::SAVED_NOTICE ), $this->render_form() );
+	}
+
+	/**
 	 * Checks that draft checks always show the draft notice.
 	 *
 	 * @since x.x.x
