@@ -10,7 +10,7 @@ import {
 } from '@wordpress/components';
 import { __experimentalUseDropZone as useDropZone } from '@wordpress/compose'; // eslint-disable-line @wordpress/no-unsafe-wp-apis
 import type { DataFormControlProps } from '@wordpress/dataviews/wp';
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { chevronDown, chevronUp, dragHandle, trash } from '@wordpress/icons';
 import { Badge, Icon, IconButton, Notice, Stack, Text } from '@wordpress/ui';
@@ -86,6 +86,19 @@ export function LanguagesField( {
 	const [ error, setError ] = useState( '' );
 	const [ dragIndex, setDragIndex ] = useState< number | null >( null );
 	const [ dropIndex, setDropIndex ] = useState< number | null >( null );
+
+	const nameInputRef = useRef< HTMLInputElement >( null );
+	const focusRemoveIndexRef = useRef< number | null >( null );
+
+	const moveFocusToRemoveButton = (
+		node: HTMLButtonElement | null,
+		index: number
+	) => {
+		if ( node && focusRemoveIndexRef.current === index ) {
+			node.focus();
+			focusRemoveIndexRef.current = null;
+		}
+	};
 
 	const stored = normalizeLanguages( field.getValue( { item: data } ) );
 	// An empty list falls back to the defaults on the server too.
@@ -314,7 +327,21 @@ export function LanguagesField( {
 													languages.length === 1
 												}
 												accessibleWhenDisabled
-												onClick={ () =>
+												ref={ (
+													node: HTMLButtonElement | null
+												) =>
+													moveFocusToRemoveButton(
+														node,
+														index
+													)
+												}
+												onClick={ () => {
+													// The next row, or the previous one when removing the last.
+													focusRemoveIndexRef.current =
+														Math.min(
+															index,
+															languages.length - 2
+														);
 													update(
 														languages.filter(
 															( {
@@ -323,8 +350,8 @@ export function LanguagesField( {
 																languageCode !==
 																language.code
 														)
-													)
-												}
+													);
+												} }
 											/>
 										</Stack>
 									</Item>
@@ -348,6 +375,7 @@ export function LanguagesField( {
 				align="flex-end"
 			>
 				<TextControl
+					ref={ nameInputRef }
 					id={ `${ field.id }-name` }
 					className="ai-languages-field__name"
 					label={ __( 'Language name', 'ai' ) }
@@ -379,6 +407,7 @@ export function LanguagesField( {
 					<Button
 						variant="link"
 						onClick={ () => {
+							nameInputRef.current?.focus();
 							update( defaultLanguages );
 							setError( '' );
 						} }
