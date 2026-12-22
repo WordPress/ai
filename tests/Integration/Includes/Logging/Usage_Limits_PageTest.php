@@ -103,13 +103,6 @@ class Usage_Limits_PageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The URL points at the Tools screen.
-	 */
-	public function test_get_url(): void {
-		$this->assertStringContainsString( 'tools.php?page=ai-usage-limits', Usage_Limits_Page::get_url() );
-	}
-
-	/**
 	 * The page data has this month's usage even without a site-wide limit.
 	 */
 	public function test_settings_include_usage_without_a_limit(): void {

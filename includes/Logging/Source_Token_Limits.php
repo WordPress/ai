@@ -57,6 +57,9 @@ class Source_Token_Limits {
 	/**
 	 * Gets the source keys whose limit is decided by code.
 	 *
+	 * A saved limit can match the one set in code, so this also checks whether a change would
+	 * take effect. A filter that only caps a limit or adds a default still allows some changes.
+	 *
 	 * @since x.x.x
 	 *
 	 * @return list<string> Source keys.
@@ -67,11 +70,16 @@ class Source_Token_Limits {
 		$sources  = array();
 
 		foreach ( array_keys( $saved + $filtered ) as $source ) {
-			if ( ( $saved[ $source ] ?? 0 ) === ( $filtered[ $source ] ?? 0 ) ) {
+			$limit = $saved[ $source ] ?? 0;
+
+			if (
+				( $filtered[ $source ] ?? 0 ) === $limit
+				&& ! ( $this->is_set_in_code( $source, $limit + 1 ) && $this->is_set_in_code( $source, 0 ) )
+			) {
 				continue;
 			}
 
-			$sources[] = (string) $source;
+			$sources[] = $source;
 		}
 
 		return $sources;

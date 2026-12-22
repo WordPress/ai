@@ -348,18 +348,18 @@ test.describe( 'AI Request Logging Experiment', () => {
 		page,
 		requestUtils,
 	} ) => {
-		const setSiteLimit = ( limit ) =>
+		const resetSiteLimit = () =>
 			requestUtils.rest( {
 				method: 'POST',
 				path: '/wp/v2/settings',
 				data: {
-					'wpai_feature_ai-request-logging_field_monthly_token_limit':
-						limit,
+					'wpai_feature_ai-request-logging_field_monthly_token_limit': 0,
+					'wpai_feature_ai-request-logging_field_alert_threshold': 80,
 				},
 			} );
 
 		await enableExperiment( admin, page, EXPERIMENT_LABEL );
-		await setSiteLimit( 0 );
+		await resetSiteLimit();
 
 		try {
 			await visitUsageLimitsPage( admin );
@@ -417,7 +417,7 @@ test.describe( 'AI Request Logging Experiment', () => {
 				} )
 			).toBeFocused();
 		} finally {
-			await setSiteLimit( 0 );
+			await resetSiteLimit();
 		}
 	} );
 

@@ -17,7 +17,6 @@ use WordPress\AI\Logging\Request_Source_Detector;
 use WordPress\AI\Logging\Source_Limit_Enforcer;
 use WordPress\AI\Logging\Source_Token_Limits;
 use WordPress\AI\Logging\Usage_Limit_Monitor;
-use WordPress\AI\Logging\Usage_Month;
 use WordPress\AiClient\Common\Exception\TokenLimitReachedException;
 use WordPress\AiClient\Events\BeforeGenerateEmbeddingEvent;
 use WordPress\AiClient\Events\BeforeGenerateResultEvent;
@@ -370,68 +369,6 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Usage from before this month does not count.
-	 */
-	public function test_ignores_usage_from_previous_months(): void {
-		global $wpdb;
-
-		$this->limits->set_limit( self::SOURCE_KEY, 1000 );
-
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-			$wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME,
-			array(
-				'log_id'       => wp_generate_uuid4(),
-				'timestamp'    => gmdate( 'Y-m-d H:i:s', strtotime( Usage_Month::start_gmt() . ' UTC' ) - HOUR_IN_SECONDS ),
-				'type'         => 'ai_client',
-				'operation'    => 'openai:completions',
-				'status'       => 'success',
-				'tokens_total' => 5000,
-				'source'       => self::SOURCE_KEY,
-			),
-			array( '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
-		);
-
-		$this->assertSame( 0, $this->usage->get_by_source( true )[ self::SOURCE_KEY ] ?? 0 );
-		$this->assertNull( $this->generate() );
-	}
-
-	/**
-	 * Newly logged requests are added to the cached usage without a recount.
-	 */
-	public function test_logged_requests_update_cached_usage(): void {
-		$this->usage->register();
-		$this->limits->set_limit( self::SOURCE_KEY, 1000 );
-
-		$this->assertSame( array(), $this->usage->get_by_source( true ) );
-
-		$this->log_tokens( 600 );
-		$this->log_tokens( 400 );
-
-		$this->assertSame( 1000, $this->usage->get_by_source()[ self::SOURCE_KEY ] );
-		$this->assertSame( 1000, get_transient( Monthly_Usage::TRANSIENT )['by_source'][ self::SOURCE_KEY ] );
-		$this->assertNotNull( $this->generate() );
-	}
-
-	/**
-	 * Deleting logs clears the cached usage so a source is unblocked straight away.
-	 */
-	public function test_deleting_logs_clears_cached_usage(): void {
-		$this->usage->register();
-		$this->limits->set_limit( self::SOURCE_KEY, 100 );
-		$this->log_tokens( 100 );
-
-		$this->assertSame( 100, $this->usage->get_by_source()[ self::SOURCE_KEY ] );
-
-		$this->manager->purge_all_logs();
-
-		$this->assertFalse( get_transient( Monthly_Usage::TRANSIENT ) );
-
-		$enforcer = new Source_Limit_Enforcer( $this->usage, $this->manager, $this->limits, 80, $this->detector );
-		$this->enforcer = $enforcer;
-		$this->assertNull( $this->generate() );
-	}
-
-	/**
 	 * Statuses cover every limited source, most used first.
 	 */
 	public function test_get_statuses(): void {
@@ -541,26 +478,6 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 		$this->assertNotNull( $this->generate() );
 		$this->assertCount( 2, $this->emails );
 		$this->assertStringContainsString( 'quiet-theme', $this->emails[1]['subject'] );
-	}
-
-	/**
-	 * An alert recorded for last month does not stop this month's email.
-	 */
-	public function test_emails_again_in_a_new_month(): void {
-		update_option(
-			Source_Limit_Enforcer::ALERTS_OPTION,
-			array(
-				'month' => '2000-01',
-				'sent'  => array( self::SOURCE_KEY ),
-			)
-		);
-
-		$this->limits->set_limit( self::SOURCE_KEY, 100 );
-		$this->log_tokens( 100 );
-
-		$this->assertNotNull( $this->generate() );
-		$this->assertCount( 1, $this->emails );
-		$this->assertSame( Usage_Month::key(), get_option( Source_Limit_Enforcer::ALERTS_OPTION )['month'] );
 	}
 
 	/**

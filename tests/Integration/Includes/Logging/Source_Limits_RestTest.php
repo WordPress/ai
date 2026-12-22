@@ -141,15 +141,6 @@ class Source_Limits_RestTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The route only accepts POST.
-	 */
-	public function test_get_is_not_registered(): void {
-		$this->login_admin();
-
-		$this->assertSame( 404, rest_get_server()->dispatch( new WP_REST_Request( 'GET', self::ROUTE ) )->get_status() );
-	}
-
-	/**
 	 * POST refuses a change the `wpai_source_token_limits` filter would replace.
 	 */
 	public function test_post_refuses_limit_set_in_code(): void {

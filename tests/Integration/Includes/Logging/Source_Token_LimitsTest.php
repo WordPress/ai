@@ -190,4 +190,29 @@ class Source_Token_LimitsTest extends WP_UnitTestCase {
 
 		$this->assertSame( array( 'plugin:removed', 'theme:added' ), $sources );
 	}
+
+	/**
+	 * A limit set in code is listed when the saved limit matches it, but a cap or a default is not.
+	 */
+	public function test_get_sources_set_in_code_when_saved_limit_matches(): void {
+		$limits = new Source_Token_Limits();
+		$limits->set_limit( 'plugin:fixed', 100 );
+		$limits->set_limit( 'plugin:capped', 100 );
+		$limits->set_limit( 'plugin:defaulted', 100 );
+
+		add_filter(
+			'wpai_source_token_limits',
+			static function ( array $value ): array {
+				$value['plugin:fixed'] = 100;
+
+				if ( isset( $value['plugin:capped'] ) ) {
+					$value['plugin:capped'] = min( 100, $value['plugin:capped'] );
+				}
+
+				return $value + array( 'plugin:defaulted' => 100 );
+			}
+		);
+
+		$this->assertSame( array( 'plugin:fixed' ), $limits->get_sources_set_in_code() );
+	}
 }
