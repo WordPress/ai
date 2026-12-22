@@ -93,11 +93,17 @@ export function getSnapshot(
 	const index = siblings.findIndex(
 		( sibling ) => sibling.clientId === clientId
 	);
-	const [ before = [], after = [] ] = [
-		siblings[ index - 1 ],
-		siblings[ index + 1 ],
-	].map( ( sibling ) =>
-		sibling
+	const [ before = [], after = [] ] = [ -1, 1 ].map( ( direction ) => {
+		let siblingIndex = index + direction;
+		// Layout-only blocks should not hide nearby text.
+		while (
+			siblings[ siblingIndex ]?.name === 'core/spacer' ||
+			siblings[ siblingIndex ]?.name === 'core/separator'
+		) {
+			siblingIndex += direction;
+		}
+		const sibling = siblings[ siblingIndex ];
+		return sibling
 			? flattenBlocks( [ sibling ] )
 					.map( getBlockHTML )
 					.filter( ( html ) => {
@@ -105,8 +111,8 @@ export function getSnapshot(
 						template.innerHTML = html;
 						return Boolean( template.content.textContent?.trim() );
 					} )
-			: []
-	);
+			: [];
+	} );
 	// Keep the closest preceding text and reserve space for following text.
 	const beforeCount = Math.min(
 		before.length,
