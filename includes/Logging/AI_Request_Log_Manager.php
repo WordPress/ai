@@ -207,15 +207,6 @@ class AI_Request_Log_Manager {
 			unset( $data['context']['input_preview'], $data['context']['output_preview'] );
 		}
 
-		// Rows logged through the public helpers arrive without a source.
-		if ( ! isset( $data['context']['source'] ) ) {
-			$source = ( new Request_Source_Detector() )->detect( true );
-
-			if ( null !== $source ) {
-				$data['context']['source'] = $source;
-			}
-		}
-
 		return $this->repository->insert( $data );
 	}
 

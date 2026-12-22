@@ -164,7 +164,6 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 		$this->assertIsString( $log_id );
 		$log = $this->manager->get_log( $log_id );
 		$this->assertIsArray( $log );
-		unset( $log['context']['source'] );
 		$this->assertSame( array( 'request_kind' => 'text' ), $log['context'] );
 		$this->assertSame( 'The provider request timed out.', $log['error_message'] );
 	}
