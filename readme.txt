@@ -41,7 +41,7 @@ New to WordPress AI? Take the [AI-Powered WordPress course](https://learn.wordpr
 Experiments marked "runs automatically" do their work without you clicking anything once they're enabled. Most of them send requests to your AI provider when they run.
 
 * **Abilities Explorer** – Browse and test registered AI abilities from a dedicated admin screen.
-* **AI Request Logging** – Logs AI requests, including short previews of prompts and responses, for observability and debugging.
+* **AI Request Logging and Usage Limits** – Logs AI requests, including short previews of prompts and responses, for observability and debugging. Also sets monthly token limits for the whole site or for each plugin and theme. A plugin or theme that exceeds its own limit has its AI requests blocked until the next month.
 * **AI Workspace** – Hold a multi-step conversation about your own site from a dedicated admin screen. It searches and reads your content under your own capabilities, answers questions about the site and links the admin screen for a task, and changes nothing until you approve a proposal showing the exact values that will be written. It also adds an AI fallback and an "Ask in AI Workspace" row to the Command Palette.
 * **Alt Text Generation** – Generate descriptive alt text for images to improve accessibility.
 * **Block Container Label Generation** – Generates short List View labels for Group, Columns, and other container blocks.
@@ -223,7 +223,7 @@ Go to `Plugins` and deactivate AI. If you can't reach the admin, deactivate it w
 22. Admin Experiment: Abilities Explorer. Abilities Explorer admin screen listing available AI abilities with filters, providers, and test actions.
 23. Admin Experiment: Abilities Explorer. Abilities Explorer's view details screen showing an AI ability’s description, provider, input schema, output schema, and raw data.
 24. Admin Experiment: Abilities Explorer. Abilities Explorer's test ability screen showing JSON input data, validation, and input schema reference for an AI ability.
-25. Admin Experiment: AI Request Logging. Logs AI requests for observability and debugging. View detailed logs under Tools.
+25. Admin Experiment: AI Request Logging and Usage Limits. Logs AI requests for observability and debugging, and sets monthly token limits. Find the logs and the limits under Tools.
 26. Admin Experiment: Connector Approvals. Require explicit administrator approval before plugins or themes can use AI connectors configured on this site.
 27. Admin Experiment: Key Encryption. Encrypts AI provider API keys at rest using bundled libsodium encryption. Keys are transparently decrypted on read and re-encrypted on write. Disabling the experiment or deactivating the plugin restores plaintext keys.
 28. Admin Experiment: Suggest Reply. Adds a "Suggest Reply" action to the Comments screen and Activity widget, enabling moderators to quickly generate comment reply suggestions.

@@ -30,6 +30,7 @@ import { store as editorStore } from '@wordpress/editor';
 /**
  * Internal dependencies
  */
+import { getErrorMessage } from '../../../utils/errors';
 import { runAbility } from '../../../utils/run-ability';
 import { getBlockHTML } from '../../../utils/blocks';
 import type {
@@ -156,13 +157,12 @@ export default function ContentResizingToolbar( {
 				);
 				setSuggestedContent( result );
 			} catch ( error: unknown ) {
-				const message =
-					error instanceof Error
-						? error.message
-						: __(
-								'An error occurred while resizing content.',
-								'ai'
-							);
+				// REST and ability errors are plain `{ code, message }` objects, not `Error`s,
+				// so read the message from either; it explains an exceeded token limit.
+				const message = getErrorMessage(
+					error,
+					__( 'An error occurred while resizing content.', 'ai' )
+				);
 				noticesDispatch.createErrorNotice( message, {
 					id: NOTICE_ID,
 					isDismissible: true,
