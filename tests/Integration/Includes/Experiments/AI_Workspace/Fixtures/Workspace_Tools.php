@@ -38,4 +38,29 @@ final class Workspace_Tools {
 
 		wp_register_ability( $tool::ABILITY, $args );
 	}
+
+	/**
+	 * Runs a test with attachments exposed to abilities as in WordPress 7.3.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param callable $callback Test to run with attachment exposure enabled.
+	 */
+	public static function with_exposed_attachments( callable $callback ): void {
+		$attachment = get_post_type_object( 'attachment' );
+		$had_flag   = property_exists( $attachment, 'show_in_abilities' );
+		$previous   = $attachment->show_in_abilities ?? null;
+
+		$attachment->show_in_abilities = true;
+
+		try {
+			$callback();
+		} finally {
+			if ( $had_flag ) {
+				$attachment->show_in_abilities = $previous;
+			} else {
+				unset( $attachment->show_in_abilities );
+			}
+		}
+	}
 }

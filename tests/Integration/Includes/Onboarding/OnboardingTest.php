@@ -101,6 +101,29 @@ class Onboarding_Test_Workspace extends Onboarding_Test_Title_Generation {
 }
 
 /**
+ * Stub for MCP Access, which does not require an AI model (`capability => 'none'`).
+ */
+class Onboarding_Test_Mcp_Adapter extends Onboarding_Test_Title_Generation {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'mcp-adapter';
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	protected function load_metadata(): array {
+		return array(
+			'label'       => 'MCP Access',
+			'description' => 'A stub feature for the onboarding tests.',
+			'capability'  => 'none',
+		);
+	}
+}
+
+/**
  * Onboarding test case.
  *
  * @covers \WordPress\AI\Onboarding\Onboarding
@@ -583,6 +606,7 @@ class OnboardingTest extends WP_UnitTestCase {
 		$registry = new Registry();
 		$registry->register_feature( new Onboarding_Test_Title_Generation() );
 		$registry->register_feature( new Onboarding_Test_Workspace() );
+		$registry->register_feature( new Onboarding_Test_Mcp_Adapter() );
 
 		$onboarding = ( new Onboarding( $registry ) )->add_page_data( array() )['onboarding'];
 
@@ -600,6 +624,7 @@ class OnboardingTest extends WP_UnitTestCase {
 	public function test_workspace_is_supported_when_the_provider_can_call_functions(): void {
 		$use_case = $this->get_workspace_use_case( true );
 
+		$this->assertTrue( $use_case['available'] );
 		$this->assertSame( array(), $use_case['unsupported'] );
 		$this->assertSame( admin_url( 'admin.php?page=ai-workspace' ), $use_case['try']['url'] );
 	}
@@ -607,13 +632,15 @@ class OnboardingTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the Workspace is marked as needing another provider when no model can call functions.
 	 *
-	 * Text generation alone is not enough for it, so the usual capability check would let it through.
+	 * Text generation alone is not enough for it, and companion features with `capability => 'none'`
+	 * (such as MCP Access) must not keep the starter pack available when AI Workspace cannot run.
 	 *
 	 * @since 1.6.0
 	 */
 	public function test_workspace_is_unsupported_when_the_provider_cannot_call_functions(): void {
 		$use_case = $this->get_workspace_use_case( false );
 
+		$this->assertFalse( $use_case['available'] );
 		$this->assertSame( array( 'AI Workspace' ), $use_case['unsupported'] );
 	}
 

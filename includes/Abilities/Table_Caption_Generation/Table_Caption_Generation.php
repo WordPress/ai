@@ -205,9 +205,18 @@ class Table_Caption_Generation extends Abstract_Ability {
 			return $result;
 		}
 
-		$caption = trim( html_entity_decode( sanitize_plain_text( $result ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), " \t\n\r\0\x0B\"'" );
+		$caption = trim( html_entity_decode( sanitize_plain_text( $result ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
 
-		if ( '' === $caption ) {
+		if (
+			strlen( $caption ) > 1 &&
+			in_array( $caption[0], array( '"', "'" ), true ) &&
+			substr( $caption, -1 ) === $caption[0] &&
+			2 === substr_count( $caption, $caption[0] )
+		) {
+			$caption = trim( substr( $caption, 1, -1 ) );
+		}
+
+		if ( '' === trim( $caption, " \t\n\r\0\x0B\"'" ) ) {
 			return new WP_Error( 'no_results', __( 'No caption was generated. Please try again.', 'ai' ) );
 		}
 
