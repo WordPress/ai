@@ -9,7 +9,7 @@ The AI Workspace experiment adds a conversation surface on a dedicated admin scr
 - **Type:** Experiment (may change or be removed in any release; try it on a staging site first)
 - **Runs without a user action:** No, only when you ask
 - **When it runs:** When you send a message in the Workspace, and once after you approve or discard a proposal. A Command Palette search that finds nothing also asks for suggested screens
-- **Sent to your AI provider:** Your message, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands
+- **Sent to your AI provider:** Your message, the type and ID of any posts you add, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands
 - **Requests and data:** Up to five requests per message, one per tool round. One request per Command Palette search that finds nothing. Chats are saved on your site until you delete them
 - **Good to know:** Nothing is written until you approve a proposal. Administrators only by default; [access controls](../admin/access-controls.md) can open it to other roles or users, or narrow it
 
@@ -22,7 +22,8 @@ Enable the experiment at `Settings → AI` and open **Workspace** in the admin m
 **Key features:**
 
 - A transcript, a context-scope control, and a multi-line prompt input, with four starter prompts on the empty state
-- **Site Context**, in which the assistant may call tools to look up content the current user is allowed to read, and **General Knowledge**, in which no tools are declared at all
+- **Site Context**, in which the assistant may call tools to look up content the current user is allowed to read, and **General Knowledge**, in which the assistant has no access to the site except posts the person adds
+- **Add context**, which adds up to five posts or pages to a chat as removable chips (see [Added posts](#added-posts))
 - A visible in-progress state while a turn runs, and a cancel control that stops server-side work rather than just hiding output
 - Post lists returned by a tool render as a read-only DataViews table inside the message, with editor links for posts the user can edit
 - Draft creation as a proposal: the assistant proposes, the person picks which items to create, and only then is anything written
@@ -64,9 +65,18 @@ Fixing what the audit finds, such as adding featured images, needs an ability to
 The scope belongs to the message being sent and is chosen in the composer:
 
 - **Site Context** declares the permitted tools to the model.
-- **General Knowledge** declares no tools; the assistant answers without touching the site.
+- **General Knowledge** declares no tools, so the assistant answers without touching the site, unless the person has added posts. Then it declares only `ai/read-content-bodies` and `ai/propose-post-changes`, and both refuse any other post.
 
 Site Context reports its own unavailability instead of quietly behaving like General Knowledge. When no tool passes the current user's capability check, the turn returns a `tools_unavailable` status with a reason (`no_tools_registered`, `surface_emptied` when the owner or site code removed every candidate, or `insufficient_capabilities`), and the transcript says so.
+
+### Added posts
+
+**Add context** in the composer searches the posts and pages the person can read, and adds up to five to the chat. Each shows as a chip above the message, and the picks are saved with the chat when a message is sent.
+
+- **Only a reference is sent.** The message carries each post's type and ID. Titles are author-controlled, so they are left out; the assistant reads the post through `ai/read-content-bodies`, with the person's permissions.
+- **Removing a chip stops new reads** in General Knowledge once the chat has been saved, which happens at the end of its first turn. What the assistant already read stays in the chat. In Site Context the assistant can still look the post up.
+- **An older card for a removed post is refused.** A change proposed in General Knowledge is applied only while its post is still added; otherwise approval answers 409 and writes nothing.
+- **A post that can no longer be read** is dropped from the chat on the next message, and its chip is struck through.
 
 ## The tool surface
 
@@ -247,6 +257,7 @@ array(
     'properties' => array(
         'posts'       => array( /* id, post_type, status, date, slug, link, title, content, content_protected, edit_link */ ),
         'unavailable' => array( /* the requested IDs that were not returned */ ),
+        'not_in_context' => array( /* General Knowledge only: IDs not read because the person has not added them */ ),
     ),
 )
 ```
@@ -284,7 +295,7 @@ Its card shows the slug, the theme and the full markup without a click, says the
 
 ### `ai/propose-post-changes`
 
-Proposes new values for fields of posts that already exist: one item is one field (`title`, `excerpt` or `content`) of one post, up to 20 items. It is withheld from REST and MCP, refuses outside a workspace turn, and binds the proposal to its conversation, like the others. It also:
+Proposes new values for fields of posts that already exist: one item is one field (`title`, `excerpt` or `content`) of one post, up to 20 items. Every item in a proposal must be for the same post, so each card covers one post; several posts take several calls. It is withheld from REST and MCP, refuses outside a workspace turn, and binds the proposal to its conversation, like the others. It also:
 
 - **Needs `edit_post` on each post**, when proposed and again when approved, and refuses trashed posts, revisions, autosaves and fields the post type does not support.
 - **Keeps titles plain.** A title holding any markup, or longer than 500 characters, is refused. Excerpts and content go through `wp_kses_post()` for every user, because the value is model-authored.
@@ -302,6 +313,7 @@ Proposes a new site title (`blogname`) or tagline (`blogdescription`), at most o
 `ai/propose-post-changes` and `ai/propose-site-identity` change things that already exist, so their cards and their approval differ from drafts:
 
 - **The card shows the current value next to the proposed one**, with content rendered rather than shown as HTML. Content is parsed in an inert `DOMParser` document and mapped onto the transcript's renderer through an allowlist, so nothing in it runs or loads.
+- **A card with several changes starts with nothing ticked**, so each is chosen deliberately. A single change starts ticked.
 - **The person can edit a proposed value before approving.** An edit goes back through the same server-side rules as the assistant's value, and the value written, and reported to the assistant, is the edited one. An edit can change only the value, never which post, field or option the item targets.
 - **A change is checked against the value it was proposed over.** At approval, an item whose field changed since the proposal is reported as changed since proposed and left alone, one already at the new value is reported as unchanged, and a post someone else is editing is reported as locked.
 
@@ -319,7 +331,7 @@ The flow:
 4. The proposal's writer writes each selected item independently, re-checking the user's capability per item at write time (`edit_theme_options` for a template), and stamps each created post with an idempotency token in the `_wpai_workspace_proposal_item` meta key so a resubmitted execution finds the existing post instead of creating a second one.
 5. Each item reports its own outcome — `created`, `updated`, `unchanged`, `stale`, `locked`, `denied`, `failed`, `duplicate` or `deselected` — to the person and, as data, to the assistant. Nothing is retried automatically.
 
-**A proposal is approved at most once.** Approval first takes a per-proposal lock with one `INSERT IGNORE` into the options table, as core's `WP_Upgrader::create_lock()` does, so two approvals from two tabs can't both write. A second approval returns the first one's results. Each item's result is saved as it is written; a proposal still being applied after five minutes was interrupted, and reads as failed with whatever results it saved. Approval is also refused once the proposal's chat has been deleted.
+**A proposal is approved at most once.** Approval first takes a per-proposal lock with one `INSERT IGNORE` into the options table, as core's `WP_Upgrader::create_lock()` does, so two approvals from two tabs can't both write. A second approval returns the first one's results. Each item's result is saved as it is written; a proposal still being applied after five minutes was interrupted, and reads as failed with whatever results it saved. Approval is also refused once the proposal's chat has been deleted, or, for a change proposed in General Knowledge, once its post has been removed from the chat.
 
 Proposals expire 30 minutes after they are created, and the expiry stored on the record is compared on every read, so a stale confirmation cannot become executable again.
 
@@ -393,9 +405,9 @@ Choosing it opens the workspace with the search in the `wpai-prompt` query argum
 - Registers `Admin_Page`, which adds the top-level **Workspace** menu, enqueues the React bundle, and re-checks who can use the workspace in the render callback so a direct call can never emit the app shell or its localized data.
 - Loads the `wordpress/abilities` package's `show_in_abilities` post type polyfill on WordPress versions before 7.2, so `post` and `page` are exposed before the abilities build their input schemas.
 - Registers `Search_Content` (`ai/search-content`), `Read_Content_Bodies` (`ai/read-content-bodies`), `Get_Site_Info` (`ai/get-site-info`), `Find_Admin_Screens` (`ai/find-admin-screens`), `Propose_Drafts` (`ai/propose-drafts`), `Propose_Template` (`ai/propose-template`), `Propose_Post_Changes` (`ai/propose-post-changes`), `Propose_Site_Identity` (`ai/propose-site-identity`) and `Ask_User` (`ai/ask-user`); the four propose classes and `Ask_User` live in `WordPress\AI\Abilities\AI_Workspace`. Each class supplies its registration args and the feature registers them through `register_feature_ability()`, which tags them with the feature so its access controls apply.
-- Registers `REST\Turn_Controller`, `REST\Stream_Responder` and `REST\Proposal_Controller`.
+- Registers `REST\Turn_Controller`, `REST\Stream_Responder`, `REST\Proposal_Controller` and `REST\Context_Controller`.
 - Registers the `wpai_chat` post type and `wpai_archived` status (`Conversation_Store::register_post_type()`) and `REST\Conversation_Controller`. The chat ownership filter and user-removal cleanup (`Conversation_Store::register_lifecycle_hooks()`), and the personal-data exporter and eraser (`Conversation_Privacy::register()`), are hooked by the plugin's `Main` class instead, so they hold while the experiment is off.
-- Hooks `admin_enqueue_scripts` to add the block editor handoff action on `post.php` and `post-new.php`, for users who can open the workspace. The handoff carries the post's identity and a flattened, clamped title, and nothing else — the workspace reads any body through the same permission-checked tool path.
+- Hooks `admin_enqueue_scripts` to add the block editor handoff action on `post.php` and `post-new.php`, for users who can open the workspace. The handoff carries the post's identity and a flattened, clamped title, and nothing else. The post arrives as a chip, unless the assistant can't read it, in which case a notice says so — the workspace reads any body through the same permission-checked tool path.
 - Registers `ai/command-palette-search` and hooks `admin_enqueue_scripts` (priority 20, after the palette) to add the command palette loader for users who can `edit_posts`, on screens where `wp-commands` is enqueued. The loader is told the workspace URL only for users who can `manage_options`, who get the "Ask in AI Workspace" row.
 
 ### The turn loop
@@ -446,14 +458,15 @@ All routes allow only users who can use the workspace (administrators by default
 
 | Method | Route | Purpose |
 | --- | --- | --- |
-| `POST` | `/wp-json/ai/v1/workspace/messages` | Run a turn (`message`, optional `conversation_id`, `scope` of `site` or `general`) |
+| `POST` | `/wp-json/ai/v1/workspace/messages` | Run a turn (`message`, optional `conversation_id`, `scope` of `site` or `general`, `context` with up to five post IDs; leaving `context` out keeps the saved picks). The response lists the posts used in `context` and the IDs dropped in `context_dropped` |
+| `GET` | `/wp-json/ai/v1/workspace/context` | Search the posts the current user can add to a chat (`search`; empty lists the newest), up to 10 |
 | `POST` | `/wp-json/ai/v1/workspace/messages/cancel` | Mark the conversation's in-flight turn cancelled (`conversation_id`) |
 | `GET` | `/wp-json/ai/v1/workspace/proposals/<id>` | Read a proposal's stored resolved values |
 | `DELETE` | `/wp-json/ai/v1/workspace/proposals/<id>` | Decline a proposal; writes nothing |
 | `POST` | `/wp-json/ai/v1/workspace/proposals/<id>/execute` | Create the approved items (`conversation_id`, `selected`) |
 | `GET` | `/wp-json/ai/v1/workspace/conversations` | List the current user's chats, most recently active first (`archived`, `page`, `per_page` up to 50) |
-| `GET` | `/wp-json/ai/v1/workspace/conversations/<id>` | Open a chat: its name, scope, entry records and any reported proposal outcomes |
-| `POST` | `/wp-json/ai/v1/workspace/conversations/<id>` | Rename (`name`, up to 200 characters) or archive and restore (`archived`) a chat |
+| `GET` | `/wp-json/ai/v1/workspace/conversations/<id>` | Open a chat: its name, scope, added posts, entry records and any reported proposal outcomes |
+| `POST` | `/wp-json/ai/v1/workspace/conversations/<id>` | Rename (`name`, up to 200 characters) or archive and restore (`archived`) a chat, or remove added posts (`context`, the IDs to keep; an ID the chat does not hold is ignored) |
 | `DELETE` | `/wp-json/ai/v1/workspace/conversations/<id>` | Delete a chat for good |
 | `POST` | `/wp-json/ai/v1/workspace/conversations/<id>/dismiss` | Close the open question asked by `turn_id` without a model call; stores a `dismissed` entry, and answers 409 when that question is no longer open |
 
@@ -610,6 +623,8 @@ add_filter( 'wpai_workspace_write_proposals_enabled', '__return_false' );
 
 Filters the list of proposal kinds, as `Proposal_Kind` instances. Each kind names its propose ability, the capability that ability needs and the sentence the system instruction carries for it, so the tool list, the abilities that end a turn and the abilities a follow-up withholds are all built from this list. The write gate above runs after this filter.
 
+A kind's propose ability must only store a proposal, never write, and must be annotated `destructive: false` and `open_world: false`. A kind whose registered ability does not declare both is dropped, with a `_doing_it_wrong()` notice.
+
 ### `wpai_workspace_max_rounds`
 
 Filters how many model rounds a single turn may run. Default 5, clamped to at least 1.
@@ -658,6 +673,8 @@ Filters whether a function-calling-capable model is available, for connectors th
    - Clear the conversation and confirm the next turn starts a new space
 3. **Scopes:**
    - Switch to **General Knowledge** and confirm the assistant says it cannot see site data
+   - Use **Add context** to add a draft post, ask for a better title, and confirm the card covers only that post
+   - Remove the chip, approve the card, and confirm it is refused and nothing changes
 4. **Proposal flow:**
    - Ask for a multi-post plan ("titles and excerpts for a 5-part series on remote work")
    - Confirm the confirmation panel lists the stored values, deselect one item, approve the rest
