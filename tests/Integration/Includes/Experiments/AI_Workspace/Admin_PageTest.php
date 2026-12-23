@@ -27,6 +27,8 @@ class Admin_PageTest extends WP_UnitTestCase {
 
 		add_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
 		wp_set_current_user( $this->factory->user->create( array( 'role' => 'administrator' ) ) );
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 	}
 
 	/**
@@ -35,6 +37,22 @@ class Admin_PageTest extends WP_UnitTestCase {
 	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
+		unregister_post_type( 'wpai_hidden' );
+
+		foreach ( array( 'post', 'page' ) as $post_type ) {
+			$object = get_post_type_object( $post_type );
+			if ( ! $object ) {
+				continue;
+			}
+
+			// Unsetting a property WP 7.2 declares leaves it uninitialized, so restore the default.
+			if ( property_exists( \WP_Post_Type::class, 'show_in_abilities' ) ) {
+				$object->show_in_abilities = true;
+			} else {
+				unset( $object->show_in_abilities );
+			}
+		}
+
 		unset( $_GET[ Admin_Page::PROMPT_QUERY_ARG ], $_GET[ Admin_Page::POST_QUERY_ARG ] );
 		remove_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
 		$this->reset_enqueue_registries();
@@ -104,6 +122,28 @@ class Admin_PageTest extends WP_UnitTestCase {
 		$this->assertSame( 'list my drafts', $seed['prompt'] );
 		$this->assertSame( 0, $seed['postId'] );
 		$this->assertSame( '', $seed['title'] );
+	}
+
+	/**
+	 * A post of a type outside the abilities surface is not handed over, even if the user can read it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_seed_unavailable_for_type_without_show_in_abilities() {
+		register_post_type( 'wpai_hidden', array( 'public' => true ) );
+		$post_id = $this->factory->post->create(
+			array(
+				'post_type'  => 'wpai_hidden',
+				'post_title' => 'Hidden type',
+			)
+		);
+
+		$seed = $this->seed_for( array( Admin_Page::POST_QUERY_ARG => (string) $post_id ) );
+
+		$this->assertSame( 'unavailable', $seed['status'] );
+		$this->assertSame( $post_id, $seed['postId'] );
+		$this->assertSame( '', $seed['title'] );
+		$this->assertSame( '', $seed['postType'] );
 	}
 
 	/**

@@ -90,6 +90,15 @@ final class Proposal_Store {
 	private array $base_kinds;
 
 	/**
+	 * Names of kinds already reported as dropped, so each is reported once per request.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var list<string>
+	 */
+	private static array $reported_kinds = array();
+
+	/**
 	 * Constructor.
 	 *
 	 * @since 1.6.0
@@ -141,10 +150,57 @@ final class Proposal_Store {
 				continue;
 			}
 
+			if ( ! $this->has_safe_annotations( $kind ) ) {
+				continue;
+			}
+
 			$kinds[ $kind->name() ] = $kind;
 		}
 
 		return $kinds;
+	}
+
+	/**
+	 * Checks that a kind's registered ability is non-destructive and closed-world.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Kind $kind The kind.
+	 * @return bool Whether the kind may be kept.
+	 */
+	private function has_safe_annotations( Proposal_Kind $kind ): bool {
+		if ( ! function_exists( 'wp_has_ability' ) || ! wp_has_ability( $kind->ability() ) ) {
+			return true;
+		}
+
+		$ability = wp_get_ability( $kind->ability() );
+
+		if ( ! $ability ) {
+			return true;
+		}
+
+		$annotations = $ability->get_meta_item( 'annotations' );
+
+		if ( is_array( $annotations ) && false === ( $annotations['destructive'] ?? null ) && false === ( $annotations['open_world'] ?? null ) ) {
+			return true;
+		}
+
+		if ( ! in_array( $kind->name(), self::$reported_kinds, true ) ) {
+			self::$reported_kinds[] = $kind->name();
+
+			_doing_it_wrong(
+				'wpai_workspace_proposal_kinds',
+				sprintf(
+					/* translators: 1: proposal kind name, 2: ability name. */
+					esc_html__( 'The proposal kind "%1$s" was dropped: its ability "%2$s" must be annotated destructive false and open_world false.', 'ai' ),
+					esc_html( $kind->name() ),
+					esc_html( $kind->ability() )
+				),
+				'x.x.x'
+			);
+		}
+
+		return false;
 	}
 
 	/**
@@ -229,6 +285,12 @@ final class Proposal_Store {
 
 		if ( Draft_Writer::KIND !== $kind ) {
 			$proposal['kind'] = $kind;
+		}
+
+		$scope = Turn_Context::get_scope();
+
+		if ( '' !== $scope ) {
+			$proposal['scope'] = $scope;
 		}
 
 		if ( ! $this->save( $proposal ) ) {

@@ -458,7 +458,7 @@ test.describe( 'AI Workspace update proposals', () => {
 		);
 	} );
 
-	test( 'deselecting one of three changes applies the other two', async ( {
+	test( 'a three-change card starts unticked and applies the two chosen', async ( {
 		admin,
 		page,
 		requestUtils,
@@ -498,11 +498,21 @@ test.describe( 'AI Workspace update proposals', () => {
 		).toHaveText( 'edited' );
 
 		await expect(
-			card.getByRole( 'button', { name: 'Apply 3 changes' } )
-		).toBeVisible();
+			card.getByRole( 'button', { name: 'Apply 0 changes' } )
+		).toBeDisabled();
+		for ( const field of [ 'Title', 'Excerpt', 'Content' ] ) {
+			await expect(
+				card.getByRole( 'checkbox', {
+					name: field + ' of “Hello world!”',
+				} )
+			).not.toBeChecked();
+		}
 		await card
-			.getByRole( 'checkbox', { name: 'Excerpt of “Hello world!”' } )
-			.uncheck();
+			.getByRole( 'checkbox', { name: 'Title of “Hello world!”' } )
+			.check();
+		await card
+			.getByRole( 'checkbox', { name: 'Content of “Hello world!”' } )
+			.check();
 		await card.getByRole( 'button', { name: 'Apply 2 changes' } ).click();
 
 		const done = page.getByRole( 'region', { name: 'Updated 2 changes' } );

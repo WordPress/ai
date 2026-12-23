@@ -19,8 +19,19 @@ import {
 	toOutcomes,
 	toStoredChat,
 } from '../utils/chat';
+import {
+	addContextPost,
+	contextIds,
+	removeContextPost,
+	restoreContextPost,
+	settleTurnContext,
+	toContextPosts,
+	toDroppedIds,
+} from '../utils/context';
 import { restFetch } from '../utils/rest';
+import { seedContextPost } from '../utils/seed';
 import type {
+	ContextPost,
 	ContextScope,
 	LocalizedData,
 	ProposalExecution,
@@ -142,11 +153,31 @@ function readString( value: unknown, key: string ): string {
  *
  * Uses `fetch` rather than `EventSource`, which is GET-only, can't send the nonce header, and auto-reconnects (re-billing the turn).
  *
- * @param data Localized data provided by the server.
+ * @param data          Localized data provided by the server.
+ * @param canAddContext Whether posts can be added as context.
  * @return The conversation state and its controls.
  */
-export function useTurn( data: LocalizedData ) {
+export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 	const [ entries, setEntries ] = useState< TranscriptEntry[] >( [] );
+	// The posts added to the chat; a handed-off post starts as one.
+	const [ context, setContextState ] = useState< ContextPost[] >( () => {
+		const seeded = canAddContext
+			? seedContextPost( data.seed ?? null )
+			: null;
+
+		return seeded ? [ seeded ] : [];
+	} );
+	const contextRef = useRef( context );
+	// Chips the last turn dropped, struck through until the next send.
+	const [ droppedContext, setDroppedContext ] = useState< ContextPost[] >(
+		[]
+	);
+	const [ contextError, setContextError ] = useState( '' );
+	// The IDs the stored chat may hold. A lost reply hides what was saved, so an ID stays here once sent.
+	const savedContext = useRef( new Set< number >() );
+	const removedInTurn = useRef< { post: ContextPost; index: number }[] >(
+		[]
+	);
 	const [ scope, setScope ] = useState< ContextScope >( 'site' );
 	const [ isRunning, setIsRunning ] = useState( false );
 	const [ isStopping, setIsStopping ] = useState( false );
@@ -190,6 +221,56 @@ export function useTurn( data: LocalizedData ) {
 			return data.rest.root + path;
 		},
 		[ data.rest ]
+	);
+
+	const updateContext = useCallback( ( next: ContextPost[] ): void => {
+		contextRef.current = next;
+		setContextState( next );
+	}, [] );
+
+	/**
+	 * Saves the chips left on screen; the server ignores any the stored chat does not hold.
+	 *
+	 * @param chatId The chat's ID.
+	 * @return An empty string when saved, else the reason it was not.
+	 */
+	const saveContext = useCallback(
+		async ( chatId: string ): Promise< string > => {
+			const failed = __( 'The post could not be removed.', 'ai' );
+
+			try {
+				const response = await restFetch(
+					endpoint( 'conversations' ) +
+						'/' +
+						encodeURIComponent( chatId ),
+					{
+						method: 'POST',
+						headers: {
+							'Content-Type': 'application/json',
+						},
+						body: JSON.stringify( {
+							context: contextIds( contextRef.current ),
+						} ),
+					}
+				);
+				let payload: unknown = null;
+
+				try {
+					payload = await response.json();
+				} catch {
+					payload = null;
+				}
+
+				if ( ! response.ok ) {
+					return readString( payload, 'message' ) || failed;
+				}
+
+				return '';
+			} catch {
+				return failed;
+			}
+		},
+		[ endpoint ]
 	);
 
 	/**
@@ -334,6 +415,7 @@ export function useTurn( data: LocalizedData ) {
 	 * @param message   The person's message, empty for a follow-up.
 	 * @param turnScope The scope for this turn.
 	 * @param followUp  Whether this turn follows up a proposal outcome.
+	 * @param sent      The chips sent with the turn; a follow-up keeps the saved set.
 	 * @return The outcome.
 	 */
 	const runTurn = useCallback(
@@ -342,7 +424,8 @@ export function useTurn( data: LocalizedData ) {
 			turnId: string,
 			message: string,
 			turnScope: ContextScope,
-			followUp: boolean
+			followUp: boolean,
+			sent: ContextPost[]
 		): Promise< TurnOutcome > => {
 			const abort = new AbortController();
 			controller.current = abort;
@@ -372,6 +455,9 @@ export function useTurn( data: LocalizedData ) {
 						turn_id: turnId,
 						scope: turnScope,
 						follow_up: followUp,
+						...( canAddContext && ! followUp
+							? { context: contextIds( sent ) }
+							: {} ),
 					} ),
 				} );
 			} catch {
@@ -565,7 +651,7 @@ export function useTurn( data: LocalizedData ) {
 				error: failure,
 			};
 		},
-		[ announceProgress, endpoint, recoverTurn ]
+		[ announceProgress, canAddContext, endpoint, recoverTurn ]
 	);
 
 	/**
@@ -587,6 +673,14 @@ export function useTurn( data: LocalizedData ) {
 			nextEntryId += 1;
 			const entryId = 'turn-' + nextEntryId;
 			const turnId = newUuid();
+			const sent = followUp ? [] : contextRef.current;
+
+			sent.forEach( ( { id } ) => savedContext.current.add( id ) );
+			removedInTurn.current = [];
+
+			if ( ! followUp ) {
+				setDroppedContext( [] );
+			}
 
 			announcedTo.current = 0;
 			setAnnouncement( __( 'The assistant is responding.', 'ai' ) );
@@ -615,7 +709,8 @@ export function useTurn( data: LocalizedData ) {
 				turnId,
 				trimmed,
 				turnScope,
-				followUp
+				followUp,
+				sent
 			);
 
 			// Switched chats mid-turn: show nothing, but refresh the list for a new chat.
@@ -682,6 +777,53 @@ export function useTurn( data: LocalizedData ) {
 				setConversation( outcome.response.conversation_id );
 			}
 
+			// Turns that made no model call carry no context; the chips stay as they are.
+			if (
+				canAddContext &&
+				! outcome.error &&
+				Array.isArray( outcome.response?.context )
+			) {
+				const used = toContextPosts( outcome.response?.context );
+				const settledContext = settleTurnContext(
+					sent,
+					contextRef.current,
+					used,
+					toDroppedIds( outcome.response?.context_dropped )
+				);
+
+				updateContext( settledContext.context );
+				setDroppedContext( settledContext.dropped );
+			}
+
+			// A chip removed during the turn is saved now, whatever the outcome.
+			const removals = removedInTurn.current;
+
+			removedInTurn.current = [];
+
+			if (
+				canAddContext &&
+				removals.length > 0 &&
+				'' !== conversationId.current
+			) {
+				const error = await saveContext( conversationId.current );
+
+				// Switched chats while saving: another turn may be running now.
+				if ( started !== generation.current ) {
+					setSettled( ( count ) => count + 1 );
+					return;
+				}
+
+				if ( '' !== error ) {
+					let restored = contextRef.current;
+
+					removals.forEach( ( { post, index } ) => {
+						restored = restoreContextPost( restored, post, index );
+					} );
+					updateContext( restored );
+					setContextError( error );
+				}
+			}
+
 			let announced: TranscriptEntry[ 'status' ] = 'error';
 
 			if ( outcome.aborted ) {
@@ -696,7 +838,7 @@ export function useTurn( data: LocalizedData ) {
 			setIsStopping( false );
 			setSettled( ( count ) => count + 1 );
 		},
-		[ runTurn ]
+		[ canAddContext, runTurn, saveContext, updateContext ]
 	);
 
 	const send = useCallback(
@@ -817,8 +959,12 @@ export function useTurn( data: LocalizedData ) {
 		setConversation( '' );
 		setEntries( [] );
 		setOutcomes( {} );
+		updateContext( [] );
+		setDroppedContext( [] );
+		setContextError( '' );
+		savedContext.current = new Set();
 		setAnnouncement( __( 'New space started.', 'ai' ) );
-	}, [ leave ] );
+	}, [ leave, updateContext ] );
 
 	/**
 	 * Reads a stored chat.
@@ -884,6 +1030,10 @@ export function useTurn( data: LocalizedData ) {
 			setEntries( toEntries( chat ) );
 			setOutcomes( toOutcomes( chat ) );
 			setScope( 'general' === chat.scope ? 'general' : 'site' );
+			updateContext( canAddContext ? ( chat.context ?? [] ) : [] );
+			setDroppedContext( [] );
+			setContextError( '' );
+			savedContext.current = new Set( contextIds( chat.context ?? [] ) );
 			setAnnouncement(
 				sprintf(
 					/* translators: %s: the chat's name. */
@@ -894,7 +1044,7 @@ export function useTurn( data: LocalizedData ) {
 
 			return 'opened';
 		},
-		[ leave, readChat ]
+		[ canAddContext, leave, readChat, updateContext ]
 	);
 
 	/**
@@ -1002,6 +1152,91 @@ export function useTurn( data: LocalizedData ) {
 	);
 
 	/**
+	 * Adds a post to the chat; it is saved with the next message.
+	 *
+	 * @param post The post.
+	 */
+	const addContext = useCallback(
+		( post: ContextPost ): void => {
+			updateContext( addContextPost( contextRef.current, post ) );
+			setDroppedContext( ( current ) =>
+				removeContextPost( current, post.id )
+			);
+			setContextError( '' );
+		},
+		[ updateContext ]
+	);
+
+	/**
+	 * Removes a post from the chat, saving at once so no new reads of it happen.
+	 *
+	 * @param id The post ID.
+	 */
+	const removeContext = useCallback(
+		async ( id: number ): Promise< void > => {
+			const before = contextRef.current;
+			const removed = before.find( ( post ) => post.id === id );
+
+			setDroppedContext( ( current ) =>
+				removeContextPost( current, id )
+			);
+			setContextError( '' );
+
+			if ( ! removed ) {
+				return;
+			}
+
+			const next = removeContextPost( before, id );
+			const chatId = conversationId.current;
+			const started = generation.current;
+			const duringTurn = running.current;
+
+			if ( duringTurn ) {
+				removedInTurn.current.push( {
+					post: removed,
+					index: before.indexOf( removed ),
+				} );
+			}
+
+			updateContext( next );
+			setAnnouncement(
+				sprintf(
+					/* translators: %s: the post's title. */
+					__( 'Removed “%s”.', 'ai' ),
+					removed.title || __( '(no title)', 'ai' )
+				)
+			);
+
+			// Not saved on the chat: the next message sends the narrower list.
+			if ( '' === chatId || ! savedContext.current.has( id ) ) {
+				return;
+			}
+
+			const error = await saveContext( chatId );
+
+			// A running turn saves the narrower list again when it ends.
+			if (
+				'' === error ||
+				duringTurn ||
+				running.current ||
+				started !== generation.current
+			) {
+				return;
+			}
+
+			updateContext(
+				restoreContextPost(
+					contextRef.current,
+					removed,
+					before.indexOf( removed )
+				)
+			);
+			setContextError( error );
+		},
+		[ saveContext, updateContext ]
+	);
+
+	/**
 	 * Retries a failed turn by sending its prompt again as a new turn.
 	 *
 	 * @param entryId The failed entry.
@@ -1035,9 +1270,14 @@ export function useTurn( data: LocalizedData ) {
 	);
 
 	return {
+		addContext,
 		announcement,
 		clear,
+		clearContextError: () => setContextError( '' ),
+		context,
+		contextError,
 		conversationId: conversation,
+		droppedContext,
 		dismiss,
 		entries,
 		isOpening,
@@ -1047,6 +1287,7 @@ export function useTurn( data: LocalizedData ) {
 		isStopping,
 		open,
 		outcomes,
+		removeContext,
 		retry,
 		scope,
 		send,

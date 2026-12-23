@@ -127,7 +127,7 @@ final class Post_Field_Writer implements Proposal_Kind {
 	 * @since 1.6.0
 	 */
 	public function instruction(): string {
-		return __( 'To change the title, excerpt or content of an existing post, call the post changes tool with one item per field, each with the post ID, the field and its complete new value; the person sees the current value next to yours and approves it, and proposing it also ends your turn. A change to a published post goes live as soon as it is approved. Before changing a post\'s content, read the post with the read content bodies tool and "raw": true, then propose the complete block markup from its "content_raw", changed only where the person asked; never rebuild content from the plain-text body, which has lost its blocks.', 'ai' );
+		return __( 'To change the title, excerpt or content of an existing post, call the post changes tool with one item per field, each with the post ID, the field and its complete new value; one call covers one post, so to change several posts make one call per post in the same reply; the person sees the current value next to yours and approves it, and proposing it also ends your turn. A change to a published post goes live as soon as it is approved. Before changing a post\'s content, read the post with the read content bodies tool and "raw": true, then propose the complete block markup from its "content_raw", changed only where the person asked; never rebuild content from the plain-text body, which has lost its blocks.', 'ai' );
 	}
 
 	/**

@@ -125,6 +125,24 @@ final class Conversation_Store {
 	public const FOLLOW_UP_OWED = 'follow_up_owed';
 
 	/**
+	 * Conversation key holding the IDs of the posts the person added to the chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	public const CONTEXT_POSTS = 'context_posts';
+
+	/**
+	 * Most posts a chat may have added at a time.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var int
+	 */
+	public const MAX_CONTEXT_POSTS = 5;
+
+	/**
 	 * Conversation keys stored in the post or their own meta, so left out of the state meta.
 	 *
 	 * @since 1.6.0
@@ -280,18 +298,24 @@ final class Conversation_Store {
 	 * Loads a conversation, but only for the user who owns it.
 	 *
 	 * @since 1.6.0
+	 * @since x.x.x Added the `$fresh` parameter.
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The requesting user ID.
+	 * @param bool   $fresh           Optional. Whether to read past this request's meta cache, which another request may have made stale. Default false.
 	 * @return array<string, mixed>|null The conversation, or null when it is missing or owned by someone else.
 	 *
 	 * @phpstan-impure
 	 */
-	public function get( string $conversation_id, int $user_id ): ?array {
+	public function get( string $conversation_id, int $user_id, bool $fresh = false ): ?array {
 		$post = $this->find_post( $conversation_id, $user_id );
 
 		if ( null === $post ) {
 			return null;
+		}
+
+		if ( $fresh ) {
+			wp_cache_delete( $post->ID, 'post_meta' );
 		}
 
 		$conversation = self::read_json( $post->ID, self::STATE_META );
@@ -533,6 +557,74 @@ final class Conversation_Store {
 				'post_status' => $status,
 			)
 		);
+	}
+
+	/**
+	 * Sets the posts added to a chat, leaving the rest of its state as it is now.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string       $conversation_id The conversation ID.
+	 * @param int          $user_id         The owning user ID.
+	 * @param array<mixed> $post_ids        The post IDs; only positive integers are kept, once each.
+	 * @return bool True when the picks were written.
+	 */
+	public function set_context( string $conversation_id, int $user_id, array $post_ids ): bool {
+		$post = $this->find_post( $conversation_id, $user_id );
+
+		if ( null === $post ) {
+			return false;
+		}
+
+		$state = self::read_json( $post->ID, self::STATE_META );
+
+		$state[ self::CONTEXT_POSTS ] = self::context_ids( $post_ids );
+
+		$json = wp_json_encode( $state );
+
+		if ( false === $json ) {
+			return false;
+		}
+
+		update_post_meta( $post->ID, self::STATE_META, wp_slash( $json ) );
+
+		return true;
+	}
+
+	/**
+	 * Reads the posts saved as added to a chat, past any cache another request has made stale.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $conversation_id The conversation ID.
+	 * @param int    $user_id         The owning user ID.
+	 * @return list<int>|null The post IDs, or null when the chat is not saved.
+	 */
+	public function saved_context( string $conversation_id, int $user_id ): ?array {
+		$conversation = $this->get( $conversation_id, $user_id, true );
+
+		return null === $conversation ? null : self::context_ids( $conversation[ self::CONTEXT_POSTS ] ?? array() );
+	}
+
+	/**
+	 * Keeps the positive integer post IDs of a list, once each, up to the cap.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $post_ids The candidate IDs.
+	 * @return list<int> The IDs.
+	 */
+	public static function context_ids( $post_ids ): array {
+		if ( ! is_array( $post_ids ) ) {
+			return array();
+		}
+
+		$ids = array_filter(
+			array_map( 'intval', array_filter( $post_ids, 'is_numeric' ) ),
+			static fn( int $id ): bool => $id > 0
+		);
+
+		return array_slice( array_values( array_unique( $ids ) ), 0, self::MAX_CONTEXT_POSTS );
 	}
 
 	/**

@@ -253,14 +253,33 @@ const change = ( overrides: Partial< ProposalItem > = {} ): ProposalItem =>
 	} );
 
 describe( 'AI Workspace update card', () => {
-	test( 'starts every change of a pending update checked', () => {
+	test( 'multi-item update proposal starts unticked', () => {
 		const changes = [ change(), change( { key: 'b', field: 'excerpt' } ) ];
 
 		expect(
 			initialSelection( proposal( changes, 'pending', 'post-field' ) )
-		).toEqual( [ 'a', 'b' ] );
+		).toEqual( [] );
+	} );
+
+	test( 'single-item update proposal starts ticked', () => {
 		expect(
-			initialSelection( proposal( changes, 'executed', 'post-field' ) )
+			initialSelection(
+				proposal( [ change() ], 'pending', 'post-field' )
+			)
+		).toEqual( [ 'a' ] );
+		expect(
+			initialSelection(
+				proposal(
+					[ change( { field: 'blogname' } ) ],
+					'pending',
+					'site-identity'
+				)
+			)
+		).toEqual( [ 'a' ] );
+		expect(
+			initialSelection(
+				proposal( [ change() ], 'executed', 'post-field' )
+			)
 		).toEqual( [] );
 	} );
 
