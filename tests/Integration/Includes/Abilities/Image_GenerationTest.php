@@ -97,147 +97,96 @@ class Image_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that category() returns the correct category.
+	 * Invokes a protected or private method on the ability.
 	 *
-	 * @since 0.2.0
+	 * @param string $name    Method name.
+	 * @param mixed  ...$args Method arguments.
+	 * @return mixed Method return value.
 	 */
-	public function test_category_returns_correct_category() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'category' );
+	private function invoke( string $name, ...$args ) {
+		$method = ( new \ReflectionClass( $this->ability ) )->getMethod( $name );
 		$method->setAccessible( true );
 
-		$result = $method->invoke( $this->ability );
-
-		$this->assertEquals( 'ai-experiments', $result, 'Category should be ai-experiments' );
+		return $method->invoke( $this->ability, ...$args );
 	}
 
 	/**
-	 * Test that guideline_categories() returns site and images.
-	 *
-	 * @since 0.8.0
-	 */
-	public function test_guideline_categories_returns_site_and_images(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'guideline_categories' );
-		$method->setAccessible( true );
-
-		$this->assertSame(
-			array( 'site', 'images' ),
-			$method->invoke( $this->ability )
-		);
-	}
-
-	/**
-	 * Test that input_schema() returns the expected schema structure.
+	 * Test the ability definition (category, guideline categories, schemas and meta) and that generate_image()
+	 * rejects an invalid reference image.
 	 *
 	 * @since 0.2.0
 	 */
-	public function test_input_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'input_schema' );
-		$method->setAccessible( true );
+	public function test_ability_definition() {
+		$this->assertEquals( 'ai-experiments', $this->invoke( 'category' ), 'Category should be ai-experiments' );
+		$this->assertSame( array( 'site', 'images' ), $this->invoke( 'guideline_categories' ), 'Guideline categories should be site and images' );
 
-		$schema = $method->invoke( $this->ability );
-
+		$schema = $this->invoke( 'input_schema' );
 		$this->assertIsArray( $schema, 'Input schema should be an array' );
 		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
 		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
 		$this->assertArrayHasKey( 'prompt', $schema['properties'], 'Schema should have prompt property' );
 		$this->assertArrayHasKey( 'required', $schema, 'Schema should have required array' );
 		$this->assertContains( 'prompt', $schema['required'], 'Prompt should be required' );
-
-		// Verify prompt property.
 		$this->assertEquals( 'string', $schema['properties']['prompt']['type'], 'Prompt should be string type' );
 		$this->assertEquals( 'sanitize_text_field', $schema['properties']['prompt']['sanitize_callback'], 'Prompt should use sanitize_text_field' );
-
-		// Verify reference_image property.
 		$this->assertArrayHasKey( 'reference', $schema['properties'], 'Schema should have reference property' );
 		$this->assertEquals( 'string', $schema['properties']['reference']['type'], 'reference should be string type' );
 		$this->assertEquals( 'sanitize_text_field', $schema['properties']['reference']['sanitize_callback'], 'reference should use sanitize_text_field' );
 		$this->assertNotContains( 'reference', $schema['required'], 'reference should not be required' );
-	}
 
-	/**
-	 * Test that generate_image_edit() returns WP_Error for invalid base64.
-	 *
-	 * @since 0.6.0
-	 */
-	public function test_generate_image_edit_with_invalid_base64(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_image' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability, 'a prompt', 'not-valid-base64!!!!' );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'invalid_reference', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that generate_image() rejects a local file path as the reference image.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_generate_image_edit_with_local_file_path(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_image' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability, 'a prompt', ABSPATH . 'wp-admin/images/wordpress-logo.png' );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertEquals( 'invalid_reference', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that output_schema() returns the expected schema structure.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_output_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'output_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
+		$schema = $this->invoke( 'output_schema' );
 		$this->assertIsArray( $schema, 'Output schema should be an array' );
-		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
-		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
-		$this->assertArrayHasKey( 'image', $schema['properties'], 'Schema should have image property' );
-
+		$this->assertEquals( 'object', $schema['type'], 'Output schema type should be object' );
+		$this->assertArrayHasKey( 'properties', $schema, 'Output schema should have properties' );
+		$this->assertArrayHasKey( 'image', $schema['properties'], 'Output schema should have image property' );
 		$image_schema = $schema['properties']['image'];
 		$this->assertEquals( 'object', $image_schema['type'], 'Image property should be object type' );
 		$this->assertArrayHasKey( 'properties', $image_schema, 'Image should have properties' );
 		$this->assertArrayHasKey( 'data', $image_schema['properties'], 'Image should have data property' );
 		$this->assertArrayHasKey( 'provider_metadata', $image_schema['properties'], 'Image should have provider_metadata property' );
 		$this->assertArrayHasKey( 'model_metadata', $image_schema['properties'], 'Image should have model_metadata property' );
+
+		$meta = $this->invoke( 'meta' );
+		$this->assertIsArray( $meta, 'Meta should be an array' );
+		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
+		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
+
+		// generate_image() rejects an invalid reference image: bad base64 or a local file path.
+		$invalid_references = array(
+			'invalid base64'  => 'not-valid-base64!!!!',
+			'local file path' => ABSPATH . 'wp-admin/images/wordpress-logo.png',
+		);
+		foreach ( $invalid_references as $label => $reference ) {
+			$result = $this->invoke( 'generate_image', 'a prompt', $reference );
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			$this->assertEquals( 'invalid_reference', $result->get_error_code(), "{$label}: error code should be invalid_reference" );
+		}
 	}
 
 	/**
-	 * Test that execute_callback() handles prompt parameter correctly.
+	 * Test that execute_callback() returns image data, or a no_results error, for a prompt, including an empty one.
+	 *
+	 * @dataProvider data_prompts
 	 *
 	 * @since 0.2.0
+	 *
+	 * @param string $prompt Prompt to pass.
 	 */
-	public function test_execute_callback_with_prompt() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'prompt' => 'A beautiful sunset over the ocean',
-		);
-
+	public function test_execute_callback_generates_image( string $prompt ) {
 		try {
-			$result = $method->invoke( $this->ability, $input );
+			$result = $this->invoke( 'execute_callback', array( 'prompt' => $prompt ) );
 		} catch ( \Throwable $e ) {
 			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
 			return;
 		}
 
-		// Result may be array with image (success) or WP_Error (if AI client unavailable).
+		// Result may be array with image (success) or WP_Error (if AI client unavailable or no results).
 		if ( is_wp_error( $result ) ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
+			if ( 'no_results' === $result->get_error_code() ) {
+				$this->assertEquals( 'no_results', $result->get_error_code(), 'Error code should be no_results' );
+			} else {
+				$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
+			}
 			return;
 		}
 
@@ -249,164 +198,43 @@ class Image_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() handles empty prompt.
+	 * Data provider for test_execute_callback_generates_image().
 	 *
-	 * @since 0.2.0
+	 * @return array<string, array{0: string}>
 	 */
-	public function test_execute_callback_with_empty_prompt() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$input = array(
-			'prompt' => '',
+	public function data_prompts(): array {
+		return array(
+			'prompt'       => array( 'A beautiful sunset over the ocean' ),
+			'empty prompt' => array( '' ),
 		);
-
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be array with image (success) or WP_Error (if AI client unavailable or no results).
-		if ( is_wp_error( $result ) ) {
-			// If it's an error about no results, verify the error code.
-			if ( 'no_results' === $result->get_error_code() ) {
-				$this->assertEquals( 'no_results', $result->get_error_code(), 'Error code should be no_results' );
-			} else {
-				// Other errors (like AI client unavailable) should be skipped.
-				$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			}
-			return;
-		}
-
-		// If we get a result, it should be an array with image data.
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertArrayHasKey( 'image', $result, 'Result should have image key' );
-		$this->assertNotEmpty( $result['image']['data'] ?? '', 'Result image data should not be empty' );
 	}
 
 	/**
-	 * Test that execute_callback() returns error when no image is generated.
+	 * Test permission_callback() without a post: editors pass, subscribers and logged out users fail.
 	 *
 	 * @since 0.2.0
 	 */
-	public function test_execute_callback_handles_empty_result() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+	public function test_permission_callback_without_post() {
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertTrue( $this->invoke( 'permission_callback', array() ), 'Permission should be granted for user with upload_files capability' );
 
-		$input = array(
-			'prompt' => 'A beautiful sunset over the ocean',
-		);
+		wp_set_current_user( $this->factory->user->create( array( 'role' => 'subscriber' ) ) );
+		$result = $this->invoke( 'permission_callback', array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Subscriber should get WP_Error' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Subscriber error code should be insufficient_capabilities' );
 
-		try {
-			$result = $method->invoke( $this->ability, $input );
-		} catch ( \Throwable $e ) {
-			$this->markTestSkipped( 'AI client not available in test environment: ' . $e->getMessage() );
-			return;
-		}
-
-		// Result may be array with image (success) or WP_Error (if AI client unavailable or no results).
-		if ( is_wp_error( $result ) ) {
-			// If it's an error about no results, verify the error code.
-			if ( 'no_results' === $result->get_error_code() ) {
-				$this->assertEquals( 'no_results', $result->get_error_code(), 'Error code should be no_results' );
-			} else {
-				// Other errors (like AI client unavailable) should be skipped.
-				$this->markTestSkipped( 'AI client not available in test environment: ' . $result->get_error_message() );
-			}
-			return;
-		}
-
-		// If we get a result, it should be an array with image data.
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertArrayHasKey( 'image', $result, 'Result should have image key' );
-		$this->assertNotEmpty( $result['image']['data'] ?? '', 'Result image data should not be empty' );
-	}
-
-	/**
-	 * Test that permission_callback() returns true for user with upload_files capability.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_permission_callback_with_upload_files_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = $this->factory->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertTrue( $result, 'Permission should be granted for user with upload_files capability' );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for user without upload_files capability.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_permission_callback_without_upload_files_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// Create a user without upload_files capability.
-		$user_id = $this->factory->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for logged out user.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_permission_callback_for_logged_out_user() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// Ensure no user is logged in.
 		wp_set_current_user( 0 );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
+		$result = $this->invoke( 'permission_callback', array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Logged out user should get WP_Error' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Logged out error code should be insufficient_capabilities' );
 	}
 
 	/**
-	 * Test that meta() returns the expected meta structure.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_meta_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'meta' );
-		$method->setAccessible( true );
-
-		$meta = $method->invoke( $this->ability );
-
-		$this->assertIsArray( $meta, 'Meta should be an array' );
-		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
-		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
-	}
-
-	/**
-	 * Test that the request timeout defaults to 90 seconds.
+	 * Test that the request timeout defaults to 90 and can be filtered per feature.
 	 *
 	 * @since 1.2.0
 	 */
-	public function test_request_timeout_defaults_to_90() {
+	public function test_request_timeout_defaults_to_90_and_can_be_filtered() {
 		$reflection = new \ReflectionClass( Generate_Image::class );
 		$method     = $reflection->getMethod( 'get_prompt_builder' );
 		$method->setAccessible( true );
@@ -423,40 +251,20 @@ class Image_GenerationTest extends WP_UnitTestCase {
 
 		$this->assertNotInstanceOf( WP_Error::class, $result, 'Should not return WP_Error' );
 		$this->assertSame( 90.0, $this->get_timeout_from_prompt_builder( $result ), 'The default timeout should be 90.' );
-	}
 
-	/**
-	 * Test that the request timeout can be overridden using the filter.
-	 *
-	 * @since 1.2.0
-	 */
-	public function test_request_timeout_can_be_filtered() {
-		$filter_callback = function( $timeout, $feature_id ) {
+		$filter_callback = static function ( $timeout, $feature_id ) {
 			if ( 'image-generation' === $feature_id ) {
 				return 120.0;
 			}
 			return $timeout;
 		};
-
 		add_filter( 'wpai_default_request_timeout', $filter_callback, 10, 2 );
-
-		$reflection = new \ReflectionClass( Generate_Image::class );
-		$method     = $reflection->getMethod( 'get_prompt_builder' );
-		$method->setAccessible( true );
-
-		$testable_ability = new Testable_Generate_Image(
-			'ai/image-generation',
-			array(
-				'label'       => $this->experiment->get_label(),
-				'description' => $this->experiment->get_description(),
-			)
-		);
 
 		$result = $method->invoke( $testable_ability, 'A beautiful sunset' );
 
 		remove_filter( 'wpai_default_request_timeout', $filter_callback );
 
-		$this->assertNotInstanceOf( WP_Error::class, $result, 'Should not return WP_Error' );
+		$this->assertNotInstanceOf( WP_Error::class, $result, 'Should not return WP_Error with the filter' );
 		$this->assertSame( 120.0, $this->get_timeout_from_prompt_builder( $result ), 'The filtered timeout should be 120.' );
 	}
 

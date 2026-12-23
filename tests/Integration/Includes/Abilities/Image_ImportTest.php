@@ -102,193 +102,109 @@ class Image_ImportTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that category() returns the correct category.
+	 * Invokes a protected or private method on the ability.
 	 *
-	 * @since 0.2.0
+	 * @param string $name    Method name.
+	 * @param mixed  ...$args Method arguments.
+	 * @return mixed Method return value.
 	 */
-	public function test_category_returns_correct_category() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'category' );
+	private function invoke( string $name, ...$args ) {
+		$method = ( new \ReflectionClass( $this->ability ) )->getMethod( $name );
 		$method->setAccessible( true );
 
-		$result = $method->invoke( $this->ability );
-
-		$this->assertEquals( 'ai-experiments', $result, 'Category should be ai-experiments' );
+		return $method->invoke( $this->ability, ...$args );
 	}
 
 	/**
-	 * Test that input_schema() returns the expected schema structure.
+	 * Test the ability definition: category, schemas and meta.
 	 *
 	 * @since 0.2.0
 	 */
-	public function test_input_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'input_schema' );
-		$method->setAccessible( true );
+	public function test_ability_definition() {
+		$this->assertEquals( 'ai-experiments', $this->invoke( 'category' ), 'Category should be ai-experiments' );
 
-		$schema = $method->invoke( $this->ability );
-
+		$schema = $this->invoke( 'input_schema' );
 		$this->assertIsArray( $schema, 'Input schema should be an array' );
 		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
 		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
-		$this->assertArrayHasKey( 'data', $schema['properties'], 'Schema should have data property' );
-		$this->assertArrayHasKey( 'filename', $schema['properties'], 'Schema should have filename property' );
-		$this->assertArrayHasKey( 'title', $schema['properties'], 'Schema should have title property' );
-		$this->assertArrayHasKey( 'description', $schema['properties'], 'Schema should have description property' );
-		$this->assertArrayHasKey( 'alt_text', $schema['properties'], 'Schema should have alt_text property' );
-		$this->assertArrayHasKey( 'mime_type', $schema['properties'], 'Schema should have mime_type property' );
-		$this->assertArrayHasKey( 'ai_generated', $schema['properties'], 'Schema should have ai_generated property' );
 		$this->assertArrayNotHasKey( 'meta', $schema['properties'], 'Schema should not expose arbitrary meta writes' );
 		$this->assertArrayHasKey( 'required', $schema, 'Schema should have required array' );
 		$this->assertContains( 'data', $schema['required'], 'Data should be required' );
-
-		// Verify data property.
-		$this->assertEquals( 'string', $schema['properties']['data']['type'], 'Data should be string type' );
 		$this->assertEquals( 'sanitize_text_field', $schema['properties']['data']['sanitize_callback'], 'Data should use sanitize_text_field' );
+		$expected_types = array(
+			'data'         => 'string',
+			'filename'     => 'string',
+			'title'        => 'string',
+			'description'  => 'string',
+			'alt_text'     => 'string',
+			'mime_type'    => 'string',
+			'ai_generated' => 'boolean',
+		);
+		foreach ( $expected_types as $property => $type ) {
+			$this->assertArrayHasKey( $property, $schema['properties'], "Schema should have {$property} property" );
+			$this->assertEquals( $type, $schema['properties'][ $property ]['type'], "{$property} should be {$type} type" );
+		}
 
-		// Verify optional properties.
-		$this->assertEquals( 'string', $schema['properties']['filename']['type'], 'Filename should be string type' );
-		$this->assertEquals( 'string', $schema['properties']['title']['type'], 'Title should be string type' );
-		$this->assertEquals( 'string', $schema['properties']['description']['type'], 'Description should be string type' );
-		$this->assertEquals( 'string', $schema['properties']['alt_text']['type'], 'Alt text should be string type' );
-		$this->assertEquals( 'string', $schema['properties']['mime_type']['type'], 'MIME type should be string type' );
-		$this->assertEquals( 'boolean', $schema['properties']['ai_generated']['type'], 'AI generated should be boolean type' );
-	}
-
-	/**
-	 * Test that output_schema() returns the expected schema structure.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_output_schema_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'output_schema' );
-		$method->setAccessible( true );
-
-		$schema = $method->invoke( $this->ability );
-
+		$schema = $this->invoke( 'output_schema' );
 		$this->assertIsArray( $schema, 'Output schema should be an array' );
-		$this->assertEquals( 'object', $schema['type'], 'Schema type should be object' );
-		$this->assertArrayHasKey( 'properties', $schema, 'Schema should have properties' );
-		$this->assertArrayHasKey( 'image', $schema['properties'], 'Schema should have image property' );
+		$this->assertEquals( 'object', $schema['type'], 'Output schema type should be object' );
+		$this->assertArrayHasKey( 'properties', $schema, 'Output schema should have properties' );
+		$this->assertArrayHasKey( 'image', $schema['properties'], 'Output schema should have image property' );
 		$this->assertEquals( 'object', $schema['properties']['image']['type'], 'Image should be object type' );
 		$this->assertArrayHasKey( 'properties', $schema['properties']['image'], 'Image should have properties' );
-		$this->assertArrayHasKey( 'id', $schema['properties']['image']['properties'], 'Image should have id property' );
-		$this->assertArrayHasKey( 'url', $schema['properties']['image']['properties'], 'Image should have url property' );
-		$this->assertArrayHasKey( 'filename', $schema['properties']['image']['properties'], 'Image should have filename property' );
-		$this->assertArrayHasKey( 'title', $schema['properties']['image']['properties'], 'Image should have title property' );
-		$this->assertArrayHasKey( 'description', $schema['properties']['image']['properties'], 'Image should have description property' );
-		$this->assertArrayHasKey( 'alt_text', $schema['properties']['image']['properties'], 'Image should have alt_text property' );
+		foreach ( array( 'id', 'url', 'filename', 'title', 'description', 'alt_text' ) as $property ) {
+			$this->assertArrayHasKey( $property, $schema['properties']['image']['properties'], "Image should have {$property} property" );
+		}
+
+		$meta = $this->invoke( 'meta' );
+		$this->assertIsArray( $meta, 'Meta should be an array' );
+		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
+		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
 	}
 
 	/**
-	 * Test that execute_callback() handles valid base64 data correctly.
+	 * Test that execute_callback() imports an image with default metadata and ignores arbitrary meta input.
+	 *
+	 * The MIME type sets the data URI and the file extension, so each supported type gets a row.
+	 *
+	 * @dataProvider data_mime_types
 	 *
 	 * @since 0.2.0
+	 *
+	 * @param string $mime_type MIME type to pass.
 	 */
-	public function test_execute_callback_with_valid_data() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+	public function test_execute_callback_imports_with_defaults( string $mime_type ) {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$input = array(
-			'data'      => $this->valid_base64_image,
-			'mime_type' => 'image/png',
+		$result = $this->invoke(
+			'execute_callback',
+			array(
+				'data'      => $this->valid_base64_image,
+				'mime_type' => $mime_type,
+				'meta'      => array(
+					array(
+						'key'   => '_wp_attached_file',
+						'value' => 'ai-rest-poc-admin-owned-victim.png',
+					),
+				),
+			)
 		);
 
-		$result = $method->invoke( $this->ability, $input );
-
-		// Result should be an array with image data.
 		$this->assertIsArray( $result, 'Result should be an array' );
 		$this->assertArrayHasKey( 'image', $result, 'Result should have image key' );
 		$this->assertIsArray( $result['image'], 'Image should be an array' );
-		$this->assertArrayHasKey( 'id', $result['image'], 'Image should have id' );
-		$this->assertArrayHasKey( 'url', $result['image'], 'Image should have url' );
-		$this->assertArrayHasKey( 'filename', $result['image'], 'Image should have filename' );
-		$this->assertArrayHasKey( 'title', $result['image'], 'Image should have title' );
-		$this->assertArrayHasKey( 'description', $result['image'], 'Image should have description' );
-		$this->assertArrayHasKey( 'alt_text', $result['image'], 'Image should have alt_text' );
+		foreach ( array( 'id', 'url', 'filename', 'title', 'description', 'alt_text' ) as $key ) {
+			$this->assertArrayHasKey( $key, $result['image'], "Image should have {$key}" );
+		}
 		$this->assertIsInt( $result['image']['id'], 'Image ID should be an integer' );
+		$this->assertGreaterThan( 0, $result['image']['id'], 'Image ID should be greater than 0' );
 		$this->assertIsString( $result['image']['url'], 'Image URL should be a string' );
 		$this->assertNotEmpty( $result['image']['url'], 'Image URL should not be empty' );
-	}
-
-	/**
-	 * Test that execute_callback() handles custom filename, title, and description.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_execute_callback_with_custom_metadata() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$input = array(
-			'data'         => $this->valid_base64_image,
-			'filename'     => 'custom-test-image',
-			'title'        => 'Custom Test Image',
-			'description'  => 'This is a custom test image description',
-			'alt_text'     => 'Custom Test Image Alt Text',
-			'mime_type'    => 'image/png',
-			'ai_generated' => true,
+		$this->assertStringStartsWith(
+			'ai-generated-image-',
+			$result['image']['filename'],
+			'Filename should fall back to the ai-generated-image-<timestamp> format when no filename is provided'
 		);
-
-		$result = $method->invoke( $this->ability, $input );
-
-		// Result should be an array with image data.
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertArrayHasKey( 'image', $result, 'Result should have image key' );
-		$this->assertEquals( 'Custom Test Image', $result['image']['title'], 'Image title should match custom title' );
-		$this->assertStringStartsWith( 'custom-test-image', $result['image']['filename'], 'Image filename should match custom filename' );
-		$this->assertEquals( 'This is a custom test image description', $result['image']['description'], 'Image description should match custom description' );
-		$this->assertEquals( 'Custom Test Image Alt Text', $result['image']['alt_text'], 'Image alt text should match custom alt text' );
-
-		// Verify the attachment was created with the correct title.
-		$attachment = get_post( $result['image']['id'] );
-		$this->assertEquals( 'Custom Test Image', $attachment->post_title, 'Attachment title should match' );
-		$this->assertEquals( 'This is a custom test image description', $attachment->post_content, 'Attachment description should match' );
-		$this->assertEquals( 'Custom Test Image Alt Text', get_post_meta( $result['image']['id'], '_wp_attachment_image_alt', true ), 'Attachment alt text should match' );
-
-		// Verify the AI-generated flag was saved.
-		$this->assertSame( '1', get_post_meta( $result['image']['id'], 'wpai_generated', true ), 'AI-generated flag should be saved' );
-	}
-
-	/**
-	 * Tests that execute_callback() does not save arbitrary attachment meta.
-	 *
-	 * @since 1.1.0
-	 */
-	public function test_execute_callback_ignores_arbitrary_meta() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$input = array(
-			'data'      => $this->valid_base64_image,
-			'mime_type' => 'image/png',
-			'meta'      => array(
-				array(
-					'key'   => '_wp_attached_file',
-					'value' => 'ai-rest-poc-admin-owned-victim.png',
-				),
-			),
-		);
-
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertIsArray( $result, 'Result should be an array' );
 		$this->assertNotSame(
 			'ai-rest-poc-admin-owned-victim.png',
 			get_post_meta( $result['image']['id'], '_wp_attached_file', true ),
@@ -297,51 +213,69 @@ class Image_ImportTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() uses default values when optional parameters are not provided.
+	 * Data provider for test_execute_callback_imports_with_defaults().
 	 *
-	 * @since 0.2.0
+	 * @return array<string, array{0: string}>
 	 */
-	public function test_execute_callback_uses_defaults() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$input = array(
-			'data'      => $this->valid_base64_image,
-			'mime_type' => 'image/png',
-		);
-
-		$result = $method->invoke( $this->ability, $input );
-
-		// Result should be an array with image data.
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertArrayHasKey( 'image', $result, 'Result should have image key' );
-		$this->assertIsInt( $result['image']['id'], 'Image ID should be an integer' );
-		$this->assertGreaterThan( 0, $result['image']['id'], 'Image ID should be greater than 0' );
-		$this->assertStringStartsWith(
-			'ai-generated-image-',
-			$result['image']['filename'],
-			'Filename should fall back to the ai-generated-image-<timestamp> format when no filename is provided'
+	public function data_mime_types(): array {
+		return array(
+			'png'  => array( 'image/png' ),
+			'jpeg' => array( 'image/jpeg' ),
 		);
 	}
 
 	/**
-	 * Test that the wpai_generated_image_filename filter can override the final filename.
+	 * Test that execute_callback() saves custom metadata and attaches the image to the given post.
 	 *
-	 * @since 0.9.0
+	 * @since 0.2.0
 	 */
-	public function test_execute_callback_filter_overrides_filename() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
+	public function test_execute_callback_with_custom_metadata_and_post() {
+		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		wp_set_current_user( $user_id );
+
+		$draft_id = self::factory()->post->create(
+			array(
+				'post_author' => $user_id,
+				'post_status' => 'draft',
+			)
+		);
+
+		$result = $this->invoke(
+			'execute_callback',
+			array(
+				'data'         => $this->valid_base64_image,
+				'filename'     => 'custom-test-image',
+				'title'        => 'Custom Test Image',
+				'description'  => 'This is a custom test image description',
+				'alt_text'     => 'Custom Test Image Alt Text',
+				'mime_type'    => 'image/png',
+				'ai_generated' => true,
+				'post_id'      => $draft_id,
+			)
+		);
+
+		$this->assertIsArray( $result, 'Result should be an array' );
+		$this->assertArrayHasKey( 'image', $result, 'Result should have image key' );
+		$this->assertEquals( 'Custom Test Image', $result['image']['title'], 'Image title should match custom title' );
+		$this->assertStringStartsWith( 'custom-test-image', $result['image']['filename'], 'Image filename should match custom filename' );
+		$this->assertEquals( 'This is a custom test image description', $result['image']['description'], 'Image description should match custom description' );
+		$this->assertEquals( 'Custom Test Image Alt Text', $result['image']['alt_text'], 'Image alt text should match custom alt text' );
+
+		$attachment = get_post( $result['image']['id'] );
+		$this->assertEquals( 'Custom Test Image', $attachment->post_title, 'Attachment title should match' );
+		$this->assertEquals( 'This is a custom test image description', $attachment->post_content, 'Attachment description should match' );
+		$this->assertEquals( 'Custom Test Image Alt Text', get_post_meta( $result['image']['id'], '_wp_attachment_image_alt', true ), 'Attachment alt text should match' );
+		$this->assertSame( '1', get_post_meta( $result['image']['id'], 'wpai_generated', true ), 'AI-generated flag should be saved' );
+		$this->assertSame( $draft_id, $attachment->post_parent, 'Attachment should be attached to the draft' );
+	}
+
+	/**
+	 * Test that the wpai_generated_image_filename filter can override the filename, and that its return value is sanitized.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_execute_callback_filename_filter() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
 		$captured_filename = null;
 		$captured_args     = null;
@@ -353,67 +287,40 @@ class Image_ImportTest extends WP_UnitTestCase {
 		};
 
 		add_filter( 'wpai_generated_image_filename', $filter, 10, 2 );
-
 		try {
-			$input = array(
-				'data'      => $this->valid_base64_image,
-				'filename'  => 'original-filename',
-				'mime_type' => 'image/png',
+			$result = $this->invoke(
+				'execute_callback',
+				array(
+					'data'      => $this->valid_base64_image,
+					'filename'  => 'original-filename',
+					'mime_type' => 'image/png',
+				)
 			);
-
-			$result = $method->invoke( $this->ability, $input );
 		} finally {
 			remove_filter( 'wpai_generated_image_filename', $filter, 10 );
 		}
 
 		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertSame(
-			'original-filename',
-			$captured_filename,
-			'Filter should receive the base filename without extension'
-		);
-		$this->assertStringStartsWith(
-			'filtered-image-name',
-			$result['image']['filename'],
-			'Filter should be able to override the final filename'
-		);
-		$this->assertStringEndsWith(
-			'.png',
-			$result['image']['filename'],
-			'Extension should be appended after the filter runs'
-		);
+		$this->assertSame( 'original-filename', $captured_filename, 'Filter should receive the base filename without extension' );
+		$this->assertStringStartsWith( 'filtered-image-name', $result['image']['filename'], 'Filter should be able to override the final filename' );
+		$this->assertStringEndsWith( '.png', $result['image']['filename'], 'Extension should be appended after the filter runs' );
 		$this->assertIsArray( $captured_args, 'Filter should receive args as second parameter' );
 		$this->assertSame( 'original-filename', $captured_args['filename'], 'Filter args should expose the original filename' );
 		$this->assertSame( 'image/png', $captured_args['mime_type'], 'Filter args should expose the MIME type' );
-	}
-
-	/**
-	 * Test that values returned from the wpai_generated_image_filename filter are sanitized.
-	 *
-	 * @since 0.9.0
-	 */
-	public function test_execute_callback_filter_return_value_is_sanitized() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
 
 		$filter = static function () {
 			return '../../etc/passwd';
 		};
 
 		add_filter( 'wpai_generated_image_filename', $filter );
-
 		try {
-			$input = array(
-				'data'      => $this->valid_base64_image,
-				'mime_type' => 'image/png',
+			$result = $this->invoke(
+				'execute_callback',
+				array(
+					'data'      => $this->valid_base64_image,
+					'mime_type' => 'image/png',
+				)
 			);
-
-			$result = $method->invoke( $this->ability, $input );
 		} finally {
 			remove_filter( 'wpai_generated_image_filename', $filter );
 		}
@@ -425,52 +332,37 @@ class Image_ImportTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() returns error when data is invalid base64.
+	 * Test that execute_callback() rejects invalid base64, a local file path, or missing data.
+	 *
+	 * Each case returns before anything is written, so they share one user.
 	 *
 	 * @since 0.2.0
 	 */
-	public function test_execute_callback_with_invalid_base64() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+	public function test_execute_callback_with_invalid_data() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
 
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$input = array(
-			'data' => 'invalid-base64-data!!!',
+		$cases = array(
+			'invalid base64'  => array( array( 'data' => 'invalid-base64-data!!!' ), 'invalid_data' ),
+			'local file path' => array(
+				array(
+					'data'      => ABSPATH . 'wp-admin/images/wordpress-logo.png',
+					'mime_type' => 'image/png',
+				),
+				'invalid_data',
+			),
+			'no data'         => array( array(), null ),
 		);
 
-		$result = $method->invoke( $this->ability, $input );
+		foreach ( $cases as $label => [ $input, $expected_code ] ) {
+			$result = $this->invoke( 'execute_callback', $input );
 
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'invalid_data', $result->get_error_code(), 'Error code should be invalid_data' );
-	}
+			$this->assertInstanceOf( WP_Error::class, $result, "{$label}: result should be WP_Error" );
+			if ( null === $expected_code ) {
+				continue;
+			}
 
-	/**
-	 * Test that execute_callback() does not import a local file path.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_with_local_file_path() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$input = array(
-			'data'      => ABSPATH . 'wp-admin/images/wordpress-logo.png',
-			'mime_type' => 'image/png',
-		);
-
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'invalid_data', $result->get_error_code(), 'Error code should be invalid_data' );
+			$this->assertEquals( $expected_code, $result->get_error_code(), "{$label}: unexpected error code" );
+		}
 	}
 
 	/**
@@ -486,10 +378,6 @@ class Image_ImportTest extends WP_UnitTestCase {
 		}
 
 		copy( ABSPATH . 'wp-admin/images/wordpress-logo.png', $path );
-
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
 
 		// Create a user with upload_files capability.
 		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
@@ -508,7 +396,7 @@ class Image_ImportTest extends WP_UnitTestCase {
 			'mime_type' => 'image/png',
 		);
 
-		$result = $method->invoke( $this->ability, $input );
+		$result = $this->invoke( 'execute_callback', $input );
 
 		wp_delete_file( $path );
 
@@ -517,158 +405,23 @@ class Image_ImportTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that execute_callback() returns error when data is missing.
+	 * Test permission_callback(): upload_files is required, and a post_id must be editable by the user.
 	 *
 	 * @since 0.2.0
 	 */
-	public function test_execute_callback_without_data() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
+	public function test_permission_callback() {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$result = $this->invoke( 'permission_callback', array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Subscriber should get WP_Error' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Subscriber error code should be insufficient_capabilities' );
 
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$input = array();
-
-		// This should throw an error because File constructor will fail without data.
-		$result = $method->invoke( $this->ability, $input );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-	}
-
-	/**
-	 * Test that execute_callback() handles different MIME types.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_execute_callback_with_different_mime_types() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$mime_types = array( 'image/png', 'image/jpeg' );
-
-		foreach ( $mime_types as $mime_type ) {
-			$input = array(
-				'data'      => $this->valid_base64_image,
-				'mime_type' => $mime_type,
-			);
-
-			$result = $method->invoke( $this->ability, $input );
-
-			// Result should be an array with image data.
-			$this->assertIsArray( $result, 'Result should be an array for MIME type: ' . $mime_type );
-			$this->assertArrayHasKey( 'image', $result, 'Result should have image key for MIME type: ' . $mime_type );
-			$this->assertIsInt( $result['image']['id'], 'Image ID should be an integer for MIME type: ' . $mime_type );
-		}
-	}
-
-	/**
-	 * Test that permission_callback() returns true for user with upload_files capability.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_permission_callback_with_upload_files_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// Create a user with upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'editor' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertTrue( $result, 'Permission should be granted for user with upload_files capability' );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for user without upload_files capability.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_permission_callback_without_upload_files_capability() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// Create a user without upload_files capability.
-		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		wp_set_current_user( $user_id );
-
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
-	}
-
-	/**
-	 * Test that permission_callback() returns error for logged out user.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_permission_callback_for_logged_out_user() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
-
-		// Ensure no user is logged in.
 		wp_set_current_user( 0 );
+		$result = $this->invoke( 'permission_callback', array() );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Logged out user should get WP_Error' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Logged out error code should be insufficient_capabilities' );
 
-		$result = $method->invoke( $this->ability, array() );
-
-		$this->assertInstanceOf( WP_Error::class, $result, 'Result should be WP_Error' );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Error code should be insufficient_capabilities' );
-	}
-
-	/**
-	 * Test that execute_callback() attaches the image to the given post.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_execute_callback_attaches_image_to_post() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
-		wp_set_current_user( $user_id );
-
-		$draft_id = self::factory()->post->create(
-			array(
-				'post_author' => $user_id,
-				'post_status' => 'draft',
-			)
-		);
-
-		$result = $method->invoke(
-			$this->ability,
-			array(
-				'data'      => $this->valid_base64_image,
-				'mime_type' => 'image/png',
-				'post_id'   => $draft_id,
-			)
-		);
-
-		$this->assertIsArray( $result, 'Result should be an array' );
-		$this->assertSame( $draft_id, get_post( $result['image']['id'] )->post_parent, 'Attachment should be attached to the draft' );
-	}
-
-	/**
-	 * Test that permission_callback() requires edit access to the post the image is attached to.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_permission_callback_checks_post_id() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'permission_callback' );
-		$method->setAccessible( true );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->assertTrue( $this->invoke( 'permission_callback', array() ), 'Permission should be granted for user with upload_files capability' );
 
 		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		$other_id  = self::factory()->user->create( array( 'role' => 'author' ) );
@@ -688,32 +441,15 @@ class Image_ImportTest extends WP_UnitTestCase {
 
 		wp_set_current_user( $author_id );
 
-		$this->assertTrue( $method->invoke( $this->ability, array() ), 'Omitting post_id should be allowed' );
-		$this->assertTrue( $method->invoke( $this->ability, array( 'post_id' => $own_draft ) ), 'Attaching to own draft should be allowed' );
+		$this->assertTrue( $this->invoke( 'permission_callback', array() ), 'Omitting post_id should be allowed' );
+		$this->assertTrue( $this->invoke( 'permission_callback', array( 'post_id' => $own_draft ) ), 'Attaching to own draft should be allowed' );
 
-		$result = $method->invoke( $this->ability, array( 'post_id' => $other_draft ) );
+		$result = $this->invoke( 'permission_callback', array( 'post_id' => $other_draft ) );
 		$this->assertInstanceOf( WP_Error::class, $result, 'Attaching to another user\'s draft should be denied' );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Other user\'s draft error code should be insufficient_capabilities' );
 
-		$result = $method->invoke( $this->ability, array( 'post_id' => PHP_INT_MAX ) );
+		$result = $this->invoke( 'permission_callback', array( 'post_id' => PHP_INT_MAX ) );
 		$this->assertInstanceOf( WP_Error::class, $result, 'Attaching to a non-existent post should be denied' );
-		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that meta() returns the expected meta structure.
-	 *
-	 * @since 0.2.0
-	 */
-	public function test_meta_returns_expected_structure() {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'meta' );
-		$method->setAccessible( true );
-
-		$meta = $method->invoke( $this->ability );
-
-		$this->assertIsArray( $meta, 'Meta should be an array' );
-		$this->assertArrayHasKey( 'show_in_rest', $meta, 'Meta should have show_in_rest' );
-		$this->assertTrue( $meta['show_in_rest'], 'show_in_rest should be true' );
+		$this->assertEquals( 'insufficient_capabilities', $result->get_error_code(), 'Non-existent post error code should be insufficient_capabilities' );
 	}
 }

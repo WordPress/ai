@@ -162,101 +162,140 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a missing post is reported.
+	 * Tests the post checks of permission_callback(): a missing post, users who can't edit it,
+	 * editors, post types hidden from REST or without revisions, and revisions turned off.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_permission_callback_with_missing_post() {
+	public function test_permission_callback_checks_the_post() {
 		$this->log_in();
 
 		$result = $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => 999999 ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, 'A missing post should be reported.' );
+		$this->assertSame( 'post_not_found', $result->get_error_code(), 'A missing post should return post_not_found.' );
 
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'post_not_found', $result->get_error_code() );
-	}
+		$post_id = self::factory()->post->create( array( 'post_author' => self::factory()->user->create( array( 'role' => 'author' ) ) ) );
+		$this->assertTrue( $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) ), 'Editors should be allowed.' );
 
-	/**
-	 * Tests that users who can't edit the post are denied.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_for_contributor_on_other_users_post() {
-		$author_id = self::factory()->user->create( array( 'role' => 'author' ) );
-		$post_id   = self::factory()->post->create( array( 'post_author' => $author_id ) );
-		$this->log_in( 'contributor' );
-
+		add_filter( 'wp_revisions_to_keep', '__return_zero' );
 		$result = $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) );
+		remove_filter( 'wp_revisions_to_keep', '__return_zero' );
+		$this->assertInstanceOf( WP_Error::class, $result, 'Revisions turned off should be rejected.' );
+		$this->assertSame( 'revisions_disabled', $result->get_error_code(), 'Revisions turned off should return revisions_disabled.' );
 
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'insufficient_capabilities', $result->get_error_code() );
-	}
+		$this->log_in( 'contributor' );
+		$result = $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) );
+		$this->assertInstanceOf( WP_Error::class, $result, "A contributor should be denied on another user's post." );
+		$this->assertSame( 'insufficient_capabilities', $result->get_error_code(), 'A contributor should get insufficient_capabilities.' );
 
-	/**
-	 * Tests that editors are allowed.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_for_editor() {
-		$post_id = self::factory()->post->create();
-		$this->log_in();
-
-		$this->assertTrue( $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) ) );
-	}
-
-	/**
-	 * Tests that post types hidden from REST are denied.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_for_post_type_without_rest() {
-		register_post_type(
-			'rcs_no_rest',
-			array(
+		$this->log_in( 'administrator' );
+		$post_types = array(
+			'rcs_no_rest'      => array(
 				'public'       => true,
 				'show_in_rest' => false,
 				'supports'     => array( 'title', 'editor', 'revisions' ),
-			)
-		);
-		$post_id = self::factory()->post->create( array( 'post_type' => 'rcs_no_rest' ) );
-		$this->log_in( 'administrator' );
-
-		$result = $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) );
-
-		unregister_post_type( 'rcs_no_rest' );
-
-		$this->assertFalse( $result );
-	}
-
-	/**
-	 * Tests that post types without revisions are denied.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_for_post_type_without_revisions() {
-		register_post_type(
-			'rcs_no_revisions',
-			array(
+			),
+			'rcs_no_revisions' => array(
 				'public'       => true,
 				'show_in_rest' => true,
 				'supports'     => array( 'title', 'editor' ),
-			)
+			),
 		);
-		$post_id = self::factory()->post->create( array( 'post_type' => 'rcs_no_revisions' ) );
-		$this->log_in( 'administrator' );
-
-		$result = $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) );
-
-		unregister_post_type( 'rcs_no_revisions' );
-
-		$this->assertFalse( $result );
+		foreach ( $post_types as $post_type => $args ) {
+			register_post_type( $post_type, $args ); // phpcs:ignore WordPress.NamingConventions.ValidPostTypeSlug.NotStringLiteral -- Fixture slugs come from the test.
+			$post_id = self::factory()->post->create( array( 'post_type' => $post_type ) );
+			$result  = $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) );
+			unregister_post_type( $post_type );
+			$this->assertFalse( $result, "The {$post_type} post type should be denied." );
+		}
 	}
 
 	/**
-	 * Tests that IDs that are not revisions of the post are rejected.
+	 * Returns a filter that denies reading the given revision.
+	 *
+	 * @since 1.5.0
+	 *
+	 * @param int $revision_id The revision ID.
+	 * @return callable The `map_meta_cap` filter.
+	 */
+	private function deny_reading_revision( int $revision_id ): callable {
+		return static function ( $caps, $cap, $user_id, $args ) use ( $revision_id ) {
+			if ( 'read_post' === $cap && isset( $args[0] ) && $revision_id === (int) $args[0] ) {
+				return array( 'do_not_allow' );
+			}
+
+			return $caps;
+		};
+	}
+
+	/**
+	 * Tests that revisions the user can't read are rejected, whether passed or used as the previous revision.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_execute_callback_rejects_revisions_not_of_the_post() {
+	public function test_permission_callback_rejects_unreadable_revisions() {
+		[ $post_id, $revisions ] = $this->create_post_with_revisions(
+			array(
+				array( 'post_content' => 'First version' ),
+				array( 'post_content' => 'Second version' ),
+				array( 'post_content' => 'Third version' ),
+			)
+		);
+		$this->log_in();
+
+		$filter = $this->deny_reading_revision( $revisions[0] );
+		add_filter( 'map_meta_cap', $filter, 10, 4 );
+		$unreadable          = $this->invoke(
+			$this->ability,
+			'permission_callback',
+			array(
+				array(
+					'post_id'          => $post_id,
+					'revision_id'      => $revisions[2],
+					'from_revision_id' => $revisions[0],
+				),
+			)
+		);
+		$unreadable_previous = $this->invoke(
+			$this->ability,
+			'permission_callback',
+			array(
+				array(
+					'post_id'     => $post_id,
+					'revision_id' => $revisions[1],
+				),
+			)
+		);
+		remove_filter( 'map_meta_cap', $filter, 10 );
+
+		$this->assertInstanceOf( WP_Error::class, $unreadable, 'An unreadable from revision should be rejected.' );
+		$this->assertSame( 'insufficient_capabilities', $unreadable->get_error_code(), 'An unreadable from revision should return insufficient_capabilities.' );
+		$this->assertInstanceOf( WP_Error::class, $unreadable_previous, 'An unreadable previous revision should be rejected.' );
+		$this->assertSame( 'insufficient_capabilities', $unreadable_previous->get_error_code(), 'An unreadable previous revision should return insufficient_capabilities.' );
+
+		// Readable revisions are allowed.
+		$this->assertTrue(
+			$this->invoke(
+				$this->ability,
+				'permission_callback',
+				array(
+					array(
+						'post_id'     => $post_id,
+						'revision_id' => $revisions[1],
+					),
+				)
+			),
+			'Readable revisions should be allowed.'
+		);
+	}
+
+	/**
+	 * Tests that invalid revision input is rejected without calling the model: revisions of another post,
+	 * the post ID as a revision, the same revision twice, and the oldest revision without a previous one.
+	 *
+	 * @since 1.5.0
+	 */
+	public function test_execute_callback_rejects_invalid_revisions() {
 		[ $post_id, $revisions ] = $this->create_post_with_revisions(
 			array(
 				array( 'post_content' => 'One' ),
@@ -287,22 +326,6 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 			$this->assertSame( array( 'status' => 400 ), $result->get_error_data(), $label );
 		}
 
-		$this->assertEmpty( $this->ability->calls, 'The model should not be called.' );
-	}
-
-	/**
-	 * Tests that comparing a revision with itself is rejected.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_rejects_same_revision() {
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'One' ),
-				array( 'post_content' => 'Two' ),
-			)
-		);
-
 		$result = $this->invoke(
 			$this->ability,
 			'execute_callback',
@@ -314,23 +337,8 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 				),
 			)
 		);
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'same_revision', $result->get_error_code() );
-	}
-
-	/**
-	 * Tests that the oldest revision has nothing to compare with.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_without_previous_revision() {
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'One' ),
-				array( 'post_content' => 'Two' ),
-			)
-		);
+		$this->assertInstanceOf( WP_Error::class, $result, 'Comparing a revision with itself should be rejected.' );
+		$this->assertSame( 'same_revision', $result->get_error_code(), 'Comparing a revision with itself should return same_revision.' );
 
 		$result = $this->invoke(
 			$this->ability,
@@ -342,19 +350,19 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 				),
 			)
 		);
+		$this->assertInstanceOf( WP_Error::class, $result, 'The oldest revision has nothing to compare with.' );
+		$this->assertSame( 'no_previous_revision', $result->get_error_code(), 'The oldest revision should return no_previous_revision.' );
 
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'no_previous_revision', $result->get_error_code() );
+		$this->assertEmpty( $this->ability->calls, 'The model should not be called.' );
 	}
 
 	/**
-	 * Tests that the previous revision is used by default.
+	 * Tests that the previous revision is used by default, and that revisions passed newest first are compared oldest first.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_execute_callback_defaults_to_previous_revision() {
+	public function test_execute_callback_picks_and_orders_revisions() {
 		$this->log_in();
-
 		[ $post_id, $revisions ] = $this->create_post_with_revisions(
 			array(
 				array( 'post_content' => 'First version' ),
@@ -374,143 +382,32 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertIsArray( $result );
-		$this->assertSame( $revisions[1], $result['from_revision_id'] );
-		$this->assertSame( $revisions[2], $result['revision_id'] );
-		$this->assertSame( 'Rewrote the introduction.', $result['summary'] );
+		$this->assertIsArray( $result, 'The result should be an array.' );
+		$this->assertSame( $revisions[1], $result['from_revision_id'], 'The previous revision should be used by default.' );
+		$this->assertSame( $revisions[2], $result['revision_id'], 'The requested revision should be returned.' );
+		$this->assertSame( 'Rewrote the introduction.', $result['summary'], 'The summary should be returned.' );
 		$this->assertSame( array(), $result['changes'], 'A single change should be left out, as the summary describes it.' );
-		$this->assertFalse( $result['truncated'] );
-
-		$this->assertCount( 1, $this->ability->calls );
-		$this->assertStringContainsString( '- Second version', $this->ability->calls[0]['diff'] );
-		$this->assertStringContainsString( '+ Third version', $this->ability->calls[0]['diff'] );
-		$this->assertStringNotContainsString( 'First version', $this->ability->calls[0]['diff'] );
-	}
-
-	/**
-	 * Tests that the revisions of a post can't be compared when revisions are turned off.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_when_revisions_are_turned_off() {
-		[ $post_id ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'First version' ),
-				array( 'post_content' => 'Second version' ),
-			)
-		);
-		$this->log_in();
-
-		add_filter( 'wp_revisions_to_keep', '__return_zero' );
-
-		$result = $this->invoke( $this->ability, 'permission_callback', array( array( 'post_id' => $post_id ) ) );
-
-		remove_filter( 'wp_revisions_to_keep', '__return_zero' );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'revisions_disabled', $result->get_error_code() );
-	}
-
-	/**
-	 * Returns a filter that denies reading the given revision.
-	 *
-	 * @since 1.5.0
-	 *
-	 * @param int $revision_id The revision ID.
-	 * @return callable The `map_meta_cap` filter.
-	 */
-	private function deny_reading_revision( int $revision_id ): callable {
-		return static function ( $caps, $cap, $user_id, $args ) use ( $revision_id ) {
-			if ( 'read_post' === $cap && isset( $args[0] ) && $revision_id === (int) $args[0] ) {
-				return array( 'do_not_allow' );
-			}
-
-			return $caps;
-		};
-	}
-
-	/**
-	 * Tests that revisions the user can't read are rejected.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_rejects_unreadable_revision() {
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'First version' ),
-				array( 'post_content' => 'Second version' ),
-				array( 'post_content' => 'Third version' ),
-			)
-		);
-		$this->log_in();
-
-		$filter = $this->deny_reading_revision( $revisions[0] );
-		add_filter( 'map_meta_cap', $filter, 10, 4 );
+		$this->assertFalse( $result['truncated'], 'A short diff should not be truncated.' );
+		$this->assertCount( 1, $this->ability->calls, 'The model should be called once.' );
+		$this->assertStringContainsString( '- Second version', $this->ability->calls[0]['diff'], 'The diff should remove the previous version.' );
+		$this->assertStringContainsString( '+ Third version', $this->ability->calls[0]['diff'], 'The diff should add the new version.' );
+		$this->assertStringNotContainsString( 'First version', $this->ability->calls[0]['diff'], 'Older revisions should not be in the diff.' );
 
 		$result = $this->invoke(
 			$this->ability,
-			'permission_callback',
+			'execute_callback',
 			array(
 				array(
 					'post_id'          => $post_id,
-					'revision_id'      => $revisions[2],
-					'from_revision_id' => $revisions[0],
+					'revision_id'      => $revisions[0],
+					'from_revision_id' => $revisions[1],
 				),
 			)
 		);
 
-		remove_filter( 'map_meta_cap', $filter, 10 );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'insufficient_capabilities', $result->get_error_code() );
-	}
-
-	/**
-	 * Tests that a previous revision the user can't read is rejected.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_permission_callback_rejects_unreadable_previous_revision() {
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'First version' ),
-				array( 'post_content' => 'Second version' ),
-			)
-		);
-		$this->log_in();
-
-		$filter = $this->deny_reading_revision( $revisions[0] );
-		add_filter( 'map_meta_cap', $filter, 10, 4 );
-
-		$result = $this->invoke(
-			$this->ability,
-			'permission_callback',
-			array(
-				array(
-					'post_id'     => $post_id,
-					'revision_id' => $revisions[1],
-				),
-			)
-		);
-
-		remove_filter( 'map_meta_cap', $filter, 10 );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'insufficient_capabilities', $result->get_error_code() );
-
-		// Readable revisions are allowed.
-		$this->assertTrue(
-			$this->invoke(
-				$this->ability,
-				'permission_callback',
-				array(
-					array(
-						'post_id'     => $post_id,
-						'revision_id' => $revisions[1],
-					),
-				)
-			)
-		);
+		$this->assertSame( $revisions[0], $result['from_revision_id'], 'The older revision should be the from revision.' );
+		$this->assertSame( $revisions[1], $result['revision_id'], 'The newer revision should be the to revision.' );
+		$this->assertStringContainsString( "- First version\n+ Second version", $this->ability->calls[1]['diff'], 'The diff should go from old to new.' );
 	}
 
 	/**
@@ -568,38 +465,6 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that revisions passed newest first are compared oldest first.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_orders_revisions_old_to_new() {
-		$this->log_in();
-
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'Old text' ),
-				array( 'post_content' => 'New text' ),
-			)
-		);
-
-		$result = $this->invoke(
-			$this->ability,
-			'execute_callback',
-			array(
-				array(
-					'post_id'          => $post_id,
-					'revision_id'      => $revisions[0],
-					'from_revision_id' => $revisions[1],
-				),
-			)
-		);
-
-		$this->assertSame( $revisions[0], $result['from_revision_id'] );
-		$this->assertSame( $revisions[1], $result['revision_id'] );
-		$this->assertStringContainsString( "- Old text\n+ New text", $this->ability->calls[0]['diff'] );
-	}
-
-	/**
 	 * Tests that no model request is made when nothing changed.
 	 *
 	 * @since 1.5.0
@@ -642,217 +507,148 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the AI output is sanitized and limited.
+	 * Tests how the model output is processed: sanitized and limited, percent signs kept, repeated changes
+	 * removed, short change lists left to the summary, and unusable output rejected.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_execute_callback_sanitizes_output() {
+	public function test_execute_callback_processes_model_output() {
 		$this->log_in();
-
-		$changes = array( '<script>alert(1)</script>Added <b>a section</b>', '   ' );
-		for ( $i = 1; $i <= 12; $i++ ) {
-			$changes[] = 'Change ' . $i;
-		}
-
-		$ability = $this->get_stubbed_ability(
-			array(
-				'summary' => "<img src=x onerror=alert(1)>Changed the intro.\n\nAdded a list.",
-				'changes' => $changes,
-			)
-		);
-
 		[ $post_id, $revisions ] = $this->create_post_with_revisions(
 			array(
 				array( 'post_content' => 'One' ),
 				array( 'post_content' => 'Two' ),
 			)
 		);
-
-		$result = $this->invoke(
-			$ability,
-			'execute_callback',
-			array(
-				array(
-					'post_id'     => $post_id,
-					'revision_id' => $revisions[1],
-				),
-			)
-		);
-
-		$this->assertSame( "Changed the intro.\n\nAdded a list.", $result['summary'] );
-		$this->assertSame( 'Added a section', $result['changes'][0] );
-		$this->assertCount( 10, $result['changes'] );
-		$this->assertStringNotContainsString( '<', implode( '', $result['changes'] ) );
-	}
-
-	/**
-	 * Tests that percent signs in the AI output are kept.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_execute_callback_keeps_percent_signs() {
-		$this->log_in();
-
-		$ability = $this->get_stubbed_ability(
-			array(
-				'summary' => "İndirim oranı %20'den %50'ye çıkarıldı.",
-				'changes' => array(
-					"İndirim oranı %20'den %50'ye çıkarıldı.",
-					'Kumaş bilgisi eklendi: %100 pamuk.',
-					'Eski taslak metni silindi.',
-				),
-			)
-		);
-
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'One' ),
-				array( 'post_content' => 'Two' ),
-			)
-		);
-
-		$result = $this->invoke(
-			$ability,
-			'execute_callback',
-			array(
-				array(
-					'post_id'     => $post_id,
-					'revision_id' => $revisions[1],
-				),
-			)
-		);
-
-		$this->assertSame( "İndirim oranı %20'den %50'ye çıkarıldı.", $result['summary'] );
-		$this->assertSame( array( 'Kumaş bilgisi eklendi: %100 pamuk.', 'Eski taslak metni silindi.' ), $result['changes'] );
-	}
-
-	/**
-	 * Tests that changes repeating the summary or each other are removed.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_removes_repeated_changes() {
-		$this->log_in();
-
-		$ability = $this->get_stubbed_ability(
-			array(
-				'summary' => 'Changed the title. Fixed a typo.',
-				'changes' => array(
-					'Changed the title',
-					'Added a pricing section.',
-					'added a pricing section',
-					'Fixed a typo!',
-					'Rewrote the introduction.',
-					'Removed the closing line.',
-				),
-			)
-		);
-
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'One' ),
-				array( 'post_content' => 'Two' ),
-			)
-		);
-
-		$result = $this->invoke(
-			$ability,
-			'execute_callback',
-			array(
-				array(
-					'post_id'     => $post_id,
-					'revision_id' => $revisions[1],
-				),
-			)
-		);
-
-		$this->assertSame(
-			array( 'Added a pricing section.', 'Rewrote the introduction.', 'Removed the closing line.' ),
-			$result['changes']
-		);
-	}
-
-	/**
-	 * Tests that one or two changes are left to the summary.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_leaves_short_change_lists_to_the_summary() {
-		$this->log_in();
-
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'One' ),
-				array( 'post_content' => 'Two' ),
-			)
-		);
-
-		$input = array(
+		$input                   = array(
 			'post_id'     => $post_id,
 			'revision_id' => $revisions[1],
 		);
 
-		$ability = $this->get_stubbed_ability(
-			array(
-				'summary' => 'Added Ben to the team and removed the lunch note.',
-				'changes' => array( 'Added Ben to the team.', 'Removed the lunch note.' ),
-			)
+		// The output is sanitized and limited.
+		$changes = array( '<script>alert(1)</script>Added <b>a section</b>', '   ' );
+		for ( $i = 1; $i <= 12; $i++ ) {
+			$changes[] = 'Change ' . $i;
+		}
+		$result = $this->invoke(
+			$this->get_stubbed_ability(
+				array(
+					'summary' => "<img src=x onerror=alert(1)>Changed the intro.\n\nAdded a list.",
+					'changes' => $changes,
+				)
+			),
+			'execute_callback',
+			array( $input )
 		);
-		$result  = $this->invoke( $ability, 'execute_callback', array( $input ) );
+		$this->assertSame( "Changed the intro.\n\nAdded a list.", $result['summary'], 'The summary should be sanitized.' );
+		$this->assertSame( 'Added a section', $result['changes'][0], 'Changes should be sanitized.' );
+		$this->assertCount( 10, $result['changes'], 'Changes should be limited.' );
+		$this->assertStringNotContainsString( '<', implode( '', $result['changes'] ), 'Changes should not contain markup.' );
 
-		$this->assertSame( 'Added Ben to the team and removed the lunch note.', $result['summary'] );
-		$this->assertSame( array(), $result['changes'] );
+		// Percent signs are kept.
+		$result = $this->invoke(
+			$this->get_stubbed_ability(
+				array(
+					'summary' => "İndirim oranı %20'den %50'ye çıkarıldı.",
+					'changes' => array(
+						"İndirim oranı %20'den %50'ye çıkarıldı.",
+						'Kumaş bilgisi eklendi: %100 pamuk.',
+						'Eski taslak metni silindi.',
+					),
+				)
+			),
+			'execute_callback',
+			array( $input )
+		);
+		$this->assertSame( "İndirim oranı %20'den %50'ye çıkarıldı.", $result['summary'], 'Percent signs should be kept in the summary.' );
+		$this->assertSame( array( 'Kumaş bilgisi eklendi: %100 pamuk.', 'Eski taslak metni silindi.' ), $result['changes'], 'Percent signs should be kept in the changes.' );
+
+		// Changes repeating the summary or each other are removed.
+		$result = $this->invoke(
+			$this->get_stubbed_ability(
+				array(
+					'summary' => 'Changed the title. Fixed a typo.',
+					'changes' => array(
+						'Changed the title',
+						'Added a pricing section.',
+						'added a pricing section',
+						'Fixed a typo!',
+						'Rewrote the introduction.',
+						'Removed the closing line.',
+					),
+				)
+			),
+			'execute_callback',
+			array( $input )
+		);
+		$this->assertSame(
+			array( 'Added a pricing section.', 'Rewrote the introduction.', 'Removed the closing line.' ),
+			$result['changes'],
+			'Repeated changes should be removed.'
+		);
+
+		// Changes differing only in a vowel sign are not treated as repeats.
+		$this->assertSame(
+			array( 'पानी जोड़ा।', 'पीना जोड़ा।' ),
+			$this->invoke( $this->ability, 'remove_repeated_changes', array( 'सारांश।', array( 'पानी जोड़ा।', 'पीना जोड़ा।', 'पानी जोड़ा' ) ) ),
+			'Changes differing only in a vowel sign should be kept.'
+		);
+
+		// One or two changes are left to the summary.
+		$result = $this->invoke(
+			$this->get_stubbed_ability(
+				array(
+					'summary' => 'Added Ben to the team and removed the lunch note.',
+					'changes' => array( 'Added Ben to the team.', 'Removed the lunch note.' ),
+				)
+			),
+			'execute_callback',
+			array( $input )
+		);
+		$this->assertSame( 'Added Ben to the team and removed the lunch note.', $result['summary'], 'The summary should be kept.' );
+		$this->assertSame( array(), $result['changes'], 'Two changes should be left to the summary.' );
 
 		// The list is kept if the model left the summary empty.
-		$ability = $this->get_stubbed_ability(
-			array(
-				'summary' => '',
-				'changes' => array( 'Added Ben to the team.', 'Removed the lunch note.' ),
-			)
+		$result = $this->invoke(
+			$this->get_stubbed_ability(
+				array(
+					'summary' => '',
+					'changes' => array( 'Added Ben to the team.', 'Removed the lunch note.' ),
+				)
+			),
+			'execute_callback',
+			array( $input )
 		);
-		$result  = $this->invoke( $ability, 'execute_callback', array( $input ) );
-
-		$this->assertSame( '', $result['summary'] );
-		$this->assertSame( array( 'Added Ben to the team.', 'Removed the lunch note.' ), $result['changes'] );
+		$this->assertSame( '', $result['summary'], 'An empty summary should be kept.' );
+		$this->assertSame( array( 'Added Ben to the team.', 'Removed the lunch note.' ), $result['changes'], 'The list should be kept without a summary.' );
 
 		// A list of three keeps its other changes when one repeats the summary.
-		$ability = $this->get_stubbed_ability(
-			array(
-				'summary' => 'Expanded the guide.',
-				'changes' => array( 'Added a pricing section.', 'Rewrote the introduction.', 'Expanded the guide' ),
-			)
+		$result = $this->invoke(
+			$this->get_stubbed_ability(
+				array(
+					'summary' => 'Expanded the guide.',
+					'changes' => array( 'Added a pricing section.', 'Rewrote the introduction.', 'Expanded the guide' ),
+				)
+			),
+			'execute_callback',
+			array( $input )
 		);
-		$result  = $this->invoke( $ability, 'execute_callback', array( $input ) );
-
-		$this->assertSame( array( 'Added a pricing section.', 'Rewrote the introduction.' ), $result['changes'] );
+		$this->assertSame( array( 'Added a pricing section.', 'Rewrote the introduction.' ), $result['changes'], 'A list of three should keep its other changes.' );
 
 		// Items that only repeat each other count once.
-		$ability = $this->get_stubbed_ability(
-			array(
-				'summary' => 'Fixed a typo.',
-				'changes' => array( 'Fixed a typo', 'Fixed a typo in the intro.', 'Fixed a typo in the intro' ),
-			)
+		$result = $this->invoke(
+			$this->get_stubbed_ability(
+				array(
+					'summary' => 'Fixed a typo.',
+					'changes' => array( 'Fixed a typo', 'Fixed a typo in the intro.', 'Fixed a typo in the intro' ),
+				)
+			),
+			'execute_callback',
+			array( $input )
 		);
-		$result  = $this->invoke( $ability, 'execute_callback', array( $input ) );
+		$this->assertSame( array(), $result['changes'], 'Items that only repeat each other should count once.' );
 
-		$this->assertSame( array(), $result['changes'] );
-	}
-
-	/**
-	 * Tests that a response with only empty or punctuation-only output is an error.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_execute_callback_without_usable_output() {
-		$this->log_in();
-
-		[ $post_id, $revisions ] = $this->create_post_with_revisions(
-			array(
-				array( 'post_content' => 'One' ),
-				array( 'post_content' => 'Two' ),
-			)
-		);
-
+		// Only empty or punctuation-only output is an error.
 		$responses = array(
 			array(
 				'summary' => '  ',
@@ -863,37 +659,12 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 				'changes' => array( '—', '🎉' ),
 			),
 		);
-
 		foreach ( $responses as $response ) {
-			$result = $this->invoke(
-				$this->get_stubbed_ability( $response ),
-				'execute_callback',
-				array(
-					array(
-						'post_id'     => $post_id,
-						'revision_id' => $revisions[1],
-					),
-				)
-			);
+			$result = $this->invoke( $this->get_stubbed_ability( $response ), 'execute_callback', array( $input ) );
 
-			$this->assertInstanceOf( WP_Error::class, $result );
-			$this->assertSame( 'no_results', $result->get_error_code() );
+			$this->assertInstanceOf( WP_Error::class, $result, 'Unusable output should be an error.' );
+			$this->assertSame( 'no_results', $result->get_error_code(), 'Unusable output should return no_results.' );
 		}
-	}
-
-	/**
-	 * Tests that changes differing only in a vowel sign are not treated as repeats.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_remove_repeated_changes_keeps_marks() {
-		$result = $this->invoke(
-			$this->ability,
-			'remove_repeated_changes',
-			array( 'सारांश।', array( 'पानी जोड़ा।', 'पीना जोड़ा।', 'पानी जोड़ा' ) )
-		);
-
-		$this->assertSame( array( 'पानी जोड़ा।', 'पीना जोड़ा।' ), $result );
 	}
 
 	/**
@@ -952,11 +723,12 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the diff covers title and content, one block per line.
+	 * Tests that the diff covers title and content one block per line, without markup, excerpt,
+	 * style tags or rendered shortcodes.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_build_diff_covers_title_and_blocks() {
+	public function test_build_diff_covers_title_and_blocks_as_plain_text() {
 		$from = self::factory()->post->create_and_get(
 			array(
 				'post_title'   => 'Old title',
@@ -974,152 +746,18 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 
 		$diff = $this->invoke( $this->ability, 'build_diff', array( $from, $to ) );
 
-		$this->assertStringContainsString( "Title:\n- Old title\n+ New title", $diff );
+		$this->assertStringContainsString( "Title:\n- Old title\n+ New title", $diff, 'The diff should cover the title.' );
 		$this->assertStringNotContainsString( 'excerpt', $diff, 'The excerpt should be left out.' );
-		$this->assertStringContainsString( "Content:\n  Intro\n  Kept text\n+ Added paragraph", $diff );
-		$this->assertStringNotContainsString( '<!--', $diff );
-		$this->assertStringNotContainsString( '<strong>', $diff );
-	}
+		$this->assertStringContainsString( "Content:\n  Intro\n  Kept text\n+ Added paragraph", $diff, 'The diff should cover the content one block per line.' );
+		$this->assertStringNotContainsString( '<!--', $diff, 'Block comments should be left out.' );
+		$this->assertStringNotContainsString( '<strong>', $diff, 'Markup should be left out.' );
 
-	/**
-	 * Tests that unchanged lines far from a change are replaced with a marker.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_build_diff_leaves_out_unchanged_lines() {
-		$from = self::factory()->post->create_and_get(
-			array(
-				'post_title'   => 'Same',
-				'post_content' => "Old start\n\nOne\n\nTwo\n\nThree\n\nFour\n\nOld middle\n\nFive\n\nSix\n\nSeven\n\nOld end\n\n...\n\nEight\n\nNine",
-			)
-		);
-		$to   = self::factory()->post->create_and_get(
-			array(
-				'post_title'   => 'Same',
-				'post_content' => "New start\n\nOne\n\nTwo\n\nThree\n\nFour\n\nNew middle\n\nFive\n\nSix\n\nSeven\n\nNew end\n\n...\n\nEight\n\nNine",
-			)
-		);
+		// Style tags containing blank lines are stripped.
+		$result = $this->invoke( $this->ability, 'split_paragraphs', array( "<p>Intro</p><style>\n.a { color: red; }\n\n.b { color: blue; }\n</style><p>Outro</p>" ) );
+		$this->assertStringNotContainsString( '.a { color: red; }', implode( ' ', $result ), 'Style rules should be stripped.' );
+		$this->assertStringNotContainsString( '.b { color: blue; }', implode( ' ', $result ), 'Style rules after a blank line should be stripped.' );
 
-		$diff = $this->invoke( $this->ability, 'build_diff', array( $from, $to ) );
-
-		$this->assertSame(
-			implode(
-				"\n",
-				array(
-					'Content:',
-					'- Old start',
-					'+ New start',
-					'  One',
-					'(unchanged lines left out)',
-					'  Four',
-					'- Old middle',
-					'+ New middle',
-					// Three lines between changes are kept, as the marker would replace only one.
-					'  Five',
-					'  Six',
-					'  Seven',
-					'- Old end',
-					'+ New end',
-					// A paragraph that is only "..." is kept as a context line, unlike the marker.
-					'  ...',
-					'(unchanged lines left out)',
-				)
-			),
-			$diff
-		);
-	}
-
-	/**
-	 * Tests that HTML saved without line breaks is split per paragraph.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_build_diff_splits_html_without_line_breaks() {
-		$from = self::factory()->post->create_and_get(
-			array(
-				'post_title'   => 'Same',
-				'post_content' => '<p>First paragraph.</p><p>Second paragraph.</p><ul><li>One</li><li>Two</li></ul>',
-			)
-		);
-		$to   = self::factory()->post->create_and_get(
-			array(
-				'post_title'   => 'Same',
-				'post_content' => '<p>First paragraph.</p><p>Second paragraph, edited.</p><ul><li>One</li><li>Two</li></ul>',
-			)
-		);
-
-		$diff = $this->invoke( $this->ability, 'build_diff', array( $from, $to ) );
-
-		$this->assertSame( "Content:\n  First paragraph.\n- Second paragraph.\n+ Second paragraph, edited.\n  One\n  Two", $diff );
-	}
-
-	/**
-	 * Tests that blocks with multiple lines or semantic child tags are split per line.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_build_diff_splits_multiline_blocks() {
-		$from = self::factory()->post->create_and_get(
-			array(
-				'post_title'   => 'Same',
-				'post_content' => "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><thead><tr><th>Header 1</th><th>Header 2</th></tr></thead><tbody><tr><td>Row 1 Col 1</td><td>Row 1 Col 2</td></tr><tr><td>Row 2 Col 1</td><td>Row 2 Col 2</td></tr></tbody></table></figure>\n<!-- /wp:table -->",
-			)
-		);
-		$to   = self::factory()->post->create_and_get(
-			array(
-				'post_title'   => 'Same',
-				'post_content' => "<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><thead><tr><th>Header 1</th><th>Header 2</th></tr></thead><tbody><tr><td>Row 1 Col 1 modified</td><td>Row 1 Col 2</td></tr><tr><td>Row 2 Col 1</td><td>Row 2 Col 2</td></tr></tbody></table></figure>\n<!-- /wp:table -->",
-			)
-		);
-
-		$diff = $this->invoke( $this->ability, 'build_diff', array( $from, $to ) );
-
-		$this->assertSame( "Content:\n  Header 1 Header 2\n- Row 1 Col 1 Row 1 Col 2\n+ Row 1 Col 1 modified Row 1 Col 2\n  Row 2 Col 1 Row 2 Col 2", $diff );
-	}
-
-	/**
-	 * Tests that verse blocks with blank lines are preserved as a single block.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_build_diff_preserves_verse_blocks_with_blank_lines() {
-		$from = self::factory()->post->create_and_get(
-			array(
-				'post_title'   => 'Same',
-				'post_content' => "<!-- wp:verse -->\n<pre class=\"wp-block-verse\">Line 1\n\nLine 2</pre>\n<!-- /wp:verse -->",
-			)
-		);
-		$to   = self::factory()->post->create_and_get(
-			array(
-				'post_title'   => 'Same',
-				'post_content' => "<!-- wp:verse -->\n<pre class=\"wp-block-verse\">Line 1\n\nLine 2 modified</pre>\n<!-- /wp:verse -->",
-			)
-		);
-
-		$diff = $this->invoke( $this->ability, 'build_diff', array( $from, $to ) );
-
-		$this->assertSame( "Content:\n- Line 1  Line 2\n+ Line 1  Line 2 modified", $diff );
-	}
-
-	/**
-	 * Tests that split_paragraphs strips style tags containing blank lines.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_split_paragraphs_strips_styles_with_blank_lines() {
-		$html   = "<p>Intro</p><style>\n.a { color: red; }\n\n.b { color: blue; }\n</style><p>Outro</p>";
-		$result = $this->invoke( $this->ability, 'split_paragraphs', array( $html ) );
-
-		$this->assertStringNotContainsString( '.a { color: red; }', implode( ' ', $result ) );
-		$this->assertStringNotContainsString( '.b { color: blue; }', implode( ' ', $result ) );
-	}
-
-	/**
-	 * Tests that shortcodes and dynamic content are not rendered.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_build_diff_does_not_render_shortcodes() {
+		// Shortcodes and dynamic content are not rendered.
 		$rendered = false;
 		add_shortcode(
 			'rcs_test',
@@ -1128,7 +766,6 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 				return 'RENDERED';
 			}
 		);
-
 		$from = self::factory()->post->create_and_get(
 			array(
 				'post_title'   => 'Same',
@@ -1143,14 +780,92 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 				'post_content' => '[rcs_test]Inside[/rcs_test]',
 			)
 		);
-
 		$diff = $this->invoke( $this->ability, 'build_diff', array( $from, $to ) );
-
 		remove_shortcode( 'rcs_test' );
 
 		$this->assertFalse( $rendered, 'Shortcodes should not run.' );
-		$this->assertStringContainsString( '+ Inside', $diff );
-		$this->assertStringNotContainsString( 'RENDERED', $diff );
+		$this->assertStringContainsString( '+ Inside', $diff, 'Shortcode content should be in the diff.' );
+		$this->assertStringNotContainsString( 'RENDERED', $diff, 'Shortcode output should not be in the diff.' );
+	}
+
+	/**
+	 * Tests the exact content diff for unchanged lines far from a change, HTML without line breaks,
+	 * multiline blocks, and verse blocks with blank lines.
+	 *
+	 * @dataProvider data_build_diff_content
+	 *
+	 * @since 1.5.0
+	 *
+	 * @param string $from_content The older content.
+	 * @param string $to_content   The newer content.
+	 * @param string $expected     The expected diff.
+	 */
+	public function test_build_diff_content( string $from_content, string $to_content, string $expected ) {
+		$from = self::factory()->post->create_and_get(
+			array(
+				'post_title'   => 'Same',
+				'post_content' => $from_content,
+			)
+		);
+		$to   = self::factory()->post->create_and_get(
+			array(
+				'post_title'   => 'Same',
+				'post_content' => $to_content,
+			)
+		);
+
+		$this->assertSame( $expected, $this->invoke( $this->ability, 'build_diff', array( $from, $to ) ) );
+	}
+
+	/**
+	 * Data provider for test_build_diff_content().
+	 *
+	 * @return array<string, array{0: string, 1: string, 2: string}>
+	 */
+	public function data_build_diff_content(): array {
+		return array(
+			'unchanged lines are left out'  => array(
+				"Old start\n\nOne\n\nTwo\n\nThree\n\nFour\n\nOld middle\n\nFive\n\nSix\n\nSeven\n\nOld end\n\n...\n\nEight\n\nNine",
+				"New start\n\nOne\n\nTwo\n\nThree\n\nFour\n\nNew middle\n\nFive\n\nSix\n\nSeven\n\nNew end\n\n...\n\nEight\n\nNine",
+				implode(
+					"\n",
+					array(
+						'Content:',
+						'- Old start',
+						'+ New start',
+						'  One',
+						'(unchanged lines left out)',
+						'  Four',
+						'- Old middle',
+						'+ New middle',
+						// Three lines between changes are kept, as the marker would replace only one.
+						'  Five',
+						'  Six',
+						'  Seven',
+						'- Old end',
+						'+ New end',
+						// A paragraph that is only "..." is kept as a context line, unlike the marker.
+						'  ...',
+						'(unchanged lines left out)',
+					)
+				),
+			),
+			'HTML without line breaks'      => array(
+				'<p>First paragraph.</p><p>Second paragraph.</p><ul><li>One</li><li>Two</li></ul>',
+				'<p>First paragraph.</p><p>Second paragraph, edited.</p><ul><li>One</li><li>Two</li></ul>',
+				"Content:\n  First paragraph.\n- Second paragraph.\n+ Second paragraph, edited.\n  One\n  Two",
+			),
+			'multiline blocks'              => array(
+				"<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><thead><tr><th>Header 1</th><th>Header 2</th></tr></thead><tbody><tr><td>Row 1 Col 1</td><td>Row 1 Col 2</td></tr><tr><td>Row 2 Col 1</td><td>Row 2 Col 2</td></tr></tbody></table></figure>\n<!-- /wp:table -->",
+				"<!-- wp:table -->\n<figure class=\"wp-block-table\"><table><thead><tr><th>Header 1</th><th>Header 2</th></tr></thead><tbody><tr><td>Row 1 Col 1 modified</td><td>Row 1 Col 2</td></tr><tr><td>Row 2 Col 1</td><td>Row 2 Col 2</td></tr></tbody></table></figure>\n<!-- /wp:table -->",
+				"Content:\n  Header 1 Header 2\n- Row 1 Col 1 Row 1 Col 2\n+ Row 1 Col 1 modified Row 1 Col 2\n  Row 2 Col 1 Row 2 Col 2",
+			),
+			'verse blocks with blank lines' => array(
+				"<!-- wp:verse -->\n<pre class=\"wp-block-verse\">Line 1\n\nLine 2</pre>\n<!-- /wp:verse -->",
+				"<!-- wp:verse -->\n<pre class=\"wp-block-verse\">Line 1\n\nLine 2 modified</pre>\n<!-- /wp:verse -->",
+				"Content:\n- Line 1  Line 2\n+ Line 1  Line 2 modified",
+			),
+		);
 	}
 
 	/**
@@ -1171,17 +886,16 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that a valid model response is parsed.
+	 * Tests that a valid model response is parsed and invalid ones are rejected.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_parse_summary_with_valid_response() {
+	public function test_parse_summary() {
 		$result = $this->invoke(
 			$this->get_real_ability(),
 			'parse_summary',
 			array( '{"summary":"Changed the intro.","changes":["Edited a paragraph.",42,null]}' )
 		);
-
 		$this->assertSame(
 			array(
 				'summary' => 'Changed the intro.',
@@ -1192,21 +906,13 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 		);
 
 		$result = $this->invoke( $this->get_real_ability(), 'parse_summary', array( '{"summary":"Changed the intro."}' ) );
-
 		$this->assertSame( array(), $result['changes'], 'A missing change list should be empty.' );
-	}
 
-	/**
-	 * Tests that invalid model responses are rejected.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_parse_summary_with_invalid_response() {
 		foreach ( array( 'not json', '{"changes":[]}', '{"summary":["not","a","string"]}' ) as $response ) {
 			$result = $this->invoke( $this->get_real_ability(), 'parse_summary', array( $response ) );
 
 			$this->assertInstanceOf( WP_Error::class, $result, $response );
-			$this->assertSame( 'invalid_response', $result->get_error_code() );
+			$this->assertSame( 'invalid_response', $result->get_error_code(), $response );
 		}
 	}
 
