@@ -91,7 +91,6 @@ function PickerSearch( {
 	return (
 		<div className="ai-workspace__picker">
 			<SearchControl
-				__nextHasNoMarginBottom
 				label={ __( 'Search posts and pages', 'ai' ) }
 				value={ search }
 				onChange={ ( value: string ) => {
