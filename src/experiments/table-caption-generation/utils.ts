@@ -48,6 +48,18 @@ export function getTableContent( attributes: TableAttributes ): string {
 }
 
 /**
+ * Checks whether HTML contains visible text.
+ *
+ * @param html HTML to check.
+ * @return Whether the HTML contains visible text.
+ */
+function hasText( html: string ): boolean {
+	const template = document.createElement( 'template' );
+	template.innerHTML = html;
+	return Boolean( template.content.textContent?.trim() );
+}
+
+/**
  * Reads the selected table and its nearby post content.
  *
  * @param clientId Table client ID.
@@ -96,14 +108,17 @@ export function getSnapshot(
 	);
 	const [ before = [], after = [] ] = [ -1, 1 ].map( ( direction ) => {
 		let siblingIndex = index + direction;
-		// Layout-only blocks should not hide nearby text.
+		let sibling = siblings[ siblingIndex ];
+		// Layout-only blocks and blank paragraphs should not hide nearby text.
 		while (
-			siblings[ siblingIndex ]?.name === 'core/spacer' ||
-			siblings[ siblingIndex ]?.name === 'core/separator'
+			sibling?.name === 'core/spacer' ||
+			sibling?.name === 'core/separator' ||
+			( sibling?.name === 'core/paragraph' &&
+				! hasText( getBlockHTML( sibling ) ) )
 		) {
 			siblingIndex += direction;
+			sibling = siblings[ siblingIndex ];
 		}
-		const sibling = siblings[ siblingIndex ];
 		return sibling
 			? flattenBlocks( [ sibling ] )
 					.map(
@@ -111,7 +126,7 @@ export function getSnapshot(
 							getBlockHTML( nearbyBlock ) ||
 							getRichTextHTML( nearbyBlock.attributes.caption )
 					)
-					.filter( Boolean )
+					.filter( hasText )
 			: [];
 	} );
 	// Keep the closest preceding text and reserve space for following text.
