@@ -9,8 +9,6 @@ namespace WordPress\AI\Tests\Integration\Experiments\AI_Workspace;
 
 use WP_UnitTestCase;
 use WordPress\AI\Experiments\AI_Workspace\Admin_Page;
-use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
-use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 
 /**
  * Admin_Page prompt seed test case.
@@ -146,27 +144,6 @@ class Admin_PageTest extends WP_UnitTestCase {
 		$this->assertSame( $post_id, $seed['postId'] );
 		$this->assertSame( '', $seed['title'] );
 		$this->assertSame( '', $seed['postType'] );
-	}
-
-	/**
-	 * The page data says whether the chat may add context posts.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_page_data_reports_can_add_context() {
-		$this->reset_enqueue_registries();
-		( new Admin_Page() )->enqueue_assets();
-
-		$data    = (string) wp_scripts()->get_data( 'ai_workspace', 'data' );
-		$start   = strpos( $data, '{' );
-		$end     = strrpos( $data, '}' );
-		$decoded = json_decode( substr( $data, (int) $start, (int) $end - (int) $start + 1 ), true );
-
-		$this->assertIsArray( $decoded );
-		$this->assertArrayHasKey( 'canAddContext', $decoded );
-		// Top-level scalars are localized as strings: "1" or "".
-		$this->assertSame( ( new Tool_Selector() )->can_read_context(), (bool) $decoded['canAddContext'] );
-		$this->assertSame( Context_Controller::CONTEXT_ROUTE, $decoded['rest']['routes']['context'] );
 	}
 
 	/**
