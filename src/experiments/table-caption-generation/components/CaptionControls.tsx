@@ -116,7 +116,6 @@ export default function CaptionControls( {
 					{ caption.proposal !== null && (
 						<>
 							<TextareaControl
-								__nextHasNoMarginBottom
 								ref={ textareaRef }
 								label={ __( 'Suggested caption', 'ai' ) }
 								value={ caption.proposal.text }

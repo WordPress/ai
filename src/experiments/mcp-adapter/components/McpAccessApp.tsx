@@ -218,7 +218,6 @@ export default function McpAccessApp() {
 					effectiveExposed( item ),
 				render: ( { item }: { item: McpAbility } ) => (
 					<CheckboxControl
-						__nextHasNoMarginBottom
 						checked={ effectiveExposed( item ) }
 						onChange={ ( checked ) => setExposed( item, checked ) }
 						aria-label={ sprintf(

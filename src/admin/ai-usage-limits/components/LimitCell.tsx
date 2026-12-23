@@ -103,7 +103,6 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 			>
 				<TextControl
 					__next40pxDefaultSize
-					__nextHasNoMarginBottom
 					type="number"
 					min={ 1 }
 					step={ 1 }
