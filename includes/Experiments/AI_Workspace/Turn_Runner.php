@@ -379,7 +379,7 @@ final class Turn_Runner {
 	private function keep_recorded_outcomes( array $conversation, int $stored_count ): array {
 		$conversation_id = isset( $conversation['id'] ) && is_string( $conversation['id'] ) ? $conversation['id'] : '';
 		$user_id         = isset( $conversation['user_id'] ) ? (int) $conversation['user_id'] : 0;
-		$stored          = $this->store->get( $conversation_id, $user_id );
+		$stored          = $this->store->get( $conversation_id, $user_id, true );
 
 		if ( null === $stored ) {
 			return $conversation;

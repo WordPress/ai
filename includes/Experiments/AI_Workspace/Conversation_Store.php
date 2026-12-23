@@ -298,18 +298,24 @@ final class Conversation_Store {
 	 * Loads a conversation, but only for the user who owns it.
 	 *
 	 * @since 1.6.0
+	 * @since x.x.x Added the `$fresh` parameter.
 	 *
 	 * @param string $conversation_id The conversation ID.
 	 * @param int    $user_id         The requesting user ID.
+	 * @param bool   $fresh           Optional. Whether to read past this request's meta cache, which another request may have made stale. Default false.
 	 * @return array<string, mixed>|null The conversation, or null when it is missing or owned by someone else.
 	 *
 	 * @phpstan-impure
 	 */
-	public function get( string $conversation_id, int $user_id ): ?array {
+	public function get( string $conversation_id, int $user_id, bool $fresh = false ): ?array {
 		$post = $this->find_post( $conversation_id, $user_id );
 
 		if ( null === $post ) {
 			return null;
+		}
+
+		if ( $fresh ) {
+			wp_cache_delete( $post->ID, 'post_meta' );
 		}
 
 		$conversation = self::read_json( $post->ID, self::STATE_META );
@@ -595,17 +601,9 @@ final class Conversation_Store {
 	 * @return list<int>|null The post IDs, or null when the chat is not saved.
 	 */
 	public function saved_context( string $conversation_id, int $user_id ): ?array {
-		$post = $this->find_post( $conversation_id, $user_id );
+		$conversation = $this->get( $conversation_id, $user_id, true );
 
-		if ( null === $post ) {
-			return null;
-		}
-
-		wp_cache_delete( $post->ID, 'post_meta' );
-
-		$state = self::read_json( $post->ID, self::STATE_META );
-
-		return self::context_ids( $state[ self::CONTEXT_POSTS ] ?? array() );
+		return null === $conversation ? null : self::context_ids( $conversation[ self::CONTEXT_POSTS ] ?? array() );
 	}
 
 	/**

@@ -2894,7 +2894,34 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A chip removed while a turn runs stays removed after the turn saves.
+	 * Writes a chat's meta as another request would, leaving this request's cache stale.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int          $chat_id The chat post ID.
+	 * @param string       $key     The meta key.
+	 * @param array<mixed> $value   The value to store.
+	 */
+	private function write_meta_elsewhere( int $chat_id, string $key, array $value ): void {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Simulates another request's write.
+		$written = $wpdb->update(
+			$wpdb->postmeta,
+			array( 'meta_value' => wp_json_encode( $value ) ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			array(
+				'post_id'  => $chat_id,
+				'meta_key' => $key,
+			)
+		);
+
+		$this->assertSame( 1, $written );
+	}
+
+	/**
+	 * A chip removed by another request while a turn runs stays removed after the turn saves.
+	 *
+	 * The turn sends the picks already saved, so nothing it writes first refreshes its meta cache.
 	 *
 	 * @since x.x.x
 	 *
@@ -2908,19 +2935,22 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 		$post_b  = self::factory()->post->create();
 		$store   = new Conversation_Store();
 
-		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+		$first = $this->context_turn( array( 'context' => array( $post_a, $post_b ) ) )->get_data();
 		$id    = $first['conversation_id'];
+		$chat  = get_page_by_path( $id, OBJECT, Conversation_Store::POST_TYPE );
 
 		$client              = new Scripted_Model_Client( array( 'failed' === $ending ? new WP_Error( 'provider_down', 'The provider is down.' ) : $this->text_message( 'Noted.' ) ) );
-		$client->on_generate = static function () use ( $store, $id, $user_id, $post_a, $ending ): void {
+		$client->on_generate = function () use ( $store, $id, $user_id, $chat, $post_a, $ending ): void {
 			if ( 'outcome' === $ending ) {
-				$stored               = $store->get( $id, $user_id );
-				$stored['messages'][] = ( new \WordPress\AiClient\Messages\DTO\UserMessage( array( new MessagePart( '{"wp_write_result":{"proposal_id":"mid"}}' ) ) ) )->toArray();
-				$store->save( $stored );
+				$messages   = $store->get( $id, $user_id )['messages'];
+				$messages[] = ( new \WordPress\AiClient\Messages\DTO\UserMessage( array( new MessagePart( '{"wp_write_result":{"proposal_id":"mid"}}' ) ) ) )->toArray();
+				$this->write_meta_elsewhere( $chat->ID, Conversation_Store::MESSAGES_META, $messages );
 			}
 
-			// What the conversation route does when the person removes a chip mid-turn.
-			$store->set_context( $id, $user_id, array( $post_a ) );
+			$state = json_decode( get_post_meta( $chat->ID, Conversation_Store::STATE_META, true ), true );
+
+			$state[ Conversation_Store::CONTEXT_POSTS ] = array( $post_a );
+			$this->write_meta_elsewhere( $chat->ID, Conversation_Store::STATE_META, $state );
 		};
 
 		$this->dispatch_turn(
