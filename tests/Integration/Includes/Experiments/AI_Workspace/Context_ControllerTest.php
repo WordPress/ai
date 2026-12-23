@@ -171,6 +171,28 @@ class Context_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A page still shows when the author's search also matches ten newer posts.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_search_keeps_pages_for_author_among_many_posts(): void {
+		$page = self::factory()->post->create(
+			array(
+				'post_title' => 'Heron page',
+				'post_type'  => 'page',
+				'post_date'  => '2020-01-01 00:00:00',
+			)
+		);
+		self::factory()->post->create_many( 10, array( 'post_title' => 'Heron note' ) );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'author' ) ) );
+
+		$ids = wp_list_pluck( $this->search( 'Heron' )->get_data(), 'id' );
+
+		$this->assertCount( 10, $ids );
+		$this->assertContains( $page, $ids );
+	}
+
+	/**
 	 * Private posts the person can read are listed, without duplicates.
 	 *
 	 * @since x.x.x

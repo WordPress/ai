@@ -9,12 +9,12 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\AI_Workspace\REST;
 
-use WP_Post;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 use WordPress\AI\Abilities\Content\Search_Content;
 use WordPress\AI\Abilities\Utilities\Content_Access;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 
 // Exit if accessed directly.
@@ -109,17 +109,24 @@ final class Context_Controller {
 	 * @return \WP_REST_Response|\WP_Error The matching posts.
 	 */
 	public function search( WP_REST_Request $request ) {
-		$search = (string) $request->get_param( 'search' );
 		$tool   = new Search_Content();
-		$found  = array();
+		$groups = array();
+		$lists  = array();
+		$ids    = array();
 
-		// The second, published-only pass keeps pages visible to roles that can't query drafts of them.
-		foreach ( array( array( 'publish', 'future', 'draft', 'pending', 'private' ), array( 'publish' ) ) as $statuses ) {
+		// Asking for drafts of a type the person can't edit would leave that type out, so those are searched apart.
+		foreach ( Exposed_Post_Types::all() as $name => $post_type ) {
+			// phpcs:ignore WordPress.WP.Capabilities.Undetermined -- Capability is resolved from the post type's capability object.
+			$groups[ current_user_can( $post_type->cap->edit_posts ) ? 'any' : 'published' ][] = $name;
+		}
+
+		foreach ( $groups as $group => $post_types ) {
 			$result = $tool->execute_search_content(
 				array(
-					'search'   => $search,
-					'per_page' => self::MAX_RESULTS,
-					'status'   => $statuses,
+					'search'    => (string) $request->get_param( 'search' ),
+					'per_page'  => self::MAX_RESULTS,
+					'post_type' => $post_types,
+					'status'    => 'any' === $group ? array( 'publish', 'future', 'draft', 'pending', 'private' ) : array( 'publish' ),
 				)
 			);
 
@@ -127,32 +134,20 @@ final class Context_Controller {
 				return $result;
 			}
 
-			foreach ( $result['results'] as $row ) {
-				if ( isset( $found[ (int) $row['id'] ] ) ) {
+			$lists[] = array_column( $result['results'], 'id' );
+		}
+
+		// Taken in turn, so neither group crowds the other out.
+		for ( $i = 0; $i < self::MAX_RESULTS; $i++ ) {
+			foreach ( $lists as $list ) {
+				if ( ! isset( $list[ $i ] ) ) {
 					continue;
 				}
 
-				$found[ (int) $row['id'] ] = $row;
+				$ids[] = $list[ $i ];
 			}
 		}
 
-		$rows = array();
-
-		foreach ( $found as $row ) {
-			$post = get_post( (int) $row['id'] );
-
-			if ( ! $post instanceof WP_Post || ! Content_Access::can_read( $post ) ) {
-				continue;
-			}
-
-			$rows[] = array(
-				'id'     => (int) $post->ID,
-				'title'  => Content_Access::title( $post ),
-				'type'   => $post->post_type,
-				'status' => $post->post_status,
-			);
-		}
-
-		return new WP_REST_Response( array_slice( $rows, 0, self::MAX_RESULTS ) );
+		return new WP_REST_Response( Content_Access::resolve( $ids, self::MAX_RESULTS )['posts'] );
 	}
 }
