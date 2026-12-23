@@ -463,12 +463,11 @@ final class Turn_Runner {
 
 			// Every call runs, even after a turn-ending one: each needs an answer for replay.
 			foreach ( $calls as $reply_calls ) {
-				$parts = array();
-
 				foreach ( $reply_calls as $call ) {
 					$invocation   = $this->invoke( $resolver, $call, $conversation_id, $user_id, $rounds );
 					$tool_calls[] = $invocation['record'];
-					$parts[]      = new MessagePart( $invocation['response'] );
+					// Send each tool result in its own UserMessage for OpenAI-compatible providers.
+					$history[]    = new UserMessage( array( new MessagePart( $invocation['response'] ) ) );
 
 					if ( 'success' !== $invocation['record']['status'] || ! in_array( $invocation['record']['ability'], $turn_ending, true ) ) {
 						continue;
@@ -476,8 +475,6 @@ final class Turn_Runner {
 
 					$ends_turn = true;
 				}
-
-				$history[] = new UserMessage( $parts );
 			}
 
 			if ( $ends_turn ) {
