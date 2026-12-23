@@ -467,7 +467,7 @@ final class Turn_Runner {
 					$invocation   = $this->invoke( $resolver, $call, $conversation_id, $user_id, $rounds );
 					$tool_calls[] = $invocation['record'];
 					// Send each tool result in its own UserMessage for OpenAI-compatible providers.
-					$history[]    = new UserMessage( array( new MessagePart( $invocation['response'] ) ) );
+					$history[] = new UserMessage( array( new MessagePart( $invocation['response'] ) ) );
 
 					if ( 'success' !== $invocation['record']['status'] || ! in_array( $invocation['record']['ability'], $turn_ending, true ) ) {
 						continue;
