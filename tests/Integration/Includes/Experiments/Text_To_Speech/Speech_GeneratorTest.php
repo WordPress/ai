@@ -75,6 +75,18 @@ class Speech_GeneratorTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that an empty list of preferred models leaves the model choice to the AI Client.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_check_support_accepts_empty_preferred_models(): void {
+		Fake_Speech_Provider::install( array( 'audio/mpeg' ) );
+		add_filter( 'wpai_preferred_speech_models', '__return_empty_array' );
+
+		$this->assertTrue( ( new Speech_Generator() )->check_support() );
+	}
+
+	/**
 	 * Test that the required MIME type reaches the short-circuit filter.
 	 *
 	 * @since 1.5.0

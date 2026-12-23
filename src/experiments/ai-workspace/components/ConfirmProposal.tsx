@@ -943,7 +943,6 @@ export default function ConfirmProposal( {
 			{ proposal.items.map( ( item ) => (
 				<div key={ item.key } className="ai-workspace__proposal-item">
 					<CheckboxControl
-						__nextHasNoMarginBottom
 						checked={ selected.includes( item.key ) }
 						disabled={ 'working' === state }
 						onChange={ ( isChecked: boolean ) =>

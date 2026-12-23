@@ -14,8 +14,12 @@ use WordPress\AI\Experiments\Experiment_Category;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Page;
 use WordPress\AI\Logging\Logging_Integration;
+use WordPress\AI\Logging\Monthly_Usage;
 use WordPress\AI\Logging\REST\AI_Request_Log_Controller;
+use WordPress\AI\Logging\Source_Limit_Enforcer;
+use WordPress\AI\Logging\Source_Token_Limits;
 use WordPress\AI\Logging\Usage_Limit_Monitor;
+use WordPress\AI\Logging\Usage_Limits_Page;
 use WordPress\AI\Settings\Settings_Registration;
 
 defined( 'ABSPATH' ) || exit;
@@ -45,6 +49,16 @@ class AI_Request_Logging extends Abstract_Feature {
 	private ?Usage_Limit_Monitor $usage_limit_monitor = null;
 
 	/**
+	 * This month's token usage, shared by every usage limit.
+	 */
+	private ?Monthly_Usage $monthly_usage = null;
+
+	/**
+	 * Per-source monthly token limit enforcer.
+	 */
+	private ?Source_Limit_Enforcer $source_limit_enforcer = null;
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public static function get_id(): string {
@@ -56,15 +70,15 @@ class AI_Request_Logging extends Abstract_Feature {
 	 */
 	protected function load_metadata(): array {
 		return array(
-			'label'       => __( 'AI Request Logging', 'ai' ),
-			'description' => __( 'Logs AI requests for observability and debugging. View detailed logs under Tools.', 'ai' ),
+			'label'       => __( 'AI Request Logging and Usage Limits', 'ai' ),
+			'description' => __( 'Logs AI requests for observability and debugging, and lets you set monthly token limits for the whole site or for each plugin and theme. Find the logs and the limits under Tools.', 'ai' ),
 			'category'    => Experiment_Category::ADMIN,
 			'capability'  => 'none',
 			'usage'       => array(
 				'trigger' => 'none',
 				'runs'    => __( 'Records every AI request that filters through the WP AI Client', 'ai' ),
 				'sends'   => __( 'Nothing', 'ai' ),
-				'details' => __( 'Keeps prompt and response previews until you delete them. With a monthly token limit set, shows admin notices and emails the site admin as usage nears and passes it', 'ai' ),
+				'details' => __( 'Keeps prompt and response previews until you delete them. With a monthly token limit set, shows admin notices and emails the site admin as usage nears and passes it. A limit for a single plugin or theme also blocks its AI requests until the next month', 'ai' ),
 			),
 		);
 	}
@@ -77,18 +91,35 @@ class AI_Request_Logging extends Abstract_Feature {
 		$manager->init();
 		Logging_Integration::init( $manager );
 
-		$controller = new AI_Request_Log_Controller( $manager );
 		$monitor    = $this->get_usage_limit_monitor();
+		$enforcer   = $this->get_source_limit_enforcer();
+		$controller = new AI_Request_Log_Controller( $manager, $enforcer );
 		$page       = new AI_Request_Log_Page( $manager, $monitor );
+		$limits     = new Usage_Limits_Page(
+			$manager,
+			$this->get_monthly_usage(),
+			$monitor,
+			$enforcer,
+			array(
+				'limit'     => static::get_field_option_name( 'monthly_token_limit' ),
+				'threshold' => static::get_field_option_name( 'alert_threshold' ),
+			)
+		);
 
+		$this->get_monthly_usage()->register();
 		$monitor->register();
+		$enforcer->register();
 
 		add_action( 'rest_api_init', array( $controller, 'register_routes' ) );
 		add_action( 'admin_menu', array( $page, 'register_menu' ) );
+		add_action( 'admin_menu', array( $limits, 'register_menu' ) );
 	}
 
 	/**
 	 * {@inheritDoc}
+	 *
+	 * The settings are edited on the AI Usage Limits screen, which saves them through
+	 * the REST API, so they have no fields on the AI settings screen.
 	 *
 	 * @since x.x.x
 	 */
@@ -124,37 +155,6 @@ class AI_Request_Logging extends Abstract_Feature {
 					),
 				),
 			)
-		);
-	}
-
-	/**
-	 * {@inheritDoc}
-	 *
-	 * @since x.x.x
-	 */
-	public function get_settings_fields(): array {
-		return array(
-			array(
-				'id'          => 'monthly_token_limit',
-				'label'       => __( 'Monthly token limit', 'ai' ),
-				'type'        => 'integer',
-				'description' => __( 'Warn administrators when AI requests use this many tokens in a calendar month. Requests are not blocked by default. Use 0 for no limit.', 'ai' ),
-				'default'     => 0,
-				'isValid'     => array(
-					'min' => 0,
-				),
-			),
-			array(
-				'id'          => 'alert_threshold',
-				'label'       => __( 'Alert threshold (%)', 'ai' ),
-				'type'        => 'integer',
-				'description' => __( 'Warn when usage reaches this percentage of the monthly limit.', 'ai' ),
-				'default'     => self::DEFAULT_ALERT_THRESHOLD,
-				'isValid'     => array(
-					'min' => 1,
-					'max' => 100,
-				),
-			),
 		);
 	}
 
@@ -235,13 +235,40 @@ class AI_Request_Logging extends Abstract_Feature {
 	private function get_usage_limit_monitor(): Usage_Limit_Monitor {
 		if ( null === $this->usage_limit_monitor ) {
 			$this->usage_limit_monitor = new Usage_Limit_Monitor(
-				$this->get_manager(),
+				$this->get_monthly_usage(),
 				$this->get_monthly_token_limit(),
 				$this->get_alert_threshold()
 			);
 		}
 
 		return $this->usage_limit_monitor;
+	}
+
+	/**
+	 * Lazily instantiate the monthly usage counter.
+	 */
+	private function get_monthly_usage(): Monthly_Usage {
+		if ( null === $this->monthly_usage ) {
+			$this->monthly_usage = new Monthly_Usage( $this->get_manager() );
+		}
+
+		return $this->monthly_usage;
+	}
+
+	/**
+	 * Lazily instantiate the per-source limit enforcer.
+	 */
+	private function get_source_limit_enforcer(): Source_Limit_Enforcer {
+		if ( null === $this->source_limit_enforcer ) {
+			$this->source_limit_enforcer = new Source_Limit_Enforcer(
+				$this->get_monthly_usage(),
+				$this->get_manager(),
+				new Source_Token_Limits(),
+				$this->get_alert_threshold()
+			);
+		}
+
+		return $this->source_limit_enforcer;
 	}
 
 	/**

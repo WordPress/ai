@@ -19,13 +19,14 @@ import type { CaptionProposal, TableData } from '../types';
 /**
  * Generates and applies one table's proposal, guarding request and editor state.
  *
- * @param clientId Table client ID.
+ * @param clientId   Table client ID.
+ * @param isSelected Whether the table is selected.
  * @return Current source, proposal, request state, and review actions.
  */
-export function useTableCaption( clientId: string ) {
+export function useTableCaption( clientId: string, isSelected: boolean ) {
 	const source = useSelect(
-		( select ) => getSnapshot( clientId, select ),
-		[ clientId ]
+		( select ) => ( isSelected ? getSnapshot( clientId, select ) : null ),
+		[ clientId, isSelected ]
 	);
 	const [ proposal, setProposal ] = useState< CaptionProposal | null >(
 		null

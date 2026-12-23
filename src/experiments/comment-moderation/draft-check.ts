@@ -83,13 +83,13 @@ function enhanceCommentForm( marker: HTMLElement, index: number ): void {
 	const submitButton = button;
 	const endpoint = url;
 
-	const notice = document.createElement( 'p' );
-	notice.id = `wpai-comment-draft-notice-${ index }`;
-	notice.className = 'wpai-comment-draft-notice';
-	notice.textContent = __(
-		'Your comment text is sent to this site’s AI provider for review before you post.',
-		'ai'
+	const notice = form.querySelector< HTMLElement >(
+		'.wpai-comment-form-notice'
 	);
+
+	if ( notice ) {
+		notice.id ||= `wpai-comment-form-notice-${ index }`;
+	}
 
 	const status = document.createElement( 'div' );
 	status.id = `wpai-comment-draft-status-${ index }`;
@@ -111,7 +111,6 @@ function enhanceCommentForm( marker: HTMLElement, index: number ): void {
 	loading.append( spinner, __( 'Checking your comment…', 'ai' ) );
 	submitButton.after( loading );
 	( textarea.closest( '.comment-form-comment' ) ?? textarea ).before(
-		notice,
 		status
 	);
 
@@ -119,7 +118,7 @@ function enhanceCommentForm( marker: HTMLElement, index: number ): void {
 
 	textarea.setAttribute(
 		'aria-describedby',
-		[ descriptions, notice.id, status.id ].filter( Boolean ).join( ' ' )
+		[ descriptions, notice?.id, status.id ].filter( Boolean ).join( ' ' )
 	);
 
 	let timer: ReturnType< typeof setTimeout >;
@@ -141,7 +140,7 @@ function enhanceCommentForm( marker: HTMLElement, index: number ): void {
 			locked ||= ! submitButton.disabled;
 			submitButton.disabled = true;
 			status.textContent = __(
-				'Your comment may contain abusive language. Please revise your comment and try again.',
+				'This site’s AI check found that your comment may contain abusive language. Please revise your comment and try again.',
 				'ai'
 			);
 			status.hidden = false;
