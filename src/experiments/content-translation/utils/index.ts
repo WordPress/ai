@@ -56,6 +56,7 @@ export const getSettings = (): AIContentTranslationData => {
 			settings.minContentLength ??
 			TRANSLATION_MINIMUM_CONTENT_COUNT_DEFAULT,
 		languages: settings.languages ?? [],
+		settingsUrl: settings.settingsUrl ?? '',
 	};
 };
 

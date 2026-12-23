@@ -23,6 +23,7 @@ When enabled, the Content Translation experiment adds a "Generate Translation" b
 
 - One-click access from the post status panel
 - Language picker for supported target languages
+- Languages that administrators can add, remove and reorder in **Settings -> AI**
 - Optional post title translation
 - Translation of every rich text attribute in a block, so core and third-party blocks built with `RichText` are supported without being listed
 - Batch processing with progress shown in the button label
@@ -36,7 +37,7 @@ The experiment consists of three main components:
 
 1. **Experiment Class** (`WordPress\AI\Experiments\Content_Translation\Content_Translation`): handles registration, asset enqueuing, localized editor settings, and ability registration.
 2. **Ability Class** (`WordPress\AI\Abilities\Content_Translation\Content_Translation`): implements the translation logic through the WordPress Abilities API.
-3. **Languages Class** (`WordPress\AI\Experiments\Content_Translation\Languages`): defines the supported target language list and exposes it to both PHP and JavaScript.
+3. **Languages Class** (`WordPress\AI\Experiments\Content_Translation\Languages`): defines the default target language list, reads the saved list from settings, and exposes it to both PHP and JavaScript.
 
 The ability is block-agnostic: it translates any content string sent to it. The editor UI decides what to send by reading each block type's registered attribute schema: every attribute with `source: 'rich-text'` is translated, including rich text nested inside `query` attributes such as table cells. Each rich text value is sent as its own request (a *segment*) and written back to the same attribute path. No list of supported blocks is maintained; the only exclusions are `TRANSLATION_EXCLUDED_BLOCK_TYPES` (currently `core/code`, since it holds source code). Plain-string attributes, such as an image's `alt` text, are not rich text and are not translated.
 
@@ -81,33 +82,24 @@ array(
 
 ### Supported Languages
 
-The default target language is `en-us` (English US). The supported language list is:
+The default target language is `en-us` (English US), or the first language in the list when English (US) has been removed. By default the supported language list is the eight most spoken languages:
 
 - `ar` - Arabic
 - `bn` - Bengali
 - `zh-cn` - Chinese (Simplified)
-- `zh-tw` - Chinese (Traditional)
-- `nl-nl` - Dutch
-- `en-gb` - English (UK)
 - `en-us` - English (US)
-- `fr-fr` - French
-- `de-de` - German
+- `fr` - French
 - `hi` - Hindi
-- `id` - Indonesian
-- `it-it` - Italian
-- `ja` - Japanese
-- `ko` - Korean
-- `pl-pl` - Polish
 - `pt-br` - Portuguese (Brazil)
-- `pt-pt` - Portuguese (Portugal)
-- `ru-ru` - Russian
-- `es-es` - Spanish
-- `sv-se` - Swedish
-- `tr-tr` - Turkish
-- `uk` - Ukrainian
-- `vi` - Vietnamese
+- `es` - Spanish
 
 The list is filterable with `wpai_content_translation_languages`.
+
+### Customizing Languages
+
+Administrators can add, remove and reorder languages in the **Available Languages** field of the experiment's settings in **Settings -> AI** (shown when **Advanced settings** is on). Rows can be dragged or moved with the up and down buttons, and **Reset to default languages** restores the list above. The editor's **Translate to** picker follows this order and preselects the first language. Each language has a name, which is sent to the model, and a code. The list is shared by everyone on the site and must keep at least one language. Users who can manage options also see a link to these settings below **Translate to**.
+
+Languages are stored in the `wpai_feature_content-translation_field_languages` option as an ordered list of `{ code, name }` objects, saved through `/wp/v2/settings`. Codes are normalized with `sanitize_key()`, names with `sanitize_text_field()`, and the list is capped at 50 entries. An empty or missing option falls back to the defaults.
 
 ### Permissions
 
@@ -149,7 +141,7 @@ curl -X POST "https://yoursite.com/wp-json/wp-abilities/v1/abilities/ai/content-
   -d '{
     "input": {
       "content": "Our new platform helps teams collaborate more effectively, share files securely, and track progress in real time.",
-      "target_language": "fr-fr",
+      "target_language": "fr",
       "post_id": 123
     }
   }'
@@ -164,7 +156,7 @@ curl -X POST "https://yoursite.com/wp-json/wp-abilities/v1/abilities/ai/content-
   -d '{
     "input": {
       "content": "Read the <a href=\"https://example.com\">launch notes</a> before publishing.",
-      "target_language": "es-es"
+      "target_language": "es"
     }
   }'
 ```
@@ -184,7 +176,7 @@ curl -X POST "https://yoursite.com/wp-json/wp-abilities/v1/abilities/ai/content-
   }'
 ```
 
-When `target_language` is omitted, the ability uses `en-us`.
+When `target_language` is omitted, the ability uses `en-us`, or the first supported language if `en-us` has been removed.
 
 #### Example 4: Using JavaScript (Fetch API)
 
@@ -252,7 +244,7 @@ add_filter( 'wpai_content_translation_languages', function ( array $languages ):
 } );
 ```
 
-The filtered list is used for the ability schema, PHP validation, and the editor language picker.
+The filtered list is used for the ability schema, PHP validation, and the editor language picker. The filter receives the languages saved in settings (or the defaults), and languages it adds or removes are not reflected on the settings page.
 
 Language codes are normalized with `sanitize_key()`, and entries whose label is not a non-empty string are discarded. A filter that returns something other than an array is ignored.
 
@@ -303,18 +295,24 @@ Note that this ability deliberately does not inject the site's editorial guideli
    - Verify block text is replaced with translated text, including secondary rich text such as a pullquote citation, a button label, an image caption, and table cells
    - Verify the button shows progress while content is translating
 
-3. **Test disabled states:**
+3. **Test customizing languages:**
+   - Go to `Settings -> AI`, turn on **Advanced settings**, and find **Available Languages** under Content Translation
+   - Try adding a listed code such as `fr`; verify the "already in use" error
+   - Add a language (for example `Marathi` with code `mr`), drag it to the top, remove a default such as Arabic, and save; in the editor verify **Translate to** preselects Marathi, no longer lists Arabic, and translates into Marathi
+   - Click **Reset to default languages** and save; verify the default list returns
+
+4. **Test disabled states:**
    - Disable all experiments and verify the translation UI is hidden
    - Disable only Content Translation and verify the translation UI is hidden
    - Raise the minimum with the filter above, use content shorter than it, and verify the button is disabled
 
-4. **Test short and unsupported content:**
+5. **Test short and unsupported content:**
    - Add a one-word button (for example `Buy`) and verify it is translated
    - With the minimum raised, add a heading shorter than it (for example `FAQ`) alongside a long paragraph, then translate; verify the heading is left untouched and reported as skipped rather than failed
    - Translate a post whose only content is an excluded block type (a Code block, say); verify the "No translatable content found in the post." notice
    - Open the modal with an empty or short title; verify the informational notice appears and "Also translate the title" is disabled. Close the modal, lengthen the title, reopen it, and verify the notice is absent and the option is enabled.
 
-5. **Test REST API:**
+6. **Test REST API:**
    - Use curl or Postman to test the REST endpoint
    - Test each supported language code
    - Verify `invalid_target_language` for an unsupported code
