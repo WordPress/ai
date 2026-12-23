@@ -15,6 +15,8 @@ use WordPress\AI\Embeddings\Sync\Sync_Queue_Schema;
 use WordPress\AI\Embeddings\Sync\Sync_Worker;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Writer;
+use WordPress\AI\Experiments\Agent_Users\Agent_Account;
+use WordPress\AI\Experiments\Agent_Users\Agent_Credentials;
 use WordPress\AI\Experiments\C2pa_Monitor\C2pa_Monitor;
 use WordPress\AI\Experiments\C2pa_Monitor\Sidecar_Writer;
 use WordPress\AI\Experiments\Comment_Moderation\Comment_Moderation;
@@ -230,6 +232,10 @@ final class Uninstall {
 			delete_option( $option_name );
 		}
 
+		// Network options on multisite, which the prefix sweep above does not reach.
+		delete_site_option( Agent_Account::AGENTS_EXIST_OPTION );
+		delete_site_option( Agent_Credentials::REISSUE_OPTION );
+
 		self::maybe_delete_secrets_master_key();
 	}
 
@@ -275,6 +281,13 @@ final class Uninstall {
 	 * @since 1.3.0
 	 */
 	private static function delete_meta(): void {
+		/*
+		 * @todo Decide how agent accounts, their marker meta, and their Application
+		 *       Passwords should be handled on uninstall. They are intentionally
+		 *       left untouched until account ownership and content reassignment have
+		 *       a deliberate policy.
+		 */
+
 		// User meta: connector approval notice dismissal flag, and the Get
 		// started guide's hidden flag, which is kept under this site's own key.
 		$user_meta_keys = array(
