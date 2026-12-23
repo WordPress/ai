@@ -122,9 +122,6 @@ final class Proposal_Store {
 		/**
 		 * Filters the kinds of proposal the AI Workspace accepts.
 		 *
-		 * A kind's propose ability must only store a proposal; it must not write. A kind whose
-		 * registered ability is not annotated non-destructive and closed-world is dropped.
-		 *
 		 * @since 1.6.0
 		 *
 		 * @param list<\WordPress\AI\Experiments\AI_Workspace\Proposal_Kind> $kinds The kinds.
@@ -165,8 +162,6 @@ final class Proposal_Store {
 
 	/**
 	 * Checks that a kind's registered ability is non-destructive and closed-world.
-	 *
-	 * An ability that is not registered yet passes; the tool selector drops it later.
 	 *
 	 * @since x.x.x
 	 *

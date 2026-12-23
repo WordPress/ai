@@ -34,9 +34,6 @@ final class Content_Access {
 	/**
 	 * Checks if a post can be read by the current user.
 	 *
-	 * Based on the REST posts controller's check, but stricter: the type must be exposed to abilities, a public
-	 * status that is not viewable needs `edit_post`, and an inherited status with no parent is refused.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param \WP_Post         $post             Post object.
@@ -58,7 +55,6 @@ final class Content_Access {
 			return true;
 		}
 
-		// Resolves an `inherit` status through its parent.
 		$post_status = get_post_status( $post );
 		if ( ! is_string( $post_status ) ) {
 			return false;
@@ -158,7 +154,7 @@ final class Content_Access {
 	}
 
 	/**
-	 * Decodes, flattens and clamps a title, so an author can't smuggle a multi-line instruction into a prompt.
+	 * Decodes, flattens and clamps a title.
 	 *
 	 * @since x.x.x
 	 *

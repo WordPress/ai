@@ -206,7 +206,6 @@ final class Turn_Context {
 
 		$saved = ( new Conversation_Store() )->saved_context( self::$conversation_id, self::$user_id );
 
-		// A chat not saved yet has no removals to honour.
 		return null === $saved ? self::$context_post_ids : array_values( array_intersect( self::$context_post_ids, $saved ) );
 	}
 
