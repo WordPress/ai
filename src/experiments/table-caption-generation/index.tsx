@@ -21,19 +21,18 @@ interface BlockEditProps {
 	isSelected: boolean;
 }
 
-/** Adds controls only for a selected Table block in the enabled experiment. */
+/** Keeps each Table's caption state mounted in the enabled experiment. */
 const withTableCaption = createHigherOrderComponent( ( BlockEdit ) => {
 	return ( props: BlockEditProps ) => (
 		<>
 			<BlockEdit { ...props } />
-			{ props.name === 'core/table' &&
-				props.isSelected &&
-				getSettings().enabled && (
-					<CaptionControls
-						key={ props.clientId }
-						clientId={ props.clientId }
-					/>
-				) }
+			{ props.name === 'core/table' && getSettings().enabled && (
+				<CaptionControls
+					key={ props.clientId }
+					clientId={ props.clientId }
+					isSelected={ props.isSelected }
+				/>
+			) }
 		</>
 	);
 }, 'withTableCaption' );
