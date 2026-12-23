@@ -171,6 +171,10 @@ test.describe( 'Table Caption Generation Experiment', () => {
 			markup
 		);
 		await editor.saveDraft();
+		// The first save's notice can satisfy saveDraft(), so wait for this save.
+		await page.waitForFunction(
+			() => ! window.wp.data.select( 'core/editor' ).isEditedPostDirty()
+		);
 		await page.reload();
 		await expect( caption ).toHaveText( edited );
 		await expect( table.locator( 'table' ) ).toHaveJSProperty(
