@@ -70,7 +70,7 @@ class AI_Request_LoggingTest extends WP_UnitTestCase {
 	 */
 	public function test_experiment_registration() {
 		$this->assertSame( 'ai-request-logging', $this->experiment->get_id() );
-		$this->assertSame( 'AI Request Logging', $this->experiment->get_label() );
+		$this->assertSame( 'AI Request Logging and Usage Limits', $this->experiment->get_label() );
 		$this->assertSame( Experiment_Category::ADMIN, $this->experiment->get_category() );
 		$this->assertTrue( $this->experiment->is_enabled() );
 	}
@@ -92,6 +92,7 @@ class AI_Request_LoggingTest extends WP_UnitTestCase {
 		$submenu_slugs  = array_column( $tools_submenus, 2 );
 
 		$this->assertContains( 'ai-request-logs', $submenu_slugs );
+		$this->assertContains( 'ai-usage-limits', $submenu_slugs );
 	}
 
 	/**
@@ -153,6 +154,35 @@ class AI_Request_LoggingTest extends WP_UnitTestCase {
 		$response = rest_get_server()->dispatch( $request );
 
 		$this->assertSame( 403, $response->get_status() );
+	}
+
+	/**
+	 * Tests that the monthly limit settings are saved from the AI Usage Limits screen, not the AI settings screen.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_limit_settings_are_saved_through_rest_settings(): void {
+		$this->assertSame( array(), $this->experiment->get_settings_fields() );
+
+		$this->experiment->register_settings();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$limit_option     = AI_Request_Logging::get_field_option_name( 'monthly_token_limit' );
+		$threshold_option = AI_Request_Logging::get_field_option_name( 'alert_threshold' );
+
+		$request = new \WP_REST_Request( 'POST', '/wp/v2/settings' );
+		$request->set_body_params(
+			array(
+				$limit_option     => 50000,
+				$threshold_option => 90,
+			)
+		);
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 50000, $response->get_data()[ $limit_option ] );
+		$this->assertSame( 50000, $this->experiment->get_monthly_token_limit() );
+		$this->assertSame( 90, $this->experiment->get_alert_threshold() );
 	}
 
 	/**

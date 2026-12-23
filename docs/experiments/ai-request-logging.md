@@ -1,7 +1,7 @@
-# AI Request Logging
+# AI Request Logging and Usage Limits
 
 ## Summary
-Provides an opt-in observability surface that records every AI request (provider, model, duration, token counts, status, and request source) and exposes them through a React-powered dashboard under `Tools → AI Request Logs`. When enabled, the SDK's HTTP transporter is wrapped with a logging decorator using the public `setHttpTransporter()` API, and the AI Client generation events are used to log providers that send requests through their own transport.
+Provides an opt-in observability surface that records every AI request (provider, model, duration, token counts, status, and request source) and exposes them through a React-powered dashboard under `Tools → AI Request Logs`. Because usage is counted from the logs, the experiment also adds `Tools → AI Usage Limits`, where administrators set monthly token limits for the whole site and for each plugin or theme. When enabled, the SDK's HTTP transporter is wrapped with a logging decorator using the public `setHttpTransporter()` API, and the AI Client generation events are used to log providers that send requests through their own transport.
 
 ## At a Glance
 
@@ -9,7 +9,7 @@ Provides an opt-in observability surface that records every AI request (provider
 - **Runs without a user action:** Doesn't call your AI provider
 - **When it runs:** Records every AI request that filters through the WP AI Client
 - **Sent to your AI provider:** Nothing
-- **Requests and data:** Keeps prompt and response previews until you delete them. With a monthly token limit set, shows admin notices and emails the site admin as usage nears and passes it
+- **Requests and data:** Keeps prompt and response previews until you delete them. With a monthly token limit set, shows admin notices and emails the site admin as usage nears and passes it. A limit for a single plugin or theme also blocks its AI requests until the next month
 - **Good to know:** Logs include the user who made each request and are kept until you delete them from Tools > AI Request Logs.
 
 ## Key Hooks & Entry Points
@@ -17,7 +17,7 @@ Provides an opt-in observability surface that records every AI request (provider
   - Calls `AI_Request_Log_Manager::init()` to ensure the log table schema is synchronized and the cleanup cron exists.
   - Calls `Logging_Integration::init()` so the SDK transporter is wrapped only while the feature is enabled.
   - `rest_api_init` → registers `WordPress\AI\Logging\REST\AI_Request_Log_Controller`, which exposes `/ai/v1/logs`, `/summary`, `/filters`, and per-log endpoints.
-  - `admin_menu` → registers `WordPress\AI\Logging\AI_Request_Log_Page`, which adds the `Tools` submenu and enqueues assets.
+  - `admin_menu` → registers `WordPress\AI\Logging\AI_Request_Log_Page`, which adds the `Tools → AI Request Logs` submenu and enqueues assets, and `WordPress\AI\Logging\Usage_Limits_Page`, which adds `Tools → AI Usage Limits`.
 - Database + cleanup are handled inside `AI_Request_Log_Manager::init()` (schema-version-gated table sync, cron scheduling, option storage).
 
 ## Architecture
@@ -138,7 +138,7 @@ add_filter( 'wpai_request_log_retention_days', function() {
 ```
 
 ### `wpai_monthly_token_limit`
-Filters the monthly token limit used for usage warnings. Defaults to the **Monthly token limit** setting. Return `0` to turn the warnings off.
+Filters the monthly token limit used for usage warnings. Defaults to the **Monthly token limit** setting. Return `0` to turn the warnings off. While this filter is in use, the AI Usage Limits screen shows its limit as read-only, and only the alert threshold can be changed there.
 
 ```php
 add_filter( 'wpai_monthly_token_limit', function() {
@@ -147,7 +147,7 @@ add_filter( 'wpai_monthly_token_limit', function() {
 ```
 
 ### `wpai_usage_limit_send_email`
-Filters whether to email administrators when usage reaches the alert threshold or the monthly limit. Receives the usage status as the second argument. Return `false` to keep the admin notice but skip the email.
+Filters whether to email administrators when usage reaches the alert threshold or the monthly limit. Receives the usage status as the second argument. Return `false` to keep the admin notice but skip the email. Also covers the email sent when a plugin or theme is blocked by its own limit; that status has a `source` key.
 
 ### `wpai_usage_limit_block_requests`
 Filters whether to block AI requests once this month's usage exceeds the monthly limit. Defaults to `false`, so exceeding the limit only sends warnings. Receives the usage status as the second argument. When it returns `true`, the monitor stops requests from the `wp_ai_client_before_generate_result` and `wp_ai_client_before_generate_embedding` actions until usage resets at the start of next month:
@@ -165,13 +165,45 @@ Blocking is a soft cap: usage is cached for up to five minutes and the request t
 ### `wpai_usage_limit_email_recipients`
 Filters who receives usage limit emails. Defaults to the site admin email. Receives the usage status as the second argument.
 
+### `wpai_source_token_limits`
+Filters the monthly token limit for each source, keyed by source key (`plugin:{slug}`, `mu-plugin:{slug}`, `theme:{slug}` or `core:wordpress`). For a single-file mu-plugin, leave out `.php`: `mu-plugins/my-loader.php` is `mu-plugin:my-loader`. Defaults to the limits set on the AI Usage Limits screen. Remove a key, or set it to `0`, for no limit.
+
+```php
+add_filter( 'wpai_source_token_limits', function( $limits ) {
+	$limits['plugin:my-chatbot'] = 200000;
+	return $limits;
+} );
+```
+
+## AI Usage Limits Screen
+Every monthly token limit is set on `Tools → AI Usage Limits` (`Usage_Limits_Page`, `src/admin/ai-usage-limits`), not on the logs screen, so viewing logs and deciding which requests may run stay apart. The screen exists while AI Request Logging is on, because usage is counted from the logs. It has:
+
+- **Site-wide monthly token limit**: this month's usage, and a form for the limit and the alert threshold. They are saved with `POST /wp/v2/settings`, so they have no fields on `Settings → AI`. With a limit set, a **Remove limit** button next to **Save** turns it off.
+- **Monthly token limits by plugin or theme**: every plugin, mu-plugin, theme or core source that used tokens this month (from `Monthly_Usage`), plus any source with a limit, with this month's tokens and a limit for each.
+
+The AI Request Logs screen stays read-only. Its monthly usage card and **Usage by source** table link to this screen, and so do the usage limit notices and emails.
+
 ## Monthly Token Limit
-The experiment has two settings under `Settings → AI`:
+The experiment has two settings, edited on the AI Usage Limits screen:
 
-- **Monthly token limit** (default `0`, off): the number of tokens AI requests may use in a calendar month, counted in the site's time zone.
-- **Alert threshold (%)** (default `80`): the percentage of the limit at which to start warning.
+- **Monthly token limit** (default `0`, off): the number of tokens AI requests may use in a calendar month, counted in the site's time zone. Each request adds its input and output tokens (`tokens_total`), so the limit is a token count, not a number of requests.
+- **Alert threshold (% of the token limit)** (default `80`): the percentage of the monthly token limit at which to start warning. With a limit of 100,000 tokens, `80` warns at 80,000 tokens.
 
-`Usage_Limit_Monitor` sums `tokens_total` for the current month (cached for five minutes and topped up on `wpai_request_logged`; topping up does not extend the five minutes). Once usage reaches the threshold, administrators see a warning notice in wp-admin; once it exceeds the limit, the notice becomes an error. The notice is not shown on the **AI Request Logs** screen, which has its own usage card. Each state is also emailed once per month, and exceeding the limit first suppresses the threshold email. An email that `wp_mail()` fails to send is tried again on the next logged request. The **AI Request Logs** screen shows a meter with this month's usage, the threshold and the reset date. Requests are not blocked unless the `wpai_usage_limit_block_requests` filter turns blocking on, in which case the notice, email and meter say that AI requests are paused until the reset date.
+`Monthly_Usage` sums `tokens_total` for the current calendar month (`Usage_Month`). The total is cached for five minutes, topped up on `wpai_request_logged` (topping up does not extend the five minutes), and dropped when logs are deleted. `Usage_Limit_Monitor` compares it with the limit. Once usage reaches the threshold, administrators see a warning notice in wp-admin; once it exceeds the limit, the notice becomes an error. The notice is not shown on the **AI Request Logs** or **AI Usage Limits** screens, which have their own usage cards. Each state is also emailed once per month through `Usage_Alerts`, and exceeding the limit first suppresses the threshold email. An email that `wp_mail()` fails to send is tried again on the next logged request. The **AI Request Logs** and **AI Usage Limits** screens show this month's usage against the limit, the threshold and the reset date. Requests are not blocked unless the `wpai_usage_limit_block_requests` filter turns blocking on, in which case the notice, email and usage cards say that AI requests are paused until the reset date. To block a single plugin or theme instead, give it its own limit (see below).
+
+## Per-Source Token Limits
+On the **AI Usage Limits** screen, the **Monthly token limits by plugin or theme** table has a **Monthly token limit** column. An administrator can set a monthly token limit for any plugin, mu-plugin, theme or WordPress core. Like the site-wide limit, it counts the input and output tokens (`tokens_total`) of that source's requests, not the number of requests. A limit is removed with the **Remove limit** button in the edit form. Limits are stored in the `wpai_source_token_limits` option and set through `POST /ai/v1/logs/source-limits` (`source`, `limit`; `0` removes the limit), which returns each limited source's usage this month.
+
+The `wpai_source_token_limits` filter can set or remove limits in code. The screen shows a limit the filter decides as **Set in code**, without an **Edit** button, and the REST route refuses (`409`, `wpai_source_limit_set_in_code`) a change the filter would replace.
+
+Unlike the site-wide limit, which blocks only when the `wpai_usage_limit_block_requests` filter opts in, these limits **block requests**:
+
+1. `Source_Limit_Enforcer` listens to the AI client's `wp_ai_client_before_generate_result` and `wp_ai_client_before_generate_embedding` actions at priority 1, like the site-wide limit. When one fires, `Request_Source_Detector` finds the plugin, theme or core file that is making the request.
+2. If that source has a limit and has used at least that many tokens since the start of the month (site time zone), the request is stopped. Generation requests throw a `TokenLimitReachedException`, which core's prompt builder returns as a `prompt_token_limit_reached` `WP_Error` whose message names the source, its limit and the reset date. Embedding requests throw a provider-level `Embedding_Client_Exception`, so background embedding sync pauses the model instead of failing its content. Model support checks (`is_supported_*`) and credential checks are not affected, so features stay visible and show the error when they run.
+3. The first blocked request from each source in a PHP request is logged as a failed `ai_client` row with the operation `blocked:{capability}` (for example `blocked:text_generation`), the provider and model, an error message naming the source and its limit, and `context.blocked_by` set to `source_token_limit`. Later blocked requests from the same source in that PHP request are not logged again.
+4. Administrators see an error notice listing blocked sources and a warning for sources at or above the **Alert threshold (% of the token limit)** of their own token limit, except on the **AI Usage Limits** screen. The first time a source is blocked in a month, they also get an email through `Usage_Alerts` (tracked in the `wpai_source_limit_alerts` option). It uses the same `wpai_usage_limit_send_email` and `wpai_usage_limit_email_recipients` filters as the site-wide limit; the status passed to them has a `source` key.
+
+Usage is checked before each request, so the request that crosses a limit still runs and the next one is blocked. Usage by source comes from the same `Monthly_Usage` cache as the site-wide limit, filled by one grouped query. Sources without a limit, requests with no detected source, and every source when no limits are set are never blocked. To stop a plugin from using AI connectors at all, use the Connector Approvals experiment; the AI Usage Limits screen links to it when that experiment is on.
 
 ## Assets & Data Flow
 1. When `AI Request Logs` is visited, `Asset_Loader` enqueues `admin/ai-request-logs` (`src/admin/ai-request-logs/index.tsx`) plus its stylesheet. The localized payload (`window.AiRequestLogsSettings`) includes REST routes, a nonce, and initial state (summary and filter metadata).
@@ -180,19 +212,22 @@ The experiment has two settings under `Settings → AI`:
    - Fetches logs (`GET /ai/v1/logs` with search/filter params) and displays them in a table with pagination.
    - Uses a persisted operations multi-select that excludes `*:models` discovery calls by default so capability lookups do not drown out actual request traffic unless the user opts in.
    - Fetches summaries (`GET /ai/v1/logs/summary`) for the KPI cards, including `minute`, `hour`, `day`, `week`, `month`, and `all` periods, and filter metadata (`GET /ai/v1/logs/filters`).
-   - Shows a collapsed-by-default **Usage by source** table from the summary's `by_source` list: requests, tokens, and failed requests for each plugin, theme, mu-plugin, or core source in the selected period (the top 20 by tokens). Requests with no detected source are grouped as "Unattributed". Select a source name or request count to see its requests in the selected period, or select the failed count to see its unsuccessful requests, including timeouts.
+   - Shows a collapsed-by-default **Usage by source** table from the summary's `by_source` list: requests, tokens, and failed requests for each plugin, theme, mu-plugin, or core source in the selected period (the top 20 by tokens). Requests with no detected source are grouped as "Unattributed". Select a source name or request count to see its requests in the selected period, or select the failed count to see its unsuccessful requests, including timeouts. The table links to the AI Usage Limits screen.
    - Sends `DELETE /ai/v1/logs` from the **Manage Logs** panel to delete logs. The optional `before_days` integer argument (minimum `0`, default `0`) deletes only entries older than that many days; omitting it or passing `0` deletes every log. The response is `{ success, deleted, message }`, where `deleted` is the number of entries removed. This is a one-off action and does not change the `wpai_request_log_retention_days` retention period.
-3. On the backend, every AI HTTP request sent through the SDK transporter flows through `Logging_Http_Transporter`, which records metrics via `AI_Request_Log_Manager::log()` before returning the response to callers. Successful generations that bypass the transporter are recorded by `Logging_Event_Listener` instead. Logs are stored in the `wp_ai_request_logs` table alongside JSON-encoded context for later inspection. The detected source (found by `Request_Source_Detector`, for both the transporter and the generation-event path) is also stored in an indexed `source` column as `type:slug` (for example `plugin:my-plugin`) so usage can be grouped by source. Rows logged before this column existed have no source and appear as "Unattributed". If the column cannot be added, logging continues without it, the breakdown stays empty, and the upgrade is retried on the next load.
+3. When `AI Usage Limits` is visited, `Asset_Loader` enqueues `admin/ai-usage-limits` (`src/admin/ai-usage-limits/index.tsx`). The localized payload (`window.aiUsageLimitsSettings`) holds the site-wide limit, threshold and this month's usage with the option names to save them under, this month's usage by source, each limited source's status, and the reset date. The app saves the site-wide settings with `POST /wp/v2/settings` and source limits with `POST /ai/v1/logs/source-limits`.
+4. On the backend, every AI HTTP request sent through the SDK transporter flows through `Logging_Http_Transporter`, which records metrics via `AI_Request_Log_Manager::log()` before returning the response to callers. Successful generations that bypass the transporter are recorded by `Logging_Event_Listener` instead. Logs are stored in the `wp_ai_request_logs` table alongside JSON-encoded context for later inspection. The detected source (found by `Request_Source_Detector`, for both the transporter and the generation-event path) is also stored in an indexed `source` column as `type:slug` (for example `plugin:my-plugin`) so usage can be grouped by source. `Request_Source_Detector` picks the innermost frame outside the AI Client, the logging code and provider plugins, and builds the key from the plugin or theme folder that file is in. A single-file plugin keeps its extension (`plugin:hello.php`), but an mu-plugin does not (`mu-plugin:my-loader`). Display names come from Connector Approval's `Caller_Identifier::get_name()`. Core files are attributed to `core:wordpress`. Rows logged before this column existed have no source and appear as "Unattributed". If the column cannot be added, logging continues without it, the breakdown stays empty, and the upgrade is retried on the next load.
 
 ## Testing
-1. Toggle **AI Request Logging** on, and ensure valid AI credentials exist.
+1. Toggle **AI Request Logging and Usage Limits** on, and ensure valid AI credentials exist.
 2. Trigger an AI-powered feature (e.g., Type Ahead or Title Generation) so the system issues at least one completion request.
 3. Navigate to `Tools → AI Request Logs`. Confirm the chart and table populate, and that `*:models` discovery calls only appear after you explicitly include them in the operations filter.
    - Check that **Usage by source** lists the plugin that made the request (for example "AI") with its request and token totals, and that changing the time period updates it.
 4. In the **Manage Logs** panel, check that the delete dropdown defaults to "Older than 1 year". Choose "Older than 30 days", click "Delete", and confirm the prompt reads "Delete logs older than 30 days?". Click "Cancel" and check that nothing is deleted and focus returns to the "Delete" button.
 5. Click "Delete" again and then "Yes, Delete". Confirm the success notice reports how many entries were deleted, and that logs from the last 30 days remain in the table (switch the time period to "All Time" to see older entries).
 6. Choose "All logs", click "Delete", confirm the prompt reads "Delete all logs?", click "Yes, Delete", and check the table empties.
-7. Disable the experiment and reload a front-end AI feature; no new rows should appear, and the logging integration should remain inactive.
+7. Go to `Tools → AI Usage Limits`. Set a site-wide monthly token limit and threshold below this month's usage, save, and check that the card shows the new state and that wp-admin shows a warning notice. Check that `Settings → AI` no longer shows these fields.
+8. In **Monthly token limits by plugin or theme**, click **Set token limit** for the plugin that made the request and save a limit below the tokens it used this month. Check that the row shows "Limit exceeded", that wp-admin shows an error notice naming the plugin, and that the next request from it fails with "AI has exceeded its monthly AI limit of … tokens…". One email is sent to the admin address. The failure is logged with an operation that starts with `blocked:`. Click **Edit**, then **Remove limit**, and check that requests work again.
+9. Disable the experiment and reload a front-end AI feature; no new rows should appear, and the logging integration should remain inactive.
 
 ## Notes
 - Logs are retained indefinitely by default. Add a `wpai_request_log_retention_days` filter returning a positive integer if you want time-based cleanup. Site owners can also delete older logs by hand from the **Manage Logs** panel; that action is one-off and is not saved as a setting.
