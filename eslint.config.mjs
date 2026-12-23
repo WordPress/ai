@@ -107,6 +107,12 @@ export default [
 					message:
 						"Do not use Math.random() to generate unique IDs; use withInstanceId instead. (If you're not generating unique IDs: ignore this message.)",
 				},
+				{
+					selector:
+						'JSXAttribute[name.name="__nextHasNoMarginBottom"]',
+					message:
+						'The `__nextHasNoMarginBottom` prop is no longer needed.',
+				},
 			],
 		},
 	},
