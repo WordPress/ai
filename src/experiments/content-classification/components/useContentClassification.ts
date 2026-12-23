@@ -406,7 +406,7 @@ async function addTermToPost(
  * @param taxonomy The taxonomy slug (e.g., 'category').
  * @param restBase The REST base for the taxonomy (e.g., 'categories').
  * @param termName The term name.
- * @param parentId Optional parent term ID for hierarchical taxonomies.
+ * @param parentId Optional parent term ID to prefer for hierarchical taxonomies.
  * @return The term ID, or null if not found and could not be created.
  */
 async function findOrCreateTerm(
@@ -425,12 +425,21 @@ async function findOrCreateTerm(
 		} );
 
 		// If we have a direct match, return its ID.
+		// Prefer the suggested parent. If there is no match there, reuse a term
+		// with the same name unless new terms are allowed.
 		if ( Array.isArray( searchResults ) ) {
-			const match = searchResults.find(
+			const { strategy, method } = getSettings();
+			const allowNew = strategy === 'allow_new' && method === 'llm';
+			const matches = searchResults.filter(
 				( t: any ) =>
 					decodeEntities( t.name ).toLowerCase() ===
 					termName.toLowerCase()
 			);
+			const match =
+				matches.find(
+					( t: any ) =>
+						parentId === undefined || t.parent === parentId
+				) ?? ( allowNew ? undefined : matches[ 0 ] );
 			if ( match ) {
 				return match.id;
 			}
@@ -438,7 +447,7 @@ async function findOrCreateTerm(
 
 		// Create new term
 		const data: Record< string, unknown > = { name: termName };
-		if ( parentId ) {
+		if ( parentId !== undefined ) {
 			data[ 'parent' ] = parentId; // eslint-disable-line dot-notation
 		}
 
