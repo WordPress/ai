@@ -434,7 +434,7 @@ test.describe( 'Comment draft moderation', () => {
 		await page.goto( post.link );
 		const notice = page.locator( '.wpai-comment-form-notice' );
 		await expect( notice ).toHaveText(
-			'Your comment text is sent to this site’s AI provider for review before you post.'
+			'Your comment text will be sent to this site’s AI provider for review before you post. Your name, if provided, will also be sent when you post.'
 		);
 		const noticeId = await notice.getAttribute( 'id' );
 		await expect( page.locator( '#comment' ) ).toHaveAttribute(
@@ -457,7 +457,7 @@ test.describe( 'Comment draft moderation', () => {
 		const post = await createPost( requestUtils );
 		await page.goto( post.link );
 		await expect( page.locator( '.wpai-comment-form-notice' ) ).toHaveText(
-			'Your comment is sent to this site’s AI provider for review when you post it.'
+			'Your comment, and your name if provided, will be sent to this site’s AI provider for review when you post.'
 		);
 	} );
 

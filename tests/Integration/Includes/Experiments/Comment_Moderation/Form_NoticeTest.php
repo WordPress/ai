@@ -22,14 +22,14 @@ class Form_NoticeTest extends WP_UnitTestCase {
 	 *
 	 * @since x.x.x
 	 */
-	private const SAVED_NOTICE = 'Your comment is sent to this site’s AI provider for review when you post it.';
+	private const SAVED_NOTICE = 'Your comment, and your name if provided, will be sent to this site’s AI provider for review when you post.';
 
 	/**
 	 * Notice shown when drafts are checked in the form.
 	 *
 	 * @since x.x.x
 	 */
-	private const DRAFT_NOTICE = 'Your comment text is sent to this site’s AI provider for review before you post.';
+	private const DRAFT_NOTICE = 'Your comment text will be sent to this site’s AI provider for review before you post. Your name, if provided, will also be sent when you post.';
 
 	/**
 	 * Public post created for the test.

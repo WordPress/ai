@@ -88,8 +88,8 @@ final class Form_Notice {
 		}
 
 		$text = $checks_drafts
-			? __( 'Your comment text is sent to this site’s AI provider for review before you post.', 'ai' )
-			: __( 'Your comment is sent to this site’s AI provider for review when you post it.', 'ai' );
+			? __( 'Your comment text will be sent to this site’s AI provider for review before you post. Your name, if provided, will also be sent when you post.', 'ai' )
+			: __( 'Your comment, and your name if provided, will be sent to this site’s AI provider for review when you post.', 'ai' );
 		$link = get_the_privacy_policy_link();
 
 		$notice = '<p class="wpai-comment-form-notice">' . esc_html( $text ) . ( $link ? ' ' . $link : '' ) . '</p>';

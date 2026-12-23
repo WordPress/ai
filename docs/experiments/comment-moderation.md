@@ -39,9 +39,9 @@ Readers can still submit if the check fails, times out, or reaches the server's 
 
 ### Tell commenters about AI checks
 
-Turn on **Show an AI notice in comment forms** under **Comment Moderation** (with **Advanced settings** on) to add a short line to comment forms: "Your comment is sent to this site’s AI provider for review when you post it." It is off by default and only shows to visitors whose comments are checked: logged-in users, and guests while **Automatically moderate guest comments** is enabled. When a privacy policy page is published under **Settings → Privacy**, the notice links to it.
+Turn on **Show an AI notice in comment forms** under **Comment Moderation** (with **Advanced settings** on) to add a short line to comment forms: "Your comment, and your name if provided, will be sent to this site’s AI provider for review when you post." It is off by default and only shows to visitors whose comments are checked: logged-in users, and guests while **Automatically moderate guest comments** is enabled. When a privacy policy page is published under **Settings → Privacy**, the notice links to it.
 
-While draft checks are enabled the form always shows a notice, whatever this setting says, because draft text is sent before the comment is posted. It reads "Your comment text is sent to this site’s AI provider for review before you post." and is moved above the comment field so readers see it before they type. When a draft is blocked, the message says that the site's AI check flagged it.
+While draft checks are enabled the form always shows a notice, whatever this setting says, because draft text is sent before the comment is posted. It reads "Your comment text will be sent to this site’s AI provider for review before you post. Your name, if provided, will also be sent when you post." and is moved above the comment field so readers see it before they type. When a draft is blocked, the message says that the site's AI check flagged it.
 
 The notice helps a site tell visitors who receives their comment at the moment it is collected. It doesn't replace the privacy policy: add the matching text from **Settings → Privacy → Policy Guide** there too.
 
