@@ -82,7 +82,7 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_non_latin_sentences
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $sentence  A sentence that ends with the script's own sentence mark.
 	 * @param string $separator The text between two sentences in that script.
@@ -107,7 +107,7 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_non_latin_sentence_ends_are_chunk_boundaries().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, string}>
 	 */
@@ -128,7 +128,7 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	/**
 	 * Test that whitespace after a full-width mark is kept in mixed text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_whitespace_after_full_width_marks_is_kept(): void {
 		$content = trim( str_repeat( 'これは「日本語の文。」です。 This is an English sentence. ', 8 ) );
@@ -151,7 +151,7 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_full_width_quotes
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $sentence   A sentence with a full-width mark inside a quote.
 	 * @param int    $max_length The maximum chunk length.
@@ -174,7 +174,7 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_closing_quote_stays_with_full_width_mark().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, int}>
 	 */
@@ -192,7 +192,7 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	/**
 	 * Test that an over-long sentence is split between words, not inside one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_overlong_sentence_is_split_between_words(): void {
 		$content = trim( str_repeat( 'alpha beta gamma delta epsilon ', 10 ) ); // 309 chars, no sentence end.
@@ -216,7 +216,7 @@ class Content_ChunkerTest extends WP_UnitTestCase {
 	/**
 	 * Test that chunk edges are trimmed of Unicode whitespace, such as the ideographic space.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_chunk_edges_are_trimmed_of_unicode_whitespace(): void {
 		$space    = "\u{3000}";

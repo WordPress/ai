@@ -121,7 +121,6 @@ const SettingsPanel: React.FC< SettingsPanelProps > = ( {
 						}
 						disabled={ purging || showDeleteConfirm }
 						__next40pxDefaultSize
-						__nextHasNoMarginBottom
 					/>
 					{ showDeleteConfirm ? (
 						<div className="ai-request-logs__purge-confirm">

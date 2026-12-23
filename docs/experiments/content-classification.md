@@ -360,18 +360,18 @@ The ability may return the following error codes:
 
 ## Extending the Experiment
 
-### Filtering Content Before AI Processing
+### Filtering the Prompt Before AI Processing
 
-Use the `wpai_content_classification_content` filter to modify the content string before it is sent to the AI model:
+Use the `wpai_content_classification_prompt` filter to modify the full prompt (post content plus assigned and available terms) before it is sent to the AI model. The filter also receives the post context, taxonomy, assigned terms, and available terms:
 
 ```php
-add_filter( 'wpai_content_classification_content', function( $content, $taxonomy, $strategy ) {
+add_filter( 'wpai_content_classification_prompt', function( $prompt, $context, $taxonomy, $assigned_terms, $available_terms ) {
     // Add custom context to improve suggestions.
     if ( 'category' === $taxonomy ) {
-        $content .= "\n\nSite focus: technology and science news.";
+        $prompt .= "\n\nSite focus: technology and science news.";
     }
-    return $content;
-}, 10, 3 );
+    return $prompt;
+}, 10, 5 );
 ```
 
 ### Filtering Suggestions After AI Processing

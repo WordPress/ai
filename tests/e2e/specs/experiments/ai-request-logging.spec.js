@@ -13,9 +13,10 @@ const {
 	seedRequestLog,
 	visitAdminPage,
 	visitRequestLogsPage,
+	visitUsageLimitsPage,
 } = require( '../../utils/helpers' );
 
-const EXPERIMENT_LABEL = 'AI Request Logging';
+const EXPERIMENT_LABEL = 'AI Request Logging and Usage Limits';
 const PAGE_HEADING = 'AI Request Logs';
 
 test.describe( 'AI Request Logging Experiment', () => {
@@ -150,6 +151,274 @@ test.describe( 'AI Request Logging Experiment', () => {
 				.getByText( 'openai:responses', { exact: true } )
 				.first()
 		).toBeVisible( { timeout: 10000 } );
+
+		const sourceToggle = page.getByText( 'Usage by source', {
+			exact: true,
+		} );
+		const sourceTable = page.getByRole( 'table', {
+			name: 'Usage by source',
+		} );
+		await expect( sourceToggle ).toBeVisible();
+		await expect( sourceTable ).toBeHidden();
+		await sourceToggle.click();
+
+		const sourceRow = sourceTable.getByRole( 'row' ).filter( {
+			has: page.getByRole( 'rowheader', { name: 'AI', exact: true } ),
+		} );
+		await expect(
+			sourceRow.getByRole( 'cell', { name: 'Plugin', exact: true } )
+		).toBeVisible();
+
+		const logs = page.getByRole( 'region', { name: 'Request logs' } );
+		const isSourceRequest = ( response, status ) => {
+			const url = new URL( response.url() );
+			const params = url.searchParams;
+			return (
+				response.ok() &&
+				params.get( 'source' ) === 'plugin:ai' &&
+				params.get( 'status' ) === status &&
+				params.get( 'page' ) === '1'
+			);
+		};
+
+		await sourceRow
+			.getByRole( 'button', { name: 'AI', exact: true } )
+			.click();
+		await expect(
+			logs.getByText( 'Source: AI', { exact: true } )
+		).toBeVisible();
+
+		const failedResponse = page.waitForResponse( ( response ) =>
+			isSourceRequest( response, 'failed' )
+		);
+		await sourceRow
+			.getByRole( 'button', { name: /failed requests? from AI/ } )
+			.click();
+		await failedResponse;
+		await expect(
+			logs.getByText( 'Failed requests from AI', { exact: true } )
+		).toBeVisible();
+		// Like the source, the failed filter from the source panel is not kept after a reload.
+		await expect
+			.poll( () =>
+				page.evaluate(
+					() =>
+						JSON.parse(
+							window.localStorage.getItem(
+								'ai.requestLogs.query'
+							)
+						)?.status
+				)
+			)
+			.toBe( '' );
+
+		const requestsResponse = page.waitForResponse( ( response ) =>
+			isSourceRequest( response, null )
+		);
+		await sourceRow
+			.getByRole( 'button', { name: /^\d+ requests? from AI$/ } )
+			.click();
+		expect( await ( await requestsResponse ).json() ).not.toHaveLength( 0 );
+
+		await logs
+			.getByRole( 'button', { name: 'Clear source filter' } )
+			.click();
+		await expect(
+			logs.getByText( 'Source: AI', { exact: true } )
+		).toBeHidden();
+	} );
+
+	test( 'A plugin over its monthly token limit is blocked', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		const setAiLimit = ( limit ) =>
+			requestUtils.rest( {
+				method: 'POST',
+				path: '/ai/v1/logs/source-limits',
+				data: { source: 'plugin:ai', limit },
+			} );
+		const generateTitle = async () => {
+			await admin.createNewPost( {
+				postType: 'post',
+				title: '',
+				content:
+					'Artificial intelligence is rapidly changing how content is created, edited, and published across the web today. Writers increasingly rely on automated tools to draft outlines, summarize research, and suggest improvements to their work. These systems analyze large amounts of text and surface patterns that would take a human many hours to find on their own. As the technology matures, editors are learning to combine their own judgment with machine generated suggestions to produce stronger results. This paragraph exists only to provide enough words for the title generation experiment to run, because the feature now requires a reasonable amount of content before it will offer to generate a brand new title for the post.',
+			} );
+			await editor.saveDraft();
+			await editor.canvas
+				.getByRole( 'textbox', { name: 'Add Title' } )
+				.click();
+			await editor.canvas
+				.getByRole( 'toolbar', { name: 'Generate title toolbar' } )
+				.getByRole( 'button', { name: 'Generate', exact: true } )
+				.click();
+		};
+
+		await enableExperiment( admin, page, EXPERIMENT_LABEL );
+		await enableExperiment( admin, page, 'Title Generation' );
+		await purgeRequestLogs( requestUtils );
+		await setAiLimit( 0 );
+
+		try {
+			// The mocked response uses 500 tokens.
+			await generateTitle();
+			const modal = page.getByRole( 'dialog', {
+				name: 'Title suggestion',
+			} );
+			await modal.getByRole( 'button', { name: 'Insert' } ).click();
+			await expect( modal ).not.toBeVisible();
+
+			await visitUsageLimitsPage( admin );
+
+			const sourceRow = page.getByRole( 'row' ).filter( {
+				has: page.getByRole( 'rowheader', {
+					name: 'AI',
+					exact: true,
+				} ),
+			} );
+			await sourceRow
+				.getByRole( 'button', {
+					name: 'Set a monthly token limit for AI',
+				} )
+				.click();
+			const limitInput = sourceRow.getByRole( 'spinbutton', {
+				name: 'Monthly token limit for AI',
+			} );
+			// Opening and closing the form keeps keyboard focus in the row.
+			await expect( limitInput ).toBeFocused();
+			await limitInput.fill( '500' );
+			await sourceRow
+				.getByRole( 'button', { name: 'Save', exact: true } )
+				.click();
+
+			await expect(
+				sourceRow.getByText( 'Limit exceeded' )
+			).toBeVisible();
+			await expect(
+				sourceRow.getByRole( 'button', {
+					name: 'Edit the monthly token limit for AI',
+				} )
+			).toBeFocused();
+			await expect(
+				page
+					.getByTestId( 'snackbar' )
+					.getByText( 'Monthly token limit saved.' )
+			).toBeVisible();
+
+			// The next request from the plugin is blocked.
+			const blockedResponse = page.waitForResponse( ( response ) =>
+				decodeURIComponent( response.url() ).includes(
+					'abilities/ai/title-generation/run'
+				)
+			);
+			await generateTitle();
+			expect( ( await blockedResponse ).ok() ).toBe( false );
+			await expect(
+				page.getByRole( 'dialog', { name: 'Title suggestion' } )
+			).not.toBeVisible();
+
+			// The editor explains the limit instead of asking for a provider.
+			await expect(
+				page.getByText( /AI has exceeded its monthly AI limit/ ).first()
+			).toBeVisible();
+			await expect(
+				page.getByText( /connected provider that supports/ )
+			).toHaveCount( 0 );
+
+			await visitRequestLogsPage( admin );
+			await expect(
+				page.getByText( /AI requests from AI are blocked until/ )
+			).toBeVisible();
+			await expect(
+				page
+					.getByRole( 'table' )
+					.getByText( /^blocked:/ )
+					.first()
+			).toBeVisible( { timeout: 10000 } );
+		} finally {
+			await setAiLimit( 0 );
+		}
+	} );
+
+	test( 'The site-wide monthly token limit is set on the AI Usage Limits page', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		const resetSiteLimit = () =>
+			requestUtils.rest( {
+				method: 'POST',
+				path: '/wp/v2/settings',
+				data: {
+					'wpai_feature_ai-request-logging_field_monthly_token_limit': 0,
+					'wpai_feature_ai-request-logging_field_alert_threshold': 80,
+				},
+			} );
+
+		await enableExperiment( admin, page, EXPERIMENT_LABEL );
+		await resetSiteLimit();
+
+		try {
+			await visitUsageLimitsPage( admin );
+			await expect(
+				page.getByRole( 'heading', { name: 'AI Usage Limits' } )
+			).toBeVisible();
+			await expect(
+				page.getByText( 'No site-wide limit is set.', { exact: false } )
+			).toBeVisible();
+
+			await page
+				.getByRole( 'spinbutton', {
+					name: 'Monthly token limit',
+					exact: true,
+				} )
+				.fill( '100000' );
+			await page
+				.getByRole( 'spinbutton', {
+					name: 'Alert threshold (% of the token limit)',
+				} )
+				.fill( '90' );
+			await page
+				.getByRole( 'button', { name: 'Save', exact: true } )
+				.click();
+
+			await expect(
+				page
+					.getByTestId( 'snackbar' )
+					.getByText( 'Site-wide token limit saved.' )
+			).toBeVisible();
+			await expect(
+				page.getByRole( 'meter', { name: 'Tokens used this month' } )
+			).toBeVisible();
+
+			// The logs page shows the limit and links back to this page.
+			await visitRequestLogsPage( admin );
+			await expect(
+				page.getByText( /of 100,000 tokens used/ )
+			).toBeVisible();
+			await page
+				.getByRole( 'link', { name: 'Change token limit' } )
+				.click();
+			await expect(
+				page.getByRole( 'heading', { name: 'AI Usage Limits' } )
+			).toBeVisible();
+
+			// Removing the limit also removes the button, so focus moves to the field.
+			await page
+				.getByRole( 'button', { name: 'Remove limit', exact: true } )
+				.click();
+			await expect(
+				page.getByRole( 'spinbutton', {
+					name: 'Monthly token limit',
+					exact: true,
+				} )
+			).toBeFocused();
+		} finally {
+			await resetSiteLimit();
+		}
 	} );
 
 	test( 'Period selector switches the table data window', async ( {

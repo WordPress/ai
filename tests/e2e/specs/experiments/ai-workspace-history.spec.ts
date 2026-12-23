@@ -179,6 +179,30 @@ test.describe( 'AI Workspace chat history', () => {
 		).toBeVisible();
 	} );
 
+	test( 'returns focus to the chat after saving a rename', async ( {
+		admin,
+		page,
+	} ) => {
+		await admin.visitAdminPage( WORKSPACE_PAGE );
+		await sendAndWait( page, 'Original name' );
+
+		const panel = await openSpacesPanel( page );
+
+		await panel
+			.getByRole( 'button', { name: 'Actions for “Original name”' } )
+			.click();
+		await page.getByRole( 'menuitem', { name: 'Rename' } ).click();
+
+		const field = panel.getByRole( 'textbox', { name: 'Space name' } );
+
+		await field.fill( 'Launch plan' );
+		await field.press( 'Enter' );
+
+		await expect(
+			panel.getByRole( 'button', { name: 'Launch plan', exact: true } )
+		).toBeFocused();
+	} );
+
 	test( 'archives, shows and restores a chat', async ( { admin, page } ) => {
 		await admin.visitAdminPage( WORKSPACE_PAGE );
 		await sendAndWait( page, 'Old idea' );

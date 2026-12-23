@@ -409,7 +409,7 @@ class Type_AheadTest extends WP_UnitTestCase {
 	/**
 	 * Test that generate_suggestion() keeps percent signs in the AI response.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_generate_suggestion_keeps_percent_signs(): void {
 		$reflection = new \ReflectionClass( $this->ability );

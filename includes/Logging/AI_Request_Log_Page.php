@@ -32,12 +32,30 @@ class AI_Request_Log_Page {
 	private AI_Request_Log_Manager $manager;
 
 	/**
+	 * Monthly token limit monitor.
+	 */
+	private ?Usage_Limit_Monitor $usage_limit_monitor;
+
+	/**
+	 * Gets the URL of the AI Request Logs screen.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return string
+	 */
+	public static function get_url(): string {
+		return admin_url( 'tools.php?page=' . self::PAGE_SLUG );
+	}
+
+	/**
 	 * Constructor.
 	 *
-	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager $manager Manager dependency.
+	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager   $manager             Manager dependency.
+	 * @param \WordPress\AI\Logging\Usage_Limit_Monitor|null $usage_limit_monitor Optional monthly token limit monitor.
 	 */
-	public function __construct( AI_Request_Log_Manager $manager ) {
-		$this->manager = $manager;
+	public function __construct( AI_Request_Log_Manager $manager, ?Usage_Limit_Monitor $usage_limit_monitor = null ) {
+		$this->manager             = $manager;
+		$this->usage_limit_monitor = $usage_limit_monitor;
 	}
 
 	/**
@@ -63,6 +81,13 @@ class AI_Request_Log_Page {
 	 */
 	public function on_load(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
+
+		if ( null === $this->usage_limit_monitor ) {
+			return;
+		}
+
+		// This screen shows usage in its own card, so the site-wide notice would only repeat it.
+		remove_action( 'admin_notices', array( $this->usage_limit_monitor, 'render_admin_notice' ) );
 	}
 
 	/**
@@ -98,6 +123,8 @@ class AI_Request_Log_Page {
 					'summary' => $this->manager->get_summary( 'day' ),
 					'filters' => $this->manager->get_filter_options(),
 				),
+				'usageLimit'       => $this->get_usage_limit_data(),
+				'limitsUrl'        => Usage_Limits_Page::get_url(),
 				'connectorsUrl'    => admin_url( 'options-connectors.php' ),
 				'providerMetadata' => $this->get_provider_metadata(),
 			)
@@ -119,6 +146,25 @@ class AI_Request_Log_Page {
 			<div id="ai-request-logs-root"></div>
 		</div>
 		<?php
+	}
+
+	/**
+	 * Builds the monthly token limit payload sent to the React app.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, mixed>|null Usage status, or null when no limit is set.
+	 */
+	private function get_usage_limit_data(): ?array {
+		if ( null === $this->usage_limit_monitor || ! $this->usage_limit_monitor->is_enabled() ) {
+			return null;
+		}
+
+		$status = $this->usage_limit_monitor->get_status( true );
+
+		$status['settings_url'] = Usage_Limits_Page::get_url();
+
+		return $status;
 	}
 
 	/**

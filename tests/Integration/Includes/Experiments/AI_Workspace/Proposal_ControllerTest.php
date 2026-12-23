@@ -14,8 +14,11 @@ use WP_User;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Draft_Writer;
+use WordPress\AI\Experiments\AI_Workspace\Post_Field_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
+use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
 use WordPress\AI\Logging\Logging_Integration;
@@ -24,7 +27,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Te
 /**
  * Proposal_Controller test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller
  * @covers \WordPress\AI\Experiments\AI_Workspace\Draft_Writer
@@ -37,7 +40,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The conversation every proposal in these tests belongs to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -46,7 +49,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by label.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -55,7 +58,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Manager the logging integration held before the test replaced it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Logging\AI_Request_Log_Manager|null
 	 */
@@ -64,7 +67,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -88,7 +91,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -105,7 +108,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_all_filters( 'wp_insert_post_empty_content' );
@@ -140,7 +143,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the REST server so routes from an earlier test cannot answer.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function fresh_rest_server(): void {
 		global $wp_rest_server;
@@ -155,7 +158,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Replaces the manager the logging integration shares.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager|null $manager Manager, or null for a disabled experiment.
 	 */
@@ -168,7 +171,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Boots the request log table and shares a fresh manager with the integration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function boot_logging(): void {
 		delete_option( 'wpai_request_logs_schema_version' );
@@ -186,7 +189,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Returns the write log rows written so far.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array<string, mixed>> The rows, oldest first.
 	 */
@@ -205,7 +208,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Logs in as one of the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $label The user label.
 	 * @return int The user ID.
@@ -220,7 +223,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Stores a proposal owned by the current user.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int                       $count           How many items the proposal carries.
 	 * @param string                    $conversation_id The owning conversation.
@@ -250,7 +253,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Returns every item key of a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return list<string> The item keys.
@@ -267,7 +270,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches an execute request for a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $proposal_id     The proposal ID.
 	 * @param list<string> $selected        The approved item keys.
@@ -297,7 +300,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Stores the current user's chat the proposals belong to, unless it is there.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function ensure_conversation(): void {
 		$user_id       = get_current_user_id();
@@ -315,7 +318,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Counts the posts carrying a proposal idempotency token.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The number of posts written by the proposal flow.
 	 */
@@ -339,7 +342,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Counts posts carrying a proposal idempotency token, trash included.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The number of posts written by the proposal flow.
 	 */
@@ -363,7 +366,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Backslashes in a draft, such as escaped block attribute JSON, are written exactly as approved.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_draft_with_backslashes_survives_the_write(): void {
 		$this->login_as( 'owner' );
@@ -404,7 +407,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A draft title with markup is refused, even for an administrator.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_draft_title_with_markup_is_refused(): void {
 		$this->login_as( 'owner' );
@@ -429,7 +432,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A partially failed batch creates only the items that succeeded, and reports each outcome to the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_partial_failure_creates_only_the_successful_items(): void {
 		$user_id = $this->login_as( 'owner' );
@@ -485,7 +488,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Puts an executed proposal back to pending, as a replay of its write would find it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 */
@@ -503,7 +506,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Re-executing the same proposal creates no duplicates.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_re_executing_the_same_proposal_creates_no_duplicates(): void {
 		$this->login_as( 'owner' );
@@ -527,7 +530,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Trashing a created draft does not let a replay write it again.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_re_executing_after_trashing_the_created_post_creates_no_duplicates(): void {
 		$this->login_as( 'owner' );
@@ -562,7 +565,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Stores the conversation the fixture proposals belong to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $user_id The owner.
 	 * @return \WordPress\AI\Experiments\AI_Workspace\Conversation_Store The store holding it.
@@ -579,7 +582,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Executing a proposal owes the conversation one follow-up.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_executing_owes_the_conversation_a_follow_up(): void {
 		$user_id       = $this->login_as( 'owner' );
@@ -599,7 +602,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * With the chat deleted, the approval is refused and nothing is written (R7).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_approving_after_the_chat_was_deleted_is_refused(): void {
 		$user_id = $this->login_as( 'owner' );
@@ -638,7 +641,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Discarding writes nothing, deletes the proposal, releases its lock, and is reported to the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_discarding_is_reported_to_the_model(): void {
 		$user_id       = $this->login_as( 'owner' );
@@ -673,7 +676,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * With the conversation gone, a discard still succeeds and offers no follow-up.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_discarding_without_the_conversation_offers_no_follow_up(): void {
 		$this->login_as( 'owner' );
@@ -688,7 +691,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Only the selected items of a proposal are written.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_deselected_items_are_not_written(): void {
 		$this->login_as( 'owner' );
@@ -707,7 +710,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A second user with equal capability cannot execute another user's proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_peer_cannot_execute_another_users_proposal(): void {
 		$this->login_as( 'owner' );
@@ -730,7 +733,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A proposal executed against a different conversation is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_conversation_mismatch_is_refused(): void {
 		$this->login_as( 'owner' );
@@ -746,7 +749,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A capability revoked between proposal and execution is refused at write time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_capability_revoked_after_proposal_is_refused_at_write_time(): void {
 		$user_id = $this->login_as( 'owner' );
@@ -772,7 +775,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A request naming an item the proposal does not hold is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unknown_item_key_is_refused(): void {
 		$this->login_as( 'owner' );
@@ -788,7 +791,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Every write attempt produces one log row in the shared shape.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_every_write_attempt_produces_a_log_row(): void {
 		$this->login_as( 'owner' );
@@ -833,7 +836,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A user without the workspace capability is refused before anything is read.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_user_without_the_workspace_capability_is_refused(): void {
 		$this->login_as( 'owner' );
@@ -850,7 +853,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The publish capability alone, revoked after the proposal, is refused at write time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_publish_capability_revoked_after_proposal_is_refused_at_write_time(): void {
 		$user_id = $this->login_as( 'owner' );
@@ -884,7 +887,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Model-authored markup is stripped for an approver who holds unfiltered_html.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_model_markup_is_sanitized_for_an_approver_with_unfiltered_html(): void {
 		/*
@@ -918,7 +921,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Model-authored markup is stripped for an approver without unfiltered_html.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_model_markup_is_sanitized_for_an_approver_without_unfiltered_html(): void {
 		$this->login_as( 'limited' );
@@ -932,7 +935,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Proposes hostile markup as the current user and asserts what is shown and written.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function assert_dangerous_markup_is_sanitized(): void {
 		$content = '<!-- wp:paragraph --><p>Hello <strong>there</strong></p><!-- /wp:paragraph --><script>alert(1)</script><p onclick="steal()">z</p>';
@@ -1006,7 +1009,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Builds the option name of a proposal's approval lock.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @return string The option name.
@@ -1018,7 +1021,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Registers the test update kind and stores a two-item proposal of it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Test_Update_Kind $kind The kind.
 	 * @return array<string, mixed> The stored proposal.
@@ -1041,7 +1044,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A second approval of an executed proposal writes nothing and returns the first result (R6).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_approving_an_executed_proposal_again_returns_the_stored_results(): void {
 		$user_id  = $this->login_as( 'owner' );
@@ -1073,7 +1076,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * While another request holds the lock, an approval writes nothing (R6).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_approval_while_another_request_holds_the_lock_writes_nothing(): void {
 		$this->login_as( 'owner' );
@@ -1095,7 +1098,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A write that dies on its second item keeps the first result, then reads as failed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_interrupted_write_keeps_partial_results_and_reads_as_failed(): void {
 		$user_id = $this->login_as( 'owner' );
@@ -1154,7 +1157,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A writer that throws part way leaves the proposal failed, with what it wrote, and tells the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_writer_that_throws_part_way_leaves_the_proposal_failed(): void {
 		$user_id = $this->login_as( 'owner' );
@@ -1203,7 +1206,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A proposal that is still being written cannot be discarded.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_executing_proposal_cannot_be_discarded(): void {
 		$this->login_as( 'owner' );
@@ -1221,7 +1224,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A discard while an approval holds the lock deletes nothing and is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_discarding_while_an_approval_holds_the_lock_is_refused(): void {
 		$user_id       = $this->login_as( 'owner' );
@@ -1244,7 +1247,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A discard sent after an approval finished is refused, and leaves the outcome stored.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_discarding_after_an_approval_finished_is_refused(): void {
 		$user_id  = $this->login_as( 'owner' );
@@ -1267,7 +1270,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Reading an approved proposal back, even after its expiry, returns what was written, not a fresh card.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_executed_proposal_read_after_expiry_shows_its_outcome(): void {
 		$user_id  = $this->login_as( 'owner' );
@@ -1300,7 +1303,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Approving with nothing selected names no kind of write.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_approving_with_nothing_selected_is_refused_for_any_kind(): void {
 		$this->login_as( 'owner' );
@@ -1316,7 +1319,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Approving after the expiry, inside the grace, says it expired and drops the proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_approving_after_expiry_within_the_grace_returns_an_expiry_error(): void {
 		$user_id  = $this->login_as( 'owner' );
@@ -1337,7 +1340,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Drafts take no edits, so an edit for a draft item is refused and nothing is written.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_edits_for_a_draft_item_are_rejected(): void {
 		$this->login_as( 'owner' );
@@ -1354,7 +1357,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * An edit for a key the proposal does not carry is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_edit_for_an_item_not_in_the_proposal_is_rejected(): void {
 		$this->login_as( 'owner' );
@@ -1372,7 +1375,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * An edit the kind refuses writes nothing and leaves the proposal approvable.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_invalid_edit_writes_nothing(): void {
 		$user_id = $this->login_as( 'owner' );
@@ -1399,7 +1402,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * With write proposals turned off, a stored update proposal cannot be approved (R8).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_proposal_of_a_gated_off_kind_cannot_be_approved(): void {
 		$this->login_as( 'owner' );
@@ -1419,7 +1422,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Records every agent event the audit hook fires from here on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \ArrayObject<int, array{operation: string, status: string, context: array<string, mixed>, error: string}> The events, in order.
 	 */
@@ -1446,7 +1449,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Returns the agent log rows written so far.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<array<string, mixed>> The rows, oldest first.
 	 */
@@ -1465,7 +1468,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a discard request for a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @return \WP_REST_Response The response.
@@ -1477,7 +1480,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Proposing, discarding, editing and approving each record one event, in order (R14).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_each_proposal_event_is_recorded_once_in_order(): void {
 		$user_id = $this->login_as( 'owner' );
@@ -1530,7 +1533,7 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * An expired proposal records one `expired` event when it is next read, and none after.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_expired_proposal_is_recorded_once(): void {
 		$this->login_as( 'owner' );
@@ -1553,5 +1556,183 @@ class Proposal_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 'timeout', $events[0]['status'] );
 		$this->assertSame( 'workspace_proposal_expired', $events[0]['context']['error_code'] );
 		$this->assertSame( $proposal['id'], $events[0]['context']['proposal']['id'] );
+	}
+
+	/**
+	 * Stores a title change for a post, proposed inside a turn of the given scope.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int    $post_id The post to change.
+	 * @param string $scope   The turn scope, or an empty string for no turn.
+	 * @return array<string, mixed> The stored proposal.
+	 */
+	private function store_title_change( int $post_id, string $scope ): array {
+		$user_id = get_current_user_id();
+
+		if ( '' !== $scope ) {
+			Turn_Context::enter( self::CONVERSATION, $user_id, $scope, array( $post_id ) );
+		}
+
+		try {
+			$proposal = ( new Proposal_Store() )->create(
+				$user_id,
+				self::CONVERSATION,
+				array(
+					array(
+						'post_id' => $post_id,
+						'field'   => 'title',
+						'value'   => 'New title',
+					),
+				),
+				Post_Field_Writer::KIND
+			);
+		} finally {
+			Turn_Context::leave();
+		}
+
+		$this->assertIsArray( $proposal, 'The fixture change should store cleanly.' );
+
+		return $proposal;
+	}
+
+	/**
+	 * Stores the current user's chat in the given scope with the given posts picked.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string    $scope The chat scope.
+	 * @param list<int> $picks The picked post IDs.
+	 * @return \WordPress\AI\Experiments\AI_Workspace\Conversation_Store The store holding it.
+	 */
+	private function store_scoped_conversation( string $scope, array $picks ): Conversation_Store {
+		$user_id            = get_current_user_id();
+		$conversations      = new Conversation_Store();
+		$conversation       = $conversations->create( $user_id, $scope );
+		$conversation['id'] = self::CONVERSATION;
+		$conversations->save( $conversation );
+		$conversations->set_context( self::CONVERSATION, $user_id, $picks );
+
+		return $conversations;
+	}
+
+	/**
+	 * Creates a draft owned by the shared owner.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return int The post ID.
+	 */
+	private function make_draft(): int {
+		return self::factory()->post->create(
+			array(
+				'post_status' => 'draft',
+				'post_title'  => 'Old title',
+				'post_author' => self::$user_ids['owner'],
+			)
+		);
+	}
+
+	/**
+	 * A proposal records the scope of the turn it was made in, and none outside a turn.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_proposal_records_turn_scope(): void {
+		$user_id = $this->login_as( 'owner' );
+		$post_id = $this->make_draft();
+		$store   = new Proposal_Store();
+
+		$general = $this->store_title_change( $post_id, Tool_Selector::SCOPE_GENERAL );
+		$site    = $this->store_title_change( $post_id, Tool_Selector::SCOPE_SITE );
+		$none    = $this->store_title_change( $post_id, '' );
+
+		$this->assertSame( Tool_Selector::SCOPE_GENERAL, $store->get( $general['id'], $user_id )['scope'] );
+		$this->assertSame( Tool_Selector::SCOPE_SITE, $store->get( $site['id'], $user_id )['scope'] );
+		$this->assertArrayNotHasKey( 'scope', $store->get( $none['id'], $user_id ) );
+	}
+
+	/**
+	 * A General Knowledge change is applied while its post is still picked in the chat.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_proposal_applies_while_picked(): void {
+		$this->login_as( 'owner' );
+		$post_id = $this->make_draft();
+		$this->store_scoped_conversation( Tool_Selector::SCOPE_GENERAL, array( $post_id ) );
+
+		$proposal = $this->store_title_change( $post_id, Tool_Selector::SCOPE_GENERAL );
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'New title', get_post( $post_id )->post_title );
+		$this->assertNotEmpty( wp_get_post_revisions( $post_id ), 'The write keeps a revision.' );
+	}
+
+	/**
+	 * A General Knowledge change is refused once its post was removed from the chat.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_proposal_refused_after_chip_removed(): void {
+		$user_id       = $this->login_as( 'owner' );
+		$post_id       = $this->make_draft();
+		$conversations = $this->store_scoped_conversation( Tool_Selector::SCOPE_GENERAL, array( $post_id ) );
+
+		$proposal = $this->store_title_change( $post_id, Tool_Selector::SCOPE_GENERAL );
+
+		$conversations->set_context( self::CONVERSATION, $user_id, array() );
+
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'workspace_post_not_in_context', $response->get_data()['code'] );
+		$this->assertSame( 'This post was removed from the chat, so the change was not made.', $response->get_data()['message'] );
+		$this->assertSame( 'Old title', get_post( $post_id )->post_title, 'Nothing was written.' );
+		$this->assertSame( 'pending', ( new Proposal_Store() )->find( $proposal['id'], $user_id, true )['status'], 'The proposal stays pending.' );
+		$this->assertFalse( get_option( $this->lock_name( $proposal['id'] ) ), 'No claim was left behind.' );
+	}
+
+	/**
+	 * A General Knowledge item that names no post is refused, as no pick covers it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_proposal_refuses_item_without_post(): void {
+		$user_id = $this->login_as( 'owner' );
+		$this->store_scoped_conversation( Tool_Selector::SCOPE_GENERAL, array( $this->make_draft() ) );
+
+		Turn_Context::enter( self::CONVERSATION, $user_id, Tool_Selector::SCOPE_GENERAL );
+
+		try {
+			$proposal = $this->store_proposal( 1 );
+		} finally {
+			Turn_Context::leave();
+		}
+
+		$before   = $this->written_post_count();
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 409, $response->get_status() );
+		$this->assertSame( 'workspace_post_not_in_context', $response->get_data()['code'] );
+		$this->assertSame( $before, $this->written_post_count(), 'Nothing was written.' );
+	}
+
+	/**
+	 * A Site Context change is applied whatever the chat has picked.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_site_proposal_ignores_picks(): void {
+		$this->login_as( 'owner' );
+		$post_id = $this->make_draft();
+		$this->store_scoped_conversation( Tool_Selector::SCOPE_SITE, array() );
+
+		$proposal = $this->store_title_change( $post_id, Tool_Selector::SCOPE_SITE );
+		$response = $this->execute( $proposal['id'], $this->keys( $proposal ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'New title', get_post( $post_id )->post_title );
 	}
 }

@@ -22,14 +22,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Propose_Site_Identity {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -38,7 +38,7 @@ final class Propose_Site_Identity {
 	/**
 	 * The proposal store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
 	 */
@@ -47,7 +47,7 @@ final class Propose_Site_Identity {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Store|null $store The proposal store.
 	 */
@@ -58,7 +58,7 @@ final class Propose_Site_Identity {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The registration args.
 	 */
@@ -93,7 +93,7 @@ final class Propose_Site_Identity {
 	/**
 	 * Permission callback for the ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True when the request may proceed.
@@ -107,7 +107,7 @@ final class Propose_Site_Identity {
 	/**
 	 * Executes the ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array<string, mixed>|\WP_Error The stored proposal summary, or an error.
@@ -176,7 +176,7 @@ final class Propose_Site_Identity {
 	/**
 	 * Returns the ability's input schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The input schema.
 	 */
@@ -213,7 +213,7 @@ final class Propose_Site_Identity {
 	/**
 	 * Returns the ability's output schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output schema.
 	 */

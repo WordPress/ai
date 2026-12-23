@@ -34,6 +34,16 @@ const openOptionsMenu = async ( page: Page ) => {
 		.click();
 };
 
+/**
+ * Opens the options menu's Panels submenu, where plugin items render.
+ *
+ * @param page The page object.
+ */
+const openPanelsMenu = async ( page: Page ) => {
+	await openOptionsMenu( page );
+	await page.getByRole( 'menuitem', { name: 'Panels' } ).click();
+};
+
 test.describe( 'AI Workspace block editor handoff', () => {
 	test.afterEach( async ( { requestUtils } ) => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, false );
@@ -53,7 +63,7 @@ test.describe( 'AI Workspace block editor handoff', () => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
 
 		await admin.editPost( post.id );
-		await openOptionsMenu( page );
+		await openPanelsMenu( page );
 
 		await expect(
 			page.getByRole( 'menuitem', { name: ACTION_LABEL } )
@@ -65,11 +75,11 @@ test.describe( 'AI Workspace block editor handoff', () => {
 		await openOptionsMenu( page );
 
 		await expect(
-			page.getByRole( 'menuitem', { name: ACTION_LABEL } )
+			page.getByRole( 'menuitem', { name: 'Panels' } )
 		).toHaveCount( 0 );
 	} );
 
-	test( 'opens the workspace with the post in scope and without its body', async ( {
+	test( 'opens the workspace with the post as a chip and without its body', async ( {
 		admin,
 		page,
 		requestUtils,
@@ -83,7 +93,7 @@ test.describe( 'AI Workspace block editor handoff', () => {
 		await setExperimentEnabled( requestUtils, EXPERIMENT_ID, true );
 
 		await admin.editPost( post.id );
-		await openOptionsMenu( page );
+		await openPanelsMenu( page );
 		await page.getByRole( 'menuitem', { name: ACTION_LABEL } ).click();
 
 		await page.waitForURL( /page=ai-workspace/ );
@@ -92,7 +102,12 @@ test.describe( 'AI Workspace block editor handoff', () => {
 
 		await expect(
 			page.getByLabel( 'Message', { exact: true } )
-		).toHaveValue( /Handoff seeds the workspace/ );
+		).toHaveValue( 'Help me improve this.' );
+		await expect(
+			page
+				.getByRole( 'list', { name: 'Added posts' } )
+				.getByText( 'Handoff seeds the workspace' )
+		).toBeVisible();
 		await expect( page.locator( '.ai-workspace__turn' ) ).toHaveCount( 0 );
 
 		// The body never crosses the handoff; content is read only through permission-checked tools.
@@ -111,11 +126,11 @@ test.describe( 'AI Workspace block editor handoff', () => {
 
 		// A new post exists only as an auto-draft, which the workspace would read instead of what is on screen.
 		await admin.createNewPost( { title: 'Not saved yet' } );
-		await openOptionsMenu( page );
+		await openPanelsMenu( page );
 		await page.getByRole( 'menuitem', { name: ACTION_LABEL } ).click();
 
 		await expect(
-			page.locator( '.components-notice__content', {
+			page.locator( '.editor-notices', {
 				hasText: SAVE_FIRST,
 			} )
 		).toBeVisible();
@@ -130,11 +145,11 @@ test.describe( 'AI Workspace block editor handoff', () => {
 		await editor.canvas
 			.getByRole( 'textbox', { name: 'Add title' } )
 			.fill( 'Edited but not saved' );
-		await openOptionsMenu( page );
+		await openPanelsMenu( page );
 		await page.getByRole( 'menuitem', { name: ACTION_LABEL } ).click();
 
 		await expect(
-			page.locator( '.components-notice__content', {
+			page.locator( '.editor-notices', {
 				hasText: SAVE_FIRST,
 			} )
 		).toBeVisible();

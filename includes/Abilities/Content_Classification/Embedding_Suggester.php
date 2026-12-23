@@ -33,14 +33,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Embeds the post being edited and ranks stored term embeddings against it.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Embedding_Suggester {
 
 	/**
 	 * Default minimum cosine similarity for a term to be suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var float
 	 */
@@ -49,7 +49,7 @@ final class Embedding_Suggester {
 	/**
 	 * Extra candidates fetched beyond the assigned terms.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -58,7 +58,7 @@ final class Embedding_Suggester {
 	/**
 	 * Default minimum number of posts a term must be used on to be suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -88,7 +88,7 @@ final class Embedding_Suggester {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Embeddings\Sync\Embedding_Client_Interface|null $client     Optional. Client. Default the sync client.
 	 * @param \WordPress\AI\Embeddings\Embedding_Repository_Interface|null  $repository Optional. Repository. Default the sync repository.
@@ -103,7 +103,7 @@ final class Embedding_Suggester {
 	/**
 	 * Checks whether a model's term embeddings are ready to suggest from.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $provider   Embedding provider ID.
 	 * @param string       $model      Embedding model ID.
@@ -121,7 +121,7 @@ final class Embedding_Suggester {
 	/**
 	 * Checks whether every taxonomy that has indexable terms has at least one term embedded.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $provider   Embedding provider ID.
 	 * @param string       $model      Embedding model ID.
@@ -155,7 +155,7 @@ final class Embedding_Suggester {
 	/**
 	 * Builds a readiness result.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $reason Reason, or `''` when ready.
 	 * @return array{ready: bool, reason: string} The result.
@@ -170,7 +170,7 @@ final class Embedding_Suggester {
 	/**
 	 * Returns the existing terms closest to a post's content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post|null $post            The post, or null to embed `$content` alone.
 	 * @param string        $content         Editor content; empty uses the saved post content.
@@ -255,7 +255,7 @@ final class Embedding_Suggester {
 	/**
 	 * Returns the chunk vectors for a post, reusing stored ones when the text is unchanged.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post|null $post     The post, or null to embed `$content` alone.
 	 * @param string        $content  Editor content; empty uses the saved post content.
@@ -309,7 +309,7 @@ final class Embedding_Suggester {
 	/**
 	 * Returns the minimum similarity for a term to be suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $provider Embedding provider ID.
 	 * @param string $model    Embedding model ID.
@@ -320,7 +320,7 @@ final class Embedding_Suggester {
 		/**
 		 * Filters the minimum cosine similarity for an embedding term suggestion.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param float  $min_score Minimum similarity. Default 0.3.
 		 * @param string $provider  Embedding provider ID.
@@ -333,7 +333,7 @@ final class Embedding_Suggester {
 	/**
 	 * Returns the IDs of the terms in a taxonomy used often enough to be suggested.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $taxonomy Taxonomy.
 	 * @return list<int>|null Term IDs whose use count meets the minimum, or null when every term
@@ -347,7 +347,7 @@ final class Embedding_Suggester {
 		 *
 		 * Return 1 to consider every term. Values below 1 are treated as 1.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param int    $min_count Minimum term count. Default 2.
 		 * @param string $taxonomy  Taxonomy.
@@ -373,7 +373,7 @@ final class Embedding_Suggester {
 	/**
 	 * Returns the text embedded for a post or raw content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post|null $post    The post, or null to use `$content` alone.
 	 * @param string        $content Editor content; empty uses the saved post content.
@@ -388,7 +388,7 @@ final class Embedding_Suggester {
 	/**
 	 * Splits text into the chunks that get embedded.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $text The text.
 	 * @return list<string> The chunks, capped at the sync chunk limit.
@@ -400,7 +400,7 @@ final class Embedding_Suggester {
 	/**
 	 * Returns the content hash sync stores for text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $text The text.
 	 * @return string The content hash.
@@ -412,7 +412,7 @@ final class Embedding_Suggester {
 	/**
 	 * Returns stored vectors only when they form one complete set for the current text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AI\Embeddings\Embedding_Record> $records The stored records, in chunk order.
 	 * @param int                                             $count   Expected number of chunks.
@@ -440,7 +440,7 @@ final class Embedding_Suggester {
 	/**
 	 * Saves a post's vectors the way sync does.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post          $post     The post.
 	 * @param string            $provider Embedding provider ID.
@@ -465,7 +465,7 @@ final class Embedding_Suggester {
 	/**
 	 * Returns the error for a failed embedding request.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $message The failure message.
 	 * @return \WP_Error The error.

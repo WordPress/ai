@@ -284,6 +284,139 @@ describe( 'AI Workspace markdown renderer', () => {
 		);
 	} );
 
+	test( 'parses bold, italic and code inside a link label', () => {
+		const [ bold, italic, code ] = inlineNodes(
+			renderMarkdown(
+				'[**The GPL**](/the-gpl/) [*em*](https://evil.test/) [`f()`](/f/)',
+				OPTIONS
+			)
+		).filter( ( node ) => 'link' === node.type );
+
+		expect( bold ).toEqual( {
+			type: 'link',
+			label: 'The GPL',
+			destination: '/the-gpl/',
+			inert: false,
+			children: [
+				{
+					type: 'strong',
+					children: [ { type: 'text', value: 'The GPL' } ],
+				},
+			],
+		} );
+		expect( italic ).toMatchObject( {
+			label: 'em',
+			inert: true,
+			children: [
+				{
+					type: 'emphasis',
+					children: [ { type: 'text', value: 'em' } ],
+				},
+			],
+		} );
+		expect( code ).toMatchObject( {
+			label: 'f()',
+			children: [ { type: 'code', value: 'f()' } ],
+		} );
+	} );
+
+	test( 'keeps a plain link label as text, without children', () => {
+		const node = inlineNodes(
+			renderMarkdown( '[a \\*b\\*](/a/)', OPTIONS )
+		)[ 0 ];
+
+		expect( node ).toEqual( {
+			type: 'link',
+			label: 'a *b*',
+			destination: '/a/',
+			inert: false,
+		} );
+	} );
+
+	test( 'does not nest a link inside a link label', () => {
+		const node = inlineNodes(
+			renderMarkdown( '[**[x](/x/)**](/y/)', OPTIONS )
+		)[ 0 ];
+
+		expect( node ).toMatchObject( {
+			type: 'link',
+			destination: '/y/',
+		} );
+		expect( JSON.stringify( node ) ).not.toContain( '"/x/"' );
+	} );
+
+	test( 'keeps underscores inside a word as text', () => {
+		const [ live, inert ] = inlineNodes(
+			renderMarkdown(
+				'[wp_insert_post()](/f/) [my_file_name.php](https://evil.test/)',
+				OPTIONS
+			)
+		).filter( ( node ) => 'link' === node.type );
+
+		expect( live ).toEqual( {
+			type: 'link',
+			label: 'wp_insert_post()',
+			destination: '/f/',
+			inert: false,
+		} );
+		expect( inert ).toEqual( {
+			type: 'link',
+			label: 'my_file_name.php',
+			destination: 'https://evil.test/',
+			inert: true,
+		} );
+		expect(
+			inlineNodes(
+				renderMarkdown( 'Call wp_insert_post() now', OPTIONS )
+			)
+		).toEqual( [ { type: 'text', value: 'Call wp_insert_post() now' } ] );
+		expect(
+			inlineNodes(
+				renderMarkdown( 'block__element and block__other', OPTIONS )
+			)
+		).toEqual( [
+			{ type: 'text', value: 'block__element and block__other' },
+		] );
+		expect(
+			renderMarkdown( '_snake_case_ and __a_b__', OPTIONS )[ 0 ]
+		).toHaveProperty( 'children', [
+			{
+				type: 'emphasis',
+				children: [ { type: 'text', value: 'snake_case' } ],
+			},
+			{ type: 'text', value: ' and ' },
+			{
+				type: 'strong',
+				children: [ { type: 'text', value: 'a_b' } ],
+			},
+		] );
+	} );
+
+	test( 'keeps an asterisk next to whitespace as text', () => {
+		expect(
+			inlineNodes(
+				renderMarkdown(
+					'[*.php and *.js files](https://evil.test/)',
+					OPTIONS
+				)
+			)[ 0 ]
+		).toEqual( {
+			type: 'link',
+			label: '*.php and *.js files',
+			destination: 'https://evil.test/',
+			inert: true,
+		} );
+		expect(
+			renderMarkdown( '2 * 3 * 4 and *a b*', OPTIONS )[ 0 ]
+		).toHaveProperty( 'children', [
+			{ type: 'text', value: '2 * 3 * 4 and ' },
+			{
+				type: 'emphasis',
+				children: [ { type: 'text', value: 'a b' } ],
+			},
+		] );
+	} );
+
 	test( 'treats every link as inert when no host is allowed', () => {
 		const node = inlineNodes(
 			renderMarkdown( '[go](https://example.test/a)', {

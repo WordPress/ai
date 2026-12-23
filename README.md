@@ -56,7 +56,7 @@ Everything is opt-in and off by default. Features are stable and supported; Expe
 ### Experiments
 
 * **[Abilities Explorer](docs/experiments/abilities-explorer.md)** – Discover, inspect, test, and document all abilities registered via the WordPress Abilities API.
-* **[AI Request Logging](docs/experiments/ai-request-logging.md)** – Logs AI requests for observability and debugging.
+* **[AI Request Logging and Usage Limits](docs/experiments/ai-request-logging.md)** – Logs AI requests for observability and debugging, and sets monthly token limits for the whole site or for each plugin and theme. A plugin or theme that exceeds its own limit has its AI requests blocked until the next month.
 * **[AI Workspace](docs/experiments/ai-workspace.md)** - Hold a multi-step conversation about your own site from its own admin screen. The assistant searches and reads your content, answers questions about the site, links the admin screen for a task, and proposes new drafts and templates or changes to posts and the site title and tagline, which happen only once you approve them. It also adds an AI fallback and an "Ask in AI Workspace" row to the command palette.
 * **[Alt Text Generation](docs/experiments/alt-text-generation.md)** - Generates descriptive alt text for images using AI vision models.
 * **[Block Container Label Generation](docs/experiments/block-container-label-generation.md)** - Generates short List View labels for Group, Columns, and other container blocks.
@@ -67,7 +67,7 @@ Everything is opt-in and off by default. Features are stable and supported; Expe
 * **[Content Resizing](docs/experiments/content-resizing.md)** - Shorten, expand, or rephrase selected block content.
 * **[Content Summarization](docs/experiments/summarization.md)** - Summarizes long-form content into digestible overviews.
 * **[Content Translation](docs/experiments/content-translation.md)** - Translates paragraph and heading blocks, and optionally the post title, into a selected language from the post editor.
-* **[Content Verification](docs/experiments/c2pa-monitor.md)** – Detects [C2PA Content Credentials](https://c2pa.org/) in uploaded images and stores the raw manifest plus a structured record alongside the attachment.
+* **[Content Verification](docs/experiments/c2pa-monitor.md)** (runs automatically) – Detects [C2PA Content Credentials](https://c2pa.org/) in uploaded images and stores the raw manifest plus a structured record alongside the attachment.
 * **[Custom Abilities](docs/experiments/custom-abilities.md)** - Gates the plugin's general-purpose WordPress Abilities behind a single opt-in toggle.
 * **[Editorial Notes](docs/experiments/editorial-notes.md)** - Reviews post content block-by-block and adds Notes with suggestions for Accessibility, Readability, Grammar, and SEO.
 * **[Editorial Updates](docs/experiments/editorial-updates.md)** - Apply pending editorial notes to content and save the post, without a preview.
@@ -79,6 +79,7 @@ Everything is opt-in and off by default. Features are stable and supported; Expe
 * **[Revision Change Summary](docs/experiments/revision-change-summary.md)** - Summarizes what changed between two revisions of a post in plain language, on the visual and classic revisions screens.
 * **[Slug Generation](docs/experiments/slug-generation.md)** - Suggests SEO-friendly permalink slugs from post title or content, in the permalink popover and the pre-publish panel.
 * **[Suggest Reply](docs/experiments/suggest-reply.md)** - Adds a "Suggest Reply" action to the Comments screen and Activity widget, enabling moderators to quickly generate comment reply suggestions.
+* **[Table Caption Generation](docs/experiments/table-caption-generation.md)** - Suggests a concise caption for a Table block using its cells and nearby post content, for you to review and edit before applying.
 * **[Text to Speech](docs/experiments/text-to-speech.md)** - Generates an audio version of a post that visitors can listen to instead of reading.
 * **[Title Generation](docs/experiments/title-generation.md)** -  Generates title suggestions from content.
 * **[Type-ahead Text](docs/experiments/type-ahead.md)** (runs automatically) – Contextual type-ahead assistance for suggestions while typing.

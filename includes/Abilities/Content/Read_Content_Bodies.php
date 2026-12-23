@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -12,7 +12,9 @@ declare( strict_types=1 );
 namespace WordPress\AI\Abilities\Content;
 
 use WP_Post;
-use WP_Post_Type;
+use WordPress\AI\Abilities\Utilities\Content_Access;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
+use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -23,17 +25,18 @@ defined( 'ABSPATH' ) || exit;
  * Registers the read-only `ai/read-content-bodies` ability, which returns the full body of posts named by ID.
  *
  * Missing and unreadable IDs are both reported in `unavailable`, with no withheld count, so it can't probe existence.
+ * In a General Knowledge turn, IDs the person did not pick go to `not_in_context` unread.
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Read_Content_Bodies {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	public const ABILITY = 'ai/read-content-bodies';
@@ -41,7 +44,7 @@ final class Read_Content_Bodies {
 	/**
 	 * The ability category used for content abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var string
 	 */
 	private const CATEGORY = 'content';
@@ -49,7 +52,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Maximum number of posts whose bodies are returned in one call.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	private const MAX_POSTS = 5;
@@ -57,7 +60,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Hooks the ability category into the Abilities API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'wp_abilities_api_categories_init', array( $this, 'register_category' ), 11 );
@@ -66,7 +69,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Registers the `content` ability category if it is not already registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_category(): void {
 		if ( wp_has_ability_category( self::CATEGORY ) ) {
@@ -85,12 +88,12 @@ final class Read_Content_Bodies {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
 	public function get_ability_args(): ?array {
-		if ( array() === $this->get_exposed_post_types() ) {
+		if ( array() === Exposed_Post_Types::all() ) {
 			return null;
 		}
 
@@ -124,7 +127,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Coarse by necessity; per-post read permission is enforced at execute time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True if the request may proceed, false otherwise.
@@ -136,27 +139,35 @@ final class Read_Content_Bodies {
 			return false;
 		}
 
-		return array() !== $this->get_exposed_post_types();
+		return array() !== Exposed_Post_Types::all();
 	}
 
 	/**
 	 * Executes the `ai/read-content-bodies` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
-	 * @return array{posts: list<array<string, mixed>>, unavailable: list<int>} The bounded, filtered result set.
+	 * @return array{posts: list<array<string, mixed>>, unavailable: list<int>, not_in_context?: list<int>} The bounded, filtered result set.
 	 */
 	public function execute_read_content_bodies( $input = array() ): array {
 		$input = rest_sanitize_object( $input );
 
-		$posts       = array();
-		$unavailable = array();
+		$posts          = array();
+		$unavailable    = array();
+		$not_in_context = array();
+		$restricted     = Turn_Context::is_restricted();
+		$picks          = $restricted ? Turn_Context::get_context_post_ids() : array();
 
 		// GET delivers the flag as a string.
 		$raw = isset( $input['raw'] ) && is_scalar( $input['raw'] ) && true === rest_sanitize_boolean( (string) $input['raw'] );
 
 		foreach ( $this->normalize_ids( $input ) as $post_id ) {
+			if ( $restricted && ! in_array( $post_id, $picks, true ) ) {
+				$not_in_context[] = $post_id;
+				continue;
+			}
+
 			$post = get_post( $post_id );
 
 			if ( ! $post instanceof WP_Post || ! $this->check_read_permission( $post ) ) {
@@ -167,10 +178,16 @@ final class Read_Content_Bodies {
 			$posts[] = $this->format_post( $post, $raw );
 		}
 
-		return array(
+		$result = array(
 			'posts'       => $posts,
 			'unavailable' => $unavailable,
 		);
+
+		if ( array() !== $not_in_context ) {
+			$result['not_in_context'] = $not_in_context;
+		}
+
+		return $result;
 	}
 
 	/**
@@ -178,7 +195,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Clamped here too, for transports that skip schema validation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return list<int> Up to {@see self::MAX_POSTS} unique, positive post IDs.
@@ -212,84 +229,17 @@ final class Read_Content_Bodies {
 	}
 
 	/**
-	 * Returns the post types exposed through the Abilities API, keyed by name.
-	 *
-	 * Not cached: post types can be re-registered between registration and use.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
-	 */
-	private function get_exposed_post_types(): array {
-		$exposed_post_types = array();
-
-		foreach ( get_post_types( array( 'show_in_abilities' => true ), 'objects' ) as $post_type_object ) {
-			$exposed_post_types[ $post_type_object->name ] = $post_type_object;
-		}
-
-		return $exposed_post_types;
-	}
-
-	/**
 	 * Checks if a post can be read by the current user.
 	 *
-	 * Mirrors {@see Search_Content}'s check, itself a mirror of the REST posts controller.
+	 * Delegates to {@see Content_Access::can_read()}.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
-	 * @param \WP_Post         $post             Post object.
-	 * @param array<int, true> $checked_post_ids Post IDs already checked while walking inherited parents.
+	 * @param \WP_Post $post Post object.
 	 * @return bool Whether the post can be read.
 	 */
-	private function check_read_permission( WP_Post $post, array $checked_post_ids = array() ): bool {
-		if ( isset( $checked_post_ids[ $post->ID ] ) ) {
-			return false;
-		}
-
-		$checked_post_ids[ $post->ID ] = true;
-
-		$post_type = get_post_type_object( $post->post_type );
-		if ( ! $post_type instanceof WP_Post_Type || empty( $post_type->show_in_abilities ) ) {
-			return false;
-		}
-
-		if ( is_post_publicly_viewable( $post ) ) {
-			return true;
-		}
-
-		// Resolves an attachment's `inherit` through its parent.
-		$post_status = get_post_status( $post );
-		if ( ! is_string( $post_status ) ) {
-			return false;
-		}
-
-		$post_status_object = get_post_status_object( $post_status );
-		if ( ! $post_status_object instanceof \stdClass ) {
-			return false;
-		}
-
-		// Public but not viewable: core's `read_post` would only require `read`.
-		if ( $post_status_object->public ) {
-			return current_user_can( 'edit_post', $post->ID );
-		}
-
-		if ( current_user_can( 'read_post', $post->ID ) ) {
-			return true;
-		}
-
-		// Inherited-parent walk, fail-closed on missing parents or loops.
-		if (
-			'inherit' === $post->post_status &&
-			$post->post_parent > 0 &&
-			(int) $post->post_parent !== (int) $post->ID
-		) {
-			$parent = get_post( $post->post_parent );
-			if ( $parent instanceof WP_Post ) {
-				return $this->check_read_permission( $parent, $checked_post_ids );
-			}
-		}
-
-		return false;
+	private function check_read_permission( WP_Post $post ): bool {
+		return Content_Access::can_read( $post );
 	}
 
 	/**
@@ -297,7 +247,7 @@ final class Read_Content_Bodies {
 	 *
 	 * A password-protected body is withheld unless the user can edit the post, as in REST.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @param bool     $raw  Whether to include the stored markup for a post the user can edit.
@@ -325,7 +275,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Stored markup is editor-only: it can carry what rendered text hides, such as block attributes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post         The post object.
 	 * @param bool     $is_protected Whether the body must be withheld as password-protected.
@@ -364,7 +314,7 @@ final class Read_Content_Bodies {
 	 *
 	 * Consumers treat a non-empty URL as permission proof, hence the explicit capability check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post being formatted.
 	 * @return string The editor URL, or an empty string when the user cannot edit the post.
@@ -380,7 +330,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Filters {@see post_password_required()} to unlock only posts the current user can edit.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $required Whether the post currently requires a password.
 	 * @param mixed $post     The post being checked; a WP_Post when invoked by the core filter.
@@ -397,7 +347,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Returns the post title with the protected/private prefixes stripped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The post title.
@@ -418,7 +368,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Returns the raw title format, used to strip protected/private title prefixes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The unprefixed title format.
 	 */
@@ -429,7 +379,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Returns the post body rendered through `the_content` and stripped to plain text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The plain-text post body.
@@ -470,7 +420,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Formats the post publication date as an ISO 8601 string in the site's timezone.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post $post The post object.
 	 * @return string The ISO 8601 date, or an empty string if unavailable.
@@ -484,7 +434,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Builds the input schema for the `ai/read-content-bodies` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The input JSON Schema.
 	 */
@@ -521,7 +471,7 @@ final class Read_Content_Bodies {
 	/**
 	 * Builds the output schema for the `ai/read-content-bodies` ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output JSON Schema.
 	 */
@@ -583,14 +533,19 @@ final class Read_Content_Bodies {
 			'additionalProperties' => false,
 			'required'             => array( 'posts', 'unavailable' ),
 			'properties'           => array(
-				'posts'       => array(
+				'posts'          => array(
 					'type'        => 'array',
 					'description' => __( 'The requested posts the current user may read, with their bodies.', 'ai' ),
 					'items'       => $post_schema,
 				),
-				'unavailable' => array(
+				'unavailable'    => array(
 					'type'        => 'array',
 					'description' => __( 'The requested IDs that were not returned, either because no such post exists or because the current user may not read it. The two cases are not distinguished.', 'ai' ),
+					'items'       => array( 'type' => 'integer' ),
+				),
+				'not_in_context' => array(
+					'type'        => 'array',
+					'description' => __( 'The requested IDs that were not read because the person has not added them to this chat. Present only when there are any.', 'ai' ),
 					'items'       => array( 'type' => 'integer' ),
 				),
 			),

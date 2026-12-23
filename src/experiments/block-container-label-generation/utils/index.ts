@@ -10,7 +10,10 @@ import { hasBlockSupport } from '@wordpress/blocks';
  * Internal dependencies
  */
 import { hasMinimumContent } from '../../../utils/character-count';
-import { getBlockText } from '../../../utils/blocks';
+import {
+	getBlockText,
+	getPostContentBlockContext,
+} from '../../../utils/blocks';
 import { runAbility } from '../../../utils/run-ability';
 import { BLOCK_CONTAINER_LABEL_GENERATION_MINIMUM_CONTENT_LENGTH_DEFAULT } from '../constants';
 import type { AIBlockContainerLabelGenerationData, Block } from '../types';
@@ -289,7 +292,7 @@ export function buildDocumentContext( targetClientId: string ): string {
 	const postTitle =
 		( select( editorStore ).getEditedPostAttribute( 'title' ) as
 			string | undefined ) ?? '';
-	const blocks = select( blockEditorStore ).getBlocks() as Block[];
+	const blocks = getPostContentBlockContext().allBlocks as Block[];
 
 	return getDocumentOutline( blocks, postTitle, targetClientId );
 }

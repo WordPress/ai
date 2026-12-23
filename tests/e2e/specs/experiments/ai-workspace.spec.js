@@ -98,6 +98,30 @@ test.describe( 'AI Workspace transcript', () => {
 		).toHaveCount( 1 );
 	} );
 
+	test( 'answers a turn when the site prefers no text models', async ( {
+		page,
+		requestUtils,
+	} ) => {
+		await activateMockScenario( requestUtils, 'no-preferred-text-models' );
+
+		try {
+			await page
+				.getByLabel( 'Message', { exact: true } )
+				.fill( 'What should I write about next?' );
+			await page.getByRole( 'button', { name: 'Send' } ).click();
+
+			const turn = page.locator( '.ai-workspace__turn' ).first();
+			await expect( turn ).toContainText( MOCKED_RESPONSE, {
+				timeout: 30000,
+			} );
+			await expect(
+				turn.locator( '.components-notice.is-error' )
+			).toHaveCount( 0 );
+		} finally {
+			await deactivateMockScenario( requestUtils );
+		}
+	} );
+
 	test( 'reaches the scope control, the input and the turn controls by keyboard', async ( {
 		page,
 	} ) => {
@@ -109,7 +133,7 @@ test.describe( 'AI Workspace transcript', () => {
 
 		const order = [];
 
-		for ( let step = 0; step < 3; step++ ) {
+		for ( let step = 0; step < 4; step++ ) {
 			await page.keyboard.press( 'Tab' );
 
 			const focused = page.locator( ':focus' );
@@ -121,6 +145,7 @@ test.describe( 'AI Workspace transcript', () => {
 			);
 		}
 
+		expect( order.join( '|' ) ).toContain( 'Add context' );
 		expect( order.join( '|' ) ).toContain( 'Context scope' );
 		expect( order.join( '|' ) ).toContain( 'Stop' );
 		expect( order.join( '|' ) ).toContain( 'Send' );

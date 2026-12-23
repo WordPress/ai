@@ -50,6 +50,20 @@ describe( 'AI Workspace stored chats', () => {
 		expect( toChatList( { nope: [] } ) ).toBeNull();
 	} );
 
+	test( 'reads the posts added to a chat', () => {
+		expect(
+			stored( {
+				context: [
+					{ id: 7, title: 'About', type: 'page', status: 'publish' },
+					{ id: -1 },
+				],
+			} )?.context
+		).toEqual( [
+			{ id: 7, title: 'About', type: 'page', status: 'publish' },
+		] );
+		expect( stored()?.context ).toEqual( [] );
+	} );
+
 	test( 'rebuilds a turn from its stored record, never from model messages', () => {
 		const chat = stored( {
 			scope: 'general',

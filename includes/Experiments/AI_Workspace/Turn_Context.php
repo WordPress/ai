@@ -20,14 +20,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Turn_Context {
 
 	/**
 	 * The conversation the current turn belongs to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -36,16 +36,34 @@ final class Turn_Context {
 	/**
 	 * The user the current turn is running as.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
 	private static $user_id = 0;
 
 	/**
-	 * The ability whose raw reads are remembered.
+	 * The scope of the current turn.
 	 *
 	 * @since x.x.x
+	 *
+	 * @var string
+	 */
+	private static $scope = '';
+
+	/**
+	 * The post IDs the person picked for the current turn.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var list<int>
+	 */
+	private static $context_post_ids = array();
+
+	/**
+	 * The ability whose raw reads are remembered.
+	 *
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -54,7 +72,7 @@ final class Turn_Context {
 	/**
 	 * SHA-256 hashes of the stored markup read this turn, keyed by post ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<int, string>
 	 */
@@ -63,15 +81,28 @@ final class Turn_Context {
 	/**
 	 * Enters a turn context.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
-	 * @param string $conversation_id The conversation ID.
-	 * @param int    $user_id         The user the turn runs as.
+	 * @param string            $conversation_id  The conversation ID.
+	 * @param int               $user_id          The user the turn runs as.
+	 * @param string            $scope            The turn scope.
+	 * @param array<int|string> $context_post_ids The picked post IDs.
 	 */
-	public static function enter( string $conversation_id, int $user_id ): void {
-		self::$conversation_id = $conversation_id;
-		self::$user_id         = $user_id;
-		self::$read_hashes     = array();
+	public static function enter( string $conversation_id, int $user_id, string $scope = Tool_Selector::SCOPE_SITE, array $context_post_ids = array() ): void {
+		self::$conversation_id  = $conversation_id;
+		self::$user_id          = $user_id;
+		self::$scope            = $scope;
+		self::$context_post_ids = array_values(
+			array_unique(
+				array_filter(
+					array_map( 'intval', array_filter( $context_post_ids, 'is_numeric' ) ),
+					static function ( int $id ): bool {
+						return $id > 0;
+					}
+				)
+			)
+		);
+		self::$read_hashes      = array();
 
 		add_action( 'wp_after_execute_ability', array( self::class, 'record_read' ), 10, 3 );
 	}
@@ -79,12 +110,14 @@ final class Turn_Context {
 	/**
 	 * Leaves the current turn context.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function leave(): void {
-		self::$conversation_id = '';
-		self::$user_id         = 0;
-		self::$read_hashes     = array();
+		self::$conversation_id  = '';
+		self::$user_id          = 0;
+		self::$scope            = '';
+		self::$context_post_ids = array();
+		self::$read_hashes      = array();
 
 		remove_action( 'wp_after_execute_ability', array( self::class, 'record_read' ), 10 );
 	}
@@ -92,7 +125,7 @@ final class Turn_Context {
 	/**
 	 * Remembers the stored markup of each post a raw read returned, so a later stale edit can be refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $ability_name The ability that ran.
 	 * @param mixed  $input        Its input.
@@ -115,7 +148,7 @@ final class Turn_Context {
 	/**
 	 * Returns the hash of a post's stored markup as the model read it this turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $post_id The post ID.
 	 * @return string The SHA-256 hash, or an empty string when the post was not read raw this turn.
@@ -127,7 +160,7 @@ final class Turn_Context {
 	/**
 	 * Reports whether a turn context is active for the current user.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when an ability is running inside this user's workspace turn.
 	 */
@@ -140,11 +173,50 @@ final class Turn_Context {
 	/**
 	 * Returns the conversation ID of the active turn.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The conversation ID, or an empty string when no context is active.
 	 */
 	public static function get_conversation_id(): string {
 		return self::is_active() ? self::$conversation_id : '';
+	}
+
+	/**
+	 * Returns the scope of the active turn.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return string The scope, or an empty string when no context is active.
+	 */
+	public static function get_scope(): string {
+		return self::is_active() ? self::$scope : '';
+	}
+
+	/**
+	 * Returns the post IDs picked for the active turn that are still saved on its chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return list<int> The post IDs, or an empty list when no context is active.
+	 */
+	public static function get_context_post_ids(): array {
+		if ( ! self::is_active() ) {
+			return array();
+		}
+
+		$saved = ( new Conversation_Store() )->saved_context( self::$conversation_id, self::$user_id );
+
+		return null === $saved ? self::$context_post_ids : array_values( array_intersect( self::$context_post_ids, $saved ) );
+	}
+
+	/**
+	 * Reports whether the active turn is limited to picked posts.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool True when a turn is active and its scope is general.
+	 */
+	public static function is_restricted(): bool {
+		return self::is_active() && Tool_Selector::SCOPE_GENERAL === self::$scope;
 	}
 }

@@ -12,6 +12,7 @@ namespace WordPress\AI\Experiments\AI_Workspace;
 use WP_Error;
 use WP_Post_Type;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -21,14 +22,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Draft_Writer extends Proposal_Writer {
 
 	/**
 	 * The kind name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -37,7 +38,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * Operation name recorded on every log row this class writes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -46,7 +47,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * The only fields a draft item may carry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<int, string>
 	 */
@@ -55,7 +56,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * Post statuses a proposal may ask for.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<int, string>
 	 */
@@ -64,7 +65,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * Statuses that additionally require publish access.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<int, string>
 	 */
@@ -73,7 +74,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function name(): string {
 		return self::KIND;
@@ -82,7 +83,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function max_items(): int {
 		return Proposal_Store::MAX_ITEMS;
@@ -91,7 +92,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function log_operation(): string {
 		return self::LOG_OPERATION;
@@ -100,7 +101,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function ability(): string {
 		return Propose_Drafts::ABILITY;
@@ -109,7 +110,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function capability(): string {
 		return 'edit_posts';
@@ -118,7 +119,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function instruction(): string {
 		return sprintf(
@@ -131,7 +132,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * Normalizes and validates one proposed draft.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $item The raw item.
 	 * @return array<string, string>|\WP_Error The normalized item, or an error.
@@ -141,9 +142,9 @@ final class Draft_Writer extends Proposal_Writer {
 			? sanitize_key( $item['post_type'] )
 			: 'post';
 
-		$post_type_object = get_post_type_object( $post_type );
+		$post_type_object = Exposed_Post_Types::get( $post_type );
 
-		if ( ! $post_type_object instanceof WP_Post_Type || empty( $post_type_object->show_in_abilities ) ) {
+		if ( null === $post_type_object ) {
 			return new WP_Error(
 				'workspace_proposal_invalid_post_type',
 				__( 'That post type cannot be written to by the assistant.', 'ai' ),
@@ -212,7 +213,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function present_item( array $item ): array {
 		$row = array();
@@ -227,7 +228,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * Writes one item.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item            The proposal item.
 	 * @param string               $proposal_id     The proposal ID.
@@ -241,9 +242,9 @@ final class Draft_Writer extends Proposal_Writer {
 
 		$started = microtime( true );
 
-		$post_type_object = get_post_type_object( $post_type );
+		$post_type_object = Exposed_Post_Types::get( $post_type );
 
-		if ( ! $post_type_object instanceof WP_Post_Type || empty( $post_type_object->show_in_abilities ) ) {
+		if ( null === $post_type_object ) {
 			$this->log( $item, $proposal_id, $conversation_id, 'error', 0, 'invalid_post_type', 'The post type is no longer writable.' );
 
 			return $this->outcome( $item, 'failed', 0, 'invalid_post_type', __( 'That post type can no longer be written to.', 'ai' ) );
@@ -299,7 +300,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function item_post_type( array $item ): string {
 		return isset( $item['post_type'] ) && is_string( $item['post_type'] ) ? $item['post_type'] : 'post';
@@ -308,7 +309,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function item_status( array $item ): string {
 		return isset( $item['status'] ) && is_string( $item['status'] ) ? $item['status'] : 'draft';
@@ -317,7 +318,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * Returns the reason the current user may not write an item, if there is one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post_Type $post_type_object The post type object.
 	 * @param string        $status           The requested post status.
@@ -340,7 +341,7 @@ final class Draft_Writer extends Proposal_Writer {
 	/**
 	 * Resolves a capability name from a post type's capability map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post_Type $post_type_object The post type object.
 	 * @param string        $capability       The capability key.

@@ -236,7 +236,7 @@ class Command_Palette_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for users without `edit_posts`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string}> Test cases: the role, or an empty string for a logged-out visitor.
 	 */
@@ -250,7 +250,7 @@ class Command_Palette_SearchTest extends WP_UnitTestCase {
 	/**
 	 * Refuses a logged-out visitor or a user without `edit_posts` in permission_callback().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_users_without_edit_posts
 	 *

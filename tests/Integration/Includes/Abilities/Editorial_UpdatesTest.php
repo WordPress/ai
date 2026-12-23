@@ -470,7 +470,7 @@ class Editorial_UpdatesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that execute_callback() keeps rgb() and rgba() colors in the refined content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_keeps_rgb_colors() {
 		$refined = 'Save <mark style="background-color:rgba(0, 0, 0, 0);color:#cf2e2e" class="has-inline-color">hours</mark> with <a href="https://example.com">our guide</a>.';
@@ -638,7 +638,7 @@ class Editorial_UpdatesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the prompt sent to the model keeps links, formatting and rgba() colors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_create_prompt_keeps_inline_html_and_rgb_colors() {
 		$reflection = new \ReflectionClass( $this->ability );
@@ -663,7 +663,7 @@ class Editorial_UpdatesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that create_prompt() keeps percent signs in notes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_create_prompt_keeps_percent_signs_in_notes() {
 		$reflection = new \ReflectionClass( $this->ability );

@@ -23,7 +23,13 @@ class WP_Experimental_HTML_Renderer_Block_Paragraph extends WP_Experimental_HTML
 				continue;
 			}
 
-			$md[] = \implode( "\n", line_wrap( $line->flush( $options ), $options->soft_line_wrap ) );
+			// Keep the image and any enclosing link intact, even beyond the soft limit.
+			if ( $line->is_sole_image() ) {
+				$md[] = $line->flush( $options );
+				continue;
+			}
+
+			$md[] = \implode( "\n", line_wrap( $line->flush( $options, true ), $options->soft_line_wrap ) );
 		}
 
 		return \implode( "\n\n", $md );

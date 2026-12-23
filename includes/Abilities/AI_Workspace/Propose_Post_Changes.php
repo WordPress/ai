@@ -22,14 +22,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Propose_Post_Changes {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -38,7 +38,7 @@ final class Propose_Post_Changes {
 	/**
 	 * The ability category used for content abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -47,7 +47,7 @@ final class Propose_Post_Changes {
 	/**
 	 * The proposal store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
 	 */
@@ -56,7 +56,7 @@ final class Propose_Post_Changes {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Store|null $store The proposal store.
 	 */
@@ -67,7 +67,7 @@ final class Propose_Post_Changes {
 	/**
 	 * Hooks the ability's category into the Abilities API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'wp_abilities_api_categories_init', array( $this, 'register_category' ), 11 );
@@ -76,7 +76,7 @@ final class Propose_Post_Changes {
 	/**
 	 * Registers the `content` ability category if it is not already registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_category(): void {
 		if ( wp_has_ability_category( self::CATEGORY ) ) {
@@ -95,7 +95,7 @@ final class Propose_Post_Changes {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The registration args.
 	 */
@@ -104,7 +104,7 @@ final class Propose_Post_Changes {
 			'label'               => __( 'Propose Post Changes', 'ai' ),
 			'description'         => sprintf(
 				/* translators: %d: the maximum number of items a proposal may contain. */
-				__( 'Records proposed changes to the title, excerpt or content of existing posts, for the person to review. This writes nothing: each item names one field of one post and its complete new value, the person sees the current value next to yours, may edit yours, and must approve before anything changes. A title is plain text with no HTML. To change content, first read the post with ai/read-content-bodies and "raw": true, then propose its complete block markup built from "content_raw", changing only what was asked and keeping every other block as it is; the plain-text body has lost its blocks and must not be used. Content that holds embeds or iframes cannot be rewritten. Propose at most %d items at a time, and never claim a post changed until you are told the outcome.', 'ai' ),
+				__( 'Records proposed changes to the title, excerpt or content of existing posts, for the person to review. This writes nothing: each item names one field of one post and its complete new value, the person sees the current value next to yours, may edit yours, and must approve before anything changes. A title is plain text with no HTML. To change content, first read the post with ai/read-content-bodies and "raw": true, then propose its complete block markup built from "content_raw", changing only what was asked and keeping every other block as it is; the plain-text body has lost its blocks and must not be used. Content that holds embeds or iframes cannot be rewritten. Each proposal covers one post: propose changes to another post in a separate call. Propose at most %d items at a time, and never claim a post changed until you are told the outcome.', 'ai' ),
 				Proposal_Store::MAX_ITEMS
 			),
 			'category'            => self::CATEGORY,
@@ -129,7 +129,7 @@ final class Propose_Post_Changes {
 	/**
 	 * Permission callback for the ability; per-post `edit_post` runs in {@see Post_Field_Writer::normalize_item()} and at write time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True when the request may proceed.
@@ -143,7 +143,7 @@ final class Propose_Post_Changes {
 	/**
 	 * Executes the ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array<string, mixed>|\WP_Error The stored proposal summary, or an error.
@@ -161,7 +161,8 @@ final class Propose_Post_Changes {
 		$items = isset( $input['items'] ) && is_array( $input['items'] ) ? $input['items'] : array();
 
 		// Two values for one field would leave the second stale once the first is written; keyed as the writer normalizes.
-		$seen = array();
+		$seen     = array();
+		$post_ids = array();
 
 		foreach ( $items as $item ) {
 			if ( ! is_array( $item ) ) {
@@ -180,7 +181,26 @@ final class Propose_Post_Changes {
 				);
 			}
 
-			$seen[ $target ] = true;
+			$seen[ $target ]      = true;
+			$post_ids[ $post_id ] = true;
+		}
+
+		$post_ids = array_keys( $post_ids );
+
+		if ( Turn_Context::is_restricted() && array() !== array_diff( $post_ids, Turn_Context::get_context_post_ids() ) ) {
+			return new WP_Error(
+				'workspace_post_not_in_context',
+				__( 'Changes can only be proposed to posts the person added to this chat.', 'ai' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		if ( count( $post_ids ) > 1 ) {
+			return new WP_Error(
+				'workspace_post_change_one_post',
+				__( 'Propose changes to one post at a time, so each can be approved on its own.', 'ai' ),
+				array( 'status' => 400 )
+			);
 		}
 
 		$proposal = $this->store->create(
@@ -219,7 +239,7 @@ final class Propose_Post_Changes {
 	/**
 	 * Returns the ability's input schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The input schema.
 	 */
@@ -265,7 +285,7 @@ final class Propose_Post_Changes {
 	/**
 	 * Returns the ability's output schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output schema.
 	 */

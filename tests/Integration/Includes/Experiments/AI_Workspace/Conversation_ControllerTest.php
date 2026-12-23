@@ -15,7 +15,7 @@ use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 /**
  * Conversation_Controller test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller
  */
@@ -24,7 +24,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -33,7 +33,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -48,11 +48,13 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
 
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 		Conversation_Store::register_post_type();
 
 		global $wp_rest_server;
@@ -65,11 +67,25 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		global $wp_rest_server;
 		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting the REST server after the test.
+
+		foreach ( array( 'post', 'page' ) as $post_type ) {
+			$object = get_post_type_object( $post_type );
+			if ( ! $object ) {
+				continue;
+			}
+
+			// Unsetting a property WordPress 7.2 declares leaves it uninitialized, so restore the default.
+			if ( property_exists( \WP_Post_Type::class, 'show_in_abilities' ) ) {
+				$object->show_in_abilities = true;
+			} else {
+				unset( $object->show_in_abilities );
+			}
+		}
 
 		wp_set_current_user( 0 );
 
@@ -79,7 +95,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Saves a chat and returns its ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int                        $user_id  The owner.
 	 * @param string                     $prompt   The first message.
@@ -106,7 +122,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dispatches a request.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $method The HTTP method.
 	 * @param string               $path   The route path after the namespace.
@@ -126,7 +142,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The list holds only the caller's active chats unless archived ones are asked for.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_list_excludes_archived_chats_unless_asked(): void {
 		$owner = self::$user_ids['owner'];
@@ -153,7 +169,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The list pages through chats, most recently active first.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_list_pages_most_recent_first(): void {
 		global $wpdb;
@@ -205,7 +221,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Opening a chat returns its entries and any reported proposal outcome.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_get_returns_the_entries_and_write_results(): void {
 		$owner = self::$user_ids['owner'];
@@ -258,7 +274,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Reopening a chat whose proposal was discarded returns the discard, marked as one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_write_results_include_a_discarded_proposal(): void {
 		$owner = self::$user_ids['owner'];
@@ -317,7 +333,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A written item carries its post's current type, status and edit link.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_write_results_link_to_the_posts_they_wrote(): void {
 		$owner = self::$user_ids['owner'];
@@ -380,7 +396,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Nobody but the owner can open, rename, archive or delete a chat, and they are told it is not there.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_another_users_chat_is_not_found(): void {
 		$id = $this->save_chat( self::$user_ids['owner'] );
@@ -390,6 +406,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $this->request( 'GET', '/' . $id )->get_status() );
 		$this->assertSame( 404, $this->request( 'POST', '/' . $id, array( 'name' => 'Mine now' ) )->get_status() );
 		$this->assertSame( 404, $this->request( 'POST', '/' . $id, array( 'archived' => true ) )->get_status() );
+		$this->assertSame( 404, $this->request( 'POST', '/' . $id, array( 'context' => array() ) )->get_status() );
 		$this->assertSame( 404, $this->request( 'DELETE', '/' . $id )->get_status() );
 
 		$stored = ( new Conversation_Store() )->get( $id, self::$user_ids['owner'] );
@@ -401,7 +418,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Rename trims and strips markup, and refuses an empty name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_rename_sanitizes_and_refuses_an_empty_name(): void {
 		$owner = self::$user_ids['owner'];
@@ -424,7 +441,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * An update with nothing to change, or a name over the limit, is refused.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_update_refuses_an_empty_request_and_an_overlong_name(): void {
 		$owner = self::$user_ids['owner'];
@@ -445,9 +462,167 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Delete removes the chat for good, and opening it again is not found.
+	 * Saves a chat with picked posts and returns its ID.
 	 *
 	 * @since x.x.x
+	 *
+	 * @param int       $user_id  The owner.
+	 * @param list<int> $post_ids The picked post IDs.
+	 * @return string The conversation ID.
+	 */
+	private function save_chat_with_context( int $user_id, array $post_ids ): string {
+		$store        = new Conversation_Store();
+		$id           = $this->save_chat( $user_id );
+		$conversation = $store->get( $id, $user_id );
+
+		$conversation[ Conversation_Store::CONTEXT_POSTS ] = $post_ids;
+		$store->save( $conversation );
+
+		return $id;
+	}
+
+	/**
+	 * Returns the picked post IDs saved on a chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $id      The chat ID.
+	 * @param int    $user_id The owner.
+	 * @return mixed The saved set, or null when none is saved.
+	 */
+	private function saved_context( string $id, int $user_id ) {
+		return ( new Conversation_Store() )->get( $id, $user_id )[ Conversation_Store::CONTEXT_POSTS ] ?? null;
+	}
+
+	/**
+	 * Removing a pick saves the smaller set at once and answers with the remaining chips.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_update_narrows_context(): void {
+		$owner = self::$user_ids['owner'];
+		wp_set_current_user( $owner );
+
+		$post_a = self::factory()->post->create( array( 'post_title' => 'Alpha' ) );
+		$post_b = self::factory()->post->create( array( 'post_title' => 'Beta' ) );
+		$id     = $this->save_chat_with_context( $owner, array( $post_a, $post_b ) );
+
+		$response = $this->request( 'POST', '/' . $id, array( 'context' => array( $post_a ) ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a ), $this->saved_context( $id, $owner ) );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => $post_a,
+					'title'  => 'Alpha',
+					'type'   => 'post',
+					'status' => 'publish',
+				),
+			),
+			$response->get_data()['context']
+		);
+
+		$invalid = $this->request( 'POST', '/' . $id, array( 'context' => array( $post_a, 0 ) ) );
+
+		$this->assertSame( 400, $invalid->get_status() );
+		$this->assertSame( 'rest_invalid_param', $invalid->as_error()->get_error_code() );
+		$this->assertSame( array( $post_a ), $this->saved_context( $id, $owner ) );
+	}
+
+	/**
+	 * A post not already picked is ignored by this route, while the rest of the request is saved.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_update_never_widens_context(): void {
+		$owner = self::$user_ids['owner'];
+		wp_set_current_user( $owner );
+
+		$post_a = self::factory()->post->create();
+		$post_b = self::factory()->post->create();
+		$id     = $this->save_chat_with_context( $owner, array( $post_a ) );
+
+		$response = $this->request(
+			'POST',
+			'/' . $id,
+			array(
+				'name'    => 'Renamed',
+				'context' => array( $post_b ),
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data()['context'] );
+		$this->assertSame( array(), $this->saved_context( $id, $owner ), 'Post A was left out, so it is removed.' );
+		$this->assertSame( 'Renamed', ( new Conversation_Store() )->get( $id, $owner )['name'] );
+	}
+
+	/**
+	 * Opening a chat returns its picks as chips, leaving out any that can no longer be read.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_conversation_returns_context_chips(): void {
+		$owner = self::$user_ids['owner'];
+		wp_set_current_user( $owner );
+
+		$page = self::factory()->post->create(
+			array(
+				'post_title'  => 'Draft page',
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			)
+		);
+		$gone = self::factory()->post->create();
+		wp_delete_post( $gone, true );
+
+		$id = $this->save_chat_with_context( $owner, array( $page, $gone ) );
+
+		$response = $this->request( 'GET', '/' . $id );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => $page,
+					'title'  => 'Draft page',
+					'type'   => 'page',
+					'status' => 'draft',
+				),
+			),
+			$response->get_data()['context']
+		);
+
+		$plain = $this->request( 'GET', '/' . $this->save_chat( $owner ) );
+
+		$this->assertSame( array(), $plain->get_data()['context'] );
+	}
+
+	/**
+	 * A request carrying only `context` is an update, and an empty list clears every pick.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_update_with_only_context_is_not_nothing_to_update(): void {
+		$owner = self::$user_ids['owner'];
+		wp_set_current_user( $owner );
+
+		$post_a = self::factory()->post->create();
+		$id     = $this->save_chat_with_context( $owner, array( $post_a ) );
+
+		$response = $this->request( 'POST', '/' . $id, array( 'context' => array() ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data()['context'] );
+		$this->assertSame( array(), $this->saved_context( $id, $owner ) );
+		$this->assertSame( 'Hello', ( new Conversation_Store() )->get( $id, $owner )['name'] );
+	}
+
+	/**
+	 * Delete removes the chat for good, and opening it again is not found.
+	 *
+	 * @since 1.6.0
 	 */
 	public function test_delete_removes_the_chat(): void {
 		$owner = self::$user_ids['owner'];
@@ -473,7 +648,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * The turn ID the open question in {@see self::save_question_chat()} was asked under.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -482,7 +657,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Saves a chat whose last turn asked a question, and returns its ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int                        $user_id The owner.
 	 * @param list<array<string, mixed>> $after   Optional. Entries stored after the question.
@@ -519,7 +694,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dismissing the open question stores a dismissed entry for it and leaves the model messages alone.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_stores_a_dismissed_entry(): void {
 		$owner = self::$user_ids['owner'];
@@ -547,7 +722,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Follow-up turns after a question leave it open, so it can still be dismissed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_accepts_a_question_followed_only_by_follow_ups(): void {
 		$owner = self::$user_ids['owner'];
@@ -571,7 +746,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Returns the ways a question can be no longer open.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{0: list<array<string, mixed>>, 1: string}> Entries after the question, and the turn ID dismissed.
 	 */
@@ -607,7 +782,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A question that is no longer open is refused with a conflict, and nothing is stored.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_closed_questions
 	 *
@@ -630,7 +805,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Dismissing a question in another user's chat is not found, and leaves the chat unchanged.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_in_another_users_chat_is_not_found(): void {
 		$owner = self::$user_ids['owner'];
@@ -647,7 +822,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * A subscriber cannot dismiss a question.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_dismiss_refuses_insufficient_capability(): void {
 		$id = $this->save_question_chat( self::$user_ids['owner'] );
@@ -660,7 +835,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	/**
 	 * Subscribers and logged-out visitors cannot reach the routes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_routes_refuse_insufficient_capability(): void {
 		wp_set_current_user( self::$user_ids['subscriber'] );

@@ -11,6 +11,7 @@ namespace WordPress\AI\Abilities\AI_Workspace;
 
 use WP_Error;
 use WP_Post_Type;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 
@@ -24,14 +25,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Propose_Drafts {
 
 	/**
 	 * The ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -40,7 +41,7 @@ final class Propose_Drafts {
 	/**
 	 * The ability category used for content abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -49,7 +50,7 @@ final class Propose_Drafts {
 	/**
 	 * The proposal store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
 	 */
@@ -58,7 +59,7 @@ final class Propose_Drafts {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Store|null $store The proposal store.
 	 */
@@ -69,7 +70,7 @@ final class Propose_Drafts {
 	/**
 	 * Hooks the ability's category into the Abilities API.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'wp_abilities_api_categories_init', array( $this, 'register_category' ), 11 );
@@ -78,7 +79,7 @@ final class Propose_Drafts {
 	/**
 	 * Registers the `content` ability category if it is not already registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_category(): void {
 		if ( wp_has_ability_category( self::CATEGORY ) ) {
@@ -97,12 +98,12 @@ final class Propose_Drafts {
 	/**
 	 * Returns the ability's registration args.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed>|null The registration args, or null when no post type is exposed.
 	 */
 	public function get_ability_args(): ?array {
-		$post_types = array_keys( $this->get_exposed_post_types() );
+		$post_types = array_keys( Exposed_Post_Types::all() );
 
 		if ( array() === $post_types ) {
 			return null;
@@ -137,7 +138,7 @@ final class Propose_Drafts {
 	/**
 	 * Permission callback for the ability; per-item checks run in {@see Proposal_Store::create()} and at write time.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return bool True when the request may proceed.
@@ -145,7 +146,7 @@ final class Propose_Drafts {
 	public function check_permission( $input = array() ): bool {
 		unset( $input );
 
-		foreach ( $this->get_exposed_post_types() as $post_type_object ) {
+		foreach ( Exposed_Post_Types::all() as $post_type_object ) {
 			// phpcs:ignore WordPress.WP.Capabilities.Undetermined -- Capability is resolved from the post type's capability object.
 			if ( current_user_can( $this->post_type_cap( $post_type_object, 'create_posts' ) ) ) {
 				return true;
@@ -158,7 +159,7 @@ final class Propose_Drafts {
 	/**
 	 * Executes the ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
 	 * @return array<string, mixed>|\WP_Error The stored proposal summary, or an error.
@@ -210,7 +211,7 @@ final class Propose_Drafts {
 	/**
 	 * Returns the ability's input schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<string> $post_types The post types exposed to abilities.
 	 * @return array<string, mixed> The input schema.
@@ -253,7 +254,7 @@ final class Propose_Drafts {
 	/**
 	 * Returns the ability's output schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> The output schema.
 	 */
@@ -284,26 +285,9 @@ final class Propose_Drafts {
 	}
 
 	/**
-	 * Returns the post types exposed through the Abilities API, keyed by name.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
-	 */
-	private function get_exposed_post_types(): array {
-		$exposed = array();
-
-		foreach ( get_post_types( array( 'show_in_abilities' => true ), 'objects' ) as $post_type_object ) {
-			$exposed[ $post_type_object->name ] = $post_type_object;
-		}
-
-		return $exposed;
-	}
-
-	/**
 	 * Resolves a capability name from a post type's capability map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post_Type $post_type_object The post type object.
 	 * @param string        $capability       The capability key.

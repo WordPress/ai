@@ -31,10 +31,16 @@ import {
 import { ensureProvider } from '../../../utils/provider-status';
 import { hasMinimumContent } from '../../../utils/character-count';
 import { reviewSingleBlock } from '../utils';
+import {
+	ensureNoteAuthorEmail,
+	getNoteErrorMessage,
+	isMissingAuthorDataError,
+} from '../utils/note-author';
 
 const BATCH_SIZE = 4;
 const NOTICE_ID = 'ai_editorial_notes_error';
 const STALE_NOTICE_ID = 'ai_editorial_notes_stale';
+const BLOCK_NOTICE_ID = 'ai_editorial_block_error';
 const NOTES_SIDEBAR_ID = 'edit-post/collab-sidebar';
 const MINIMUM_CONTENT_COUNT_DEFAULT = 75;
 
@@ -90,6 +96,10 @@ export function useEditorialNotes(): {
 		}
 
 		if ( isContentTooShort ) {
+			return;
+		}
+
+		if ( ! ensureNoteAuthorEmail( NOTICE_ID ) ) {
 			return;
 		}
 
@@ -208,7 +218,13 @@ export function useEditorialNotes(): {
 				for ( const result of results ) {
 					if ( result.status === 'rejected' ) {
 						failedBlocks++;
-						firstError = firstError ?? result.reason;
+						// Missing author data fails every Note, so report it over other errors.
+						if (
+							! firstError ||
+							isMissingAuthorDataError( result.reason )
+						) {
+							firstError = result.reason;
+						}
 					} else if ( result.value === null ) {
 						// The block was removed or edited while its request was in flight.
 						staleBlocks++;
@@ -255,17 +271,19 @@ export function useEditorialNotes(): {
 
 			if ( failedBlocks > 0 ) {
 				dispatch( noticesStore ).createErrorNotice(
-					sprintf(
-						/* translators: 1: number of blocks that could not be reviewed, 2: error message. */
-						_n(
-							'%1$d block could not be reviewed: %2$s',
-							'%1$d blocks could not be reviewed: %2$s',
-							failedBlocks,
-							'ai'
-						),
-						failedBlocks,
-						firstError?.message ?? String( firstError )
-					),
+					isMissingAuthorDataError( firstError )
+						? getNoteErrorMessage( firstError )
+						: sprintf(
+								/* translators: 1: number of blocks that could not be reviewed, 2: error message. */
+								_n(
+									'%1$d block could not be reviewed: %2$s',
+									'%1$d blocks could not be reviewed: %2$s',
+									failedBlocks,
+									'ai'
+								),
+								failedBlocks,
+								getNoteErrorMessage( firstError )
+							),
 					{
 						id: NOTICE_ID,
 						isDismissible: true,
@@ -338,9 +356,13 @@ export function useEditorialBlock(): {
 			return;
 		}
 
+		if ( ! ensureNoteAuthorEmail( BLOCK_NOTICE_ID ) ) {
+			return;
+		}
+
 		setReviewingClientId( clientId );
 
-		dispatch( noticesStore ).removeNotice( 'ai_editorial_block_error' );
+		dispatch( noticesStore ).removeNotice( BLOCK_NOTICE_ID );
 
 		try {
 			const block = select( blockEditorStore ).getBlock( clientId );
@@ -421,9 +443,9 @@ export function useEditorialBlock(): {
 			}
 		} catch ( error: any ) {
 			dispatch( noticesStore ).createErrorNotice(
-				error?.message ?? String( error ),
+				getNoteErrorMessage( error ),
 				{
-					id: 'ai_editorial_block_error',
+					id: BLOCK_NOTICE_ID,
 					isDismissible: true,
 				}
 			);

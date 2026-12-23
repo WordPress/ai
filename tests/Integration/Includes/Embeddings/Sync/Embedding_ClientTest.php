@@ -72,6 +72,7 @@ class Embedding_ClientTest extends WP_UnitTestCase {
 			'network'       => array( new NetworkException( 'Timed out' ), Embedding_Client_Exception::TRANSIENT ),
 			'unknown model' => array( new Ai_Invalid_Argument_Exception( 'Provider not registered: nope' ), Embedding_Client_Exception::PROVIDER ),
 			'anything else' => array( new RuntimeException( 'Odd' ), Embedding_Client_Exception::TRANSIENT ),
+			'listener'      => array( new Embedding_Client_Exception( 'Paused', Embedding_Client_Exception::PROVIDER ), Embedding_Client_Exception::PROVIDER ),
 		);
 	}
 

@@ -132,17 +132,29 @@ class Use_Cases_Test_Workspace extends Use_Cases_Test_Feature {
 }
 
 /**
+ * Stub for MCP Access.
+ */
+class Use_Cases_Test_MCP_Adapter extends Use_Cases_Test_Feature {
+	/**
+	 * {@inheritDoc}
+	 */
+	public static function get_id(): string {
+		return 'mcp-adapter';
+	}
+}
+
+/**
  * Use_Cases test case.
  *
  * @covers \WordPress\AI\Onboarding\Use_Cases
- * @since x.x.x
+ * @since 1.6.0
  */
 class Use_CasesTest extends WP_UnitTestCase {
 
 	/**
 	 * Removes filters added by the tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_all_filters( 'wpai_onboarding_use_cases' );
@@ -154,7 +166,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Builds a registry holding the given features.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Abstracts\Abstract_Feature ...$features The features to register.
 	 * @return \WordPress\AI\Features\Registry The registry.
@@ -172,7 +184,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that only use cases with a registered feature are returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_get_all_keeps_use_cases_with_registered_features(): void {
 		$use_cases = new Use_Cases(
@@ -189,7 +201,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that an add-on is dropped when its feature is not registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_get_all_drops_addon_without_registered_feature(): void {
 		$use_cases = new Use_Cases(
@@ -205,7 +217,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that an add-on is kept, and selectable, when its feature is registered.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_addon_is_selectable_when_registered(): void {
 		$use_cases = new Use_Cases(
@@ -223,7 +235,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a use case carries the words Wapuu uses to suggest it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_use_case_carries_a_suggestion(): void {
 		$use_cases = new Use_Cases( $this->get_registry( new Use_Cases_Test_Title_Generation() ) );
@@ -234,7 +246,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the add-on labels are short enough to share a line with the Auto badge.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_addon_label_is_short(): void {
 		$use_cases = new Use_Cases(
@@ -250,7 +262,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	 * An automatic tool is not a next step, so the guide lists it as a status
 	 * instead of pointing to a screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_addon_carries_a_status_and_no_try_pointer(): void {
 		$use_cases = new Use_Cases(
@@ -266,7 +278,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the automatic tools are only ever offered as add-ons by default.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_default_use_cases_keep_automatic_tools_as_addons(): void {
 		$use_cases = new Use_Cases(
@@ -282,7 +294,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that block labels come with "Write and publish", beside the other things written about a post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_block_labels_are_part_of_write_and_publish(): void {
 		$use_cases = new Use_Cases(
@@ -298,7 +310,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that Content Gap Suggestions comes with "Write and publish" where an analytics source is connected.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_content_gap_suggestions_joins_write_and_publish_with_an_analytics_source(): void {
 		add_filter(
@@ -321,7 +333,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	 * Its Dashboard widget only appears with one, so the guide would otherwise
 	 * count a tool the site owner cannot find.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_content_gap_suggestions_is_left_out_without_an_analytics_source(): void {
 		add_filter( 'wpai_stats_providers', '__return_empty_array' );
@@ -336,11 +348,16 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the Workspace is offered as its own use case, after the others.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_workspace_is_offered_as_the_chat_use_case(): void {
 		$use_cases = new Use_Cases(
-			$this->get_registry( new Use_Cases_Test_Title_Generation(), new Use_Cases_Test_Suggest_Reply(), new Use_Cases_Test_Workspace() )
+			$this->get_registry(
+				new Use_Cases_Test_Title_Generation(),
+				new Use_Cases_Test_Suggest_Reply(),
+				new Use_Cases_Test_Workspace(),
+				new Use_Cases_Test_MCP_Adapter()
+			)
 		);
 
 		$all = $use_cases->get_all();
@@ -350,8 +367,8 @@ class Use_CasesTest extends WP_UnitTestCase {
 		$chat = $all[2];
 
 		$this->assertSame( 'Chat about your site', $chat['label'] );
-		$this->assertSame( 'Ask questions in the Workspace, with changes for you to approve', $chat['description'] );
-		$this->assertSame( array( 'ai-workspace' ), $chat['features'] );
+		$this->assertSame( 'Ask questions in the Workspace, with changes for you to approve. Also turns on MCP Access, which installs the MCP Adapter plugin where possible and exposes your enabled abilities to AI agents.', $chat['description'] );
+		$this->assertSame( array( 'ai-workspace', 'mcp-adapter' ), $chat['features'] );
 		$this->assertSame( 'working', $chat['sprite'] );
 		$this->assertNull( $chat['addon'] );
 		$this->assertSame( '', $chat['suggestion'], 'Wapuu keeps suggesting a use case with a stable Feature.' );
@@ -362,7 +379,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that the filter can add a use case and that invalid entries are dropped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_filter_can_add_use_cases_and_invalid_entries_are_dropped(): void {
 		add_filter(
@@ -404,7 +421,7 @@ class Use_CasesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that a non-array filter result yields no use cases.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_non_array_filter_result_returns_no_use_cases(): void {
 		add_filter( 'wpai_onboarding_use_cases', '__return_false' );

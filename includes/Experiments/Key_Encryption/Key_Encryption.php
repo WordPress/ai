@@ -174,7 +174,7 @@ class Key_Encryption extends Abstract_Feature {
 	/**
 	 * Recovers secrets stored under the WordPress salts.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function maybe_recover_secrets(): void {
 		if ( ! self::is_effectively_enabled() ) {
@@ -194,7 +194,7 @@ class Key_Encryption extends Abstract_Feature {
 	/**
 	 * Warns administrators that API keys are stored unencrypted if the Secrets API is unusable.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public static function render_unavailable_notice(): void {
 		if ( ! current_user_can( 'manage_options' ) || ! self::is_effectively_enabled() || self::get_bridge()->is_secrets_api_usable() ) {
@@ -249,7 +249,7 @@ class Key_Encryption extends Abstract_Feature {
 	 * Consumes the deferred-migration flag and re-encrypts plaintext keys if effectively enabled.
 	 *
 	 * @since 1.1.0
-	 * @since x.x.x Keeps the flag while the Secrets API cannot store secrets.
+	 * @since 1.6.0 Keeps the flag while the Secrets API cannot store secrets.
 	 */
 	public static function maybe_resume_migration(): void {
 		if ( '1' !== get_option( self::RESUME_MIGRATION_OPTION, '' ) ) {

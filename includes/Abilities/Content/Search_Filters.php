@@ -4,7 +4,7 @@
  *
  * @package WordPress\AI
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 
 declare( strict_types=1 );
@@ -15,6 +15,7 @@ use WP_Error;
 use WP_Post;
 use WP_Taxonomy;
 use WP_Term;
+use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -26,14 +27,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Search_Filters {
 
 	/**
 	 * Most terms a single taxonomy filter may name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var int
 	 */
 	public const MAX_TERMS = 20;
@@ -41,14 +42,14 @@ final class Search_Filters {
 	/**
 	 * Returns the publicly viewable taxonomies of post types exposed to abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The taxonomy names.
 	 */
 	public static function viewable_taxonomies(): array {
 		$taxonomies = array();
 
-		foreach ( get_post_types( array( 'show_in_abilities' => true ) ) as $post_type ) {
+		foreach ( array_keys( Exposed_Post_Types::all() ) as $post_type ) {
 			foreach ( get_object_taxonomies( $post_type, 'objects' ) as $taxonomy ) {
 				if ( ! $taxonomy instanceof WP_Taxonomy || ! is_taxonomy_viewable( $taxonomy ) ) {
 					continue;
@@ -64,7 +65,7 @@ final class Search_Filters {
 	/**
 	 * Resolves the taxonomy filter into a taxonomy and the IDs of the terms it names.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input      The ability input.
 	 * @param list<string> $taxonomies The taxonomies that may be filtered by.
@@ -121,7 +122,7 @@ final class Search_Filters {
 	 *
 	 * Invalid days are refused because WP_Date_Query would silently read them as 1970-01-01.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return array<string, mixed>|\WP_Error The `date_query` clause, an empty array for no range, or an error.
@@ -157,7 +158,7 @@ final class Search_Filters {
 	/**
 	 * Builds the featured-image clause, matching has_post_thumbnail()'s positive-ID test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $input The ability input.
 	 * @return array<int|string, mixed>|null The `meta_query` clause, or null when no filter was given.
@@ -198,7 +199,7 @@ final class Search_Filters {
 	/**
 	 * Reads a boolean input, typed or as a GET request delivers it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The raw value.
 	 * @return bool|null The flag, or null when the value is absent or not boolean-like.
@@ -222,7 +223,7 @@ final class Search_Filters {
 	/**
 	 * Returns the names of a post's terms in the given taxonomies, keyed by taxonomy.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Post     $post       The post object.
 	 * @param list<string> $taxonomies The taxonomies that may be reported.

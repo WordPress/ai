@@ -6,6 +6,11 @@
  */
 
 /**
+ * WordPress dependencies
+ */
+import { autop } from '@wordpress/autop';
+
+/**
  * Internal dependencies
  */
 import {
@@ -545,9 +550,11 @@ export function renderHtml(
 		return [];
 	}
 
+	const markup = html.includes( '<!-- wp:' ) ? html : autop( html );
+
 	// An inert document: nothing in it runs or loads. The leading `<body>` keeps a leading block comment inside the body.
 	const parsed = new window.DOMParser().parseFromString(
-		`<body>${ html }`,
+		`<body>${ markup }`,
 		'text/html'
 	);
 

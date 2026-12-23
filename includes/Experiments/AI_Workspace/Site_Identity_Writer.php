@@ -22,7 +22,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Site_Identity_Writer implements Proposal_Kind {
 
@@ -31,7 +31,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * The kind name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -40,7 +40,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Operation name recorded on every log row this class writes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -49,7 +49,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * The longest site title that may be proposed, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -58,7 +58,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * The longest tagline that may be proposed, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -67,7 +67,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * The options an item may change.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -76,7 +76,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * The capability needed to propose and to write.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -85,7 +85,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function name(): string {
 		return self::KIND;
@@ -94,7 +94,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function max_items(): int {
 		return count( self::OPTIONS );
@@ -103,7 +103,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function ability(): string {
 		return Propose_Site_Identity::ABILITY;
@@ -112,7 +112,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function capability(): string {
 		return self::CAPABILITY;
@@ -121,7 +121,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function instruction(): string {
 		return __( 'To change the site title or tagline, call the site identity tool with one item per setting and its complete new value, as plain text; the person sees the current value next to yours and approves it, and proposing it also ends your turn. Either change is live for every visitor as soon as it is approved.', 'ai' );
@@ -130,7 +130,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function is_update(): bool {
 		return true;
@@ -139,7 +139,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function accepts_edits(): bool {
 		return true;
@@ -148,7 +148,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function log_operation(): string {
 		return self::LOG_OPERATION;
@@ -157,7 +157,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Normalizes and validates one proposed option change.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<mixed> $item The raw item.
 	 * @return array<string, string>|\WP_Error The normalized item, or an error.
@@ -203,7 +203,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function present_item( array $item ): array {
 		$option = $this->field( $item, 'option' );
@@ -225,7 +225,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Writes one option change.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item            The proposal item.
 	 * @param string               $proposal_id     The proposal ID.
@@ -284,7 +284,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Sanitizes and validates a proposed value for an option.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $option The option.
 	 * @param string $value  The raw value.
@@ -322,7 +322,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Builds one item outcome.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item          The proposal item.
 	 * @param string               $outcome       The outcome name.
@@ -352,7 +352,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function deselected_outcome( array $item ): array {
 		return $this->outcome( $item, 'deselected', '', '' );
@@ -361,7 +361,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function log_details( array $item ): array {
 		return array(
@@ -372,7 +372,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Returns an option's value exactly as stored.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $option The option, one of {@see self::OPTIONS}.
 	 * @return string The stored value.
@@ -386,7 +386,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Returns a value in the form core would store it for an option.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $option The option.
 	 * @param string $value  The plain-text value.
@@ -401,7 +401,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Returns a stored value as plain text, as the Settings screen shows it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $value The stored value.
 	 * @return string The plain text.
@@ -413,7 +413,7 @@ final class Site_Identity_Writer implements Proposal_Kind {
 	/**
 	 * Returns the label the Settings screen gives an option.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $option The option.
 	 * @return string The translated label, or the option name for any other.

@@ -246,7 +246,7 @@ class Embedding_Schema {
 	 *
 	 * @since 1.4.0
 	 * @since 1.5.0 Replaced three single-purpose indexes with idx_model_coverage.
-	 * @since x.x.x Added idx_coarse_scan index.
+	 * @since 1.6.0 Added idx_coarse_scan index.
 	 */
 	private function create_table(): void {
 		global $wpdb;

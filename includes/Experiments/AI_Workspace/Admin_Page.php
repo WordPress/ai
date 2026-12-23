@@ -9,7 +9,9 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\AI_Workspace;
 
+use WordPress\AI\Abilities\Utilities\Content_Access;
 use WordPress\AI\Asset_Loader;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Turn_Controller;
@@ -22,14 +24,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Registers and renders the AI Workspace admin screen.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Admin_Page {
 
 	/**
 	 * Menu slug used by the admin page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -38,7 +40,7 @@ final class Admin_Page {
 	/**
 	 * Query argument carrying the post a handoff seeded the workspace with.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -47,7 +49,7 @@ final class Admin_Page {
 	/**
 	 * Query argument carrying the prompt the command palette's Ask AI row opened the workspace with.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -56,7 +58,7 @@ final class Admin_Page {
 	/**
 	 * Longest seeded prompt carried to the client, in characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -65,25 +67,16 @@ final class Admin_Page {
 	/**
 	 * Admin body class that scopes the frame styles to this screen.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
 	public const FRAME_BODY_CLASS = 'ai-workspace-frame';
 
 	/**
-	 * Longest seeded post title carried to the client, in characters.
-	 *
-	 * @since x.x.x
-	 *
-	 * @var int
-	 */
-	private const MAX_SEED_TITLE_LENGTH = 200;
-
-	/**
 	 * Position in the admin menu, below Settings so it does not push Posts and Pages down.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -92,7 +85,7 @@ final class Admin_Page {
 	/**
 	 * Admin bar node the workspace entry hangs under (added by core at priority 70).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -101,7 +94,7 @@ final class Admin_Page {
 	/**
 	 * Script and style handle, without the Asset_Loader prefix.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -110,7 +103,7 @@ final class Admin_Page {
 	/**
 	 * Built asset path, relative to the build directory and without extension.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -119,7 +112,7 @@ final class Admin_Page {
 	/**
 	 * Registers the admin menu entry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register(): void {
 		add_action( 'admin_menu', array( $this, 'add_menu' ) );
@@ -129,7 +122,7 @@ final class Admin_Page {
 	/**
 	 * Returns the absolute admin URL for this page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The admin URL for the workspace screen.
 	 */
@@ -140,7 +133,7 @@ final class Admin_Page {
 	/**
 	 * Adds the top-level Workspace menu.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function add_menu(): void {
 		// Who may use it depends on access control, so the menu is added per user rather than gated by one capability.
@@ -168,7 +161,7 @@ final class Admin_Page {
 	/**
 	 * Adds Workspace to the admin bar's New menu.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Admin_Bar $admin_bar The admin bar.
 	 */
@@ -190,7 +183,7 @@ final class Admin_Page {
 	/**
 	 * Hooks the screen-specific behaviour once WordPress dispatches this page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function on_load(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
@@ -200,7 +193,7 @@ final class Admin_Page {
 	/**
 	 * Adds the class that aligns this screen with the admin frame.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $classes Space-separated list of admin body classes.
 	 * @return string The list with the frame class added.
@@ -212,7 +205,7 @@ final class Admin_Page {
 	/**
 	 * Enqueues the workspace bundle and passes its localized data.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function enqueue_assets(): void {
 		if ( ! AI_Workspace::user_can_use() ) {
@@ -253,9 +246,11 @@ final class Admin_Page {
 						'cancel'        => Turn_Controller::CANCEL_ROUTE,
 						'proposals'     => Proposal_Controller::PROPOSALS_ROUTE,
 						'conversations' => Conversation_Controller::CONVERSATIONS_ROUTE,
+						'context'       => Context_Controller::CONTEXT_ROUTE,
 					),
 				),
 				'availability'  => $this->get_availability(),
+				'canAddContext' => ( new Tool_Selector() )->can_read_context(),
 				'connectorsUrl' => admin_url( 'options-connectors.php' ),
 				// A post handoff carries only its ID; the body is read through the permission-checked tool path.
 				'seed'          => $this->get_seed(),
@@ -266,7 +261,7 @@ final class Admin_Page {
 	/**
 	 * Outputs the root DOM node the React application mounts into.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function render(): void {
 		if ( ! AI_Workspace::user_can_use() ) {
@@ -282,7 +277,7 @@ final class Admin_Page {
 	/**
 	 * Resolves what a handoff opened the workspace with; a palette prompt wins over an editor post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array{postId: int, status: string, postType: string, title: string, prompt: string}|null
 	 *         The seed, or null when no handoff parameter was supplied.
@@ -306,7 +301,7 @@ final class Admin_Page {
 	/**
 	 * Reads the prompt the command palette's Ask AI row carried.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The plain-text, length-clamped prompt, or an empty string.
 	 */
@@ -326,7 +321,7 @@ final class Admin_Page {
 	/**
 	 * Resolves the post a block editor handoff pointed the workspace at.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array{postId: int, status: string, postType: string, title: string, prompt: string}|null
 	 *         The seed, or null when no handoff parameter was supplied.
@@ -365,35 +360,23 @@ final class Admin_Page {
 			return $seed;
 		}
 
+		if ( ! Content_Access::can_read( $post ) ) {
+			$seed['status'] = 'unavailable';
+
+			return $seed;
+		}
+
 		$seed['status']   = 'ready';
 		$seed['postType'] = $post->post_type;
-		$seed['title']    = $this->normalize_seed_title( (string) get_the_title( $post ) );
+		$seed['title']    = Content_Access::title( $post );
 
 		return $seed;
 	}
 
 	/**
-	 * Flattens and clamps a seeded post title, so an author can't smuggle a multi-line instruction into the prompt.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param string $title The post title.
-	 * @return string The single-line, length-clamped title.
-	 */
-	private function normalize_seed_title( string $title ): string {
-		$flattened = trim( (string) preg_replace( '/\s+/u', ' ', $title ) );
-
-		if ( mb_strlen( $flattened ) <= self::MAX_SEED_TITLE_LENGTH ) {
-			return $flattened;
-		}
-
-		return mb_substr( $flattened, 0, self::MAX_SEED_TITLE_LENGTH ) . '…';
-	}
-
-	/**
 	 * Describes whether the workspace can operate, and why not when it cannot.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array{status: string} The workspace availability status.
 	 */

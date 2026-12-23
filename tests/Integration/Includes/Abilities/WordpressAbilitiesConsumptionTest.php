@@ -25,7 +25,7 @@ use WordPress\Abilities\Support\Features;
  * A third-party gated ability, added through the `wpai_gated_abilities`
  * filter, that needs core objects exposed to the Abilities API.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Test_Consumption_Exposure_Gated_Ability extends Abstract_Gated_Ability {
 	/**
@@ -45,7 +45,7 @@ final class Test_Consumption_Exposure_Gated_Ability extends Abstract_Gated_Abili
  * A third-party gated ability, added through the `wpai_gated_abilities`
  * filter, that does not need core-object exposure.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Test_Consumption_Simple_Gated_Ability extends Abstract_Gated_Ability {
 	/**
@@ -89,7 +89,7 @@ final class Test_Consumption_Simple_Gated_Ability extends Abstract_Gated_Ability
  * Registrar's static bookkeeping are reset through reflection, the experiment's
  * register() runs in an `init` context, and the registry boot fires the hooks.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 
@@ -137,7 +137,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * Leaves a fresh registration window for whichever test runs next. The
 	 * hooks queued by the test are restored by the parent.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		$this->reset_registrations();
@@ -155,7 +155,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * update that adds or renames an ability must fail here and be reviewed
 	 * (and the experiment's description and docs updated) before it ships.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_experiment_registers_exactly_the_reviewed_package_abilities(): void {
 		$this->boot_with_experiment();
@@ -182,7 +182,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * test bootstrap serves the classes through Composer's autoloader, so the
 	 * loader never arbitrates here.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_loader_is_given_the_bundled_package_version(): void {
 		$registered = array();
@@ -199,7 +199,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * Tests the wpai_register_wordpress_abilities opt-out skips the package
 	 * while the plugin's gated abilities still register.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_register_filter_opt_out_skips_package_keeps_plugin_abilities(): void {
 		$this->reset_registrations();
@@ -230,7 +230,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * Tests a third-party gated ability added via wpai_gated_abilities still
 	 * registers alongside the package set.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_third_party_gated_ability_registers_alongside_the_package(): void {
 		$this->reset_registrations();
@@ -262,7 +262,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * The polyfill files load once per process, so the load is observed on the
 	 * package's own record of it, cleared for the test and restored after.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_third_party_exposure_need_loads_the_package_polyfills(): void {
 		$loaded = new ReflectionProperty( Features::class, 'loaded' );
@@ -292,7 +292,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * in a fresh window: experiment gates on, hooks queued, the registry
 	 * booted, everything settled.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function boot_with_experiment(): void {
 		$this->reset_registrations();
@@ -308,7 +308,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * The registry is not booted here; the queued hooks register when a boot
 	 * fires the actions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_experiment_only(): void {
 		update_option( 'wpai_feature_custom-abilities_enabled', true );
@@ -328,7 +328,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * the abilities action exactly once — the production boot the queued
 	 * registrations ride on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function boot_registry(): void {
 		WP_Abilities_Registry::get_instance();
@@ -341,7 +341,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * needs them cleared, as the package's own RegistrarTest does. Only test
 	 * code may reopen a registration window.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function reset_registrations(): void {
 		$hooked                  = new ReflectionProperty( Registrar::class, 'hooked' );
@@ -374,7 +374,7 @@ class WordpressAbilitiesConsumptionTest extends WP_UnitTestCase {
 	 * Mirrors the package's own RegistrarTest window replay; only test code may
 	 * reopen a registration window.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function open_fresh_windows(): void {
 		$instance = new ReflectionProperty( WP_Abilities_Registry::class, 'instance' );
