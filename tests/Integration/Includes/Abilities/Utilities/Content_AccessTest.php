@@ -69,7 +69,6 @@ class Content_AccessTest extends WP_UnitTestCase {
 		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
 
 		$this->assertTrue( Content_Access::can_read( get_post( $post_id ) ) );
-		$this->assertArrayHasKey( 'post', Content_Access::exposed_post_types() );
 	}
 
 	/**
@@ -81,7 +80,6 @@ class Content_AccessTest extends WP_UnitTestCase {
 		$post_id = self::factory()->post->create( array( 'post_type' => 'wpai_hidden' ) );
 
 		$this->assertFalse( Content_Access::can_read( get_post( $post_id ) ) );
-		$this->assertArrayNotHasKey( 'wpai_hidden', Content_Access::exposed_post_types() );
 	}
 
 	/**

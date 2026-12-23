@@ -32,20 +32,10 @@ final class Content_Access {
 	public const MAX_TITLE_LENGTH = 200;
 
 	/**
-	 * Returns the post types exposed through the Abilities API, keyed by name.
+	 * Checks if a post can be read by the current user.
 	 *
-	 * Not cached: post types can be re-registered between registration and use.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return array<string, \WP_Post_Type> Exposed post type objects keyed by name.
-	 */
-	public static function exposed_post_types(): array {
-		return Exposed_Post_Types::all();
-	}
-
-	/**
-	 * Checks if a post can be read by the current user, as the REST posts controller does.
+	 * Based on the REST posts controller's check, but stricter: the type must be exposed to abilities, a public
+	 * status that is not viewable needs `edit_post`, and an inherited status with no parent is refused.
 	 *
 	 * @since x.x.x
 	 *
