@@ -168,7 +168,7 @@ final class Draft_Check {
 	 * @param int $post_id Post ID.
 	 * @return bool Whether the comment form is eligible.
 	 */
-	private function can_check( int $post_id ): bool {
+	public function can_check( int $post_id ): bool {
 		$post = get_post( $post_id );
 
 		if ( ! $post || ! comments_open( $post ) || post_password_required( $post ) ) {
