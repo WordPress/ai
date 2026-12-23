@@ -149,6 +149,13 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		await expect( apply ).toBeDisabled();
 		const edited = 'Hosting plans & prices with <basic> storage options.';
 		await preview.fill( edited );
+		await editor.selectBlocks(
+			editor.canvas.locator( '[data-type="core/paragraph"]' ).last()
+		);
+		await expect( preview ).toHaveCount( 0 );
+		await editor.selectBlocks( table );
+		await expect( preview ).toHaveValue( edited );
+		await expect( caption ).toHaveText( ORIGINAL_CAPTION );
 		await apply.click();
 
 		await expect( preview ).toHaveCount( 0 );
