@@ -155,6 +155,13 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		await expect( apply ).toBeDisabled();
 		const edited = 'Hosting plans & prices with <basic> storage options.';
 		await preview.fill( edited );
+		await editor.selectBlocks(
+			editor.canvas.locator( '[data-type="core/paragraph"]' ).last()
+		);
+		await expect( preview ).toHaveCount( 0 );
+		await editor.selectBlocks( table );
+		await expect( preview ).toHaveValue( edited );
+		await expect( caption ).toHaveText( ORIGINAL_CAPTION );
 		await apply.click();
 
 		await expect( preview ).toHaveCount( 0 );
@@ -170,6 +177,10 @@ test.describe( 'Table Caption Generation Experiment', () => {
 			markup
 		);
 		await editor.saveDraft();
+		// The first save's notice can satisfy saveDraft(), so wait for this save.
+		await page.waitForFunction(
+			() => ! window.wp.data.select( 'core/editor' ).isEditedPostDirty()
+		);
 		await page.reload();
 		await expect( caption ).toHaveText( edited );
 		await expect( table.locator( 'table' ) ).toHaveJSProperty(

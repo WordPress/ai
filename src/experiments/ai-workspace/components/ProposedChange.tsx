@@ -117,7 +117,6 @@ function ProposedChange( {
 				<TextControl
 					ref={ field }
 					__next40pxDefaultSize
-					__nextHasNoMarginBottom
 					label={ fieldLabel }
 					value={ edit }
 					onChange={ ( value: string ) => onEdit( item.key, value ) }
@@ -130,7 +129,6 @@ function ProposedChange( {
 		return (
 			<TextareaControl
 				ref={ field }
-				__nextHasNoMarginBottom
 				{ ...( 'content' === item.field
 					? { className: 'ai-workspace__change-markup' }
 					: {} ) }
@@ -155,7 +153,6 @@ function ProposedChange( {
 			}
 		>
 			<CheckboxControl
-				__nextHasNoMarginBottom
 				checked={ isSelected }
 				onChange={ ( isChecked: boolean ) =>
 					onSelect( item.key, isChecked )

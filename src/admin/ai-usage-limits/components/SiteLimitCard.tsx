@@ -142,7 +142,6 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 			>
 				<TextControl
 					__next40pxDefaultSize
-					__nextHasNoMarginBottom
 					type="number"
 					min={ 1 }
 					step={ 1 }
@@ -166,7 +165,6 @@ const SiteLimitCard: React.FC< SiteLimitCardProps > = ( {
 				/>
 				<TextControl
 					__next40pxDefaultSize
-					__nextHasNoMarginBottom
 					type="number"
 					min={ 1 }
 					max={ 100 }

@@ -23,11 +23,18 @@ import { useTableCaption } from '../hooks/useTableCaption';
 /**
  * Renders the selected table's generation, preview, and explicit apply controls.
  *
- * @param props          Component properties.
- * @param props.clientId Table client ID.
+ * @param props            Component properties.
+ * @param props.clientId   Table client ID.
+ * @param props.isSelected Whether the table is selected.
  */
-export default function CaptionControls( { clientId }: { clientId: string } ) {
-	const caption = useTableCaption( clientId );
+export default function CaptionControls( {
+	clientId,
+	isSelected,
+}: {
+	clientId: string;
+	isSelected: boolean;
+} ) {
+	const caption = useTableCaption( clientId, isSelected );
 	const textareaRef = useRef< HTMLTextAreaElement >( null );
 	const generateButtonRef = useRef< HTMLButtonElement >( null );
 	const hadProposal = useRef( false );
@@ -35,19 +42,24 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 	const hasProposal = caption.proposal !== null;
 
 	useEffect( () => {
-		if ( proposalSource && ! caption.isLoading && ! caption.error ) {
+		if (
+			isSelected &&
+			proposalSource &&
+			! caption.isLoading &&
+			! caption.error
+		) {
 			textareaRef.current?.focus();
 		}
-	}, [ proposalSource, caption.isLoading, caption.error ] );
+	}, [ isSelected, proposalSource, caption.isLoading, caption.error ] );
 
 	useEffect( () => {
-		if ( hadProposal.current && ! hasProposal ) {
+		if ( isSelected && hadProposal.current && ! hasProposal ) {
 			generateButtonRef.current?.focus();
 		}
 		hadProposal.current = hasProposal;
-	}, [ hasProposal ] );
+	}, [ isSelected, hasProposal ] );
 
-	if ( ! caption.source ) {
+	if ( ! isSelected || ! caption.source ) {
 		return null;
 	}
 
@@ -104,7 +116,6 @@ export default function CaptionControls( { clientId }: { clientId: string } ) {
 					{ caption.proposal !== null && (
 						<>
 							<TextareaControl
-								__nextHasNoMarginBottom
 								ref={ textareaRef }
 								label={ __( 'Suggested caption', 'ai' ) }
 								value={ caption.proposal.text }
