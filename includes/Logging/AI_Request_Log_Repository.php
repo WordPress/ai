@@ -687,7 +687,7 @@ class AI_Request_Log_Repository {
 		}
 
 		if ( 'failed' === $args['status'] ) {
-			$where[] = "status <> 'success'";
+			$where[] = "status NOT IN ('success','skipped','denied')";
 		} elseif ( ! empty( $args['status'] ) ) {
 			$where[]  = 'status = %s';
 			$values[] = $args['status'];
@@ -977,7 +977,7 @@ class AI_Request_Log_Repository {
 			source,
 			COUNT(*) as requests,
 			COALESCE(SUM(tokens_total), 0) as tokens,
-			SUM(CASE WHEN status = 'success' THEN 0 ELSE 1 END) as errors
+			SUM(CASE WHEN status IN ('success','skipped','denied') THEN 0 ELSE 1 END) as errors
 			FROM {$table_name}
 			WHERE 1=1 {$date_condition}
 			GROUP BY source
@@ -1133,6 +1133,7 @@ class AI_Request_Log_Repository {
 		$total_tokens   = 0;
 		$total_duration = 0.0;
 		$success_count  = 0;
+		$unrated_count  = 0;
 		$by_type        = array();
 		$by_provider    = array();
 		$by_status      = array();
@@ -1158,10 +1159,18 @@ class AI_Request_Log_Repository {
 			}
 
 			$by_status[ $row['status'] ] = ( $by_status[ $row['status'] ] ?? 0 ) + $count;
+
+			// Skipped and denied requests neither succeeded nor failed.
+			if ( ! in_array( $row['status'], array( 'skipped', 'denied' ), true ) ) {
+				continue;
+			}
+
+			$unrated_count += $count;
 		}
 
 		$avg_duration_ms = $total_requests > 0 ? $total_duration / $total_requests : 0;
-		$success_rate    = $total_requests > 0 ? $success_count / $total_requests * 100 : 0;
+		$rated_count     = $total_requests - $unrated_count;
+		$success_rate    = $rated_count > 0 ? $success_count / $rated_count * 100 : 0;
 
 		return array(
 			'total_requests'  => $total_requests,

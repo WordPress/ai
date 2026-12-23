@@ -9,6 +9,10 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Logging;
 
+use ReflectionClass;
+use Throwable;
+use WordPress\AiClient\AiClient;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -21,6 +25,9 @@ class Request_Source_Detector {
 	/**
 	 * Detects which plugin, theme, or core file initiated the current call.
 	 *
+	 * A provider plugin only carries the request for its caller, so it is credited
+	 * when no other plugin or theme is on the stack.
+	 *
 	 * @since 1.0.0
 	 *
 	 * @param bool $skip_hook_dispatch Whether to skip the WordPress hook dispatch files, for callers running inside an action.
@@ -29,13 +36,33 @@ class Request_Source_Detector {
 	public function detect( bool $skip_hook_dispatch = false ): ?array {
 		$frames = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Required to attribute the originating plugin/theme/core source for a request.
 
+		$files = array();
+
 		foreach ( $frames as $frame ) {
 			if ( empty( $frame['file'] ) || ! is_string( $frame['file'] ) ) {
 				continue;
 			}
 
-			$file = wp_normalize_path( $frame['file'] );
+			$files[] = $this->resolve_symlinked_path( wp_normalize_path( $frame['file'] ) );
+		}
 
+		return $this->attribute_files( $files, $this->get_provider_dirs(), $skip_hook_dispatch );
+	}
+
+	/**
+	 * Picks the request source from the files on the call stack.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param list<string> $files              Normalized file paths, innermost call first.
+	 * @param list<string> $provider_dirs      Path prefixes of the AI provider plugins.
+	 * @param bool         $skip_hook_dispatch Whether to skip the WordPress hook dispatch files.
+	 * @return array<string, string>|null Source metadata.
+	 */
+	private function attribute_files( array $files, array $provider_dirs, bool $skip_hook_dispatch ): ?array {
+		$provider_source = null;
+
+		foreach ( $files as $file ) {
 			if ( $this->is_infrastructure_file( $file ) ) {
 				continue;
 			}
@@ -46,12 +73,69 @@ class Request_Source_Detector {
 
 			$source = $this->match_request_source( $file );
 
-			if ( null !== $source ) {
+			if ( null === $source ) {
+				continue;
+			}
+
+			// Keep looking for the caller. The outermost provider wins if there is none.
+			if ( $this->is_in_dirs( $file, $provider_dirs ) ) {
+				$provider_source = $source;
+				continue;
+			}
+
+			if ( 'core' !== $source['type'] ) {
+				return $source;
+			}
+
+			// Core only dispatches to a provider plugin, so it does not take over its credit.
+			if ( null === $provider_source ) {
 				return $source;
 			}
 		}
 
-		return null;
+		return $provider_source;
+	}
+
+	/**
+	 * Checks whether a file matches one of the path prefixes.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string       $file Normalized absolute file path.
+	 * @param list<string> $dirs Path prefixes.
+	 * @return bool
+	 */
+	private function is_in_dirs( string $file, array $dirs ): bool {
+		foreach ( $dirs as $dir ) {
+			if ( 0 === strpos( $file, $dir ) ) {
+				return true;
+			}
+		}
+
+		return false;
+	}
+
+	/**
+	 * Maps a symlinked plugin's real path back to its path in the plugins directory.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $file Normalized absolute file path.
+	 * @return string The path inside the plugins or mu-plugins directory, or the path unchanged.
+	 */
+	private function resolve_symlinked_path( string $file ): string {
+		global $wp_plugin_paths;
+
+		$paths = (array) $wp_plugin_paths;
+		arsort( $paths );
+
+		foreach ( $paths as $dir => $realdir ) {
+			if ( 0 === strpos( $file, trailingslashit( $realdir ) ) ) {
+				return $dir . substr( $file, strlen( $realdir ) );
+			}
+		}
+
+		return $file;
 	}
 
 	/**
@@ -77,35 +161,33 @@ class Request_Source_Detector {
 	 * @return bool
 	 */
 	private function is_infrastructure_file( string $file ): bool {
-		$logging_dir = wp_normalize_path( __DIR__ ) . '/';
+		$logging_dir = $this->resolve_symlinked_path( wp_normalize_path( __DIR__ ) . '/' );
+		// The public helpers, such as log_ai_request(), call on behalf of their caller.
+		$helpers_file = $this->resolve_symlinked_path( wp_normalize_path( dirname( __DIR__ ) . '/helpers.php' ) );
 
-		if ( 0 === strpos( $file, $logging_dir ) || false !== strpos( $file, '/vendor/' ) ) {
+		if ( 0 === strpos( $file, $logging_dir ) || $helpers_file === $file || false !== strpos( $file, '/vendor/' ) ) {
 			return true;
 		}
 
-		foreach ( $this->get_infrastructure_dirs() as $dir ) {
-			if ( 0 === strpos( $file, $dir ) ) {
-				return true;
-			}
-		}
-
-		return false;
+		// Core AI client wrapper and bundled SDK.
+		return $this->is_in_dirs(
+			$file,
+			array(
+				wp_normalize_path( ABSPATH . 'wp-includes/php-ai-client' ) . '/',
+				wp_normalize_path( ABSPATH . 'wp-includes/ai-client' ) . '/',
+			)
+		);
 	}
 
 	/**
-	 * Directory prefixes treated as infrastructure for source attribution.
+	 * Path prefixes of the AI provider plugins.
 	 *
-	 * @since 1.0.0
+	 * @since x.x.x
 	 *
 	 * @return list<string>
 	 */
-	private function get_infrastructure_dirs(): array {
-		// Core AI client wrapper and bundled SDK.
-		$dirs = array(
-			wp_normalize_path( ABSPATH . 'wp-includes/php-ai-client' ) . '/',
-			wp_normalize_path( ABSPATH . 'wp-includes/ai-client' ) . '/',
-		);
-
+	private function get_provider_dirs(): array {
+		$dirs        = array();
 		$plugins_dir = trailingslashit( wp_normalize_path( WP_PLUGIN_DIR ) );
 
 		foreach ( wp_get_connectors() as $connector_data ) {
@@ -119,6 +201,53 @@ class Request_Source_Detector {
 			}
 
 			$dirs[] = $plugins_dir . $slug . '/';
+		}
+
+		return array_merge( $dirs, $this->get_registered_provider_dirs( $plugins_dir ) );
+	}
+
+	/**
+	 * Plugin and mu-plugin paths of the providers registered with the AI Client.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $plugins_dir Normalized plugins directory with a trailing slash.
+	 * @return list<string>
+	 */
+	private function get_registered_provider_dirs( string $plugins_dir ): array {
+		$dirs           = array();
+		$mu_plugins_dir = trailingslashit( wp_normalize_path( WPMU_PLUGIN_DIR ) );
+
+		try {
+			$registry = AiClient::defaultRegistry();
+
+			foreach ( $registry->getRegisteredProviderIds() as $provider_id ) {
+				$file = ( new ReflectionClass( $registry->getProviderClassName( $provider_id ) ) )->getFileName();
+
+				if ( ! is_string( $file ) ) {
+					continue;
+				}
+
+				$file = $this->resolve_symlinked_path( wp_normalize_path( $file ) );
+
+				// A provider bundled in vendor/ belongs to a plugin that makes its own requests.
+				if ( false !== strpos( $file, '/vendor/' ) ) {
+					continue;
+				}
+
+				foreach ( array( $plugins_dir, $mu_plugins_dir ) as $base_dir ) {
+					if ( 0 !== strpos( $file, $base_dir ) ) {
+						continue;
+					}
+
+					$segments = explode( '/', substr( $file, strlen( $base_dir ) ) );
+
+					// A single-file plugin has no directory of its own.
+					$dirs[] = count( $segments ) > 1 ? $base_dir . $segments[0] . '/' : $file;
+				}
+			}
+		} catch ( Throwable $e ) {
+			return $dirs;
 		}
 
 		return $dirs;

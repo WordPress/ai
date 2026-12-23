@@ -136,6 +136,28 @@ class Log_Ai_RequestTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a row without a source is credited to the code that logged it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_records_the_calling_source(): void {
+		$this->set_shared_manager( $this->manager );
+
+		$entry = $this->manager->get_log(
+			log_ai_request(
+				array(
+					'type'      => 'agent',
+					'operation' => 'example-tool',
+					'status'    => 'skipped',
+				)
+			)
+		);
+
+		$this->assertSame( 'ai', $entry['context']['source']['slug'] );
+		$this->assertStringStartsWith( 'ai/tests/', $entry['context']['source']['file'] );
+	}
+
+	/**
 	 * Tests that the helper rejects an unsupported type.
 	 *
 	 * @since 1.3.0
