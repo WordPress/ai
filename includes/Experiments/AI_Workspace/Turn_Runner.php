@@ -874,7 +874,9 @@ final class Turn_Runner {
 	}
 
 	/**
-	 * Builds the line naming the picked posts, sent before the person's text.
+	 * Builds the line pointing at the picked posts, sent before the person's text.
+	 *
+	 * Titles are left out: they are author-controlled, and this line reads as the person's own words.
 	 *
 	 * @since x.x.x
 	 *
@@ -890,9 +892,8 @@ final class Turn_Runner {
 
 		foreach ( $posts as $post ) {
 			$items[] = sprintf(
-				/* translators: 1: Post title. 2: Post type. 3: Post ID. */
-				__( '“%1$s” (%2$s ID %3$d)', 'ai' ),
-				$post['title'],
+				/* translators: 1: Post type. 2: Post ID. */
+				__( '%1$s ID %2$d', 'ai' ),
 				$post['type'],
 				$post['id']
 			);
