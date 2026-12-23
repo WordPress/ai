@@ -140,6 +140,36 @@ class Form_NoticeTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Checks that the notice is printed once, between the form notes and the comment field, in both modes.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_notice_is_printed_once_above_comment_field(): void {
+		foreach ( array( 'show_form_notice', 'check_drafts' ) as $option ) {
+			$output = $this->render_form( array( $option => true ) );
+
+			$this->assertSame( 1, substr_count( $output, 'wpai-comment-form-notice' ), $option );
+			$this->assertLessThan( strpos( $output, '<textarea' ), strpos( $output, 'wpai-comment-form-notice' ), $option );
+			$this->assertGreaterThan( strpos( $output, 'comment-notes' ), strpos( $output, 'wpai-comment-form-notice' ), $option );
+		}
+	}
+
+	/**
+	 * Checks that a theme form that only fires `comment_form` still shows the notice.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_notice_falls_back_to_comment_form_action(): void {
+		$this->render_form( array( 'check_drafts' => true ) );
+
+		ob_start();
+		do_action( 'comment_form', $this->post_id ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Simulates a theme that builds its own form.
+		$output = (string) ob_get_clean();
+
+		$this->assertStringContainsString( esc_html( self::DRAFT_NOTICE ), $output );
+	}
+
+	/**
 	 * Checks that the notice only shows to visitors whose comments are checked.
 	 *
 	 * @since x.x.x
@@ -208,8 +238,10 @@ class Form_NoticeTest extends WP_UnitTestCase {
 			update_option( Comment_Moderation::get_field_option_name( $field ), $value );
 		}
 
+		remove_all_filters( 'comment_form_field_comment' );
 		remove_all_actions( 'comment_form' );
 		( new Comment_Moderation() )->register();
+		$this->go_to( get_permalink( $this->post_id ) );
 
 		ob_start();
 		comment_form( array(), $this->post_id );

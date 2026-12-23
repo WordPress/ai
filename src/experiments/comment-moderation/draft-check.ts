@@ -110,9 +110,8 @@ function enhanceCommentForm( marker: HTMLElement, index: number ): void {
 
 	loading.append( spinner, __( 'Checking your comment…', 'ai' ) );
 	submitButton.after( loading );
-	// Show the notice before visitors type, since drafts are sent while they write.
 	( textarea.closest( '.comment-form-comment' ) ?? textarea ).before(
-		...( notice ? [ notice, status ] : [ status ] )
+		status
 	);
 
 	const descriptions = textarea.getAttribute( 'aria-describedby' );

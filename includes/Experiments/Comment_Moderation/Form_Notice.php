@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\Comment_Moderation;
 
+use WordPress\AI\Asset_Loader;
+
 use function WordPress\AI\has_ai_credentials;
 
 defined( 'ABSPATH' ) || exit;
@@ -39,6 +41,15 @@ final class Form_Notice {
 	private ?Draft_Check $draft_check;
 
 	/**
+	 * Whether the current form already has the notice above the comment field.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var bool
+	 */
+	private bool $rendered = false;
+
+	/**
 	 * Creates the notice for the Comment Moderation experiment.
 	 *
 	 * @since x.x.x
@@ -52,20 +63,58 @@ final class Form_Notice {
 	}
 
 	/**
-	 * Prints the notice inside the comment form.
+	 * Adds the notice above the comment field, before visitors type.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $field Comment field markup.
+	 * @return string Comment field markup with the notice above it.
+	 */
+	public function prepend_to_field( $field ): string {
+		$notice         = $this->prepare_notice( (int) get_the_ID() );
+		$this->rendered = '' !== $notice;
+
+		return $notice . $field;
+	}
+
+	/**
+	 * Prints the notice at the bottom of forms that don't have it above the comment field.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param int|string $post_id Post the comment form is for. Empty when a theme fires the action without one.
 	 */
-	public function render( $post_id = 0 ): void {
+	public function render_fallback( $post_id = 0 ): void {
+		if ( $this->rendered ) {
+			$this->rendered = false;
+			return;
+		}
+
 		$post_id = absint( $post_id );
 
 		if ( ! $post_id ) {
 			$post_id = (int) get_the_ID();
 		}
 
-		echo wp_kses_post( $this->get_notice( $post_id ) );
+		echo $this->prepare_notice( $post_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in prepare_notice().
+	}
+
+	/**
+	 * Returns the escaped notice and enqueues its styles when there is one.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $post_id Post the comment form is for.
+	 * @return string Escaped notice markup, or an empty string when no notice applies.
+	 */
+	private function prepare_notice( int $post_id ): string {
+		$notice = wp_kses_post( $this->get_notice( $post_id ) );
+
+		if ( '' !== $notice ) {
+			Asset_Loader::enqueue_style( 'comment_draft_check', 'experiments/comment-draft-check' );
+		}
+
+		return $notice;
 	}
 
 	/**

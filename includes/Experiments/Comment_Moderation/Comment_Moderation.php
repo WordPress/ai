@@ -334,7 +334,9 @@ class Comment_Moderation extends Abstract_Feature {
 		add_action( 'wp_insert_comment', array( $this, 'moderate_comment' ) );
 
 		$draft_check = $this->should_check_drafts() ? new Draft_Check( $this ) : null;
-		add_action( 'comment_form', array( new Form_Notice( $this, $draft_check ), 'render' ) );
+		$form_notice = new Form_Notice( $this, $draft_check );
+		add_filter( 'comment_form_field_comment', array( $form_notice, 'prepend_to_field' ), 100 );
+		add_action( 'comment_form', array( $form_notice, 'render_fallback' ) );
 
 		if ( ! $draft_check ) {
 			return;
