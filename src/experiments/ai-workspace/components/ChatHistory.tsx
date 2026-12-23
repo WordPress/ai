@@ -144,7 +144,6 @@ function ChatRow( {
 			<li className="ai-workspace__history-row">
 				<TextControl
 					__next40pxDefaultSize
-					__nextHasNoMarginBottom
 					ref={ field }
 					label={ __( 'Space name', 'ai' ) }
 					hideLabelFromVision
