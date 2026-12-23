@@ -77,13 +77,13 @@ final class Form_Notice {
 	 * @return string Notice markup, or an empty string when no notice applies.
 	 */
 	public function get_notice( int $post_id ): string {
-		if ( ! has_ai_credentials() || ( ! is_user_logged_in() && ! $this->experiment->should_moderate_guests() ) ) {
-			return '';
-		}
-
 		$checks_drafts = null !== $this->draft_check && $this->draft_check->can_check( $post_id );
 
 		if ( ! $checks_drafts && ! $this->experiment->should_show_form_notice() ) {
+			return '';
+		}
+
+		if ( ! has_ai_credentials() || ( ! is_user_logged_in() && ! $this->experiment->should_moderate_guests() ) ) {
 			return '';
 		}
 
