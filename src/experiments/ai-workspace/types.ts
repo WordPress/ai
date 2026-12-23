@@ -43,14 +43,6 @@ export interface ContextPost {
 	status: string;
 }
 
-/**
- * A post a turn dropped from the chat's context.
- */
-export interface DroppedContext {
-	id: number;
-	reason: 'not-found' | 'unavailable';
-}
-
 export interface LocalizedData {
 	rest: RestData;
 	availability: Availability;
@@ -154,7 +146,8 @@ export interface TurnResponse {
 	text: string;
 	/** The posts the turn used; absent when no model call was made. */
 	context?: ContextPost[];
-	context_dropped?: DroppedContext[];
+	/** The IDs of added posts that no longer exist or can't be read. */
+	context_dropped?: number[];
 }
 
 /**

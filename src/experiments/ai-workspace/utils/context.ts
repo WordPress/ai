@@ -194,13 +194,9 @@ export function toDroppedIds( value: unknown ): number[] {
 		return [];
 	}
 
-	return value
-		.map( ( row ) => {
-			const record = toRecord( row );
-
-			return record ? readId( record ) : 0;
-		} )
-		.filter( ( id ) => id > 0 );
+	return value.filter(
+		( id ): id is number => Number.isInteger( id ) && id > 0
+	);
 }
 
 /**

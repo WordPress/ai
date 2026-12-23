@@ -158,19 +158,7 @@ class Content_AccessTest extends WP_UnitTestCase {
 			),
 			$result['posts']
 		);
-		$this->assertSame(
-			array(
-				array(
-					'id'     => 999999,
-					'reason' => 'not-found',
-				),
-				array(
-					'id'     => $hidden,
-					'reason' => 'unavailable',
-				),
-			),
-			$result['dropped']
-		);
+		$this->assertSame( array( 999999, $hidden ), $result['dropped'], 'Missing and unreadable posts look the same.' );
 	}
 
 	/**

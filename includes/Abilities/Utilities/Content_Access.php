@@ -110,7 +110,7 @@ final class Content_Access {
 	 *
 	 * @param array<mixed> $post_ids Candidate post IDs.
 	 * @param int          $max      Most posts to consider.
-	 * @return array{posts: list<array{id: int, title: string, type: string, status: string}>, dropped: list<array{id: int, reason: string}>} Readable posts and dropped IDs, in input order.
+	 * @return array{posts: list<array{id: int, title: string, type: string, status: string}>, dropped: list<int>} Readable posts and dropped IDs, in input order.
 	 */
 	public static function resolve( array $post_ids, int $max ): array {
 		$ids = array_filter(
@@ -125,19 +125,9 @@ final class Content_Access {
 		foreach ( $ids as $id ) {
 			$post = get_post( $id );
 
-			if ( ! $post instanceof WP_Post || 'trash' === $post->post_status ) {
-				$dropped[] = array(
-					'id'     => $id,
-					'reason' => 'not-found',
-				);
-				continue;
-			}
-
-			if ( ! self::can_read( $post ) ) {
-				$dropped[] = array(
-					'id'     => $id,
-					'reason' => 'unavailable',
-				);
+			// Missing and unreadable are not told apart, so this can't probe which posts exist.
+			if ( ! $post instanceof WP_Post || 'trash' === $post->post_status || ! self::can_read( $post ) ) {
+				$dropped[] = $id;
 				continue;
 			}
 

@@ -121,13 +121,7 @@ describe( 'AI Workspace context payloads', () => {
 	} );
 
 	test( 'reads dropped IDs', () => {
-		expect(
-			toDroppedIds( [
-				{ id: 2, reason: 'not-found' },
-				{ id: 3, reason: 'unavailable' },
-				{ reason: 'not-found' },
-			] )
-		).toEqual( [ 2, 3 ] );
+		expect( toDroppedIds( [ 2, 0, '4', null, 3 ] ) ).toEqual( [ 2, 3 ] );
 		expect( toDroppedIds( undefined ) ).toEqual( [] );
 	} );
 

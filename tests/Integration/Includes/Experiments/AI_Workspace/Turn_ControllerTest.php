@@ -2718,20 +2718,12 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( array( $post_a, $post_b ), wp_list_pluck( $data['context'], 'id' ) );
-		$this->assertSame(
-			array(
-				array(
-					'id'     => $gone,
-					'reason' => 'not-found',
-				),
-			),
-			$data['context_dropped']
-		);
+		$this->assertSame( array( $gone ), $data['context_dropped'] );
 		$this->assertSame( array( $post_a, $post_b ), $this->saved_context( $data['conversation_id'], $user_id ) );
 	}
 
 	/**
-	 * A pick the person can't read, or of a type not exposed to abilities, is dropped as unavailable.
+	 * A pick the person can't read, or of a type not exposed to abilities, is dropped.
 	 *
 	 * @since x.x.x
 	 */
@@ -2756,19 +2748,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 
 			$this->assertSame( 200, $response->get_status() );
 			$this->assertSame( array( $own ), wp_list_pluck( $data['context'], 'id' ) );
-			$this->assertSame(
-				array(
-					array(
-						'id'     => $draft,
-						'reason' => 'unavailable',
-					),
-					array(
-						'id'     => $unexposed,
-						'reason' => 'unavailable',
-					),
-				),
-				$data['context_dropped']
-			);
+			$this->assertSame( array( $draft, $unexposed ), $data['context_dropped'] );
 			$this->assertSame( array( $own ), $this->saved_context( $data['conversation_id'], $user_id ) );
 		} finally {
 			delete_option( Feature_Access::enabled_option( AI_Workspace::get_id() ) );
@@ -2795,9 +2775,7 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( array(), $data['context'] );
-		$this->assertCount( 1, $data['context_dropped'] );
-		$this->assertSame( $post_a, $data['context_dropped'][0]['id'] );
-		$this->assertContains( $data['context_dropped'][0]['reason'], array( 'not-found', 'unavailable' ) );
+		$this->assertSame( array( $post_a ), $data['context_dropped'] );
 		$this->assertSame( array(), $this->saved_context( $first['conversation_id'], $user_id ) );
 	}
 

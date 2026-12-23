@@ -404,7 +404,7 @@ final class Turn_Controller {
 	 *
 	 * @param array<string, mixed> $conversation The conversation.
 	 * @param mixed                $requested    The `context` parameter, or null to keep the saved set.
-	 * @return array{posts: list<array{id: int, title: string, type: string, status: string}>, dropped: list<array{id: int, reason: string}>} The readable posts and dropped IDs.
+	 * @return array{posts: list<array{id: int, title: string, type: string, status: string}>, dropped: list<int>} The readable posts and dropped IDs.
 	 */
 	private function resolve_context( array $conversation, $requested ): array {
 		if ( ! is_array( $requested ) ) {
