@@ -286,16 +286,9 @@ final class Conversation_Controller {
 		}
 
 		if ( null !== $context ) {
+			// Posts are only added with a message, so an ID the chat does not hold is ignored.
 			$saved   = Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() );
-			$context = Conversation_Store::context_ids( $context );
-
-			if ( array() !== array_diff( $context, $saved ) ) {
-				return new WP_Error(
-					'workspace_context_widen',
-					__( 'Posts can only be added to the space with a message.', 'ai' ),
-					array( 'status' => 400 )
-				);
-			}
+			$context = array_values( array_intersect( Conversation_Store::context_ids( $context ), $saved ) );
 		}
 
 		if ( null !== $name ) {

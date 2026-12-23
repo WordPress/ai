@@ -531,11 +531,11 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A post not already picked cannot be added through this route, and nothing else in the request is saved.
+	 * A post not already picked is ignored by this route, while the rest of the request is saved.
 	 *
 	 * @since x.x.x
 	 */
-	public function test_update_refuses_widening_context(): void {
+	public function test_update_never_widens_context(): void {
 		$owner = self::$user_ids['owner'];
 		wp_set_current_user( $owner );
 
@@ -548,19 +548,14 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 			'/' . $id,
 			array(
 				'name'    => 'Renamed',
-				'context' => array( $post_a, $post_b ),
+				'context' => array( $post_b ),
 			)
 		);
 
-		$this->assertSame( 400, $response->get_status() );
-		$this->assertSame( 'workspace_context_widen', $response->get_data()['code'] );
-		$this->assertSame( array( $post_a ), $this->saved_context( $id, $owner ) );
-		$this->assertSame( 'Hello', ( new Conversation_Store() )->get( $id, $owner )['name'] );
-
-		$fresh = $this->save_chat( $owner );
-
-		$this->assertSame( 400, $this->request( 'POST', '/' . $fresh, array( 'context' => array( $post_a ) ) )->get_status() );
-		$this->assertNull( $this->saved_context( $fresh, $owner ) );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data()['context'] );
+		$this->assertSame( array(), $this->saved_context( $id, $owner ), 'Post A was left out, so it is removed.' );
+		$this->assertSame( 'Renamed', ( new Conversation_Store() )->get( $id, $owner )['name'] );
 	}
 
 	/**

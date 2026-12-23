@@ -15,11 +15,9 @@ import {
 	chipMeta,
 	contextIds,
 	isContextFull,
-	keptIds,
 	notInContextMessage,
 	removeContextPost,
 	restoreContextPost,
-	settledSaveIds,
 	settleTurnContext,
 	toContextPosts,
 	toDroppedIds,
@@ -93,12 +91,6 @@ describe( 'AI Workspace context chips', () => {
 		expect( contextIds( [ post( 3 ), post( 1 ), post( 2 ) ] ) ).toEqual( [
 			3, 1, 2,
 		] );
-	} );
-
-	test( 'keeps only saved IDs still on the list', () => {
-		expect(
-			keptIds( [ post( 1 ), post( 3 ), post( 4 ) ], [ 1, 2, 3 ] )
-		).toEqual( [ 1, 3 ] );
 	} );
 
 	test( 'describes a chip by type, and status unless published', () => {
@@ -230,35 +222,5 @@ describe( 'AI Workspace context after a turn', () => {
 			context: [ post( 1 ) ],
 			dropped: [],
 		} );
-	} );
-} );
-
-describe( 'AI Workspace save after a turn with a removal', () => {
-	test( 'a turn that errored narrows what was saved and sent', () => {
-		expect(
-			settledSaveIds(
-				[ post( 1 ) ],
-				[ 1, 2 ],
-				[ post( 1 ), post( 2 ) ],
-				null
-			)
-		).toEqual( [ 1 ] );
-	} );
-
-	test( 'a turn that returned posts narrows to those posts', () => {
-		expect(
-			settledSaveIds(
-				[ post( 1 ) ],
-				[ 1, 2 ],
-				[ post( 1 ) ],
-				[ post( 1 ), post( 2 ) ]
-			)
-		).toEqual( [ 1 ] );
-	} );
-
-	test( 'never widens past what the chat holds', () => {
-		expect(
-			settledSaveIds( [ post( 1 ), post( 3 ) ], [ 1 ], [], null )
-		).toEqual( [ 1 ] );
 	} );
 } );

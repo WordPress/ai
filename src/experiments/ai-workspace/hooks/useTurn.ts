@@ -22,10 +22,8 @@ import {
 import {
 	addContextPost,
 	contextIds,
-	keptIds,
 	removeContextPost,
 	restoreContextPost,
-	settledSaveIds,
 	settleTurnContext,
 	toContextPosts,
 	toDroppedIds,
@@ -175,10 +173,8 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 		[]
 	);
 	const [ contextError, setContextError ] = useState( '' );
-	// The IDs the stored chat holds; a save from here only ever narrows them.
-	const savedContext = useRef< number[] >( [] );
-	// The IDs the running turn was sent with.
-	const turnContext = useRef< number[] >( [] );
+	// The IDs the stored chat may hold. A lost reply hides what was saved, so an ID stays here once sent.
+	const savedContext = useRef( new Set< number >() );
 	const removedInTurn = useRef< { post: ContextPost; index: number }[] >(
 		[]
 	);
@@ -233,14 +229,13 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 	}, [] );
 
 	/**
-	 * Saves fewer posts on a stored chat.
+	 * Saves the chips left on screen; the server ignores any the stored chat does not hold.
 	 *
 	 * @param chatId The chat's ID.
-	 * @param ids    The saved IDs to keep.
 	 * @return An empty string when saved, else the reason it was not.
 	 */
 	const saveContext = useCallback(
-		async ( chatId: string, ids: number[] ): Promise< string > => {
+		async ( chatId: string ): Promise< string > => {
 			const failed = __( 'The post could not be removed.', 'ai' );
 
 			try {
@@ -253,7 +248,9 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 						headers: {
 							'Content-Type': 'application/json',
 						},
-						body: JSON.stringify( { context: ids } ),
+						body: JSON.stringify( {
+							context: contextIds( contextRef.current ),
+						} ),
 					}
 				);
 				let payload: unknown = null;
@@ -266,10 +263,6 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 
 				if ( ! response.ok ) {
 					return readString( payload, 'message' ) || failed;
-				}
-
-				if ( chatId === conversationId.current ) {
-					savedContext.current = ids;
 				}
 
 				return '';
@@ -682,7 +675,7 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 			const turnId = newUuid();
 			const sent = followUp ? [] : contextRef.current;
 
-			turnContext.current = contextIds( sent );
+			sent.forEach( ( { id } ) => savedContext.current.add( id ) );
 			removedInTurn.current = [];
 
 			if ( ! followUp ) {
@@ -800,7 +793,6 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 
 				updateContext( settledContext.context );
 				setDroppedContext( settledContext.dropped );
-				savedContext.current = contextIds( used );
 			}
 
 			// A chip removed during the turn is saved now, whatever the outcome.
@@ -813,18 +805,15 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 				removals.length > 0 &&
 				'' !== conversationId.current
 			) {
-				const used = outcome.error ? null : outcome.response?.context;
-				const error = await saveContext(
-					conversationId.current,
-					settledSaveIds(
-						contextRef.current,
-						savedContext.current,
-						sent,
-						Array.isArray( used ) ? toContextPosts( used ) : null
-					)
-				);
+				const error = await saveContext( conversationId.current );
 
-				if ( '' !== error && started === generation.current ) {
+				// Switched chats while saving: another turn may be running now.
+				if ( started !== generation.current ) {
+					setSettled( ( count ) => count + 1 );
+					return;
+				}
+
+				if ( '' !== error ) {
 					let restored = contextRef.current;
 
 					removals.forEach( ( { post, index } ) => {
@@ -973,7 +962,7 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 		updateContext( [] );
 		setDroppedContext( [] );
 		setContextError( '' );
-		savedContext.current = [];
+		savedContext.current = new Set();
 		setAnnouncement( __( 'New space started.', 'ai' ) );
 	}, [ leave, updateContext ] );
 
@@ -1044,7 +1033,7 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 			updateContext( canAddContext ? ( chat.context ?? [] ) : [] );
 			setDroppedContext( [] );
 			setContextError( '' );
-			savedContext.current = contextIds( chat.context ?? [] );
+			savedContext.current = new Set( contextIds( chat.context ?? [] ) );
 			setAnnouncement(
 				sprintf(
 					/* translators: %s: the chat's name. */
@@ -1201,13 +1190,6 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 			const chatId = conversationId.current;
 			const started = generation.current;
 			const duringTurn = running.current;
-			// A running turn saved what it was sent.
-			const saved = Array.from(
-				new Set( [
-					...savedContext.current,
-					...( duringTurn ? turnContext.current : [] ),
-				] )
-			);
 
 			if ( duringTurn ) {
 				removedInTurn.current.push( {
@@ -1226,11 +1208,11 @@ export function useTurn( data: LocalizedData, canAddContext: boolean ) {
 			);
 
 			// Not saved on the chat: the next message sends the narrower list.
-			if ( '' === chatId || ! saved.includes( id ) ) {
+			if ( '' === chatId || ! savedContext.current.has( id ) ) {
 				return;
 			}
 
-			const error = await saveContext( chatId, keptIds( next, saved ) );
+			const error = await saveContext( chatId );
 
 			// A running turn saves the narrower list again when it ends.
 			if (

@@ -240,4 +240,48 @@ test.describe( 'AI Workspace added context', () => {
 		).toBeVisible();
 		expect( await firstPost( requestUtils ) ).toEqual( before );
 	} );
+
+	test( 'removing a chip after a recovered turn refuses its older card', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await activateMockScenario( requestUtils, SCENARIO );
+		await admin.visitAdminPage( WORKSPACE_PAGE );
+
+		const before = await firstPost( requestUtils );
+
+		// The server finishes the turn, but a proxy stops waiting for it.
+		await page.route(
+			/\/ai\/v1\/workspace\/messages(?:[?&#]|$)/,
+			async ( route ) => {
+				await route.fetch();
+				await route.fulfill( {
+					status: 504,
+					contentType: 'text/html',
+					body: '',
+				} );
+			},
+			{ times: 1 }
+		);
+
+		await addFirstPost( page );
+		await useGeneralKnowledge( page );
+
+		const card = await askForTitle( page );
+
+		const saved = page.waitForResponse( isContextSave );
+		await page
+			.getByRole( 'button', { name: 'Remove “Hello world!”' } )
+			.click();
+		expect( ( await saved ).ok() ).toBe( true );
+		await card.getByRole( 'button', { name: 'Apply 1 change' } ).click();
+
+		await expect(
+			page
+				.getByRole( 'region', { name: 'AI Workspace' } )
+				.getByText( 'This post was removed from the chat' )
+		).toBeVisible();
+		expect( await firstPost( requestUtils ) ).toEqual( before );
+	} );
 } );

@@ -136,19 +136,6 @@ export function isContextFull( list: ContextPost[] ): boolean {
 }
 
 /**
- * Returns the saved IDs still on the list, so a save only ever narrows.
- *
- * @param list  The chips.
- * @param saved The IDs the chat has saved.
- * @return The saved IDs to keep.
- */
-export function keptIds( list: ContextPost[], saved: number[] ): number[] {
-	const ids = contextIds( list );
-
-	return saved.filter( ( id ) => ids.includes( id ) );
-}
-
-/**
  * Describes a chip's post: its type, and its status unless published.
  *
  * @param post The post.
@@ -268,26 +255,4 @@ export function settleTurnContext(
 		context,
 		dropped: local.filter( ( post ) => dropped.includes( post.id ) ),
 	};
-}
-
-/**
- * Lists the IDs to save after a turn in which a chip was removed.
- *
- * @param local The chips on screen now.
- * @param saved The IDs the chat had saved.
- * @param sent  The chips the turn was sent with.
- * @param used  The posts the turn used, or null when it returned none.
- * @return The IDs to keep, never wider than what the chat holds.
- */
-export function settledSaveIds(
-	local: ContextPost[],
-	saved: number[],
-	sent: ContextPost[],
-	used: ContextPost[] | null
-): number[] {
-	const held = used
-		? contextIds( used )
-		: Array.from( new Set( [ ...saved, ...contextIds( sent ) ] ) );
-
-	return keptIds( local, held );
 }
