@@ -86,7 +86,7 @@ class Editorial_Notes extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_assets' ) );
@@ -171,7 +171,19 @@ class Editorial_Notes extends Abstract_Feature {
 			array(
 				'enabled'          => $this->is_enabled(),
 				'minContentLength' => get_min_content_length( 'editorial-notes', 75 ),
+				'isEmailMissing'   => $this->is_required_email_missing(),
 			)
 		);
+	}
+
+	/**
+	 * Checks whether the current user lacks the email address Core requires to create a Note.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool True if the setting is on and the current user has no email address.
+	 */
+	private function is_required_email_missing(): bool {
+		return (bool) get_option( 'require_name_email' ) && '' === (string) wp_get_current_user()->user_email;
 	}
 }

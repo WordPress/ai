@@ -457,7 +457,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that normalize_content() keeps the text of adjacent elements apart.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_normalize_content_element_boundaries
 	 *
@@ -471,7 +471,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_normalize_content_keeps_element_text_apart().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, string}> Test cases.
 	 */
@@ -630,7 +630,7 @@ class HelpersTest extends WP_UnitTestCase {
 	 *
 	 * @dataProvider data_sanitize_plain_text
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed  $text          The text to sanitize.
 	 * @param bool   $keep_newlines Whether to keep newlines.
@@ -643,7 +643,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for sanitize_plain_text() test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{mixed, bool, string}>
 	 */
@@ -668,7 +668,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that sanitize_plain_text() matches the core functions for text without percent-encoded characters.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_sanitize_plain_text_matches_core_without_percent_encoding() {
 		$texts = array(
@@ -691,7 +691,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that sanitize_plain_text() runs the same filters as the core functions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_sanitize_plain_text_applies_core_filters() {
 		$calls = array();
@@ -731,7 +731,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that kses_post_keep_rgb_colors() keeps `rgb()` and `rgba()` colors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_markup_with_colors
 	 *
@@ -748,7 +748,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for test_kses_post_keep_rgb_colors_keeps_rgb_colors().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, string}> Test cases.
 	 */
@@ -763,7 +763,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that kses_post_keep_rgb_colors() still removes other CSS functions.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_kses_post_keep_rgb_colors_removes_other_css_functions(): void {
 		$this->assertSame( '<span>red tomatoes</span>', \WordPress\AI\kses_post_keep_rgb_colors( '<span style="color:expression(alert(1))">red tomatoes</span>' ) );
@@ -775,7 +775,7 @@ class HelpersTest extends WP_UnitTestCase {
 	/**
 	 * Test that a later `safecss_filter_attr_allow_css` filter can still reject the colors.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_kses_post_keep_rgb_colors_lets_later_filters_reject_colors(): void {
 		add_filter( 'safecss_filter_attr_allow_css', '__return_false' );
@@ -1070,13 +1070,13 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[0], 'First model should be an array' );
 		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
 		$this->assertEquals( 'anthropic', $result[0][0], 'First model provider should be anthropic' );
-		$this->assertEquals( 'claude-sonnet-5', $result[0][1], 'First model name should be claude-sonnet-5' );
+		$this->assertEquals( 'claude-sonnet-5-5', $result[0][1], 'First model name should be claude-sonnet-5-5' );
 
 		// Check second model (google).
 		$this->assertIsArray( $result[1], 'Second model should be an array' );
 		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
 		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3.6-flash', $result[1][1], 'Second model name should be gemini-3.6-flash' );
+		$this->assertEquals( 'gemini-4-hydrogen', $result[1][1], 'Second model name should be gemini-4-hydrogen' );
 
 		// Check third model (google).
 		$this->assertIsArray( $result[2], 'Third model should be an array' );
@@ -1088,13 +1088,13 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
 		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[3][0], 'Fourth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.6-luna', $result[3][1], 'Fourth model name should be gpt-5.6-luna' );
+		$this->assertEquals( 'gpt-6-luna', $result[3][1], 'Fourth model name should be gpt-6-luna' );
 
 		// Check fifth model (openai).
 		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
 		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.4-mini', $result[4][1], 'Fifth model name should be gpt-5.4-mini' );
+		$this->assertEquals( 'gpt-5.6-luna', $result[4][1], 'Fifth model name should be gpt-5.6-luna' );
 	}
 
 	/**
@@ -1172,43 +1172,37 @@ class HelpersTest extends WP_UnitTestCase {
 	public function test_get_preferred_image_models_returns_default_models() {
 		$result = \WordPress\AI\get_preferred_image_models();
 
-		$this->assertCount( 6, $result, 'Should have 6 preferred image models' );
+		$this->assertCount( 5, $result, 'Should have 5 preferred image models' );
 
 		// Check first model (google).
 		$this->assertIsArray( $result[0], 'First model should be an array' );
 		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
 		$this->assertEquals( 'google', $result[0][0], 'First model provider should be google' );
-		$this->assertEquals( 'gemini-3.1-flash-image-preview', $result[0][1], 'First model name should be gemini-3.1-flash-image-preview' );
+		$this->assertEquals( 'gemini-nano-banana-2.1', $result[0][1], 'First model name should be gemini-nano-banana-2.1' );
 
 		// Check second model (google).
 		$this->assertIsArray( $result[1], 'Second model should be an array' );
 		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
 		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3-pro-image-preview', $result[1][1], 'Second model name should be gemini-3-pro-image-preview' );
+		$this->assertEquals( 'gemini-nano-banana-3', $result[1][1], 'Second model name should be gemini-nano-banana-3' );
 
 		// Check third model (google).
 		$this->assertIsArray( $result[2], 'Third model should be an array' );
 		$this->assertCount( 2, $result[2], 'Third model should have 2 elements' );
 		$this->assertEquals( 'google', $result[2][0], 'Third model provider should be google' );
-		$this->assertEquals( 'gemini-2.5-flash-image', $result[2][1], 'Third model name should be gemini-2.5-flash-image' );
+		$this->assertEquals( 'gemini-3.1-flash-image', $result[2][1], 'Third model name should be gemini-3.1-flash-image' );
 
-		// Check fourth model (google).
+		// Check fourth model (openai).
 		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
 		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
-		$this->assertEquals( 'google', $result[3][0], 'Fourth model provider should be google' );
-		$this->assertEquals( 'imagen-4.0-generate-001', $result[3][1], 'Fourth model name should be imagen-4.0-generate-001' );
+		$this->assertEquals( 'openai', $result[3][0], 'Fourth model provider should be openai' );
+		$this->assertEquals( 'gpt-image-2.6-flare', $result[3][1], 'Fourth model name should be gpt-image-2.6-flare' );
 
 		// Check fifth model (openai).
 		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
 		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-image-2.6-flare', $result[4][1], 'Fifth model name should be gpt-image-2.6-flare' );
-
-		// Check sixth model (openai).
-		$this->assertIsArray( $result[5], 'Sixth model should be an array' );
-		$this->assertCount( 2, $result[5], 'Sixth model should have 2 elements' );
-		$this->assertEquals( 'openai', $result[5][0], 'Sixth model provider should be openai' );
-		$this->assertEquals( 'gpt-image-2.5-flare', $result[5][1], 'Sixth model name should be gpt-image-2.5-flare' );
+		$this->assertEquals( 'gpt-image-2.5-flare', $result[4][1], 'Fifth model name should be gpt-image-2.5-flare' );
 	}
 
 	/**
@@ -1231,9 +1225,9 @@ class HelpersTest extends WP_UnitTestCase {
 
 		$result = \WordPress\AI\get_preferred_image_models();
 
-		$this->assertCount( 7, $result, 'Should have 7 models after filter' );
-		$this->assertEquals( 'custom', $result[6][0], 'Seventh model provider should be custom' );
-		$this->assertEquals( 'custom-image-model', $result[6][1], 'Seventh model name should be custom-image-model' );
+		$this->assertCount( 6, $result, 'Should have 6 models after filter' );
+		$this->assertEquals( 'custom', $result[5][0], 'Sixth model provider should be custom' );
+		$this->assertEquals( 'custom-image-model', $result[5][1], 'Sixth model name should be custom-image-model' );
 
 		remove_all_filters( 'wpai_preferred_image_models' );
 	}
@@ -1291,12 +1285,12 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[0], 'First model should be an array' );
 		$this->assertCount( 2, $result[0], 'First model should have 2 elements' );
 		$this->assertEquals( 'anthropic', $result[0][0], 'First model provider should be anthropic' );
-		$this->assertEquals( 'claude-sonnet-5', $result[0][1], 'First model name should be claude-sonnet-5' );
+		$this->assertEquals( 'claude-sonnet-5-5', $result[0][1], 'First model name should be claude-sonnet-5-5' );
 
 		$this->assertIsArray( $result[1], 'Second model should be an array' );
 		$this->assertCount( 2, $result[1], 'Second model should have 2 elements' );
 		$this->assertEquals( 'google', $result[1][0], 'Second model provider should be google' );
-		$this->assertEquals( 'gemini-3.6-flash', $result[1][1], 'Second model name should be gemini-3.6-flash' );
+		$this->assertEquals( 'gemini-4-hydrogen', $result[1][1], 'Second model name should be gemini-4-hydrogen' );
 
 		$this->assertIsArray( $result[2], 'Third model should be an array' );
 		$this->assertCount( 2, $result[2], 'Third model should have 2 elements' );
@@ -1306,12 +1300,12 @@ class HelpersTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result[3], 'Fourth model should be an array' );
 		$this->assertCount( 2, $result[3], 'Fourth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[3][0], 'Fourth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.6-luna', $result[3][1], 'Fourth model name should be gpt-5.6-luna' );
+		$this->assertEquals( 'gpt-6-luna', $result[3][1], 'Fourth model name should be gpt-6-luna' );
 
 		$this->assertIsArray( $result[4], 'Fifth model should be an array' );
 		$this->assertCount( 2, $result[4], 'Fifth model should have 2 elements' );
 		$this->assertEquals( 'openai', $result[4][0], 'Fifth model provider should be openai' );
-		$this->assertEquals( 'gpt-5.4-mini', $result[4][1], 'Fifth model name should be gpt-5.4-mini' );
+		$this->assertEquals( 'gpt-5.6-luna', $result[4][1], 'Fifth model name should be gpt-5.6-luna' );
 	}
 
 	/**
@@ -2145,6 +2139,46 @@ class HelpersTest extends WP_UnitTestCase {
 
 		$this->assertSame( '', $result['provider'] );
 		$this->assertSame( '', $result['model'] );
+	}
+
+	/**
+	 * Test that set_provider_model_preference() leaves the model choice to the AI Client when no models are preferred.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_set_provider_model_preference_skips_model_preference_when_no_models_are_preferred(): void {
+		update_option( 'wpai_feature_test-feature_field_developer', array( 'provider' => 'openai' ) );
+		add_filter( 'wpai_preferred_text_models', '__return_empty_array' );
+
+		$builder = new class() extends \WP_AI_Client_Prompt_Builder {
+			/**
+			 * The calls made, as method name and arguments.
+			 *
+			 * @var list<array{0: string, 1: array<int, mixed>}>
+			 */
+			public $calls = array();
+
+			public function __construct() {
+				// Intentionally does not call the parent constructor.
+			}
+
+			/**
+			 * Records a builder call.
+			 *
+			 * @param string            $name      The method.
+			 * @param array<int, mixed> $arguments The arguments.
+			 * @return self The builder.
+			 */
+			public function __call( string $name, array $arguments ): self {
+				$this->calls[] = array( $name, $arguments );
+
+				return $this;
+			}
+		};
+
+		\WordPress\AI\set_provider_model_preference( $builder, 'test-feature', array() );
+
+		$this->assertSame( array( array( 'using_provider', array( 'openai' ) ) ), $builder->calls );
 	}
 
 	/**

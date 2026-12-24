@@ -17,20 +17,23 @@ import type { ContextScope as Scope } from '../types';
 /**
  * Renders the two scopes the turn route accepts.
  *
- * @param props          Component props.
- * @param props.value    The selected scope.
- * @param props.onChange Change handler.
- * @param props.disabled Whether the control is disabled.
+ * @param props               Component props.
+ * @param props.value         The selected scope.
+ * @param props.onChange      Change handler.
+ * @param props.disabled      Whether the control is disabled.
+ * @param props.canAddContext Whether posts can be added as context.
  * @return The rendered control.
  */
 export default function ContextScope( {
 	value,
 	onChange,
 	disabled,
+	canAddContext,
 }: {
 	value: Scope;
 	onChange: ( scope: Scope ) => void;
 	disabled: boolean;
+	canAddContext: boolean;
 } ) {
 	// Named rather than indexed so `selected` needs no fallback.
 	const site = {
@@ -44,10 +47,15 @@ export default function ContextScope( {
 	const general = {
 		value: 'general' as const,
 		label: __( 'General Knowledge', 'ai' ),
-		info: __(
-			'Gives the assistant no access to this site. No web browsing.',
-			'ai'
-		),
+		info: canAddContext
+			? __(
+					'No access to this site, except posts you add. No web browsing.',
+					'ai'
+				)
+			: __(
+					'Gives the assistant no access to this site. No web browsing.',
+					'ai'
+				),
 	};
 
 	const scopes = [ site, general ];

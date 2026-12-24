@@ -45,7 +45,7 @@ const PRESELECTABLE_STATUSES = [ 'draft', 'pending' ];
 /**
  * Returns the item keys the card starts with checked.
  *
- * Batches start unchecked so an item appended by prompt injection must be chosen deliberately.
+ * Batches, updates included, start unchecked so an item appended by prompt injection must be chosen deliberately.
  *
  * @param proposal The stored proposal.
  * @return The keys to start with checked.
@@ -57,9 +57,9 @@ export function initialSelection( proposal: Proposal ): string[] {
 		return [];
 	}
 
-	// Update changes start checked: each is shown beside the value it replaces.
+	// One change starts checked beside the value it replaces; several are chosen one by one.
 	if ( isUpdate( proposal ) ) {
-		return proposal.items.map( ( item ) => item.key );
+		return 1 === proposal.items.length && only ? [ only.key ] : [];
 	}
 
 	if ( 1 !== proposal.items.length || ! only ) {

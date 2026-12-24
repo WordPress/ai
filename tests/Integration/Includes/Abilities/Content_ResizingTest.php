@@ -495,7 +495,7 @@ class Content_ResizingTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() keeps `rgb()` and `rgba()` colors in the resized content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_keeps_rgb_colors() {
 		$ability = new class(

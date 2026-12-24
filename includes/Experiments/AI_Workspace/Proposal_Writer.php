@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 abstract class Proposal_Writer implements Proposal_Kind {
 
@@ -28,7 +28,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * Post meta holding the idempotency token of the item that created a post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -37,7 +37,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * Kinds that create posts change nothing that exists, so the write gate never removes them.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool Always false.
 	 */
@@ -48,7 +48,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * Kinds that create posts take no edits; the person asks for a new proposal instead.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool Always false.
 	 */
@@ -59,7 +59,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * Returns the post type an item writes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item The proposal item.
 	 * @return string The post type.
@@ -69,7 +69,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * Returns the post status an item writes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item The proposal item.
 	 * @return string The post status.
@@ -79,7 +79,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * Returns the link an outcome opens for a written post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param int $post_id The written post ID.
 	 * @return string The link.
@@ -93,7 +93,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	 *
 	 * Lists every status rather than `any`, which skips `trash` and would let a replay recreate a trashed post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $post_type The post type to look in.
 	 * @param string $token     The item's idempotency token.
@@ -124,7 +124,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * Builds the idempotency token stored on a created post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @param string $key         The item key.
@@ -137,7 +137,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * Builds one item outcome record.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $item          The proposal item.
 	 * @param string               $outcome       The outcome name.
@@ -163,7 +163,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function deselected_outcome( array $item ): array {
 		return $this->outcome( $item, 'deselected', 0, '', '' );
@@ -172,7 +172,7 @@ abstract class Proposal_Writer implements Proposal_Kind {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	protected function log_details( array $item ): array {
 		return array(

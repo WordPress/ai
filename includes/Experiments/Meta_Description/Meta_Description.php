@@ -71,7 +71,7 @@ class Meta_Description extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
@@ -122,7 +122,11 @@ class Meta_Description extends Abstract_Feature {
 				$post_type,
 				$meta_key,
 				array(
-					'show_in_rest'  => true,
+					'show_in_rest'  => array(
+						'schema' => array(
+							'context' => array( 'edit' ),
+						),
+					),
 					'single'        => true,
 					'type'          => 'string',
 					'auth_callback' => static function ( $allowed, $meta_key, $post_id ) {
@@ -197,7 +201,7 @@ class Meta_Description extends Abstract_Feature {
 	 * @since 0.7.0
 	 */
 	public function output_meta_description(): void {
-		if ( ! is_singular() ) {
+		if ( ! is_singular() || post_password_required() ) {
 			return;
 		}
 

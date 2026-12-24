@@ -30,6 +30,11 @@ module.exports = {
 			'src/admin/ai-request-logs',
 			'index.tsx'
 		),
+		'admin/ai-usage-limits': path.resolve(
+			process.cwd(),
+			'src/admin/ai-usage-limits',
+			'index.tsx'
+		),
 		'admin/dashboard': path.resolve(
 			process.cwd(),
 			'src/admin/dashboard',
@@ -123,6 +128,11 @@ module.exports = {
 		'experiments/text-to-speech': path.resolve(
 			process.cwd(),
 			'src/experiments/text-to-speech',
+			'index.tsx'
+		),
+		'experiments/table-caption-generation': path.resolve(
+			process.cwd(),
+			'src/experiments/table-caption-generation',
 			'index.tsx'
 		),
 		'experiments/title-generation': path.resolve(

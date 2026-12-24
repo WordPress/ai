@@ -2,6 +2,7 @@
  * Internal dependencies
  */
 import type { ProviderMetadataMap } from '../types/providers';
+import type { LimitState } from './status';
 
 export type SummaryPeriod =
 	'minute' | 'hour' | 'day' | 'week' | 'month' | 'all';
@@ -48,6 +49,17 @@ export interface LogSummary {
 	by_type: Record< string, number >;
 	by_provider: Record< string, number >;
 	by_status: Record< string, number >;
+	by_source?: SourceUsage[];
+}
+
+export interface SourceUsage {
+	source: string | null;
+	type: string;
+	slug: string;
+	name: string;
+	requests: number;
+	tokens: number;
+	errors: number;
 }
 
 export interface UserFilterOption {
@@ -78,6 +90,17 @@ export interface LogsQuery {
 	fields: string[];
 }
 
+export interface UsageLimitStatus {
+	limit: number;
+	threshold: number;
+	used: number;
+	percent: number;
+	state: LimitState;
+	resets_at: string;
+	blocking: boolean;
+	settings_url: string;
+}
+
 export interface LocalizedSettings {
 	rest: {
 		nonce: string;
@@ -92,6 +115,8 @@ export interface LocalizedSettings {
 		summary: LogSummary;
 		filters: FilterOptions;
 	};
+	usageLimit: UsageLimitStatus | null;
+	limitsUrl: string;
 	connectorsUrl: string;
 	providerMetadata: ProviderMetadataMap;
 }

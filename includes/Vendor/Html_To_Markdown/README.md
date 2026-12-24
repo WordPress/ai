@@ -6,7 +6,7 @@ bundled so the Markdown Feeds experiment can convert post HTML to Markdown witho
 users to install a separate plugin.
 
 - **Upstream:** [dmsnell/html-to-md](https://github.com/dmsnell/html-to-md)
-- **Vendored commit:** `d525102bbc52039f35f7f425f4ffa18740b2225b`
+- **Vendored commit:** `4212595b9842e012398cf487318d7d9e437c20ce`
 - **License:** GPL-2.0. Original copyright © Dennis Snell / WordPress Core Team.
 
 ## What was copied

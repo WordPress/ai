@@ -10,12 +10,15 @@ namespace WordPress\AI\Tests\Integration\Includes\Abilities\Content;
 use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
+use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
+use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 
 /**
  * Read_Content_Bodies ability test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Abilities\Content\Read_Content_Bodies
  */
@@ -24,7 +27,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * The registered ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -33,7 +36,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role or fixture name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -42,7 +45,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users for the read ability tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -60,7 +63,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -75,9 +78,11 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
+		Turn_Context::leave();
+
 		if ( wp_has_ability( self::ABILITY ) ) {
 			wp_unregister_ability( self::ABILITY );
 		}
@@ -104,7 +109,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Ensures an ability category exists for an ability to attach to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The ability category slug.
 	 */
@@ -131,7 +136,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Registers the plugin's ai/read-content-bodies ability inside a faked init action.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_ability(): void {
 		global $wp_current_filter;
@@ -147,7 +152,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Logs in as a user with the given role and returns the user ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role The role to log in as.
 	 * @return int The user ID.
@@ -162,7 +167,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Registers the ability and executes it with the given input.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $input The ability input.
 	 * @return mixed The ability result.
@@ -176,7 +181,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Returns the post IDs contained in a successful result set.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $result The ability result.
 	 * @return list<int> The returned post IDs.
@@ -196,7 +201,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Finds a returned post row by post ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $result  The ability result.
 	 * @param int   $post_id The post ID to look for.
@@ -219,7 +224,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * The ability is not registered when no post types are exposed to abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_does_not_register_without_exposed_post_types(): void {
 		foreach ( array( 'post', 'page' ) as $post_type ) {
@@ -237,7 +242,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * A request for six posts is refused by the schema.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_request_for_six_posts_is_refused(): void {
 		$this->login_as( 'editor' );
@@ -262,7 +267,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * The execute callback clamps to five posts even when schema validation is bypassed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_clamps_to_five_without_schema_validation(): void {
 		$this->login_as( 'editor' );
@@ -288,7 +293,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * A logged-out invocation is denied before any post is loaded.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_logged_out_request_returns_permission_error(): void {
 		$post_id = self::factory()->post->create(
@@ -310,7 +315,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * A readable post comes back with its full body as plain text.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_returns_the_full_body_of_a_readable_post(): void {
 		$post_id = self::factory()->post->create(
@@ -339,7 +344,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	 *
 	 * The two match so a caller cannot probe for posts they may not read.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unknown_id_is_reported_as_unavailable(): void {
 		$this->login_as( 'editor' );
@@ -354,7 +359,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Another author's private body is never returned to a user who cannot read it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_private_body_of_another_author_is_withheld_from_author(): void {
 		$secret     = 'Zebrafish private body sentinel.';
@@ -391,7 +396,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Another author's draft body is withheld from a contributor and a subscriber.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_draft_body_of_another_author_is_withheld_from_lower_roles(): void {
 		$secret   = 'Zebrafish draft body sentinel.';
@@ -428,7 +433,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * A contributor still receives their own draft body.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_contributor_receives_their_own_draft_body(): void {
 		$contributor_id = self::$user_ids['contributor'];
@@ -453,7 +458,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * A password-protected body is withheld from a user lacking access and returned to an editor of it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_password_protected_body_is_withheld_without_edit_access(): void {
 		$secret       = 'Hidden zebrafish body.';
@@ -495,7 +500,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Posts of a post type not exposed to abilities are never returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unexposed_post_types_are_never_read(): void {
 		register_post_type(
@@ -530,7 +535,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * A mixed request returns only the readable posts and reports the rest.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_mixed_request_returns_only_readable_posts(): void {
 		$readable_id = self::factory()->post->create(
@@ -562,7 +567,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * A user who can edit a post receives its editor URL, and one who cannot does not.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_edit_link_tracks_edit_capability(): void {
 		$author_id = $this->login_as( 'author' );
@@ -592,7 +597,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * With `raw`, a user who can edit a post also receives its stored markup, unchanged.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_raw_returns_stored_markup_to_an_editor_of_the_post(): void {
 		$author_id = $this->login_as( 'author' );
@@ -627,7 +632,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * With `raw`, a user who can only read a post receives no stored markup for it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_raw_is_withheld_from_a_user_who_can_only_read_the_post(): void {
 		$author_id = $this->login_as( 'author' );
@@ -663,7 +668,7 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 	/**
 	 * Without `raw`, or with it false, no stored markup is returned, even to an editor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_raw_is_off_by_default(): void {
 		$this->login_as( 'administrator' );
@@ -689,5 +694,105 @@ class Read_Content_BodiesTest extends WP_UnitTestCase {
 			$this->assertArrayNotHasKey( 'content_raw', $row );
 			$this->assertSame( 'Default body.', $row['content'] );
 		}
+	}
+
+	/**
+	 * In a General Knowledge turn only picked posts are read; others are reported as not in context.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_turn_reads_only_picked_posts(): void {
+		$picked   = self::factory()->post->create(
+			array(
+				'post_title'   => 'Picked post',
+				'post_content' => 'Picked body sentinel.',
+				'post_status'  => 'publish',
+			)
+		);
+		$unpicked = self::factory()->post->create(
+			array(
+				'post_title'   => 'Unpicked post',
+				'post_content' => 'Unpicked body sentinel.',
+				'post_status'  => 'publish',
+			)
+		);
+
+		$user_id = $this->login_as( 'editor' );
+		Turn_Context::enter( 'read-general', $user_id, Tool_Selector::SCOPE_GENERAL, array( $picked ) );
+
+		$result = $this->execute( array( 'ids' => array( $picked, $unpicked ) ) );
+
+		$this->assertSame( array( $picked ), $this->result_ids( $result ) );
+		$this->assertSame( array( $unpicked ), $result['not_in_context'] );
+		$this->assertSame( array(), $result['unavailable'] );
+		$this->assertStringNotContainsString( 'Unpicked body sentinel.', (string) wp_json_encode( $result ) );
+		$this->assertStringNotContainsString( 'Unpicked post', (string) wp_json_encode( $result ) );
+	}
+
+	/**
+	 * A post removed from the saved chat mid-turn is no longer read.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_turn_stops_reading_a_post_removed_mid_turn(): void {
+		$picked  = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$user_id = $this->login_as( 'editor' );
+		$store   = new Conversation_Store();
+
+		$store->save(
+			array(
+				'id'                              => 'read-removed',
+				'user_id'                         => $user_id,
+				'scope'                           => Tool_Selector::SCOPE_GENERAL,
+				Conversation_Store::CONTEXT_POSTS => array( $picked ),
+			)
+		);
+		Turn_Context::enter( 'read-removed', $user_id, Tool_Selector::SCOPE_GENERAL, array( $picked ) );
+
+		$this->assertSame( array( $picked ), $this->result_ids( $this->execute( array( 'ids' => array( $picked ) ) ) ) );
+
+		$store->set_context( 'read-removed', $user_id, array() );
+		$result = $this->execute( array( 'ids' => array( $picked ) ) );
+
+		$this->assertSame( array(), $this->result_ids( $result ) );
+		$this->assertSame( array( $picked ), $result['not_in_context'] );
+	}
+
+	/**
+	 * In a Site Context turn any readable post is read, picked or not.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_site_turn_reads_unpicked_posts(): void {
+		$first  = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$second = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+
+		$user_id = $this->login_as( 'editor' );
+		Turn_Context::enter( 'read-site', $user_id, Tool_Selector::SCOPE_SITE, array() );
+
+		$result = $this->execute( array( 'ids' => array( $first, $second ) ) );
+
+		$this->assertSame( array( $first, $second ), $this->result_ids( $result ) );
+		$this->assertSame( array(), $result['unavailable'] );
+		$this->assertArrayNotHasKey( 'not_in_context', $result );
+	}
+
+	/**
+	 * An attachment cannot be read by ID even when its parent is readable.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_read_excludes_attachments(): void {
+		Workspace_Tools::with_exposed_attachments(
+			function (): void {
+				$this->login_as( 'administrator' );
+				$parent_id     = self::factory()->post->create();
+				$attachment_id = self::factory()->attachment->create_object( 'example.jpg', $parent_id );
+				$result        = $this->execute( array( 'ids' => array( $attachment_id ) ) );
+
+				$this->assertSame( array(), $result['posts'] );
+				$this->assertSame( array( $attachment_id ), $result['unavailable'] );
+			}
+		);
 	}
 }

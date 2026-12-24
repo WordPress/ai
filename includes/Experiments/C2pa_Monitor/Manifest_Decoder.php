@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  *
  * Decode-only: values are unverified claims, not checked signatures.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @phpstan-import-type Jumbf_Superbox from Jumbf_Reader
  */
@@ -75,7 +75,7 @@ class Manifest_Decoder {
 	/**
 	 * Decodes the active manifest of $bytes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                                          $bytes  Raw JUMBF manifest store bytes.
 	 * @param list<array{stage: string, message: string}> $errors Error list; decode failures are appended.
@@ -122,7 +122,7 @@ class Manifest_Decoder {
 	/**
 	 * Returns the last manifest superbox in the store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $store Root superbox node.
 	 * @phpstan-param Jumbf_Superbox $store
@@ -145,7 +145,7 @@ class Manifest_Decoder {
 	/**
 	 * Decodes the claim map of $manifest.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                                          $bytes    Raw store bytes.
 	 * @param array<string, mixed>                            $manifest Manifest superbox node.
@@ -181,7 +181,7 @@ class Manifest_Decoder {
 	/**
 	 * Collects the actions from every actions assertion in $manifest.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                                          $bytes    Raw store bytes.
 	 * @param array<string, mixed>                            $manifest Manifest superbox node.
@@ -237,7 +237,7 @@ class Manifest_Decoder {
 	/**
 	 * Decodes the `cbor` content box of $superbox.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                                          $bytes    Raw store bytes.
 	 * @param array<string, mixed>                            $superbox Superbox node.
@@ -276,7 +276,7 @@ class Manifest_Decoder {
 	/**
 	 * Normalizes the claim generator of a v1 or v2 claim.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<int|string, mixed> $claim Decoded claim map.
 	 * @return array{name: string, version: string|null}|null
@@ -298,7 +298,7 @@ class Manifest_Decoder {
 	/**
 	 * Normalizes a generator string or `{ name, version }` map.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $info Raw generator value.
 	 * @return array{name: string, version: string|null}|null
@@ -327,7 +327,7 @@ class Manifest_Decoder {
 	/**
 	 * Reduces a raw action entry to the keys kept in the record.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed                   $entry  Raw action map.
 	 * @param array<int|string, mixed> $agents The assertion's `softwareAgents` list.
@@ -359,7 +359,7 @@ class Manifest_Decoder {
 	/**
 	 * Returns the source type of `c2pa.created`, the only action recording the asset's origin.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<array{action: string, when: string|null, softwareAgent: array{name: string, version: string|null}|null, digitalSourceType: string|null}> $actions Normalized actions.
 	 * @return string|null
@@ -379,7 +379,7 @@ class Manifest_Decoder {
 	 *
 	 * CBOR byte strings decode to PHP strings too; this keeps binary out of the record.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value Raw value.
 	 * @return string|null

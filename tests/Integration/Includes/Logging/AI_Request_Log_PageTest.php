@@ -12,6 +12,8 @@ use WP_Connector_Registry;
 use WP_UnitTestCase;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Page;
+use WordPress\AI\Logging\Monthly_Usage;
+use WordPress\AI\Logging\Usage_Limit_Monitor;
 
 /**
  * AI_Request_Log_Page test case.
@@ -205,6 +207,47 @@ class AI_Request_Log_PageTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'options-connectors.php', $data );
 		$this->assertStringContainsString( 'rest', $data );
 		$this->assertStringContainsString( 'initialState', $data );
+	}
+
+	/**
+	 * Tests that the usage limit is null when no limit is set.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_usage_limit_data_is_null_without_limit(): void {
+		$method = new ReflectionMethod( AI_Request_Log_Page::class, 'get_usage_limit_data' );
+		$method->setAccessible( true );
+
+		$this->assertNull( $method->invoke( $this->page ) );
+		$this->assertNull( $method->invoke( new AI_Request_Log_Page( $this->manager, new Usage_Limit_Monitor( new Monthly_Usage( $this->manager ), 0, 80 ) ) ) );
+	}
+
+	/**
+	 * Tests that the usage limit notice is left out on this screen, which has its own usage card.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_on_load_hides_usage_limit_notice(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$this->manager->log(
+			array(
+				'type'          => 'ai_client',
+				'operation'     => 'openai:completions',
+				'provider'      => 'openai',
+				'tokens_input'  => 900,
+				'tokens_output' => 0,
+				'status'        => 'success',
+			)
+		);
+
+		$monitor = new Usage_Limit_Monitor( new Monthly_Usage( $this->manager ), 1000, 80 );
+		$monitor->register();
+
+		$this->assertStringContainsString( 'wpai-usage-limit-notice', get_echo( 'do_action', array( 'admin_notices' ) ) );
+
+		( new AI_Request_Log_Page( $this->manager, $monitor ) )->on_load();
+
+		$this->assertStringNotContainsString( 'wpai-usage-limit-notice', get_echo( 'do_action', array( 'admin_notices' ) ) );
 	}
 
 	/**

@@ -10,19 +10,20 @@ namespace WordPress\AI\Tests\Integration\Includes\Abilities\Content;
 use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Content\Search_Content;
+use WordPress\AI\Abilities\Content\Search_Filters;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 
 /**
  * Search_Content ability test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Search_ContentTest extends WP_UnitTestCase {
 
 	/**
 	 * The registered ability name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -31,7 +32,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role or fixture name.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -40,7 +41,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Post ID whose read capability the current test denies, or 0 for none.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -49,7 +50,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users for the search ability tests.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -67,7 +68,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -82,7 +83,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		if ( wp_has_ability( self::ABILITY ) ) {
@@ -111,7 +112,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Ensures an ability category exists for an ability to attach to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The ability category slug.
 	 */
@@ -138,7 +139,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Registers the plugin's ai/search-content ability inside a faked init action.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_ability(): void {
 		global $wp_current_filter;
@@ -154,7 +155,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Logs in as a user with the given role and returns the user ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role The role to log in as.
 	 * @return int The user ID.
@@ -169,7 +170,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Registers the ability and executes it with the given input.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $input The ability input.
 	 * @return mixed The ability result.
@@ -183,7 +184,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Returns the post IDs contained in a successful result set.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $result The ability result.
 	 * @return list<int> The returned post IDs.
@@ -203,7 +204,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * The ability is not registered when no post types are exposed to abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_does_not_register_without_exposed_post_types(): void {
 		foreach ( array( 'post', 'page' ) as $post_type ) {
@@ -221,7 +222,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A logged-out invocation is denied before any query runs.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_logged_out_request_returns_permission_error(): void {
 		self::factory()->post->create(
@@ -244,7 +245,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	 *
 	 * Pagination alone never counts as withholding.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_caps_results_at_twenty_and_reports_total_pages(): void {
 		for ( $i = 0; $i < 50; $i++ ) {
@@ -286,7 +287,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * The execute callback clamps the page size even when schema validation is bypassed.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_clamps_per_page_without_schema_validation(): void {
 		for ( $i = 0; $i < 25; $i++ ) {
@@ -314,7 +315,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A page beyond the last one is an empty result set, not an error.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_page_beyond_last_returns_empty_list_with_totals(): void {
 		self::factory()->post->create(
@@ -343,7 +344,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Results carry a title and an excerpt, and never the full body content.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_results_return_titles_and_excerpts_only(): void {
 		$body = 'Zebrafish body sentinel paragraph that must never be returned in full.';
@@ -374,7 +375,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for the unpublished statuses a contributor may query.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string}> Test cases.
 	 */
@@ -388,7 +389,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Withholds another author's unpublished post from a contributor but returns it to an editor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_unpublished_statuses
 	 *
@@ -433,7 +434,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	 *
 	 * Spanning two post types makes WP_Query skip its `perm` gate, so the row filter must drop it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_private_post_of_another_author_is_absent_for_author(): void {
 		$private_id = self::factory()->post->create(
@@ -483,7 +484,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A subscriber cannot query drafts at all.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_subscriber_draft_query_returns_permission_error(): void {
 		$this->login_as( 'subscriber' );
@@ -502,7 +503,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A password-protected post's excerpt is withheld from a user lacking read access.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_password_protected_excerpt_is_withheld_without_read_access(): void {
 		$protected_id = self::factory()->post->create(
@@ -542,7 +543,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Posts of a post type not exposed to abilities are never returned.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unexposed_post_types_are_never_searched(): void {
 		register_post_type(
@@ -575,7 +576,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A user who can edit a post receives its editor URL.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_edit_link_is_returned_for_a_post_the_user_can_edit(): void {
 		$author_id = $this->login_as( 'author' );
@@ -600,7 +601,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A user who can read but not edit a post receives no editor URL for it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_edit_link_is_withheld_for_a_post_the_user_cannot_edit(): void {
 		$post_id = self::factory()->post->create(
@@ -624,7 +625,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Finds a result row by post ID.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $result  The ability result.
 	 * @param int   $post_id The post ID to look for.
@@ -649,7 +650,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	 *
 	 * Spanning two post types makes WP_Query skip its `perm` gate, so the row filter sees the rows.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_withheld_counts_the_rows_the_permission_walk_dropped(): void {
 		$editor_id = self::$user_ids['editor'];
@@ -702,7 +703,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	 *
 	 * Null, not 0: the dropped type's rows never reached the per-row check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_post_type_dropped_by_the_status_gate_reports_no_withheld_count(): void {
 		$contributor_id = self::$user_ids['contributor'];
@@ -755,7 +756,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Reports no withheld count from the early return when a post type was dropped.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unmatched_term_filter_reports_no_withheld_count_when_a_post_type_was_dropped(): void {
 		self::factory()->post->create(
@@ -787,7 +788,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Creates a post with the given date, tags and featured image.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string       $title     The title.
 	 * @param string       $date      The post date, `Y-m-d H:i:s`.
@@ -826,7 +827,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Without a search term, the newest posts come back first.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_without_a_search_term_lists_newest_first(): void {
 		$ids = array();
@@ -849,7 +850,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A search still ranks by relevance by default, and can be ordered by date instead.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_search_orders_by_relevance_unless_asked_for_date(): void {
 		$in_title = $this->create_listed_post( 'Zebrafish care', '2023-01-01 10:00:00' );
@@ -882,7 +883,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A tag, a date range and the featured-image filter narrow the list together.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_filters_by_term_date_range_and_featured_image(): void {
 		$expected = 0;
@@ -936,7 +937,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * The date range includes both of its end days.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_date_range_includes_both_end_days(): void {
 		$first = $this->create_listed_post( 'First day', '2023-03-01 00:00:00' );
@@ -958,7 +959,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Each row says which terms it carries and whether it has a featured image.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_rows_carry_terms_and_featured_image(): void {
 		$post_id = $this->create_listed_post( 'Tagged', '2024-02-01 10:00:00', array( 'updates', 'roadmap' ), true );
@@ -978,7 +979,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A term that names nothing matches nothing, rather than dropping the filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unknown_term_matches_no_posts(): void {
 		$this->create_listed_post( 'Untagged', '2024-02-01 10:00:00' );
@@ -1001,7 +1002,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * An unknown or private taxonomy is a validation error, not every post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unknown_or_private_taxonomy_is_a_validation_error(): void {
 		$this->create_listed_post( 'Any post', '2024-02-01 10:00:00' );
@@ -1026,7 +1027,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for taxonomy filters the execute callback must refuse.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{mixed}> Test cases.
 	 */
@@ -1047,7 +1048,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	 *
 	 * A malformed filter must not become no filter, which would widen the list to every post.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_invalid_tax_filters
 	 *
@@ -1067,7 +1068,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A date with the right shape that is not a real day is refused, not read as 1970.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_an_impossible_date_is_refused(): void {
 		$this->create_listed_post( 'Any post', '2024-02-01 10:00:00' );
@@ -1085,7 +1086,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A term from a private taxonomy never reaches a row.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_private_taxonomy_terms_stay_off_rows(): void {
 		register_taxonomy(
@@ -1116,7 +1117,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * A featured image ID of 0 counts as no image, in the filter and on the row alike.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_a_zero_thumbnail_id_counts_as_no_featured_image(): void {
 		$post_id = $this->create_listed_post( 'Zero thumbnail', '2024-02-01 10:00:00' );
@@ -1135,7 +1136,7 @@ class Search_ContentTest extends WP_UnitTestCase {
 	/**
 	 * Denies `read_post` for the one post a test marked as unreadable.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<int, string> $caps    The mapped primitive capabilities.
 	 * @param string             $cap     The capability being mapped.
@@ -1155,5 +1156,29 @@ class Search_ContentTest extends WP_UnitTestCase {
 		}
 
 		return array( 'do_not_allow' );
+	}
+
+	/**
+	 * Media types and their taxonomies are excluded from content search.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_search_excludes_attachments(): void {
+		Workspace_Tools::with_exposed_attachments(
+			function (): void {
+				register_taxonomy( 'wpai_media_tag', 'attachment', array( 'public' => true ) );
+
+				try {
+					$this->login_as( 'administrator' );
+					$result = $this->execute( array( 'post_type' => array( 'attachment' ) ) );
+
+					$this->assertWPError( $result );
+					$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
+					$this->assertNotContains( 'wpai_media_tag', Search_Filters::viewable_taxonomies() );
+				} finally {
+					unregister_taxonomy( 'wpai_media_tag' );
+				}
+			}
+		);
 	}
 }

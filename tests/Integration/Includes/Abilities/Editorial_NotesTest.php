@@ -670,7 +670,7 @@ class Editorial_NotesTest extends WP_UnitTestCase {
 	/**
 	 * Tests that generate_review() keeps percent signs in existing notes and in the AI response.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_generate_review_keeps_percent_signs(): void {
 		$reflection = new \ReflectionClass( $this->ability );

@@ -14,6 +14,7 @@ use WP_Post;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
+use WordPress\AI\Abilities\Utilities\Content_Access;
 use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Runner;
@@ -26,14 +27,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * Another user's chat is reported as not found, not forbidden, so an ID never confirms it exists.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Conversation_Controller {
 
 	/**
 	 * The REST API namespace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -42,7 +43,7 @@ final class Conversation_Controller {
 	/**
 	 * Full path of the conversations route, as advertised to the client.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -51,7 +52,7 @@ final class Conversation_Controller {
 	/**
 	 * Default number of chats per page.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -60,7 +61,7 @@ final class Conversation_Controller {
 	/**
 	 * Most chats a page may hold.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -69,7 +70,7 @@ final class Conversation_Controller {
 	/**
 	 * The conversation store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Conversation_Store
 	 */
@@ -78,7 +79,7 @@ final class Conversation_Controller {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Conversation_Store|null $store The conversation store.
 	 */
@@ -89,7 +90,7 @@ final class Conversation_Controller {
 	/**
 	 * Hooks route registration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
@@ -98,7 +99,7 @@ final class Conversation_Controller {
 	/**
 	 * Registers the conversations routes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_routes(): void {
 		register_rest_route(
@@ -151,6 +152,15 @@ final class Conversation_Controller {
 						'archived' => array(
 							'type' => 'boolean',
 						),
+						// Narrows the chat's picks; never adds one.
+						'context'  => array(
+							'type'     => 'array',
+							'items'    => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+							),
+							'maxItems' => Conversation_Store::MAX_CONTEXT_POSTS,
+						),
 					),
 				),
 				array(
@@ -185,7 +195,7 @@ final class Conversation_Controller {
 	/**
 	 * Checks whether the current user may use the workspace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return true|\WP_Error True when permitted, WP_Error otherwise.
 	 */
@@ -196,7 +206,7 @@ final class Conversation_Controller {
 	/**
 	 * Lists the current user's chats, most recently active first.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response The response.
@@ -230,7 +240,7 @@ final class Conversation_Controller {
 	/**
 	 * Returns one of the current user's chats, with its whole transcript.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -246,9 +256,9 @@ final class Conversation_Controller {
 	}
 
 	/**
-	 * Renames, archives or restores one of the current user's chats.
+	 * Renames, archives or restores one of the current user's chats, or removes some of its picks.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -257,19 +267,28 @@ final class Conversation_Controller {
 		$conversation_id = (string) $request->get_param( 'id' );
 		$user_id         = get_current_user_id();
 
-		if ( null === $this->store->get( $conversation_id, $user_id ) ) {
+		$conversation = $this->store->get( $conversation_id, $user_id );
+
+		if ( null === $conversation ) {
 			return $this->not_found();
 		}
 
 		$name     = $request->get_param( 'name' );
 		$archived = $request->get_param( 'archived' );
+		$context  = $request->get_param( 'context' );
 
-		if ( null === $name && null === $archived ) {
+		if ( null === $name && null === $archived && null === $context ) {
 			return new WP_Error(
 				'workspace_conversation_nothing_to_update',
-				__( 'Give the space a new name, or say whether it is archived.', 'ai' ),
+				__( 'Give the space a new name, say whether it is archived, or say which added posts to keep.', 'ai' ),
 				array( 'status' => 400 )
 			);
+		}
+
+		if ( null !== $context ) {
+			// Posts are only added with a message, so an ID the chat does not hold is ignored.
+			$saved   = Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() );
+			$context = array_values( array_intersect( Conversation_Store::context_ids( $context ), $saved ) );
 		}
 
 		if ( null !== $name ) {
@@ -292,19 +311,26 @@ final class Conversation_Controller {
 			return $this->not_saved();
 		}
 
+		if ( null !== $context && ! $this->store->set_context( $conversation_id, $user_id, $context ) ) {
+			return $this->not_saved();
+		}
+
 		$conversation = $this->store->get( $conversation_id, $user_id );
 
 		if ( null === $conversation ) {
 			return $this->not_found();
 		}
 
-		return new WP_REST_Response( $this->summarize( $conversation ), 200 );
+		return new WP_REST_Response(
+			array_merge( $this->summarize( $conversation ), array( 'context' => $this->context_chips( $conversation ) ) ),
+			200
+		);
 	}
 
 	/**
 	 * Deletes one of the current user's chats for good.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -331,7 +357,7 @@ final class Conversation_Controller {
 	/**
 	 * Closes the open question a turn asked, storing a dismissed entry and nothing for the model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The stored entry, or an error.
@@ -365,7 +391,7 @@ final class Conversation_Controller {
 	/**
 	 * Reports whether a turn's question is still open: asked, then followed only by follow-ups.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<mixed> $entries The stored entry records.
 	 * @param string      $turn_id The ID of the turn that asked.
@@ -400,7 +426,7 @@ final class Conversation_Controller {
 	/**
 	 * Builds the summary a chat is listed with.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation.
 	 * @return array<string, mixed> The summary.
@@ -418,7 +444,7 @@ final class Conversation_Controller {
 	/**
 	 * Builds the full view of a chat, with proposal outcomes recorded after their turn ended.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $conversation The conversation.
 	 * @return array<string, mixed> The view.
@@ -428,6 +454,7 @@ final class Conversation_Controller {
 			$this->summarize( $conversation ),
 			array(
 				'scope'         => isset( $conversation['scope'] ) && is_string( $conversation['scope'] ) ? $conversation['scope'] : '',
+				'context'       => $this->context_chips( $conversation ),
 				'entries'       => $conversation['entries'],
 				'write_results' => $this->write_results( $conversation['messages'] ),
 			)
@@ -435,9 +462,23 @@ final class Conversation_Controller {
 	}
 
 	/**
-	 * Collects the proposal outcomes reported into a chat's messages.
+	 * Builds the chips for a chat's picks, leaving out posts that can no longer be read.
 	 *
 	 * @since x.x.x
+	 *
+	 * @param array<string, mixed> $conversation The conversation.
+	 * @return list<array{id: int, title: string, type: string, status: string}> The chips.
+	 */
+	private function context_chips( array $conversation ): array {
+		$ids = Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() );
+
+		return Content_Access::resolve( $ids, Conversation_Store::MAX_CONTEXT_POSTS )['posts'];
+	}
+
+	/**
+	 * Collects the proposal outcomes reported into a chat's messages.
+	 *
+	 * @since 1.6.0
 	 *
 	 * @param list<mixed> $messages The stored model messages.
 	 * @return list<array<string, mixed>> The `wp_write_result` and discard records, in order.
@@ -476,7 +517,7 @@ final class Conversation_Controller {
 	/**
 	 * Reads the proposal outcome one message part reports, if it reports one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $part The message part.
 	 * @return array<string, mixed>|null The outcome record, or null when the part is not one.
@@ -519,7 +560,7 @@ final class Conversation_Controller {
 	/**
 	 * Adds the current state of the post an outcome item names.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $item The reported item.
 	 * @return mixed The item, with the post's current `post_type`, `status` and `edit_link` when it names a post.
@@ -549,7 +590,7 @@ final class Conversation_Controller {
 	/**
 	 * Builds the error returned for a chat the caller cannot see.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WP_Error The error.
 	 */
@@ -564,7 +605,7 @@ final class Conversation_Controller {
 	/**
 	 * Builds the error returned when a change to a chat could not be saved.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WP_Error The error.
 	 */

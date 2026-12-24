@@ -96,7 +96,7 @@ abstract class Abstract_Feature implements Feature {
 	/**
 	 * Whether per-feature access control applies to this feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 * @var bool
 	 */
 	private bool $access_control;
@@ -194,7 +194,7 @@ abstract class Abstract_Feature implements Feature {
 	 *
 	 * @since 0.6.0
 	 * @since 1.5.0 Added the `usage` key.
-	 * @since x.x.x Added the `access_control` key.
+	 * @since 1.6.0 Added the `access_control` key.
 	 *
 	 * @return array{
 	 *  label: string,
@@ -314,7 +314,7 @@ abstract class Abstract_Feature implements Feature {
 	/**
 	 * Gets the condition under which the developer-mode model picker is disabled.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array{field: string, equals: string, note: string}|null The lock, or null when the picker is never disabled.
 	 */
@@ -371,7 +371,7 @@ abstract class Abstract_Feature implements Feature {
 	 * namespaced option name.
 	 *
 	 * @since 0.7.0
-	 * @since x.x.x Added the `edit`, `visibleWhen`, `disabledWhen` and `props` keys; `type` is optional with `edit`.
+	 * @since 1.6.0 Added the `edit`, `visibleWhen`, `disabledWhen` and `props` keys; `type` is optional with `edit`.
 	 *
 	 * Set `advanced` to false to show a field without enabling Advanced settings.
 	 * Fields default to requiring Advanced settings.
@@ -403,7 +403,7 @@ abstract class Abstract_Feature implements Feature {
 	 * including the fields named by `visibleWhen` and `disabledWhen`.
 	 *
 	 * @since 0.7.0
-	 * @since x.x.x Resolves the `visibleWhen` and `disabledWhen` field IDs.
+	 * @since 1.6.0 Resolves the `visibleWhen` and `disabledWhen` field IDs.
 	 *
 	 * @return array<int, array{
 	 *   id: string,
@@ -458,7 +458,7 @@ abstract class Abstract_Feature implements Feature {
 	/**
 	 * Checks whether per-feature access control applies to this feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True if admins can restrict this feature to roles and users.
 	 */
@@ -470,7 +470,7 @@ abstract class Abstract_Feature implements Feature {
 	 * Registers user-facing hooks: asset enqueues, list table columns, row and
 	 * bulk actions, admin menu items.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		// No-op by default.
@@ -479,7 +479,7 @@ abstract class Abstract_Feature implements Feature {
 	/**
 	 * Registers an ability owned by this feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param lowercase-string&non-falsy-string $name The ability name, with namespace.
 	 * @param array<string, mixed>              $args The ability registration args.
@@ -503,7 +503,7 @@ abstract class Abstract_Feature implements Feature {
 	 * Abstract_Ability does this for its own subclasses; an ability registered from a plain
 	 * permission callback would otherwise skip feature access on WordPress before 7.1.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $name The ability name.
 	 * @param array<string, mixed> $args The ability registration args.

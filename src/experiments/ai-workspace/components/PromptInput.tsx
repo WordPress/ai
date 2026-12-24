@@ -16,16 +16,18 @@ import type { KeyboardEvent, MutableRefObject, ReactNode } from 'react';
 /**
  * Renders the multi-line prompt input and its turn controls.
  *
- * @param props              Component props.
- * @param props.value        The current draft message.
- * @param props.onChange     Draft change handler.
- * @param props.onSubmit     Send handler.
- * @param props.onStop       Stop handler.
- * @param props.isRunning    Whether a turn is in flight; the draft stays editable but cannot be sent.
- * @param props.isStopping   Whether a stop has been requested.
- * @param props.isBusy       Whether the input is held for a short request that cannot be stopped.
- * @param props.inputRef     Ref for the textarea, used to restore focus.
- * @param props.scopeControl The context-scope control, rendered in the footer.
+ * @param props                Component props.
+ * @param props.value          The current draft message.
+ * @param props.onChange       Draft change handler.
+ * @param props.onSubmit       Send handler.
+ * @param props.onStop         Stop handler.
+ * @param props.isRunning      Whether a turn is in flight; the draft stays editable but cannot be sent.
+ * @param props.isStopping     Whether a stop has been requested.
+ * @param props.isBusy         Whether the input is held for a short request that cannot be stopped.
+ * @param props.inputRef       Ref for the textarea, used to restore focus.
+ * @param props.scopeControl   The context-scope control, rendered in the footer.
+ * @param props.contextChips   The added posts, rendered above the message.
+ * @param props.contextControl The Add context control, rendered before the scope control.
  * @return The rendered composer.
  */
 export default function PromptInput( {
@@ -38,6 +40,8 @@ export default function PromptInput( {
 	isBusy = false,
 	inputRef,
 	scopeControl,
+	contextChips = null,
+	contextControl = null,
 }: {
 	value: string;
 	onChange: ( value: string ) => void;
@@ -48,6 +52,8 @@ export default function PromptInput( {
 	isBusy?: boolean;
 	inputRef: MutableRefObject< HTMLTextAreaElement | null >;
 	scopeControl: ReactNode;
+	contextChips?: ReactNode;
+	contextControl?: ReactNode;
 } ) {
 	const shortcutId = useInstanceId(
 		PromptInput,
@@ -68,6 +74,7 @@ export default function PromptInput( {
 
 	return (
 		<div className="ai-workspace__composer-fields">
+			{ contextChips }
 			<TextareaControl
 				hideLabelFromVision
 				ref={ inputRef }
@@ -91,7 +98,10 @@ export default function PromptInput( {
 			</p>
 
 			<div className="ai-workspace__actions">
-				{ scopeControl }
+				<div className="ai-workspace__actions-start">
+					{ contextControl }
+					{ scopeControl }
+				</div>
 
 				<div className="ai-workspace__actions-end">
 					<Button

@@ -23,14 +23,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Tool_Policy {
 
 	/**
 	 * The ability meta key carrying the conversational-surface declaration; provisional until #354 settles it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -39,7 +39,7 @@ class Tool_Policy {
 	/**
 	 * The general exposure flag every channel falls back to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -48,7 +48,7 @@ class Tool_Policy {
 	/**
 	 * Option holding the ability names the site owner removed from the surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -57,7 +57,7 @@ class Tool_Policy {
 	/**
 	 * Option that switches the admission policy off, leaving only the curated floor; the owner's control, not the release gate.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -66,7 +66,7 @@ class Tool_Policy {
 	/**
 	 * Exclusion reason: the ability does not resolve to public for this channel.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -75,7 +75,7 @@ class Tool_Policy {
 	/**
 	 * Exclusion reason: the ability's annotations fail the effect-class check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -84,7 +84,7 @@ class Tool_Policy {
 	/**
 	 * Exclusion reason: the ability is held back whatever it says about itself.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -95,7 +95,7 @@ class Tool_Policy {
 	 *
 	 * When core renames one, add the new name and keep the old (deprecated aliases stay registered).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -112,7 +112,7 @@ class Tool_Policy {
 	/**
 	 * Exclusion reason: the current user does not clear the coarse capability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -121,7 +121,7 @@ class Tool_Policy {
 	/**
 	 * Exclusion reason: the `wpai_workspace_tool_candidates` filter removed the ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -130,7 +130,7 @@ class Tool_Policy {
 	/**
 	 * Exclusion reason: the ability is admissible, but admission is not enabled yet.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -139,7 +139,7 @@ class Tool_Policy {
 	/**
 	 * Exclusion reason: the site owner removed this ability from the surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -148,7 +148,7 @@ class Tool_Policy {
 	/**
 	 * Exclusion reason: the admission policy is not running (old WordPress, or switched off by the owner).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -157,7 +157,7 @@ class Tool_Policy {
 	/**
 	 * Returns the registered ability names the site owner removed; unregistered names stay stored for reactivation.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The excluded ability names that are currently registered.
 	 */
@@ -178,7 +178,7 @@ class Tool_Policy {
 	/**
 	 * Reports whether the site owner removed an ability from the surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $ability_name The ability name.
 	 * @return bool True when the owner removed it.
@@ -190,7 +190,7 @@ class Tool_Policy {
 	/**
 	 * Removes an ability from the workspace's tool surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $ability_name The ability name.
 	 * @return bool True when the stored list changed.
@@ -210,7 +210,7 @@ class Tool_Policy {
 	/**
 	 * Returns an ability the owner had removed to the workspace's tool surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $ability_name The ability name.
 	 * @return bool True when the stored list changed.
@@ -237,7 +237,7 @@ class Tool_Policy {
 	/**
 	 * Reads the raw stored exclusion list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return list<string> The stored ability names.
 	 */
@@ -264,7 +264,7 @@ class Tool_Policy {
 	/**
 	 * Persists the exclusion list without autoloading it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<string> $names The ability names to store.
 	 * @return bool True when the option was written.
@@ -280,7 +280,7 @@ class Tool_Policy {
 	/**
 	 * Reports whether the site owner switched the admission policy off.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the kill switch is on.
 	 */
@@ -291,7 +291,7 @@ class Tool_Policy {
 	/**
 	 * Switches the admission policy on or off for the whole site.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param bool $disabled Whether the policy should be off.
 	 * @return bool True when the option was written.
@@ -307,7 +307,7 @@ class Tool_Policy {
 	/**
 	 * Reports whether declaration-based admission is on: a temporary release gate, off until #354 lands.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the policy may admit declared abilities.
 	 */
@@ -319,7 +319,7 @@ class Tool_Policy {
 		/**
 		 * Filters whether the AI Workspace may admit abilities by declaration. Temporary, until #354.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool $enabled Whether declared abilities may be admitted.
 		 */
@@ -329,7 +329,7 @@ class Tool_Policy {
 	/**
 	 * Reports whether the admission policy runs on this request; ignores the temporary release gate.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when abilities may be admitted by policy.
 	 */
@@ -344,7 +344,7 @@ class Tool_Policy {
 	/**
 	 * Explains, for every registered ability, why it is not on the surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, string|null> Map of ability name to a REASON_* code, or null when the ability is on the surface.
 	 */
@@ -370,7 +370,7 @@ class Tool_Policy {
 	/**
 	 * Explains why one ability is not on the workspace's tool surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Ability                                              $ability  The ability to explain.
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Tool_Selector|null $selector Optional. The selector to read the surface from. Default a new instance.
@@ -387,7 +387,7 @@ class Tool_Policy {
 	 *
 	 * The filtered and effect-class lists are side effects of `get_candidates()`, so read them after it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Tool_Selector $selector The selector to read from.
 	 * @return array{tools: list<string>, candidates: array<string, string>, filtered: list<string>, effect_class: list<string>} The surface snapshot.
@@ -407,7 +407,7 @@ class Tool_Policy {
 	/**
 	 * Resolves one ability's exclusion reason against an already-built surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Ability                                                                                                    $ability The ability to explain.
 	 * @param array{tools: list<string>, candidates: array<string, string>, filtered: list<string>, effect_class: list<string>} $surface The surface snapshot to resolve against.
@@ -463,7 +463,7 @@ class Tool_Policy {
 	/**
 	 * Returns the name of the ability discovery function the probe inspects; a test seam for the 7.0 signature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string The discovery function name.
 	 */
@@ -476,7 +476,7 @@ class Tool_Policy {
 	 *
 	 * Reads the signature: 7.0 silently drops the arguments and returns the full registry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when ability discovery accepts filtering arguments.
 	 */
@@ -499,7 +499,7 @@ class Tool_Policy {
 	/**
 	 * Returns the discovery arguments for candidate abilities; results must still pass {@see self::is_declared()}.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, mixed> Arguments for `wp_get_abilities()`.
 	 */
@@ -512,7 +512,7 @@ class Tool_Policy {
 	/**
 	 * Checks whether an ability declares itself eligible; strict, since the channel key is not type-validated.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Ability $ability The ability to inspect.
 	 * @return bool True only when the declaration is boolean true.
@@ -524,7 +524,7 @@ class Tool_Policy {
 	/**
 	 * Returns the raw declaration value, or null when it is absent.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Ability $ability The ability to inspect.
 	 * @return mixed The declaration value, or null when absent.
@@ -539,7 +539,7 @@ class Tool_Policy {
 	/**
 	 * Checks whether an ability is held back whatever it says about itself.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $ability_name The ability name to check.
 	 * @return bool True when the ability is never admitted.
@@ -548,7 +548,7 @@ class Tool_Policy {
 		/**
 		 * Filters the abilities the AI Workspace never admits.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param list<string> $withheld Ability names never admitted.
 		 */
@@ -562,7 +562,7 @@ class Tool_Policy {
 	 *
 	 * Core defaults annotations to null, so each must be explicit; `open_world` blocks remote exfiltration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_Ability $ability The ability to inspect.
 	 * @return bool True when the ability asserts it reads, does not destroy, and stays local.

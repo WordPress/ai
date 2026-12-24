@@ -543,7 +543,7 @@ class Image_Prompt_GenerationTest extends WP_UnitTestCase {
 	/**
 	 * Test that execute_callback() keeps percent signs in the image prompt.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_execute_callback_keeps_percent_signs_in_output(): void {
 		$ability = new class(

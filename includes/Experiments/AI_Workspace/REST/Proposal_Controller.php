@@ -20,6 +20,7 @@ use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Draft_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Kind;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Runner;
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\DTO\UserMessage;
@@ -32,14 +33,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * The feature's only write path, reached only by a person approving the stored values.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Proposal_Controller {
 
 	/**
 	 * The REST API namespace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -48,7 +49,7 @@ final class Proposal_Controller {
 	/**
 	 * Full base path of the proposal routes, as advertised to the client.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -57,7 +58,7 @@ final class Proposal_Controller {
 	/**
 	 * The proposal store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Proposal_Store
 	 */
@@ -66,7 +67,7 @@ final class Proposal_Controller {
 	/**
 	 * The conversation store.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Conversation_Store
 	 */
@@ -75,7 +76,7 @@ final class Proposal_Controller {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Store|null     $store         The proposal store, which also holds each kind's writer.
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Conversation_Store|null $conversations The conversation store.
@@ -91,7 +92,7 @@ final class Proposal_Controller {
 	/**
 	 * Hooks route registration.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function init(): void {
 		add_action( 'rest_api_init', array( $this, 'register_routes' ) );
@@ -100,7 +101,7 @@ final class Proposal_Controller {
 	/**
 	 * Registers the proposal routes.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_routes(): void {
 		$id_arg = array(
@@ -167,7 +168,7 @@ final class Proposal_Controller {
 	/**
 	 * Checks whether the current user may use the workspace.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return true|\WP_Error True when permitted, WP_Error otherwise.
 	 */
@@ -178,7 +179,7 @@ final class Proposal_Controller {
 	/**
 	 * Returns the stored resolved values of a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -196,7 +197,7 @@ final class Proposal_Controller {
 	/**
 	 * Declines a proposal, writing nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -255,7 +256,7 @@ final class Proposal_Controller {
 	/**
 	 * Builds the refusal of a discard for a proposal an approval has started on.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WP_Error The error.
 	 */
@@ -270,7 +271,7 @@ final class Proposal_Controller {
 	/**
 	 * Executes the approved items of a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_REST_Request $request The REST request.
 	 * @return \WP_REST_Response|\WP_Error The response.
@@ -296,10 +297,11 @@ final class Proposal_Controller {
 			);
 		}
 
-		$user_id = get_current_user_id();
+		$user_id      = get_current_user_id();
+		$conversation = $this->conversations->get( $conversation_id, $user_id );
 
 		// With its chat gone, the person can no longer see what they would be approving.
-		if ( null === $this->conversations->get( $conversation_id, $user_id ) ) {
+		if ( null === $conversation ) {
 			$this->store->delete( $proposal_id, $user_id );
 
 			Agent_Audit::proposal( 'proposal_refused', Turn_Runner::LOG_STATUS_DENIED, $proposal, array(), 'workspace_proposal_chat_deleted' );
@@ -336,6 +338,16 @@ final class Proposal_Controller {
 					array( 'status' => 400 )
 				);
 			}
+		}
+
+		if ( ! $this->selected_posts_picked( $proposal, $selected, $conversation ) ) {
+			Agent_Audit::proposal( 'proposal_refused', Turn_Runner::LOG_STATUS_DENIED, $proposal, array(), 'workspace_post_not_in_context' );
+
+			return new WP_Error(
+				'workspace_post_not_in_context',
+				__( 'This post was removed from the chat, so the change was not made.', 'ai' ),
+				array( 'status' => 409 )
+			);
 		}
 
 		$kind = $this->store->kind_of( $proposal );
@@ -433,7 +445,7 @@ final class Proposal_Controller {
 	/**
 	 * Settles a proposal whose writer threw part way, keeping and reporting what was written.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed>                                 $proposal The proposal, with the results saved so far.
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Proposal_Kind $kind     The proposal's kind.
@@ -468,9 +480,40 @@ final class Proposal_Controller {
 	}
 
 	/**
-	 * Reports whether a proposal may still be approved.
+	 * Reports whether each selected item of a General Knowledge proposal is on a post still picked in its chat.
 	 *
 	 * @since x.x.x
+	 *
+	 * @param array<string, mixed> $proposal     The stored proposal.
+	 * @param list<string>         $selected     The selected item keys.
+	 * @param array<string, mixed> $conversation The proposal's conversation.
+	 * @return bool True when the selection may be written.
+	 */
+	private function selected_posts_picked( array $proposal, array $selected, array $conversation ): bool {
+		if ( ! isset( $proposal['scope'] ) || Tool_Selector::SCOPE_GENERAL !== $proposal['scope'] ) {
+			return true;
+		}
+
+		$picked = Conversation_Store::context_ids( $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array() );
+		$items  = isset( $proposal['items'] ) && is_array( $proposal['items'] ) ? $proposal['items'] : array();
+
+		foreach ( $items as $item ) {
+			if ( ! is_array( $item ) || ! isset( $item['key'] ) || ! in_array( $item['key'], $selected, true ) ) {
+				continue;
+			}
+
+			if ( ! isset( $item['post_id'] ) || ! is_numeric( $item['post_id'] ) || ! in_array( (int) $item['post_id'], $picked, true ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Reports whether a proposal may still be approved.
+	 *
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return bool True while nothing has started writing it.
@@ -482,7 +525,7 @@ final class Proposal_Controller {
 	/**
 	 * Builds the response for an approval that wrote nothing because the proposal was already settled.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The stored proposal.
 	 * @return \WP_REST_Response The response.
@@ -494,7 +537,7 @@ final class Proposal_Controller {
 	/**
 	 * Builds the envelope of the results a proposal has stored so far.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The stored proposal.
 	 * @return array<string, mixed> The envelope a first approval returns, owing no follow-up.
@@ -518,7 +561,7 @@ final class Proposal_Controller {
 	/**
 	 * Reads every outcome count from a kind's write result, zero for any it left out.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $results The write result.
 	 * @return array<string, int> The counts, keyed and ordered as {@see Proposal_Kind::OUTCOMES}.
@@ -536,7 +579,7 @@ final class Proposal_Controller {
 	/**
 	 * Loads a proposal for the current user; another user's is reported as not found.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $proposal_id The proposal ID.
 	 * @return array<string, mixed>|\WP_Error The proposal, or an error.
@@ -570,7 +613,7 @@ final class Proposal_Controller {
 	/**
 	 * Returns the item keys a proposal carries.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return list<string> The item keys.
@@ -593,7 +636,7 @@ final class Proposal_Controller {
 	/**
 	 * Normalizes the selected item keys.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $selected The raw selection.
 	 * @return list<string> The selected keys.
@@ -619,7 +662,7 @@ final class Proposal_Controller {
 	/**
 	 * Presents only the stored values, never a model-written summary, so the card shows the actual write.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, mixed> $proposal The proposal.
 	 * @return array<string, mixed> The presented proposal.
@@ -666,7 +709,7 @@ final class Proposal_Controller {
 	/**
 	 * Tells the model what actually happened, without retrying anything.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string                     $conversation_id The conversation ID.
 	 * @param string                     $proposal_id     The proposal ID.
@@ -719,7 +762,7 @@ final class Proposal_Controller {
 	/**
 	 * Tells the model the person discarded a proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $conversation_id The conversation ID.
 	 * @param string               $proposal_id     The proposal ID.
@@ -753,7 +796,7 @@ final class Proposal_Controller {
 	/**
 	 * Appends a proposal outcome to the conversation and owes it one follow-up.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $conversation_id The conversation ID.
 	 * @param array<string, mixed> $envelope        The outcome envelope.

@@ -70,6 +70,9 @@ add_filter( 'wpai_workspace_withheld_abilities', 'ai_e2e_explorer_withheld' );
 // Treat Hello Dolly as a Markdown-serving plugin, so the Markdown Feeds conflict notice can be tested.
 add_filter( 'wpai_markdown_feeds_conflicting_plugins', 'ai_e2e_markdown_conflicting_plugins' );
 
+// While the `no-preferred-text-models` scenario is on, the site prefers no text models.
+add_filter( 'wpai_preferred_text_models', 'ai_e2e_preferred_text_models' );
+
 // On an editor visit with `?ai-e2e-rank-math`, report Rank Math as the
 // active SEO plugin and register a stand-in `rank-math` store.
 // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- E2E test query flag.
@@ -1162,7 +1165,7 @@ function ai_e2e_test_request_mocking( $preempt, $parsed_args, $url ) {
 	}
 
 	// Mock the Google Gemini image API response.
-	if ( str_contains( $url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image-preview:generateContent' ) ) {
+	if ( str_contains( $url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent' ) ) {
 		$response = file_get_contents( __DIR__ . '/responses/Google/gemini-image.json' );
 	}
 
@@ -1416,4 +1419,14 @@ function ai_e2e_mocked_response( $body ) {
 function ai_e2e_markdown_conflicting_plugins( array $plugins ): array {
 	$plugins['hello.php'] = 'Hello Dolly';
 	return $plugins;
+}
+
+/**
+ * Empties the preferred text models while the `no-preferred-text-models` scenario is active.
+ *
+ * @param array<int, array{string, string}> $models The preferred models.
+ * @return array<int, array{string, string}>
+ */
+function ai_e2e_preferred_text_models( $models ) {
+	return 'no-preferred-text-models' === ai_e2e_active_scenario() ? array() : $models;
 }

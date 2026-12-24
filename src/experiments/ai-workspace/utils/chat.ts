@@ -5,6 +5,7 @@
 /**
  * Internal dependencies
  */
+import { toContextPosts } from './context';
 import { toProposalExecution } from './proposal';
 import type {
 	ChatSummary,
@@ -157,6 +158,7 @@ export function toStoredChat( value: unknown ): StoredChat | null {
 		scope: readString( record, 'scope' ),
 		entries: listOf( record, 'entries' ),
 		write_results: listOf( record, 'write_results' ),
+		context: toContextPosts( field( record, 'context' ) ),
 	};
 }
 

@@ -29,6 +29,7 @@ use WordPress\AI\Experiments\Experiments;
 use WordPress\AI\Features\Loader;
 use WordPress\AI\Features\Registry;
 use WordPress\AI\Onboarding\Onboarding;
+use WordPress\AI\Privacy\Privacy;
 use WordPress\AI\Settings\Settings_Page;
 use WordPress\AI\Settings\Settings_Registration;
 
@@ -111,6 +112,9 @@ final class Main {
 
 		// Restrict features, and the abilities they register, to chosen roles and users.
 		( new Feature_Access() )->init();
+
+		// Register suggested privacy policy text and the personal data exporter and eraser.
+		( new Privacy() )->init();
 
 		// Add plugin action links to plugins screen.
 		add_filter( 'plugin_action_links_' . plugin_basename( WPAI_PLUGIN_FILE ), array( $this, 'plugin_action_links' ) );

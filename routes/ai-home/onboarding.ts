@@ -25,6 +25,7 @@ export interface UseCase {
 	suggestion: string;
 	features: string[];
 	unsupported: string[];
+	available: boolean;
 	addon: UseCaseAddon | null;
 	try: TryPointer | null;
 }
@@ -133,6 +134,7 @@ function parseUseCase( value: unknown ): UseCase | null {
 		sprite: toStringValue( raw.sprite ),
 		suggestion: toStringValue( raw.suggestion ),
 		unsupported: toStringList( raw.unsupported ),
+		available: typeof raw.available === 'boolean' ? raw.available : true,
 		addon: parseAddon( raw.addon ),
 		try: parseTryPointer( raw.try ),
 	};

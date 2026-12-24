@@ -761,6 +761,7 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringNotContainsString( 'data-wpai-tooltip', $html );
 		$this->assertNotEmpty( $fields['wpai_c2pa']['helps'] );
 		$this->assertStringContainsString( 'verify', $fields['wpai_c2pa']['helps'] );
+		$this->assertStringContainsString( 'generated sub-sizes do not carry embedded credentials', $fields['wpai_c2pa']['helps'] );
 
 		// present=false: "No credentials", no tooltip, help text present.
 		$record['c2pa'] = array( 'present' => false, 'format' => 'jpeg' );

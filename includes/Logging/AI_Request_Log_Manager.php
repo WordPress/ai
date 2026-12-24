@@ -199,7 +199,7 @@ class AI_Request_Log_Manager {
 		/**
 		 * Filters whether request logs may include prompt and response content.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param bool $include_content Whether to include content. Default true.
 		 */
@@ -218,7 +218,7 @@ class AI_Request_Log_Manager {
 	 * an MCP server or a direct ability invocation. `agent` is the AI Workspace agent.
 	 *
 	 * @since 1.3.0
-	 * @since x.x.x Added the `agent` type.
+	 * @since 1.6.0 Added the `agent` type.
 	 *
 	 * @return list<string> Supported log types.
 	 */
@@ -261,6 +261,30 @@ class AI_Request_Log_Manager {
 	 */
 	public function get_summary( string $period = 'day', bool $force_refresh = false ): array {
 		return $this->repository->get_summary( $period, $force_refresh );
+	}
+
+	/**
+	 * Gets the tokens used since a point in time, in total and by source.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $since_gmt GMT MySQL datetime (Y-m-d H:i:s) to count from, inclusive.
+	 * @return array{total: int, by_source: array<string, int>} Total tokens, and tokens keyed by source key.
+	 */
+	public function get_token_usage_since( string $since_gmt ): array {
+		return $this->repository->get_token_usage_since( $since_gmt );
+	}
+
+	/**
+	 * Resolves a source key into its type, slug, and display name.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string|null $key Source key in `type:slug` form.
+	 * @return array{type: string, slug: string, name: string} Source details.
+	 */
+	public function describe_source( ?string $key ): array {
+		return $this->repository->describe_source( $key );
 	}
 
 	/**

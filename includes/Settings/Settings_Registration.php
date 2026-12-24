@@ -46,7 +46,7 @@ class Settings_Registration {
 	/**
 	 * The option group for per-feature access control settings.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -220,7 +220,7 @@ class Settings_Registration {
 	/**
 	 * Registers the access control settings for one feature.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $feature_id The feature ID.
 	 */

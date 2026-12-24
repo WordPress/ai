@@ -18,6 +18,7 @@ use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 use WordPress\AI\Abilities\Content\Search_Content;
 use WordPress\AI\Abilities\Site\Find_Admin_Screens;
 use WordPress\AI\Abilities\Site\Get_Site_Info;
+use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Policy;
 use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Test_Update_Kind;
@@ -26,7 +27,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Wo
 /**
  * Tool_Selector test case.
  *
- * @since x.x.x
+ * @since 1.6.0
  *
  * @covers \WordPress\AI\Experiments\AI_Workspace\Tool_Selector
  */
@@ -35,7 +36,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Ability name used as the editor-only fixture tool.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -46,7 +47,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	 *
 	 * Duplicated rather than read from Tool_Policy, where the key is private.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -57,7 +58,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	 *
 	 * Written out, not derived from Tool_Selector, so a surface change must be made in both places.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -76,7 +77,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Names of the fixture abilities registered by the current test.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -85,7 +86,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Shared user IDs keyed by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var array<string, int>
 	 */
@@ -94,7 +95,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Creates the shared users.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_UnitTest_Factory $factory The unit test factory.
 	 */
@@ -111,7 +112,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Set up test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function setUp(): void {
 		parent::setUp();
@@ -137,7 +138,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Tear down test case.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function tearDown(): void {
 		remove_filter( 'wpai_workspace_tool_admission_enabled', '__return_true' );
@@ -186,7 +187,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Adds the editor-only fixture ability to the workspace candidate list.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array<string, string> $candidates The candidate map.
 	 * @return array<string, string> The filtered candidate map.
@@ -200,7 +201,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Ensures an ability category exists for an ability to attach to.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $slug The ability category slug.
 	 */
@@ -227,7 +228,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Registers the search ability and the editor-only fixture ability.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function register_abilities(): void {
 		global $wp_current_filter;
@@ -277,7 +278,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Logs in as a user with the given role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $role The role to log in as.
 	 * @return int The user ID.
@@ -292,7 +293,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * An ability is declared to the model only for users who could run it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @dataProvider data_editor_only_ability_by_role
 	 *
@@ -319,7 +320,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Data provider for the editor-only ability by role.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, array{string, bool}> Provider data.
 	 */
@@ -335,7 +336,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * A logged-out request is offered nothing at all.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_logged_out_request_is_offered_no_tools(): void {
 		wp_set_current_user( 0 );
@@ -346,7 +347,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * General Knowledge scope declares no tools even when the user could run several.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_general_scope_declares_no_tools(): void {
 		$this->login_as( 'administrator' );
@@ -364,9 +365,134 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * An unregistered candidate is skipped rather than declared.
+	 * General Knowledge with no picks declares no tools.
 	 *
 	 * @since x.x.x
+	 */
+	public function test_general_without_picks_declares_nothing(): void {
+		$this->use_curated_surface_only();
+
+		$this->assertSame( array(), ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL ) );
+		$this->assertSame( array(), ( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array() ) );
+	}
+
+	/**
+	 * General Knowledge with picks declares the read and propose tools to an editor.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_read_and_propose(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY, Propose_Post_Changes::ABILITY ),
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+	}
+
+	/**
+	 * Without `edit_posts`, General Knowledge with picks declares only the read tool.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_only_read_without_edit_posts(): void {
+		$this->use_curated_surface_only();
+		// Workspace access is per role, so a subscriber can be granted it.
+		$this->login_as( 'subscriber' );
+
+		$this->assertFalse( current_user_can( 'edit_posts' ) );
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY ),
+			( new Tool_Selector() )->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+	}
+
+	/**
+	 * Filtering the read tool out leaves General Knowledge with no tools, even for an editor.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_declares_nothing_when_read_tool_filtered_out(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		add_filter( 'wpai_workspace_tool_candidates', array( $this, 'remove_read_candidate' ), 20 );
+
+		$selector = new Tool_Selector();
+
+		$this->assertContains( Propose_Post_Changes::ABILITY, $selector->get_tool_names( Tool_Selector::SCOPE_SITE ) );
+		$this->assertSame( array(), $selector->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) ) );
+
+		remove_filter( 'wpai_workspace_tool_candidates', array( $this, 'remove_read_candidate' ), 20 );
+	}
+
+	/**
+	 * A read-only tool the candidates filter adds reaches Site Context, never General Knowledge with picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_skips_filter_added_tools(): void {
+		$this->use_curated_surface_only();
+		$this->login_as( 'editor' );
+
+		$this->register_fixture( 'wpai-test/filter-only', array( 'annotations' => $this->safe_annotations() ) );
+
+		$add = static function ( array $candidates ): array {
+			$candidates['wpai-test/filter-only'] = '';
+
+			return $candidates;
+		};
+		add_filter( 'wpai_workspace_tool_candidates', $add, 20 );
+
+		$selector = new Tool_Selector();
+
+		$this->assertContains( 'wpai-test/filter-only', $selector->get_tool_names( Tool_Selector::SCOPE_SITE ) );
+		$this->assertSame(
+			array( Read_Content_Bodies::ABILITY, Propose_Post_Changes::ABILITY ),
+			$selector->get_tool_names( Tool_Selector::SCOPE_GENERAL, array( 12 ) )
+		);
+
+		remove_filter( 'wpai_workspace_tool_candidates', $add, 20 );
+	}
+
+	/**
+	 * Context can be read only while the read tool is on the site surface.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_can_read_context_false_when_read_tool_removed(): void {
+		$this->use_curated_surface_only();
+
+		$this->assertTrue( ( new Tool_Selector() )->can_read_context() );
+
+		( new Tool_Policy() )->exclude_from_surface( Read_Content_Bodies::ABILITY );
+
+		$this->assertFalse( ( new Tool_Selector() )->can_read_context() );
+		$this->assertSame(
+			Tool_Selector::REASON_GENERAL_SCOPE,
+			( new Tool_Selector() )->get_unavailability_reason( Tool_Selector::SCOPE_GENERAL )
+		);
+	}
+
+	/**
+	 * Removes the read tool from the workspace candidate list.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, string> $candidates The candidate map.
+	 * @return array<string, string> The filtered candidate map.
+	 */
+	public function remove_read_candidate( array $candidates ): array {
+		unset( $candidates[ Read_Content_Bodies::ABILITY ] );
+
+		return $candidates;
+	}
+
+	/**
+	 * An unregistered candidate is skipped rather than declared.
+	 *
+	 * @since 1.6.0
 	 */
 	public function test_unregistered_candidate_is_skipped(): void {
 		$this->login_as( 'administrator' );
@@ -405,7 +531,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * An undeclared ability is not admitted however carefully it is annotated.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_undeclared_ability_is_not_admitted_however_annotated(): void {
 		$this->require_filtered_discovery();
@@ -426,7 +552,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * With nothing declared, the 7.1 surface is exactly the curated floor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_surface_is_the_curated_floor_when_nothing_declares(): void {
 		$this->require_filtered_discovery();
@@ -442,7 +568,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * With filtered discovery unavailable, the surface is the curated floor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_policy_off_on_old_wordpress_returns_the_curated_surface(): void {
 		$this->use_curated_surface_only();
@@ -478,7 +604,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * The kill switch resolves to the same branch as the old-WordPress fallback.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_kill_switch_returns_the_curated_surface(): void {
 		$this->use_curated_surface_only();
@@ -513,7 +639,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * The candidates filter still adds an undeclared ability and removes a declared one.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_candidates_filter_still_adds_and_removes(): void {
 		$this->require_filtered_discovery();
@@ -559,7 +685,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * The candidates filter bypasses the declaration, never the effect class.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_filter_cannot_add_a_mutating_ability(): void {
 		$this->login_as( 'administrator' );
@@ -595,7 +721,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * A third-party result filter cannot put a rejected ability back on the surface.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_third_party_result_filter_cannot_re_admit_a_rejected_ability(): void {
 		$this->require_filtered_discovery();
@@ -652,7 +778,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Discovery is not a boundary: widening it leaves the surface unmoved.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_surface_holds_when_an_include_filter_widens_discovery(): void {
 		$this->require_filtered_discovery();
@@ -706,7 +832,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Declaration-based admission is off until the declaration is public.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_admission_is_off_until_the_declaration_is_public(): void {
 		$this->require_filtered_discovery();
@@ -750,7 +876,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * A surface the owner emptied says so rather than blaming the registry.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_unavailability_reason_reports_a_surface_the_owner_emptied(): void {
 		$this->use_curated_surface_only();
@@ -778,7 +904,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Skips a test on a WordPress that cannot filter ability discovery.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function require_filtered_discovery(): void {
 		if ( ( new Tool_Policy() )->supports_filtered_discovery() ) {
@@ -791,7 +917,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Returns annotations that satisfy the effect-class check.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, bool> The annotations.
 	 */
@@ -806,7 +932,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Registers the curated abilities that setUp does not, and drops the fixture filter.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	private function use_curated_surface_only(): void {
 		remove_filter( 'wpai_workspace_tool_candidates', array( $this, 'add_editor_only_candidate' ) );
@@ -841,7 +967,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	 *
 	 * wp-env cannot install WordPress 7.0, so a fixture stands in for its `wp_get_abilities()`.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return \WordPress\AI\Experiments\AI_Workspace\Tool_Selector The selector under test.
 	 */
@@ -864,7 +990,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Registers a fixture ability carrying the given meta.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $ability_name The ability name.
 	 * @param array<string, mixed> $meta         The ability meta.
@@ -908,9 +1034,51 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A kind registered with the proposal store is offered without editing the selector.
+	 * Every declared tool is read-only or a proposal kind, in each scope.
 	 *
 	 * @since x.x.x
+	 *
+	 * @dataProvider data_declared_tool_scopes
+	 *
+	 * @param string     $scope The scope.
+	 * @param list<int>  $picks The picked post IDs.
+	 */
+	public function test_every_declared_tool_is_read_only_or_a_proposal_kind( string $scope, array $picks ): void {
+		$this->use_curated_surface_only();
+
+		$names = ( new Tool_Selector() )->get_tool_names( $scope, $picks );
+		$this->assertNotEmpty( $names );
+
+		$proposals = ( new Proposal_Store() )->proposal_abilities();
+
+		foreach ( $names as $name ) {
+			$annotations = wp_get_ability( $name )->get_meta_item( 'annotations' );
+
+			$this->assertTrue(
+				in_array( $name, $proposals, true ) || ( is_array( $annotations ) && true === ( $annotations['readonly'] ?? null ) ),
+				sprintf( '%s must be read-only or a proposal kind.', $name )
+			);
+		}
+	}
+
+	/**
+	 * Data provider for the declared tool scopes.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: string, 1: list<int>}> The scopes and picks.
+	 */
+	public function data_declared_tool_scopes(): array {
+		return array(
+			'site'               => array( Tool_Selector::SCOPE_SITE, array() ),
+			'general with picks' => array( Tool_Selector::SCOPE_GENERAL, array( 12 ) ),
+		);
+	}
+
+	/**
+	 * A kind registered with the proposal store is offered without editing the selector.
+	 *
+	 * @since 1.6.0
 	 */
 	public function test_a_newly_registered_kind_is_offered(): void {
 		$this->login_as( 'administrator' );
@@ -929,7 +1097,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * The built-in kinds keep their place and capability in the curated floor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_built_in_kinds_keep_their_capabilities(): void {
 		$candidates = ( new Tool_Selector() )->get_candidates();
@@ -947,7 +1115,7 @@ class Tool_SelectorTest extends WP_UnitTestCase {
 	/**
 	 * Turning write proposals off removes the update kinds' propose abilities from the tools (R8).
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function test_write_gate_off_withholds_update_kinds(): void {
 		$this->login_as( 'administrator' );
@@ -967,7 +1135,7 @@ if ( ! function_exists( __NAMESPACE__ . '\\wpai_test_selector_unfiltered_abiliti
 	/**
 	 * Stands in for WordPress 7.0's `wp_get_abilities()`, which accepts nothing.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array<string, \WP_Ability> Every registered ability.
 	 */

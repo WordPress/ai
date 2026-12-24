@@ -23,6 +23,7 @@ use WordPress\AI\Abilities\Site\Get_Site_Info;
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Asset_Loader;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Stream_Responder;
@@ -36,14 +37,14 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Provides a site-aware AI conversation surface on its own admin screen.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class AI_Workspace extends Abstract_Feature {
 
 	/**
 	 * Script handle for the block editor handoff, without the Asset_Loader prefix.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -52,7 +53,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * Built handoff asset path, relative to the build directory and without extension.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -61,7 +62,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * Script and style handle for the command palette loader, without the Asset_Loader prefix.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -70,7 +71,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * Built command palette loader path, relative to the build directory and without extension.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -79,7 +80,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * Admin page instance, created during register().
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Admin_Page|null
 	 */
@@ -88,7 +89,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * The workspace's tools: the reads, the proposal kinds and the question tool.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<\WordPress\AI\Abilities\Content\Search_Content|\WordPress\AI\Abilities\Content\Read_Content_Bodies|\WordPress\AI\Abilities\Site\Get_Site_Info|\WordPress\AI\Abilities\Site\Find_Admin_Screens|\WordPress\AI\Abilities\AI_Workspace\Propose_Drafts|\WordPress\AI\Abilities\AI_Workspace\Propose_Template|\WordPress\AI\Abilities\AI_Workspace\Propose_Post_Changes|\WordPress\AI\Abilities\AI_Workspace\Propose_Site_Identity|\WordPress\AI\Abilities\AI_Workspace\Ask_User>
 	 */
@@ -100,7 +101,7 @@ class AI_Workspace extends Abstract_Feature {
 	 * Administrators only by default. Once access control is turned on and saved,
 	 * its roles and users decide instead, so it can widen access as well as narrow it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the current user may use the workspace.
 	 */
@@ -117,7 +118,7 @@ class AI_Workspace extends Abstract_Feature {
 	 *
 	 * The routes are not abilities, so they apply the feature's access control here.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return true|\WP_Error True when permitted, WP_Error otherwise.
 	 */
@@ -161,7 +162,7 @@ class AI_Workspace extends Abstract_Feature {
 			'usage'          => array(
 				'trigger'  => 'on_demand',
 				'runs'     => __( 'When you send a message in the Workspace, and once after you approve or discard a proposal. A Command Palette search that finds nothing also asks for suggested screens', 'ai' ),
-				'sends'    => __( 'Your message, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands', 'ai' ),
+				'sends'    => __( 'Your message, the type and ID of any posts you add, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands', 'ai' ),
 				'requests' => __( 'Up to five requests per message, one per tool round. One request per Command Palette search that finds nothing. Chats are saved on your site until you delete them', 'ai' ),
 			),
 		);
@@ -208,6 +209,7 @@ class AI_Workspace extends Abstract_Feature {
 		// Ownership and user-removal hooks are registered by `Main`, so they hold while this is off.
 		Conversation_Store::register_post_type();
 		( new Conversation_Controller() )->init();
+		( new Context_Controller() )->init();
 
 		add_action( 'wp_abilities_api_init', array( $this, 'register_command_palette_ability' ) );
 	}
@@ -215,7 +217,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		$this->admin_page = new Admin_Page();
@@ -230,7 +232,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * Registers the workspace's tool abilities.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_tool_abilities(): void {
 		foreach ( $this->tools as $tool ) {
@@ -249,7 +251,7 @@ class AI_Workspace extends Abstract_Feature {
 	 *
 	 * Must run on the `wp_abilities_api_init` hook.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_command_palette_ability(): void {
 		$this->register_feature_ability(
@@ -270,7 +272,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * Adds the AI loader to the command palette.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function enqueue_command_palette_assets(): void {
 		if ( ! wp_script_is( 'wp-commands', 'enqueued' ) || ! current_user_can( 'edit_posts' ) ) {
@@ -297,7 +299,7 @@ class AI_Workspace extends Abstract_Feature {
 	/**
 	 * Enqueues the block editor handoff action in the post editor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function enqueue_editor_assets(): void {
 		$screen = get_current_screen();

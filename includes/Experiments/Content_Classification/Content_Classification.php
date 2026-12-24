@@ -84,7 +84,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * The suggestion method that prompts a language model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -93,7 +93,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * The suggestion method that ranks existing terms by embedding similarity.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -102,7 +102,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * The taxonomies whose terms are embedded in embedding mode.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var list<string>
 	 */
@@ -137,7 +137,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function get_description(): string {
 		if ( self::METHOD_EMBEDDINGS !== $this->get_method() ) {
@@ -152,7 +152,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function get_usage(): array {
 		$usage = parent::get_usage();
@@ -170,7 +170,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function get_preloaded_options(): array {
 		return array(
@@ -182,7 +182,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function get_developer_settings_lock(): array {
 		return array(
@@ -218,7 +218,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 */
 	public function register_ui(): void {
 		add_action( 'admin_enqueue_scripts', array( $this, 'enqueue_assets' ) );
@@ -489,7 +489,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Sanitizes the suggestion method setting.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The value to sanitize.
 	 * @return string The sanitized method, `llm` when invalid.
@@ -501,7 +501,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Sanitizes the embedding model setting.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The value to sanitize.
 	 * @return array{provider: string, model: string} The trimmed provider and model IDs.
@@ -579,7 +579,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Gets the saved suggestion method.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return string Either `llm` (the default) or `embeddings`.
 	 */
@@ -590,7 +590,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Gets the saved embedding model.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array{provider: string, model: string} The provider and model IDs; empty strings when unset.
 	 */
@@ -601,7 +601,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Checks whether suggestions use embeddings.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the method is `embeddings` and an embedding model is chosen.
 	 */
@@ -618,7 +618,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Checks whether embedding suggestions can run.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return array{ready: bool, reason: string} Readiness; `reason` is `''` when ready, else `not_configured`, `running` or `not_embedded`.
 	 */
@@ -635,7 +635,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Deletes the previous model's vectors unless another experiment still uses it.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $old_value The previous option value.
 	 * @param mixed $value     The new option value.
@@ -674,7 +674,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Normalizes an embedding model value.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param mixed $value The raw value.
 	 * @return array{provider: string, model: string} The trimmed provider and model IDs, in a fixed key order.
@@ -691,7 +691,7 @@ class Content_Classification extends Abstract_Feature {
 	/**
 	 * Builds a readiness result.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string $reason Why suggestions can't run, or `''` when they can.
 	 * @return array{ready: bool, reason: string} The readiness result.

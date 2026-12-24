@@ -19,14 +19,14 @@ defined( 'ABSPATH' ) || exit;
  *
  * Context never carries post content or option values.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 final class Agent_Audit {
 
 	/**
 	 * The action fired for every agent event.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -35,7 +35,7 @@ final class Agent_Audit {
 	/**
 	 * The AI Request Log type of every agent row.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var string
 	 */
@@ -44,7 +44,7 @@ final class Agent_Audit {
 	/**
 	 * Records one event: fires the hook, then writes the log row.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param array{
 	 *     operation: string,
@@ -62,7 +62,7 @@ final class Agent_Audit {
 		/**
 		 * Fires for every agent event, whether or not AI Request Logging is on.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param string               $operation The operation.
 		 * @param string               $status    The status: `success`, `error`, `denied`, `skipped` or `timeout`.
@@ -77,7 +77,7 @@ final class Agent_Audit {
 	/**
 	 * Records an event in a proposal's life.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param string               $event      The operation, such as `proposal_created`.
 	 * @param string               $status     The status.

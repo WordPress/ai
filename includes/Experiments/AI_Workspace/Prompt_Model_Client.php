@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
  *
  * Buffered unless a {@see Stream_Driver_Interface} is injected; none is by default.
  *
- * @since x.x.x
+ * @since 1.6.0
  */
 class Prompt_Model_Client implements Model_Client_Interface {
 
@@ -32,7 +32,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 *
 	 * Core's 30-second default cuts off large proposals.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var float
 	 */
@@ -43,7 +43,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 *
 	 * Some connectors default to 4,096, which truncates a large proposal.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var int
 	 */
@@ -52,7 +52,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * The streaming driver, when one was supplied.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @var \WordPress\AI\Experiments\AI_Workspace\Stream_Driver_Interface|null
 	 */
@@ -61,7 +61,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Constructor.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WordPress\AI\Experiments\AI_Workspace\Stream_Driver_Interface|null $driver Optional. The streaming driver.
 	 */
@@ -72,7 +72,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when text generation can run.
 	 */
@@ -83,7 +83,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return bool True when the model can be offered tools.
 	 */
@@ -94,7 +94,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * {@inheritDoc}
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation so far.
 	 * @param list<string>                                   $ability_names      Abilities to declare as tools.
@@ -103,7 +103,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 * @return \WordPress\AiClient\Messages\DTO\Message|non-empty-list<\WordPress\AiClient\Messages\DTO\Message>|\WP_Error The assistant message, the assistant messages when the reply came as several, or an error.
 	 */
 	public function generate( array $messages, array $ability_names, string $system_instruction, ?callable $on_text = null ) {
-		$messages = self::without_unsigned_thoughts( $messages );
+		$messages = self::with_one_function_response_per_message( self::without_unsigned_thoughts( $messages ) );
 
 		if ( null !== $on_text && null !== $this->driver ) {
 			$streamed = $this->driver->stream( $messages, $ability_names, $system_instruction, $on_text );
@@ -121,7 +121,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 *
 	 * Anthropic rejects replayed unsigned thinking blocks with a 400 but accepts omitted ones.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The conversation.
 	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The conversation without unsigned thought parts.
@@ -162,9 +162,65 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	}
 
 	/**
-	 * Returns the timeout a workspace round's request uses; it only ever raises the default.
+	 * Splits a message holding several tool results into one message per result.
+	 *
+	 * Workaround for https://github.com/WordPress/ai/issues/1546. The PHP AI Client's
+	 * OpenAI-compatible base, which Mistral, Ollama and other providers build on, throws on a
+	 * message holding more than one function response, so the results of a parallel tool call
+	 * never reach the model. Only the outgoing request changes: the stored history keeps one
+	 * message per reply, so conversations saved before this change are covered and the replay
+	 * window is unaffected. Remove once the oldest supported WordPress bundles a PHP AI Client
+	 * with the proposed fix.
 	 *
 	 * @since x.x.x
+	 *
+	 * @see https://github.com/WordPress/php-ai-client/issues/286
+	 * @see https://github.com/WordPress/php-ai-client/pull/288
+	 *
+	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The conversation.
+	 * @return list<\WordPress\AiClient\Messages\DTO\Message> The conversation, with each tool result in a message of its own.
+	 */
+	public static function with_one_function_response_per_message( array $messages ): array {
+		$split = array();
+
+		foreach ( $messages as $message ) {
+			$parts = $message->getParts();
+
+			if ( ! $message->getRole()->isUser() || count( $parts ) < 2 || ! self::holds_only_function_responses( $parts ) ) {
+				$split[] = $message;
+				continue;
+			}
+
+			foreach ( $parts as $part ) {
+				$split[] = new Message( $message->getRole(), array( $part ) );
+			}
+		}
+
+		return $split;
+	}
+
+	/**
+	 * Reports whether every part is a function response.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<\WordPress\AiClient\Messages\DTO\MessagePart> $parts The message parts.
+	 * @return bool True when every part is a function response.
+	 */
+	private static function holds_only_function_responses( array $parts ): bool {
+		foreach ( $parts as $part ) {
+			if ( ! $part->getType()->isFunctionResponse() ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Returns the timeout a workspace round's request uses; it only ever raises the default.
+	 *
+	 * @since 1.6.0
 	 *
 	 * @param mixed $default_timeout The timeout core would use, in seconds.
 	 * @return mixed The timeout to use, in seconds, or the value given when it is not a number.
@@ -177,7 +233,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 		/**
 		 * Filters the shortest time, in seconds, a workspace round waits for the model.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param float $timeout The timeout in seconds. Default 120.
 		 */
@@ -189,7 +245,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Returns the most tokens a workspace round asks the model to write.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @return int The output token limit.
 	 */
@@ -197,7 +253,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 		/**
 		 * Filters the most tokens a workspace round asks the model to write.
 		 *
-		 * @since x.x.x
+		 * @since 1.6.0
 		 *
 		 * @param int $max_tokens The output token limit. Default 16384.
 		 */
@@ -209,7 +265,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Applies a round's settings to the prompt builder.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param \WP_AI_Client_Prompt_Builder $builder            The prompt builder.
 	 * @param list<string>                 $ability_names      Abilities to declare as tools.
@@ -217,6 +273,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 * @return \WP_AI_Client_Prompt_Builder The configured builder.
 	 */
 	protected function prepare_builder( $builder, array $ability_names, string $system_instruction ) {
+		$builder = \WordPress\AI\set_provider_model_preference( $builder, AI_Workspace::get_id() );
 		$builder = $builder->using_system_instruction( $system_instruction );
 		$builder = $builder->using_max_tokens( self::max_output_tokens() );
 
@@ -230,7 +287,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	/**
 	 * Runs a buffered model round through the core prompt builder.
 	 *
-	 * @since x.x.x
+	 * @since 1.6.0
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation so far.
 	 * @param list<string>                                   $ability_names      Abilities to declare as tools.
