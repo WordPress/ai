@@ -68,7 +68,8 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 
 	// The active SEO plugin decides how the description is written to and read from the
 	// editor. The default adapter uses core/editor post meta; Yoast and Rank Math target
-	// their own stores, and The SEO Framework targets its meta box field.
+	// their own stores, The SEO Framework targets its meta box field, and All in One SEO
+	// targets its REST field.
 	const adapter = useMemo( () => getAdapter( seoPlugin ), [ seoPlugin ] );
 
 	const externalDescription = useSyncExternalStore(
