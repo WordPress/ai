@@ -13,7 +13,7 @@
 /**
  * WordPress dependencies
  */
-import { dispatch } from '@wordpress/data';
+import { dispatch, select as dataSelect, subscribe } from '@wordpress/data';
 import type { SelectFunction } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { applyFilters } from '@wordpress/hooks';
@@ -30,7 +30,7 @@ export interface ReadContext {
  */
 export interface ApplyContext extends ReadContext {
 	meta: Record< string, string > | undefined;
-	editPost: ( edits: { meta: Record< string, string > } ) => unknown;
+	editPost: ( edits: Record< string, unknown > ) => unknown;
 }
 
 /**
@@ -204,12 +204,75 @@ const theSeoFrameworkAdapter: SeoEditorAdapter = {
 };
 
 /**
+ * The globals All in One SEO adds to the editor.
+ */
+interface AioseoWindow extends Window {
+	aioseo?: {
+		user?: {
+			canManage?: boolean;
+			capabilities?: { aioseo_page_general_settings?: boolean };
+		};
+	};
+	aioseoBus?: {
+		$emit?: ( event: string, data?: { description: string } ) => void;
+	};
+}
+
+/**
+ * Returns the description from All in One SEO's REST field.
+ *
+ * All in One SEO rejects the whole post save when the field is sent by a user who cannot edit
+ * its settings, so the description is reported as unavailable to them.
+ *
+ * @return The description, or undefined when the user or the post cannot store one.
+ */
+function getAioseoDescription(): string | undefined {
+	const user = ( window as AioseoWindow ).aioseo?.user;
+	if (
+		! user?.canManage &&
+		! user?.capabilities?.aioseo_page_general_settings
+	) {
+		return undefined;
+	}
+
+	const data = dataSelect( editorStore ).getEditedPostAttribute(
+		'aioseo_meta_data'
+	) as { description?: string | null } | undefined;
+
+	return data && ( data.description ?? '' );
+}
+
+/**
+ * All in One SEO adapter: writes to its `aioseo_meta_data` REST field.
+ *
+ * All in One SEO keeps descriptions in its own table and ignores `_aioseo_description` post meta.
+ * Its meta box is saved after the REST request, so it is updated as well. Otherwise it would
+ * overwrite the new description with the one it loaded.
+ */
+const aioseoAdapter: SeoEditorAdapter = {
+	externalDescription: {
+		subscribe: ( onChange ) => subscribe( onChange, editorStore ),
+		getSnapshot: getAioseoDescription,
+	},
+	apply: ( text, { editPost } ) => {
+		editPost( { aioseo_meta_data: { description: text } } );
+
+		const bus = ( window as AioseoWindow ).aioseoBus;
+		bus?.$emit?.( 'standalone-update-post', { description: text } );
+		// The description input only shows a new value once it is rendered again.
+		bus?.$emit?.( 'updateDescriptionKey' );
+	},
+	read: () => getAioseoDescription() ?? '',
+};
+
+/**
  * Registry of SEO plugin adapters, keyed by the plugin slug from `SEO_Integration`.
  */
 const ADAPTERS: Record< string, SeoEditorAdapter > = {
 	'yoast-seo': yoastAdapter,
 	'rank-math': rankMathAdapter,
 	'the-seo-framework': theSeoFrameworkAdapter,
+	'all-in-one-seo': aioseoAdapter,
 };
 
 /**
