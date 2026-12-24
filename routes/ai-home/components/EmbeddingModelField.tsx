@@ -189,7 +189,7 @@ export function EmbeddingModelField( {
 						{ sprintf(
 							// translators: %s: The ID of the currently saved embedding model.
 							__(
-								"Embeddings from different models can't be compared. Saving will delete the embeddings generated with %s, and your terms will need to be embedded again with the new model, which costs money and runs in the background.",
+								"Embeddings from different models can't be compared. After changing from %s, generate embeddings with the new model before requesting suggestions. This may incur costs.",
 								'ai'
 							),
 							saved.model
