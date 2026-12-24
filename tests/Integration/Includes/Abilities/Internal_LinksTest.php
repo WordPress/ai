@@ -154,6 +154,8 @@ class Internal_LinksTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'post_id', $schema['properties'] );
 		$this->assertArrayHasKey( 'max_suggestions', $schema['properties'] );
 		$this->assertSame( 5, $schema['properties']['max_suggestions']['default'] );
+		$this->assertSame( 1, $schema['properties']['max_suggestions']['minimum'] );
+		$this->assertSame( 10, $schema['properties']['max_suggestions']['maximum'] );
 		$this->assertContains( 'post_content', $schema['required'] );
 		$this->assertContains( 'post_id', $schema['required'] );
 	}
@@ -195,7 +197,7 @@ class Internal_LinksTest extends WP_UnitTestCase {
 		$result = $method->invoke(
 			$this->ability,
 			array(
-				'post_id'      => 1,
+				'post_id'      => self::factory()->post->create(),
 				'post_content' => '',
 			)
 		);
@@ -577,7 +579,7 @@ class Internal_LinksTest extends WP_UnitTestCase {
 		return $method->invoke(
 			$ability,
 			array(
-				'post_id'          => 0,
+				'post_id'          => self::factory()->post->create(),
 				'post_content'     => 'Use the REST API.',
 				'excluded_anchors' => array( 'already linked' ),
 			)

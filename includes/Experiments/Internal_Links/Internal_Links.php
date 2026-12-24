@@ -14,6 +14,7 @@ use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Asset_Loader;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
 use WordPress\AI\Embeddings\Sync\Embedding_Target;
+use WordPress\AI\Experiments\Content_Classification\Content_Classification;
 use WordPress\AI\Experiments\Experiment_Category;
 use WordPress\AI\Settings\Settings_Registration;
 
@@ -48,6 +49,13 @@ class Internal_Links extends Abstract_Feature {
 			'description'    => __( 'Suggests relevant internal links within post content, using existing text as anchor text. All suggestions require editor review before being applied. Requires an AI connector that includes support for text generation and embedding models.', 'ai' ),
 			'category'       => Experiment_Category::EDITOR,
 			'access_control' => true,
+			'usage'          => array(
+				'trigger'  => 'on_demand',
+				'runs'     => __( 'When you request suggestions or generate embeddings, and when indexed content changes', 'ai' ),
+				'sends'    => __( 'Post titles and content for embeddings; current content, candidate titles and URLs, suggestion count, and linked anchors for text generation', 'ai' ),
+				'requests' => __( 'Up to two requests per suggestion click, plus background embedding requests', 'ai' ),
+				'details'  => __( 'Suggestions require a click; embeddings sync in the background. Save the post to keep accepted links.', 'ai' ),
+			),
 		);
 	}
 
@@ -119,6 +127,35 @@ class Internal_Links extends Abstract_Feature {
 					),
 				),
 			)
+		);
+	}
+
+	/**
+	 * Declares embedding controls shown directly below the feature toggle.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<int, array<string, mixed>> Settings field definitions.
+	 */
+	public function get_settings_fields(): array {
+		return array(
+			array(
+				'id'       => 'embedding',
+				'label'    => __( 'Embedding model', 'ai' ),
+				'edit'     => 'embedding-model',
+				'advanced' => false,
+			),
+			array(
+				'id'       => 'embedding_sync',
+				'label'    => __( 'Embeddings', 'ai' ),
+				'edit'     => 'embedding-sync',
+				'advanced' => false,
+				'props'    => array(
+					'consumer'     => static::get_id(),
+					'enabledField' => 'wpai_feature_' . static::get_id() . '_enabled',
+					'contentType'  => 'posts',
+				),
+			),
 		);
 	}
 
@@ -201,7 +238,7 @@ class Internal_Links extends Abstract_Feature {
 	}
 
 	/**
-	 * Deletes the previous embedding model's vectors once a different model is saved.
+	 * Deletes the previous model's vectors unless another experiment still uses it.
 	 *
 	 * @since x.x.x
 	 *
@@ -213,6 +250,11 @@ class Internal_Links extends Abstract_Feature {
 		$new = self::normalize_embedding_config( $value );
 
 		if ( '' === $old['provider'] || '' === $old['model'] || $old === $new ) {
+			return;
+		}
+
+		// Disabled experiments keep their saved model but have no active consumer.
+		if ( ( new Content_Classification() )->get_embedding_model() === $old ) {
 			return;
 		}
 

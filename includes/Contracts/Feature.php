@@ -110,6 +110,7 @@ interface Feature {
 	 *   label: string,
 	 *   type: string,
 	 *   default?: mixed,
+	 *   advanced?: bool,
 	 *   elements?: list<array{value: string, label: string}>,
 	 *   isValid?: array{min?: int, max?: int},
 	 * }> Array of field definitions with full option names.

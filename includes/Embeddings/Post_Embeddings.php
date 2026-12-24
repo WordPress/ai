@@ -7,21 +7,18 @@
 
 declare( strict_types=1 );
 
-namespace WordPress\AI\Abilities\Internal_Links;
+namespace WordPress\AI\Embeddings;
 
 use InvalidArgumentException;
 use RuntimeException;
 use WP_Error;
 use WP_Post;
-use WordPress\AI\Embeddings\Embedding_Record;
-use WordPress\AI\Embeddings\Embedding_Repository_Interface;
 use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
 use WordPress\AI\Embeddings\Sync\Embedding_Client_Interface;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
 use WordPress\AI\Embeddings\Sync\Embedding_Target;
 use WordPress\AI\Embeddings\Sync\Object_Processor;
 use WordPress\AI\Embeddings\Sync\Post_Source;
-use WordPress\AI\Embeddings\Text_Chunker;
 
 use function WordPress\AI\normalize_content;
 
@@ -49,13 +46,16 @@ final class Post_Embeddings {
 	private Embedding_Repository_Interface $repository;
 
 	/**
-	 * Uses the same client and repository as background sync.
+	 * Uses the same client and repository as background sync unless provided.
 	 *
 	 * @since x.x.x
+	 *
+	 * @param \WordPress\AI\Embeddings\Sync\Embedding_Client_Interface|null $client     Optional. Client. Default the sync client.
+	 * @param \WordPress\AI\Embeddings\Embedding_Repository_Interface|null  $repository Optional. Repository. Default the sync repository.
 	 */
-	public function __construct() {
-		$this->client     = Embedding_Sync::instance()->get_client();
-		$this->repository = Embedding_Sync::instance()->get_repository();
+	public function __construct( ?Embedding_Client_Interface $client = null, ?Embedding_Repository_Interface $repository = null ) {
+		$this->client     = $client ?? Embedding_Sync::instance()->get_client();
+		$this->repository = $repository ?? Embedding_Sync::instance()->get_repository();
 	}
 
 	/**

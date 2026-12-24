@@ -12,6 +12,7 @@ use WordPress\AI\Embeddings\Embedding_Record;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
 use WordPress\AI\Experiments\Content_Classification\Content_Classification;
 use WordPress\AI\Experiments\Experiment_Category;
+use WordPress\AI\Experiments\Internal_Links\Internal_Links;
 use WordPress\AI\Features\Loader;
 use WordPress\AI\Features\Registry;
 use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Fake_Embedding_Client;
@@ -87,6 +88,8 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		delete_option( 'wpai_feature_content-classification_field_max_suggestions' );
 		delete_option( self::METHOD_OPTION );
 		delete_option( self::MODEL_OPTION );
+		delete_option( Internal_Links::get_field_option_name( 'embedding' ) );
+		delete_option( 'wpai_feature_internal-links_enabled' );
 		Embedding_Sync::set_instance( null );
 		delete_option( 'wp_ai_client_provider_credentials' );
 		remove_filter( 'wpai_pre_has_valid_credentials_check', '__return_true' );
@@ -569,6 +572,37 @@ class Content_ClassificationTest extends WP_UnitTestCase {
 		);
 
 		$this->assertSame( 1, Embedding_Sync::instance()->get_repository()->count_objects( 'term', 'openai', 'old' ) );
+	}
+
+	/**
+	 * Tests that a disabled Internal Links experiment retains its saved embeddings.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_model_change_keeps_target_selected_by_disabled_internal_links(): void {
+		$sync = $this->fresh_sync();
+		$this->configure( 'embeddings', 'openai', 'old' );
+		update_option( 'wpai_feature_internal-links_enabled', false );
+		update_option(
+			Internal_Links::get_field_option_name( 'embedding' ),
+			array(
+				'provider' => 'openai',
+				'model'    => 'old',
+			)
+		);
+		$this->assertNull( $sync->get_registry()->get_consumer( 'internal-links' ) );
+
+		$post_id = self::factory()->post->create();
+		$sync->get_repository()->save( new Embedding_Record( 'post', $post_id, 'openai', 'old', array( 0.1, 0.2, 0.3 ), 0, '', 0, 'post' ) );
+		update_option(
+			self::MODEL_OPTION,
+			array(
+				'provider' => 'openai',
+				'model'    => 'new',
+			)
+		);
+
+		$this->assertSame( 1, $sync->get_repository()->count_objects( 'post', 'openai', 'old' ) );
 	}
 
 	/**

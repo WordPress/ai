@@ -13,11 +13,13 @@ use InvalidArgumentException;
 use RuntimeException;
 use WP_Error;
 use WordPress\AI\Abstracts\Abstract_Ability;
+use WordPress\AI\Embeddings\Post_Embeddings;
 use WordPress\AI\Embeddings\Similarity_Search;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
 use WordPress\AI\Embeddings\Vector_Math;
 use WordPress\AI\Experiments\Internal_Links\Internal_Links as Internal_Links_Experiment;
 
+use function WordPress\AI\is_post_publicly_readable;
 use function WordPress\AI\normalize_content;
 use function WordPress\AI\supports_embedding_generation;
 
@@ -95,6 +97,8 @@ class Internal_Links extends Abstract_Ability {
 				),
 				'max_suggestions'  => array(
 					'type'              => 'integer',
+					'minimum'           => 1,
+					'maximum'           => self::MAX_SUGGESTIONS_CAP,
 					'sanitize_callback' => 'absint',
 					'description'       => esc_html__( 'Maximum number of link suggestions to return (1–10).', 'ai' ),
 					'default'           => self::DEFAULT_MAX_SUGGESTIONS,
@@ -176,6 +180,14 @@ class Internal_Links extends Abstract_Ability {
 			? array_values( array_filter( array_map( 'sanitize_text_field', $args['excluded_anchors'] ) ) )
 			: array();
 
+		if ( ! $post_id || ! get_post( $post_id ) ) {
+			return new WP_Error(
+				'post_not_found',
+				/* translators: %d: Post ID. */
+				sprintf( esc_html__( 'Post with ID %d not found.', 'ai' ), $post_id )
+			);
+		}
+
 		if ( empty( $post_content ) ) {
 			return new WP_Error(
 				'post_content_required',
@@ -195,8 +207,8 @@ class Internal_Links extends Abstract_Ability {
 			);
 		}
 
-		// Convert HTML to plain text for embedding and anchor text matching.
-		$plain_text = normalize_content( wp_strip_all_tags( $post_content ) );
+		// Normalize HTML before stripping tags so adjacent elements stay separated.
+		$plain_text = normalize_content( $post_content );
 
 		if ( empty( trim( $plain_text ) ) ) {
 			return array( 'suggestions' => array() );
@@ -268,18 +280,7 @@ class Internal_Links extends Abstract_Ability {
 	protected function permission_callback( $input ) {
 		$post_id = isset( $input['post_id'] ) ? absint( $input['post_id'] ) : 0;
 
-		if ( ! $post_id ) {
-			if ( ! current_user_can( 'edit_posts' ) ) {
-				return new WP_Error(
-					'insufficient_capabilities',
-					esc_html__( 'You do not have permission to use AI internal link suggestions.', 'ai' )
-				);
-			}
-
-			return true;
-		}
-
-		$post = get_post( $post_id );
+		$post = $post_id ? get_post( $post_id ) : null;
 
 		if ( ! $post ) {
 			return new WP_Error(
@@ -391,8 +392,8 @@ class Internal_Links extends Abstract_Ability {
 		foreach ( array_keys( $scores ) as $candidate_id ) {
 			$post = get_post( $candidate_id );
 
-			// The index may briefly outlive a deleted, protected, or unpublished post.
-			if ( ! $post || $post->ID === $exclude_post_id || 'publish' !== $post->post_status || '' !== $post->post_password || ! in_array( $post->post_type, array( 'post', 'page' ), true ) ) {
+			// The index may briefly outlive a deleted, protected, or non-public post.
+			if ( ! $post || $post->ID === $exclude_post_id || ! is_post_publicly_readable( $post ) || '' !== $post->post_password || ! in_array( $post->post_type, array( 'post', 'page' ), true ) ) {
 				continue;
 			}
 

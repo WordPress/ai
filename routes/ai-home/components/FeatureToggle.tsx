@@ -163,13 +163,7 @@ export function FeatureToggle( {
 					disabledNote={ developerLock?.note }
 				/>
 			) }
-			{ checked && resolvedFeatureId === 'internal-links' && (
-				<DeveloperSettings
-					featureId={ resolvedFeatureId }
-					capability="embedding_generation"
-					settingsField="embedding"
-				/>
-			) }
+
 			{ checked &&
 				resolvedFeatureId === CONNECTOR_APPROVAL_FEATURE_ID && (
 					<>

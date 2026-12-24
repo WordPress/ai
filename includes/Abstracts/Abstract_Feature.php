@@ -373,6 +373,9 @@ abstract class Abstract_Feature implements Feature {
 	 * @since 0.7.0
 	 * @since x.x.x Added the `edit`, `visibleWhen`, `disabledWhen` and `props` keys; `type` is optional with `edit`.
 	 *
+	 * Set `advanced` to false to show a field without enabling Advanced settings.
+	 * Fields default to requiring Advanced settings.
+	 *
 	 * @return array<int, array{
 	 *   id: string,
 	 *   label: string,
@@ -381,6 +384,7 @@ abstract class Abstract_Feature implements Feature {
 	 *   default?: mixed,
 	 *   elements?: list<array{value: string, label: string}>,
 	 *   isValid?: array{min?: int, max?: int},
+	 *   advanced?: bool,
 	 *   edit?: string,
 	 *   visibleWhen?: array{field: string, equals: string},
 	 *   disabledWhen?: array{field: string, equals: string, note?: string},
@@ -409,6 +413,7 @@ abstract class Abstract_Feature implements Feature {
 	 *   default?: mixed,
 	 *   elements?: list<array{value: string, label: string}>,
 	 *   isValid?: array{min?: int, max?: int},
+	 *   advanced?: bool,
 	 *   edit?: string,
 	 *   visibleWhen?: array{field: string, equals: string},
 	 *   disabledWhen?: array{field: string, equals: string, note?: string},

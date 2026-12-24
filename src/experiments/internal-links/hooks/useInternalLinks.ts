@@ -1,7 +1,7 @@
 /**
  * WordPress dependencies
  */
-import { dispatch, select, useSelect } from '@wordpress/data';
+import { dispatch, useSelect } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { useState } from '@wordpress/element';
 import { store as noticesStore } from '@wordpress/notices';
@@ -18,48 +18,19 @@ import {
 	flattenBlocks,
 	getBlockHTML,
 	getEditableTextAttribute,
-	type BlockWithContent,
+	getPostContentBlockContext,
+	type BlockWithClientId,
 } from '../../../utils/blocks';
+import { getLinkInsertion, type LinkSuggestion } from '../utils/link-insertion';
 import '../types.d.ts';
+
+export type { LinkSuggestion } from '../utils/link-insertion';
 
 const NOTICE_ID = 'ai_internal_links_error';
 const MINIMUM_CONTENT_COUNT_DEFAULT = 75;
 
-export interface LinkSuggestion {
-	anchor_text: string;
-	url: string;
-	title: string;
-	context: string;
-}
-
 interface SuggestionResponse {
 	suggestions: LinkSuggestion[];
-}
-
-interface BlockAttributes {
-	content?: unknown;
-	value?: unknown;
-	alt?: unknown;
-	[ key: string ]: unknown;
-}
-
-interface Block {
-	clientId: string;
-	name: string;
-	attributes: BlockAttributes;
-	innerBlocks: Block[];
-}
-
-/**
- * Strips HTML tags from a string.
- *
- * @param html HTML string.
- * @return Plain text.
- */
-function stripTags( html: string ): string {
-	const div = document.createElement( 'div' );
-	div.innerHTML = html;
-	return div.textContent ?? div.innerText ?? '';
 }
 
 /**
@@ -85,99 +56,33 @@ function getLinkedAnchorTexts( html: string ): Set< string > {
 }
 
 /**
- * Builds a regex pattern from anchor text that tolerates inline HTML tags
- * between words.
- *
- * Each word in the anchor is escaped for regex use, then joined with a
- * pattern that allows optional whitespace and inline HTML tags between them.
- * This lets the regex match phrases like "customer support team" even when the
- * raw HTML is `<strong>customer support</strong> team`.
- *
- * If the anchor is a single token (no spaces), the pattern is just the
- * escaped literal — no tag-tolerance needed.
- *
- * @param anchorText The anchor text to match.
- * @return A RegExp that matches the anchor across inline tag boundaries.
- */
-function buildAnchorRegex( anchorText: string ): RegExp {
-	// Escape every regex-special character in each word individually, then
-	// join words with a pattern that allows any number of inline HTML tags
-	// (and surrounding whitespace) between them.
-	const TAG_GAP = '(?:\\s*(?:<[^>]*>\\s*)*)';
-	const escapedWords = anchorText
-		.split( /(\s+)/ )
-		.filter( ( part ) => part.trim().length > 0 )
-		.map( ( word ) => word.replace( /[.*+?^${}()|[\]\\]/g, '\\$&' ) );
-
-	const pattern =
-		escapedWords.length > 1
-			? escapedWords.join( TAG_GAP )
-			: ( escapedWords[ 0 ] ?? '' );
-
-	return new RegExp( pattern, '' );
-}
-
-/**
- * Applies an internal link suggestion to the block editor.
- *
- * Finds the first block whose plain-text content contains the anchor text,
- * then locates the phrase in the raw HTML (tolerating inline tags between
- * words) and wraps the matched span in an `<a>` tag.
- *
- * Falls back silently if the pattern cannot match in raw HTML (e.g. a tag
- * splits a word mid-character), rather than writing back an unchanged string.
+ * Applies a link only when its anchor and context identify one editable range.
  *
  * @param suggestion The accepted link suggestion.
  * @param blocks     All blocks in the editor.
- * @return True if the link was successfully inserted, false otherwise.
+ * @return Whether the link was inserted.
  */
 function applyLinkToBlock(
 	suggestion: LinkSuggestion,
-	blocks: Block[]
+	blocks: BlockWithClientId[]
 ): boolean {
-	const flat = flattenBlocks( blocks );
-	const { anchor_text: anchorText, url } = suggestion;
-
-	for ( const block of flat ) {
-		const attributeKey = getEditableTextAttribute(
-			block as BlockWithContent
-		);
-
-		if ( ! attributeKey ) {
-			continue;
-		}
-
-		const rawContent = getBlockHTML( block as BlockWithContent );
-		const plainContent = stripTags( rawContent );
-
-		// Gate: anchor must exist in plain text first (fast, no-HTML check).
-		if ( ! plainContent.includes( anchorText ) ) {
-			continue;
-		}
-
-		// Build a word-level regex that tolerates inline HTML tags between
-		// words so phrases spanning tag boundaries (e.g. `<strong>foo
-		// bar</strong> baz`) can still be matched and wrapped.
-		const regex = buildAnchorRegex( anchorText );
-		const updatedHtml = rawContent.replace(
-			regex,
-			`<a href="${ url }">$&</a>`
-		);
-
-		// If nothing changed the regex didn't match in raw HTML (e.g. a tag
-		// splits mid-word). Skip rather than dispatching a no-op update.
-		if ( updatedHtml === rawContent ) {
-			continue;
-		}
-
-		dispatch( blockEditorStore ).updateBlockAttributes( block.clientId, {
-			[ attributeKey ]: updatedHtml,
-		} );
-
-		return true;
+	const editableBlocks = flattenBlocks( blocks ).filter(
+		( block ) => !! getEditableTextAttribute( block )
+	);
+	const insertion = getLinkInsertion(
+		editableBlocks.map( ( block ) => getBlockHTML( block ) ),
+		suggestion
+	);
+	if ( ! insertion ) {
+		return false;
 	}
 
-	return false;
+	const block = editableBlocks[ insertion.index ]!;
+	const attributeKey = getEditableTextAttribute( block )!;
+	dispatch( blockEditorStore ).updateBlockAttributes( block.clientId, {
+		[ attributeKey ]: insertion.html,
+	} );
+	return true;
 }
 
 /**
@@ -276,8 +181,11 @@ export function useInternalLinks(): {
 	};
 
 	const acceptSuggestion = ( suggestion: LinkSuggestion ) => {
-		const blocks = select( blockEditorStore ).getBlocks() as Block[];
-		const applied = applyLinkToBlock( suggestion, blocks );
+		const { allBlocks, isMissingPostContent } =
+			getPostContentBlockContext();
+		const applied =
+			! isMissingPostContent &&
+			applyLinkToBlock( suggestion, allBlocks as BlockWithClientId[] );
 
 		if ( applied ) {
 			// Remove from the list only on confirmed insertion.

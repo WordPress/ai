@@ -187,4 +187,14 @@ class Internal_LinksTest extends WP_UnitTestCase {
 		);
 		$this->assertContains( $name, $experiment->get_preloaded_options() );
 	}
+	/** Tests that embedding controls declare their visibility and sync target. */
+	public function test_embedding_fields_are_available_without_advanced_settings(): void {
+		$fields = ( new Internal_Links() )->get_settings_fields_metadata();
+		$this->assertSame( array( 'embedding-model', 'embedding-sync' ), array_column( $fields, 'edit' ) );
+		$this->assertSame( array( false, false ), array_column( $fields, 'advanced' ) );
+		$this->assertSame( Internal_Links::get_field_option_name( 'embedding' ), $fields[0]['id'] );
+		$this->assertSame( 'internal-links', $fields[1]['props']['consumer'] );
+		$this->assertSame( 'wpai_feature_internal-links_enabled', $fields[1]['props']['enabledField'] );
+		$this->assertSame( 'posts', $fields[1]['props']['contentType'] );
+	}
 }

@@ -8,6 +8,7 @@ const { test, expect } = require( '@wordpress/e2e-test-utils-playwright' );
  */
 const {
 	disableExperiment,
+	disableAdvancedSettings,
 	disableAllFeatures,
 	enableExperiment,
 	seedCredentials,
@@ -48,6 +49,28 @@ test.describe( 'Internal Link Suggestions Experiment', () => {
 	} ) => {
 		// Enable the Internal Link Suggestions Experiment.
 		await enableExperiment( admin, page, EXPERIMENT_LABEL );
+		await disableAdvancedSettings( page );
+		const checkbox = page.getByRole( 'checkbox', {
+			name: EXPERIMENT_LABEL,
+		} );
+		const feature = page
+			.locator( '.ai-feature-toggle-with-settings' )
+			.filter( { has: checkbox } );
+		const picker = feature.locator( '.ai-embedding-model-field' );
+		await expect(
+			picker.getByLabel( 'Provider', { exact: true } )
+		).toHaveValue( 'openai' );
+		await expect(
+			picker.getByLabel( 'Model', { exact: true } )
+		).toHaveValue( 'text-embedding-3-small' );
+		await expect(
+			feature.getByRole( 'button', {
+				name: 'Generate embeddings',
+				exact: true,
+			} )
+		).toBeVisible();
+		await checkbox.uncheck();
+		await expect( picker ).not.toBeVisible();
 	} );
 
 	test( 'Can use the Internal Link Suggestions Experiment in the block editor', async ( {
@@ -66,13 +89,25 @@ test.describe( 'Internal Link Suggestions Experiment', () => {
 				'Learn about the WordPress REST API for content management.',
 			status: 'publish',
 		} );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/ai-e2e/v1/embeddings/run-sync',
+		} );
 
 		// Create a new post to edit.
 		await admin.createNewPost( {
 			postType: 'post',
 			title: 'Test Internal Link Suggestions',
-			content: LONG_CONTENT,
 		} );
+		await editor.setContent(
+			'<!-- wp:paragraph --><p>WordPress REST API appears in the introduction.</p><!-- /wp:paragraph -->' +
+				'<!-- wp:paragraph --><p>' +
+				LONG_CONTENT.replace(
+					'WordPress REST API',
+					'WordPress <strong>REST</strong> API'
+				) +
+				'</p><!-- /wp:paragraph -->'
+		);
 
 		await editor.saveDraft();
 
@@ -85,6 +120,21 @@ test.describe( 'Internal Link Suggestions Experiment', () => {
 
 		await expect( suggestButton ).toBeVisible();
 		await expect( suggestButton ).toBeEnabled();
+
+		// Reproduce a provider returning the context sentences out of order.
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'/abilities/ai/internal-links/run'
+				),
+			async ( route ) => {
+				const response = await route.fetch();
+				const data = await response.json();
+				data.suggestions[ 0 ].context +=
+					' Artificial intelligence is rapidly changing how content is created and published across the web today.';
+				await route.fulfill( { response, json: data } );
+			}
+		);
 
 		await suggestButton.click();
 
@@ -99,6 +149,9 @@ test.describe( 'Internal Link Suggestions Experiment', () => {
 		const suggestionItem = page.locator( '.ai-internal-links__suggestion' );
 		await expect( suggestionItem ).toBeVisible();
 		await expect( suggestionItem ).toContainText( '"WordPress REST API"' );
+		await expect( suggestionItem ).toContainText(
+			'Artificial intelligence is rapidly changing how content is created and published across the web today.'
+		);
 
 		// Accept the suggestion.
 		const acceptButton = suggestionItem.getByRole( 'button', {
@@ -121,9 +174,68 @@ test.describe( 'Internal Link Suggestions Experiment', () => {
 			path: `/wp/v2/posts/${ postId }`,
 			params: { context: 'edit' },
 		} );
-		expect( savedPost.content.raw ).toContain(
-			`<a href="${ targetPost.link }">WordPress REST API</a>`
-		);
+		const result = await page.evaluate( ( html ) => {
+			const document = new window.DOMParser().parseFromString(
+				html,
+				'text/html'
+			);
+			const links = document.querySelectorAll( 'a' );
+			return {
+				firstParagraph: document.querySelector( 'p' )?.innerHTML,
+				linkCount: links.length,
+				linkText: links[ 0 ]?.textContent,
+				linkUrl: links[ 0 ]?.getAttribute( 'href' ),
+				boldText: document.querySelector( 'strong' )?.textContent,
+				linkedParagraph: links[ 0 ]?.closest( 'p' )?.textContent,
+			};
+		}, savedPost.content.raw );
+		expect( result ).toEqual( {
+			firstParagraph: 'WordPress REST API appears in the introduction.',
+			linkCount: 1,
+			linkText: 'WordPress REST API',
+			linkUrl: targetPost.link,
+			boldText: 'REST',
+			linkedParagraph: LONG_CONTENT,
+		} );
+	} );
+
+	test( 'Leaves ambiguous suggestions unapplied', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		await enableExperiment( admin, page, EXPERIMENT_LABEL );
+		await requestUtils.createPost( {
+			title: 'Internal Link Target',
+			content:
+				'Learn about the WordPress REST API for content management.',
+			status: 'publish',
+		} );
+		await requestUtils.rest( {
+			method: 'POST',
+			path: '/ai-e2e/v1/embeddings/run-sync',
+		} );
+		await admin.createNewPost( {
+			title: 'Repeated link context',
+			content: `${ LONG_CONTENT } ${ LONG_CONTENT }`,
+		} );
+		await editor.saveDraft();
+		const originalContent = await editor.getEditedPostContent();
+		await editor.openDocumentSettingsSidebar();
+		await page
+			.getByRole( 'button', { name: 'Suggest Internal Links' } )
+			.click();
+
+		const suggestion = page.locator( '.ai-internal-links__suggestion' );
+		await suggestion.getByRole( 'button', { name: 'Accept' } ).click();
+		await expect(
+			page
+				.getByRole( 'region', { name: 'Editor content', exact: true } )
+				.getByText( /Could not insert the link automatically/ )
+		).toBeVisible();
+		await expect( suggestion ).toBeVisible();
+		expect( await editor.getEditedPostContent() ).toBe( originalContent );
 	} );
 
 	test( 'Suggest Internal Links button is disabled when there is not enough content', async ( {

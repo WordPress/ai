@@ -16,6 +16,7 @@ use WordPress\AI\Asset_Loader;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
 use WordPress\AI\Embeddings\Sync\Embedding_Target;
 use WordPress\AI\Experiments\Experiment_Category;
+use WordPress\AI\Experiments\Internal_Links\Internal_Links;
 use WordPress\AI\Settings\Settings_Registration;
 
 use function WordPress\AI\get_min_content_length;
@@ -632,7 +633,7 @@ class Content_Classification extends Abstract_Feature {
 	}
 
 	/**
-	 * Deletes the previous embedding model's vectors once a different model is saved.
+	 * Deletes the previous model's vectors unless another experiment still uses it.
 	 *
 	 * @since x.x.x
 	 *
@@ -644,6 +645,11 @@ class Content_Classification extends Abstract_Feature {
 		$new = self::normalize_embedding_model( $value );
 
 		if ( '' === $old['provider'] || '' === $old['model'] || $old === $new ) {
+			return;
+		}
+
+		// Disabled experiments keep their saved model but have no active consumer.
+		if ( Internal_Links::get_embedding_config() === $old ) {
 			return;
 		}
 

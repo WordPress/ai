@@ -46,6 +46,7 @@ final class Experiments {
 		\WordPress\AI\Experiments\Editorial_Notes\Editorial_Notes::class,
 		\WordPress\AI\Experiments\Editorial_Updates\Editorial_Updates::class,
 		\WordPress\AI\Experiments\Excerpt_Generation\Excerpt_Generation::class,
+		\WordPress\AI\Experiments\Internal_Links\Internal_Links::class,
 		\WordPress\AI\Experiments\MCP_Adapter\MCP_Adapter::class,
 		\WordPress\AI\Experiments\Meta_Description\Meta_Description::class,
 		\WordPress\AI\Experiments\Revision_Change_Summary\Revision_Change_Summary::class,
@@ -55,7 +56,6 @@ final class Experiments {
 		\WordPress\AI\Experiments\Type_Ahead\Type_Ahead::class,
 		\WordPress\AI\Experiments\Markdown_Feeds\Markdown_Feeds::class,
 		\WordPress\AI\Experiments\WebMCP\WebMCP::class,
-		\WordPress\AI\Experiments\Internal_Links\Internal_Links::class,
 	);
 
 	/**
