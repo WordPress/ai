@@ -285,6 +285,107 @@ test.describe( 'Meta Description Experiment', () => {
 		).toHaveText( 'Edited in Rank Math.' );
 	} );
 
+	test( 'Saves the description through the All in One SEO REST field when All in One SEO is active', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( {
+			title: 'Meta Description All in One SEO Test',
+			content: LONG_CONTENT,
+		} );
+
+		await editor.saveDraft();
+
+		const postId = await page.evaluate( () =>
+			window.wp.data.select( 'core/editor' ).getCurrentPostId()
+		);
+		const editorUrl = `post=${ postId }&action=edit&ai-e2e-aioseo`;
+
+		// Reopen the post with All in One SEO reported as active.
+		await admin.visitAdminPage( 'post.php', `${ editorUrl }=1` );
+		await openMetaDescriptionPanel( editor, page );
+
+		const generateButton = page
+			.locator( '.ai-meta-description-panel' )
+			.getByRole( 'button', {
+				name: 'Generate Meta Description',
+				exact: true,
+			} );
+		const modal = page.locator( '.ai-meta-description-modal' );
+
+		await generateButton.click();
+
+		await expect( modal.getByRole( 'textbox' ) ).toHaveValue(
+			MOCK_DESCRIPTION_PATTERN,
+			{ timeout: 10000 }
+		);
+
+		const description = await modal.getByRole( 'textbox' ).inputValue();
+		await modal
+			.getByRole( 'button', { name: 'Apply', exact: true } )
+			.click();
+
+		// The All in One SEO meta box is updated too, because it saves after the REST request.
+		expect( await page.evaluate( () => window.aioseoEvents ) ).toEqual( [
+			[ 'standalone-update-post', { description } ],
+			[ 'updateDescriptionKey' ],
+		] );
+
+		await editor.saveDraft();
+
+		// The description is still there after a reload.
+		await admin.visitAdminPage( 'post.php', `${ editorUrl }=1` );
+		await openMetaDescriptionPanel( editor, page );
+
+		await expect(
+			page.locator( '.ai-meta-description-panel__text' )
+		).toHaveText( description );
+	} );
+
+	test( 'Offers copy only when the user cannot edit the All in One SEO settings', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( {
+			title: 'Meta Description All in One SEO Permission Test',
+			content: LONG_CONTENT,
+		} );
+
+		await editor.saveDraft();
+
+		const postId = await page.evaluate( () =>
+			window.wp.data.select( 'core/editor' ).getCurrentPostId()
+		);
+
+		await admin.visitAdminPage(
+			'post.php',
+			`post=${ postId }&action=edit&ai-e2e-aioseo=forbidden`
+		);
+		await openMetaDescriptionPanel( editor, page );
+
+		await page
+			.locator( '.ai-meta-description-panel' )
+			.getByRole( 'button', {
+				name: 'Generate Meta Description',
+				exact: true,
+			} )
+			.click();
+
+		const modal = page.locator( '.ai-meta-description-modal' );
+		await expect( modal.getByRole( 'textbox' ) ).toHaveValue(
+			MOCK_DESCRIPTION_PATTERN,
+			{ timeout: 10000 }
+		);
+		await expect(
+			modal.getByRole( 'button', { name: 'Apply', exact: true } )
+		).toBeDisabled();
+		await expect(
+			modal.getByRole( 'button', { name: 'Copy to clipboard' } )
+		).toBeEnabled();
+	} );
+
 	test( 'Shows Edit and Regenerate actions after applying a description', async ( {
 		admin,
 		editor,
