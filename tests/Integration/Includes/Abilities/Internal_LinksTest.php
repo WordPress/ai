@@ -10,44 +10,13 @@ namespace WordPress\AI\Tests\Integration\Includes\Abilities;
 use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Internal_Links\Internal_Links;
-use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Embeddings\Embedding_Record;
+use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
+use WordPress\AI\Experiments\Content_Classification\Content_Classification;
+use WordPress\AI\Experiments\Internal_Links\Internal_Links as Internal_Links_Experiment;
 use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Fake_Embedding_Client;
 use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Sync_Tables_Trait;
-
-/**
- * Test experiment for Internal_Links Ability tests.
- *
- * @since x.x.x
- */
-class Test_Internal_Links_Experiment extends Abstract_Feature {
-	/**
-	 * {@inheritDoc}
-	 */
-	public static function get_id(): string {
-		return 'internal-links';
-	}
-
-	/**
-	 * {@inheritDoc}
-	 */
-	protected function load_metadata(): array {
-		return array(
-			'label'       => 'Internal Link Suggestions',
-			'description' => 'Uses AI to suggest relevant internal links within post content.',
-		);
-	}
-
-	/**
-	 * Registers the experiment.
-	 *
-	 * @since x.x.x
-	 */
-	public function register(): void {
-		// No-op for testing.
-	}
-}
 
 /**
  * Internal_Links Ability test case.
@@ -77,7 +46,7 @@ class Internal_LinksTest extends WP_UnitTestCase {
 	/**
 	 * Test experiment instance.
 	 *
-	 * @var \WordPress\AI\Tests\Integration\Includes\Abilities\Test_Internal_Links_Experiment
+	 * @var \WordPress\AI\Experiments\Internal_Links\Internal_Links
 	 */
 	private $experiment;
 
@@ -97,7 +66,7 @@ class Internal_LinksTest extends WP_UnitTestCase {
 				'model'    => 'text-embedding-3-small',
 			)
 		);
-		$this->experiment = new Test_Internal_Links_Experiment();
+		$this->experiment = new Internal_Links_Experiment();
 		$this->ability    = new Internal_Links(
 			'ai/internal-links',
 			array(
@@ -184,6 +153,25 @@ class Internal_LinksTest extends WP_UnitTestCase {
 		$this->assertArrayHasKey( 'context', $item_props );
 	}
 
+	/** Tests that both callbacks reject a nonexistent post before processing content. */
+	public function test_callbacks_reject_invalid_post_id(): void {
+		$post_id = self::factory()->post->create();
+		wp_delete_post( $post_id, true );
+		foreach ( array( 'execute_callback', 'permission_callback' ) as $callback ) {
+			$method = new \ReflectionMethod( $this->ability, $callback );
+			$method->setAccessible( true );
+			$result = $method->invoke(
+				$this->ability,
+				array(
+					'post_id'      => $post_id,
+					'post_content' => 'Use the REST API.',
+				)
+			);
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 'post_not_found', $result->get_error_code() );
+		}
+	}
+
 	/**
 	 * Test that execute_callback() returns error when post_content is missing.
 	 *
@@ -204,51 +192,6 @@ class Internal_LinksTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'post_content_required', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that execute_callback() returns a WP_Error when embedding generation is not supported.
-	 *
-	 * @since x.x.x
-	 */
-	public function test_execute_callback_returns_error_when_embeddings_unsupported() {
-		add_filter( 'wpai_has_ai_credentials', '__return_true' );
-
-		// Gate embedding support to false.
-		add_filter(
-			'pre_option_wp_ai_client_provider_credentials',
-			static function () {
-				return false;
-			}
-		);
-
-		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
-
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'execute_callback' );
-		$method->setAccessible( true );
-
-		// supports_embedding_generation() returns false when EmbeddingBuilder class is absent.
-		// In the test environment the class is loaded via the Vendor tree, so we mock via filter.
-		if ( \WordPress\AI\supports_embedding_generation() ) {
-			// When embeddings are available in the environment, this specific path cannot be tested
-			// without mocking at the function level.
-			$this->markTestSkipped( 'Embedding generation is available; unsupported path cannot be tested in this environment.' );
-		}
-
-		$result = $method->invoke(
-			$this->ability,
-			array(
-				'post_id'      => $post_id,
-				'post_content' => 'Check out our other articles for more details on WordPress development.',
-			)
-		);
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'embeddings_unsupported', $result->get_error_code() );
-
-		remove_all_filters( 'wpai_has_ai_credentials' );
-		remove_all_filters( 'pre_option_wp_ai_client_provider_credentials' );
 	}
 
 	/**
@@ -410,6 +353,19 @@ class Internal_LinksTest extends WP_UnitTestCase {
 			);
 		}
 
+		// Stale index entries must not expose drafts, private posts, or protected posts.
+		foreach ( array( 'draft', 'private', 'publish' ) as $status ) {
+			$id = self::factory()->post->create(
+				array(
+					'post_status'   => $status,
+					'post_password' => 'publish' === $status ? 'secret' : '',
+				)
+			);
+			Embedding_Sync::instance()->get_repository()->save(
+				new Embedding_Record( 'post', $id, 'openai', 'text-embedding-3-small', array( 1.0, 0.0 ), 0, '', 0, 'post' )
+			);
+		}
+
 		$this->assertSame(
 			array(
 				array(
@@ -545,6 +501,87 @@ class Internal_LinksTest extends WP_UnitTestCase {
 		$client = Embedding_Sync::instance()->get_client();
 		$this->assertInstanceOf( Fake_Embedding_Client::class, $client );
 		$this->assertSame( array(), $client->calls );
+	}
+
+	/** Tests the shared client path and propagation of a real provider failure. */
+	public function test_embedding_generation_and_provider_failure(): void {
+		$post_id = self::factory()->post->create();
+		$vector  = $this->ability->get_embedding_for_text( 'Use the REST API.', $post_id );
+		$this->assertCount( 3, $vector );
+		$client = Embedding_Sync::instance()->get_client();
+		$this->assertCount( 1, $client->calls );
+		$client->failures[] = new Embedding_Client_Exception( 'Provider unavailable.', Embedding_Client_Exception::TRANSIENT );
+		$error              = $this->ability->get_embedding_for_text( 'Changed content.', $post_id );
+		$this->assertInstanceOf( WP_Error::class, $error );
+		$this->assertSame( 'ai_embeddings_failed', $error->get_error_code() );
+	}
+
+	/** Tests readiness from setup through backfill to the first indexed target. */
+	public function test_consumer_registration_and_embedding_readiness(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$config = Internal_Links_Experiment::get_embedding_config();
+		$option = Internal_Links_Experiment::get_field_option_name( 'embedding' );
+		delete_option( $option );
+		$this->assertStringContainsString( 'Choose an embedding model', Internal_Links_Experiment::get_embedding_readiness()['notice'] );
+		update_option( $option, $config );
+		$experiment = new Internal_Links_Experiment();
+		$experiment->register();
+		$this->assertSame( array( 'post' => array( 'post', 'page' ) ), Embedding_Sync::instance()->get_registry()->get_consumer( 'internal-links' )['objects'] );
+		$this->assertStringContainsString( 'Generate embeddings', Internal_Links_Experiment::get_embedding_readiness()['notice'] );
+		Embedding_Sync::start_backfill( 'internal-links' );
+		$this->assertStringContainsString( 'start becoming available', Internal_Links_Experiment::get_embedding_readiness()['notice'] );
+		$post_id = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		Embedding_Sync::instance()->get_repository()->save(
+			new Embedding_Record( 'post', $post_id, $config['provider'], $config['model'], array( 1.0, 0.0 ), 0, '', 0, 'post' )
+		);
+		$this->assertSame(
+			array(
+				'ready'  => true,
+				'notice' => '',
+			),
+			Internal_Links_Experiment::get_embedding_readiness()
+		);
+	}
+
+	/** Tests that changing models preserves a disabled experiment's stored vectors. */
+	public function test_model_change_preserves_disabled_classification_embeddings(): void {
+		$config = Internal_Links_Experiment::get_embedding_config();
+		update_option( 'wpai_feature_content-classification_enabled', false );
+		update_option( Content_Classification::get_field_option_name( 'embedding_model' ), $config );
+		$repository = Embedding_Sync::instance()->get_repository();
+		$term_id    = self::factory()->term->create( array( 'taxonomy' => 'post_tag' ) );
+		$repository->save( new Embedding_Record( 'term', $term_id, $config['provider'], $config['model'], array( 1.0, 0.0 ), 0, '', 0, 'post_tag' ) );
+		( new Internal_Links_Experiment() )->handle_embedding_model_change(
+			$config,
+			array(
+				'provider' => 'openai',
+				'model'    => 'new',
+			)
+		);
+		$this->assertSame( 1, $repository->count_objects( 'term', $config['provider'], $config['model'] ) );
+	}
+
+	/** Tests that shared vectors survive until the last consumer stops using them. */
+	public function test_model_change_prunes_only_an_unused_target(): void {
+		$config     = Internal_Links_Experiment::get_embedding_config();
+		$experiment = new Internal_Links_Experiment();
+		$experiment->register();
+		$sync       = Embedding_Sync::instance();
+		$post_id    = self::factory()->post->create();
+		$repository = $sync->get_repository();
+		$repository->save( new Embedding_Record( 'post', $post_id, $config['provider'], $config['model'], array( 1.0, 0.0 ), 0, '', 0, 'post' ) );
+		$experiment->handle_embedding_model_change( $config, $config );
+		$this->assertSame( 1, $repository->count_objects( 'post', $config['provider'], $config['model'] ) );
+		$sync->get_registry()->register( 'other', $config + array( 'objects' => array( 'post' => array( 'post' ) ) ) );
+		$new = array(
+			'provider' => 'openai',
+			'model'    => 'new',
+		);
+		$experiment->handle_embedding_model_change( $config, $new );
+		$this->assertSame( 1, $repository->count_objects( 'post', $config['provider'], $config['model'] ) );
+		$sync->get_registry()->unregister( 'other' );
+		$experiment->handle_embedding_model_change( $config, $new );
+		$this->assertSame( 0, $repository->count_objects( 'post', $config['provider'], $config['model'] ) );
 	}
 
 	/** Creates an ability whose provider calls can be stubbed. */

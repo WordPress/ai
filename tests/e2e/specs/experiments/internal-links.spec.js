@@ -168,8 +168,19 @@ test.describe( 'Internal Link Suggestions Experiment', () => {
 		).toBeVisible();
 
 		// Verify the accepted link is persisted to the intended target.
-		await editor.saveDraft();
 		const postId = new URL( page.url() ).searchParams.get( 'post' );
+		await Promise.all( [
+			page.waitForResponse( ( response ) => {
+				const url = new URL( response.url() );
+				const path =
+					url.searchParams.get( 'rest_route' ) ?? url.pathname;
+				return (
+					response.request().method() === 'POST' &&
+					path.endsWith( `/wp/v2/posts/${ postId }` )
+				);
+			} ),
+			editor.saveDraft(),
+		] );
 		const savedPost = await requestUtils.rest( {
 			path: `/wp/v2/posts/${ postId }`,
 			params: { context: 'edit' },
@@ -236,6 +247,8 @@ test.describe( 'Internal Link Suggestions Experiment', () => {
 		).toBeVisible();
 		await expect( suggestion ).toBeVisible();
 		expect( await editor.getEditedPostContent() ).toBe( originalContent );
+		await suggestion.getByRole( 'button', { name: 'Dismiss' } ).click();
+		await expect( suggestion ).not.toBeVisible();
 	} );
 
 	test( 'Suggest Internal Links button is disabled when there is not enough content', async ( {

@@ -109,6 +109,13 @@ class Internal_LinksTest extends WP_UnitTestCase {
 			has_action( 'enqueue_block_editor_assets', array( $experiment, 'enqueue_assets' ) ),
 			'enqueue_assets should be hooked to enqueue_block_editor_assets'
 		);
+		remove_all_actions( 'wp_abilities_api_init' );
+		if ( wp_has_ability( 'ai/internal-links' ) ) {
+			wp_unregister_ability( 'ai/internal-links' );
+		}
+		add_action( 'wp_abilities_api_init', array( $experiment, 'register_abilities' ) );
+		do_action( 'wp_abilities_api_init' ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- WordPress core hook.
+		$this->assertNotNull( wp_get_ability( 'ai/internal-links' ) );
 	}
 
 	/**
