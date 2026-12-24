@@ -147,6 +147,8 @@ The `SEO_Integration` utility class detects active SEO plugins and resolves the 
 | The SEO Framework | `the-seo-framework` | `_genesis_description` |
 | None (fallback) | — | `wpai_meta_description` |
 
+All in One SEO keeps descriptions in its own table, so the editor saves them through its `aioseo_meta_data` REST field instead of the meta key.
+
 When no SEO plugin is active, the experiment registers the fallback `wpai_meta_description` meta key for REST-enabled post types so it can be read and written through the WordPress data layer.
 
 ## Using the Ability via REST API
