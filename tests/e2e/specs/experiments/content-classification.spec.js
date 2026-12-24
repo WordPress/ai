@@ -321,6 +321,112 @@ test.describe( 'Content Classification Experiment', () => {
 		await expect( suggestButton ).toBeEnabled();
 	} );
 
+	test( 'Disables regeneration when content drops below the minimum length', async ( {
+		admin,
+		editor,
+		page,
+		requestUtils,
+	} ) => {
+		let postId;
+		let requestCount = 0;
+
+		try {
+			await admin.createNewPost( {
+				title: 'Content Classification Regeneration Minimum Length Test',
+			} );
+			postId = await page.evaluate( () =>
+				window.wp.data.select( 'core/editor' ).getCurrentPostId()
+			);
+			await editor.insertBlock( {
+				name: 'core/paragraph',
+				attributes: { content: LONG_CONTENT },
+			} );
+			await page.route(
+				/abilities(\/|%2F)ai(\/|%2F)content-classification(\/|%2F)run/,
+				( route ) => {
+					requestCount += 1;
+					return route.fulfill( {
+						json: {
+							suggestions: [
+								{
+									term: 'Gardening',
+									confidence: 0.95,
+									is_new: false,
+								},
+							],
+						},
+					} );
+				}
+			);
+			await openTaxonomyPanel( editor, page, 'Categories' );
+			await page
+				.getByRole( 'button', {
+					name: 'Suggest Categories',
+					exact: true,
+				} )
+				.click();
+
+			const suggestions = page.getByRole( 'list', {
+				name: 'Suggested Categories',
+			} );
+			const panel = page
+				.locator( '.ai-content-classification' )
+				.filter( { has: suggestions } );
+			const suggestAgain = panel.getByRole( 'button', {
+				name: 'Suggest again',
+				exact: true,
+			} );
+
+			await expect( suggestions.getByRole( 'listitem' ) ).toHaveCount(
+				1
+			);
+			await expect( suggestAgain ).toBeEnabled();
+
+			await editor.setContent(
+				'<!-- wp:paragraph --><p>Short.</p><!-- /wp:paragraph -->'
+			);
+
+			await expect( suggestAgain ).toBeDisabled();
+			await expect( suggestAgain ).toHaveAccessibleDescription(
+				/Content Classification will be available when the post content has at least 250 characters/
+			);
+			await expect(
+				panel.getByText(
+					'Content Classification will be available when the post content has at least 250 characters.',
+					{ exact: true }
+				)
+			).toBeVisible();
+			await suggestAgain.focus();
+			await suggestAgain.press( 'Enter' );
+			await expect( suggestions.getByRole( 'listitem' ) ).toHaveCount(
+				1
+			);
+			expect( requestCount ).toBe( 1 );
+
+			// Restoring enough content makes regeneration available again.
+			await editor.setContent(
+				`<!-- wp:paragraph --><p>${ LONG_CONTENT }</p><!-- /wp:paragraph -->`
+			);
+			await expect( suggestAgain ).toBeEnabled();
+			await expect( suggestAgain ).not.toHaveAccessibleDescription(
+				/Content Classification will be available when the post content has at least 250 characters/
+			);
+			await suggestAgain.click();
+			await expect( suggestions.getByRole( 'listitem' ) ).toHaveCount(
+				1
+			);
+			expect( requestCount ).toBe( 2 );
+		} finally {
+			if ( postId ) {
+				await requestUtils.rest( {
+					method: 'DELETE',
+					path: `/wp/v2/posts/${ postId }`,
+					params: { force: true },
+				} );
+			}
+		}
+	} );
+
 	test( 'Generates and displays suggestion pills', async ( {
 		admin,
 		editor,

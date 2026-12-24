@@ -76,6 +76,8 @@ export default function SuggestionPanel( {
 	const taxonomyLabel = taxonomyObject?.name ?? taxonomy;
 
 	const hasSuggestions = suggestions.length > 0;
+	const isGenerationDisabled =
+		isGenerating || ! hasEnoughContent || isWaitingForEmbeddings;
 
 	const describedBy =
 		[
@@ -150,11 +152,7 @@ export default function SuggestionPanel( {
 					icon={ update }
 					variant="secondary"
 					onClick={ () => generateAndMoveFocus( false ) }
-					disabled={
-						isGenerating ||
-						! hasEnoughContent ||
-						isWaitingForEmbeddings
-					}
+					disabled={ isGenerationDisabled }
 					isBusy={ isGenerating }
 					ref={ focusGenerateButtonOnMount }
 					className="ai-content-classification__generate-button"
@@ -171,7 +169,7 @@ export default function SuggestionPanel( {
 				</Button>
 			) }
 
-			{ ! hasEnoughContent && ! hasSuggestions && (
+			{ ! hasEnoughContent && (
 				<p
 					id={ classificationHintId }
 					className="ai-content-classification__hint components-base-control__help"
@@ -188,7 +186,7 @@ export default function SuggestionPanel( {
 				</p>
 			) }
 
-			{ isWaitingForEmbeddings && ! hasSuggestions && (
+			{ isWaitingForEmbeddings && (
 				<p
 					id={ embeddingsNoticeId }
 					className="ai-content-classification__hint components-base-control__help"
@@ -290,6 +288,9 @@ export default function SuggestionPanel( {
 							<Button
 								variant="link"
 								onClick={ () => generateAndMoveFocus( true ) }
+								disabled={ isGenerationDisabled }
+								accessibleWhenDisabled
+								aria-describedby={ describedBy }
 							>
 								{ __( 'Suggest again', 'ai' ) }
 							</Button>
