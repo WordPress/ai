@@ -135,8 +135,12 @@ test.describe( 'Topic Pages in the Site Editor', () => {
 				} );
 			return categories?.length > 0;
 		} );
-		await btn( page, 'Category Archives' ).click();
-		await btn( page, 'Category For a specific item' ).click();
+		await page
+			.getByRole( 'button', { name: /^Category Archives\b/ } )
+			.click();
+		await page
+			.getByRole( 'button', { name: /Category For a specific item/i } )
+			.click();
 		const [ response ] = await Promise.all( [
 			page.waitForResponse(
 				( result ) =>
@@ -260,7 +264,33 @@ test.describe( 'Topic Pages in the Site Editor', () => {
 
 		const canvas = page.frameLocator( 'iframe[name="editor-canvas"]' );
 		await selectBlock( page, 'summary' );
-		await btn( page, 'Generate Summary' ).click();
+		// Keep generation pending while switching blocks to check the shared request lock.
+		let release;
+		const pending = new Promise( ( resolve ) => ( release = resolve ) );
+		await page.route(
+			/topic-pages(?:\/|%2F)\d+/i,
+			async ( route ) => {
+				await pending;
+				await route.continue();
+			},
+			{ times: 1 }
+		);
+		try {
+			const generate = btn( page, 'Generate summary' );
+			await expect( generate ).toHaveText( 'Generate summary' );
+			await generate.click();
+			await expect(
+				canvas.locator( '.wpai-topic-summary .components-spinner' )
+			).toBeVisible();
+			await selectBlock( page, 'overview' );
+			await expect( btn( page, 'Generate overview' ) ).toBeDisabled();
+			await expect(
+				canvas.locator( '.wpai-topic-block .components-spinner' )
+			).toHaveCount( 1 );
+		} finally {
+			release();
+		}
+		await selectBlock( page, 'summary' );
 		await expect( canvas.locator( '.wpai-topic-summary' ) ).toContainText(
 			'Garden report 5'
 		);
@@ -277,7 +307,7 @@ test.describe( 'Topic Pages in the Site Editor', () => {
 		);
 
 		await selectBlock( page, 'overview' );
-		await btn( page, 'Generate Narrative overview' ).click();
+		await btn( page, 'Generate overview' ).click();
 		await expect( btn( page, 'Publish section' ) ).toBeEnabled();
 		await btn( page, 'Publish section' ).click();
 		await expect( btn( page, 'Publish section' ) ).toHaveCount( 0 );
@@ -302,7 +332,7 @@ test.describe( 'Topic Pages in the Site Editor', () => {
 		await expect( page.locator( '.ai-topic-review' ) ).toContainText(
 			'Source articles changed.'
 		);
-		await btn( page, 'Regenerate Summary' ).click();
+		await btn( page, 'Regenerate summary' ).click();
 		await expect( canvas.locator( '.wpai-topic-summary' ) ).toContainText(
 			'Garden report 5 updated'
 		);
@@ -338,9 +368,14 @@ test.describe( 'Topic Pages in the Site Editor', () => {
 		);
 		await expect(
 			page.getByRole( 'button', {
-				name: /Generate Summary|Publish section/,
+				name: /Generate summary|Publish section/,
 			} )
 		).toHaveCount( 0 );
+
+		await page
+			.getByRole( 'link', { name: 'Open Templates in the Site Editor' } )
+			.click();
+		await expect( btn( page, 'Add Template' ) ).toBeVisible();
 
 		await admin.visitSiteEditor( {
 			postId: 'twentytwentyfive//topic-category',
@@ -354,9 +389,24 @@ test.describe( 'Topic Pages in the Site Editor', () => {
 		await expect( settings ).toContainText(
 			'Open or create a template for a specific category to generate its topic content.'
 		);
-		await expect( btn( page, 'Generate Summary' ) ).toHaveCount( 0 );
+		await expect( btn( page, 'Generate summary' ) ).toHaveCount( 0 );
 
 		template = await createCategoryTemplateRest( requestUtils, category );
+		await admin.visitAdminPage(
+			'term.php',
+			`taxonomy=category&tag_ID=${ category.id }`
+		);
+		await page
+			.getByRole( 'link', {
+				name: 'Edit category template in the Site Editor',
+			} )
+			.click();
+		await selectBlock( page, 'summary' );
+		await expect( page.locator( '.ai-topic-review' ) ).toContainText(
+			category.name
+		);
+		await expect( btn( page, 'Generate summary' ) ).toBeEnabled();
+
 		await requestUtils.rest( {
 			method: 'POST',
 			path: `/wp/v2/posts/${ posts[ 0 ].id }`,
@@ -364,7 +414,7 @@ test.describe( 'Topic Pages in the Site Editor', () => {
 		} );
 		await openTemplate( admin, page, requestUtils );
 		await selectBlock( page, 'summary' );
-		await expect( btn( page, 'Generate Summary' ) ).toBeDisabled();
+		await expect( btn( page, 'Generate summary' ) ).toBeDisabled();
 		await expect(
 			page.locator( '.ai-topic-review .components-notice.is-warning' )
 		).toHaveCount( 1 );

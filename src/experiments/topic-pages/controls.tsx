@@ -2,7 +2,7 @@
  * WordPress dependencies
  */
 import { Button, Notice } from '@wordpress/components';
-import { __, sprintf } from '@wordpress/i18n';
+import { __ } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
@@ -26,14 +26,15 @@ export default function TopicControls( {
 	const actionsDisabled = !! busy || !! conflict || !! entry.error;
 	const item = data.sections[ section ];
 	const warning = item.publish_error || data.generationError;
-	const label =
-		section === 'summary'
-			? __( 'Summary', 'ai' )
-			: __( 'Narrative overview', 'ai' );
-	const generate =
-		item.draft || item.approved
-			? __( 'Regenerate', 'ai' )
-			: __( 'Generate', 'ai' );
+	const regenerate = item.draft || item.approved;
+	const generateLabels = {
+		summary: regenerate
+			? __( 'Regenerate summary', 'ai' )
+			: __( 'Generate summary', 'ai' ),
+		overview: regenerate
+			? __( 'Regenerate overview', 'ai' )
+			: __( 'Generate overview', 'ai' ),
+	};
 	return (
 		<div className="ai-topic-review">
 			<p>{ category.name }</p>
@@ -82,16 +83,8 @@ export default function TopicControls( {
 					onClick={ () =>
 						void requestTopic( category.id, 'generate', section )
 					}
-					aria-label={ sprintf(
-						/* translators: 1: action, 2: section name. */ __(
-							'%1$s %2$s',
-							'ai'
-						),
-						generate,
-						label
-					) }
 				>
-					{ busy ? __( 'Working…', 'ai' ) : generate }
+					{ generateLabels[ section ] }
 				</Button>
 				{ item.draft && (
 					<>

@@ -149,6 +149,62 @@ final class Template {
 	}
 
 	/**
+	 * Finds the category-specific template in the same order as the archive hierarchy.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \WP_Term $term Category being edited or viewed.
+	 * @return \WP_Block_Template|null The matching template, if any.
+	 */
+	private function category_template( \WP_Term $term ): ?\WP_Block_Template {
+		foreach ( array( $term->slug, $term->term_id ) as $suffix ) {
+			$template = get_block_template( get_stylesheet() . '//category-' . $suffix );
+			if ( $template ) {
+				return $template;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Links the category edit screen to the Site Editor without creating a public template.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \WP_Term $term Category being edited.
+	 */
+	public function render_editor_link( \WP_Term $term ): void {
+		$sources = new Sources();
+		if (
+			! wp_is_block_theme() ||
+			! current_user_can( 'edit_theme_options' ) ||
+			! $sources->can_manage_term( $term ) ||
+			! $sources->eligible( $term->term_id )
+		) {
+			return;
+		}
+
+		$template = $this->category_template( $term );
+		$url      = $template
+			? admin_url( 'site-editor.php?p=' . rawurlencode( '/wp_template/' . $template->id ) . '&canvas=edit' )
+			: admin_url( 'site-editor.php?p=/template' );
+		?>
+		<tr class="form-field">
+			<th scope="row"><?php esc_html_e( 'Topic Pages', 'ai' ); ?></th>
+			<td>
+				<a href="<?php echo esc_url( $url ); ?>">
+					<?php echo $template ? esc_html__( 'Edit category template in the Site Editor', 'ai' ) : esc_html__( 'Open Templates in the Site Editor', 'ai' ); ?>
+				</a>
+				<?php if ( ! $template ) : ?>
+					<p class="description"><?php esc_html_e( 'Choose Add Template, then Category Archives and select this category.', 'ai' ); ?></p>
+				<?php endif; ?>
+			</td>
+		</tr>
+		<?php
+	}
+
+	/**
 	 * Applies the preset only to qualifying categories; preserves specific category templates.
 	 *
 	 * @since x.x.x
@@ -163,10 +219,8 @@ final class Template {
 			return $templates;
 		}
 
-		foreach ( array( 'category-' . $term->slug, 'category-' . $term->term_id ) as $slug ) {
-			if ( get_block_template( get_stylesheet() . '//' . $slug ) ) {
-				return $templates;
-			}
+		if ( $this->category_template( $term ) ) {
+			return $templates;
 		}
 
 		array_unshift( $templates, self::SLUG . '.php' );

@@ -26,16 +26,18 @@ Each AI request receives at most 60 KB of post text. Sampling includes the first
 
 ## Review replacements
 
-Open **Appearance → Editor → Templates → Add Template → Category Archives** and choose a specific category. For an eligible category, its new empty template starts with the theme’s archive layout and the **Topic Summary**, **Topic Overview**, and **Topic Timeline** blocks. This only happens during creation; existing templates and supplied non-empty layouts are preserved. If you already have a category-specific template, add the Topic blocks where they fit your layout.
+From **Posts → Categories**, edit an eligible category and follow the **Topic Pages** link to its template in the Site Editor. If the category has no template yet, the link opens **Templates**. Choose **Add Template → Category Archives → For a specific item** and select the category. You can also open **Templates** from **Appearance → Editor**.
+
+A new empty template for an eligible category starts with the theme’s archive layout and the **Topic Summary**, **Topic Overview**, and **Topic Timeline** blocks. This only happens during creation; existing templates and supplied non-empty layouts are preserved. If you already have a category-specific template, add the Topic blocks where they fit your layout.
 
 Select Summary or Overview and open **Settings → Block → Topic content**. The category is taken from the template. The canvas shows the pending preview, or the published text when no preview exists. The Timeline block shows real posts without an AI request.
 
-- **Generate** creates the first private preview. **Regenerate** creates a replacement.
+- **Generate summary** or **Generate overview** creates a private preview. Each button changes to **Regenerate summary** or **Regenerate overview** once that section has content. Only the requested section shows a spinner during generation.
 - **Publish section** publishes the selected section immediately.
 - **Discard preview** removes the preview and keeps the published text.
 - The Site Editor toolbar’s **Save** button saves the template layout. It does not publish pending topic text.
 
-The category edit screen has no Topic Pages controls. Users need Site Editor access and permission to manage the category. Shared archive templates can display topic blocks on the public site, but generation and canvas previews require a template for a specific category. There is no category picker in this version.
+Generation and publishing stay in the Site Editor. Users need Site Editor access and permission to manage the category. Shared archive templates can display topic blocks on the public site, but generation and canvas previews require a template for a specific category. There is no category picker in this version.
 
 In a standard WordPress installation, Administrators have Site Editor access; Editors do not. This starter interface does not change role permissions. Editors who can manage categories can still use the REST endpoint and generation ability through other tools.
 

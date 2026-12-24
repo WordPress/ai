@@ -65,7 +65,7 @@ function TopicBlockEdit( {
 					'Open or create a template for a specific category to generate its topic content.',
 					'ai'
 				);
-	if ( loading || ( entry?.busy && ! state ) ) {
+	if ( loading || ( entry?.busy === 'load' && ! state ) ) {
 		instructions = __( 'Loading topic content…', 'ai' );
 	} else if ( entry?.permissionDenied ) {
 		instructions = __(
@@ -141,7 +141,9 @@ function TopicBlockEdit( {
 						) }
 				</PanelBody>
 			</InspectorControls>
-			{ loading || entry?.busy ? <Spinner /> : null }
+			{ ( loading ||
+				entry?.busy === 'load' ||
+				entry?.busy === section ) && <Spinner /> }
 			{ content ? (
 				<>
 					{ invalidDraft && (

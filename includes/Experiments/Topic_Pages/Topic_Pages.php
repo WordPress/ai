@@ -78,6 +78,7 @@ class Topic_Pages extends Abstract_Feature {
 	 */
 	public function register_ui(): void {
 		add_action( 'enqueue_block_editor_assets', array( $this, 'enqueue_blocks' ) );
+		add_action( 'category_edit_form_fields', array( new Template(), 'render_editor_link' ) );
 	}
 
 	/**
@@ -100,7 +101,6 @@ class Topic_Pages extends Abstract_Feature {
 			);
 			register_block_type(
 				'ai/topic-' . $section,
-				// @phpstan-ignore argument.type (WordPress uses an integer API version; the current stub declares string.)
 				array(
 					'api_version'     => 3,
 					'supports'        => array(

@@ -80,6 +80,41 @@ class TemplateTest extends WP_UnitTestCase {
 		$this->assertSame( $original, ( new Template() )->hierarchy( $original ) );
 	}
 
+	public function test_editor_link_requires_site_editor_access_and_an_eligible_category(): void {
+		$template = new Template();
+		$term     = get_term( $this->term_id );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		$this->expectOutputString( '' );
+		$template->render_editor_link( $term );
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$template->render_editor_link( get_term( self::factory()->category->create() ) );
+		switch_theme( 'twentytwentyone' );
+		$template->render_editor_link( $term );
+	}
+
+	public function test_editor_link_prefers_the_slug_template_over_the_numeric_fallback(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		$template = new Template();
+		$term     = get_term( $this->term_id );
+
+		foreach ( array( $term->term_id, $term->slug ) as $suffix ) {
+			$slug = 'category-' . $suffix;
+			$id   = self::factory()->post->create(
+				array(
+					'post_type'   => 'wp_template',
+					'post_status' => 'publish',
+					'post_name'   => $slug,
+				)
+			);
+			wp_set_object_terms( $id, get_stylesheet(), 'wp_theme' );
+			ob_start();
+			$template->render_editor_link( $term );
+			$html = ob_get_clean();
+			$this->assertStringContainsString( rawurlencode( '/wp_template/' . get_stylesheet() . '//' . $slug ), $html );
+		}
+	}
+
 	public function test_rest_creation_prefills_only_new_empty_eligible_category_templates(): void {
 		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
 		$template = new Template();

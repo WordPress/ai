@@ -28,7 +28,7 @@ export type TopicState = {
 };
 type Entry = {
 	data?: TopicState | null;
-	busy?: boolean;
+	busy?: Section | 'load' | false;
 	error?: string | null;
 	errors?: Partial< Record< Section, string > >;
 	conflict?: boolean;
@@ -88,7 +88,7 @@ export async function requestTopic(
 	if ( section ) {
 		delete errors[ section ];
 	}
-	receive( id, { busy: true, error: null, errors } );
+	receive( id, { busy: section ?? 'load', error: null, errors } );
 	try {
 		const data = await apiFetch< TopicState >( {
 			path: `/ai/v1/topic-pages/${ id }`,
