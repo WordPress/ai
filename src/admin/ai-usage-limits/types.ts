@@ -33,6 +33,28 @@ export interface SourceLimitStatus extends SourceMonthlyUsage {
 	state: LimitState;
 }
 
+export interface RoleLimit {
+	role: string;
+	name: string;
+	limit: number;
+}
+
+export interface UserLimitStatus {
+	user_id: number;
+	name: string;
+	roles: string[];
+	limit: number;
+	used: number;
+	percent: number;
+	state: LimitState;
+}
+
+export interface RoleLimitsData {
+	roles: RoleLimit[];
+	users: UserLimitStatus[];
+	resets_at: string;
+}
+
 export interface UsageLimitsSettings {
 	rest: {
 		nonce: string;
@@ -40,6 +62,7 @@ export interface UsageLimitsSettings {
 		routes: {
 			settings: string;
 			sourceLimits: string;
+			roleLimits: string;
 		};
 	};
 	resetsAt: string;
@@ -48,6 +71,7 @@ export interface UsageLimitsSettings {
 	sourceLimits: SourceLimitStatus[];
 	/** Source keys whose limit the wpai_source_token_limits filter decides. */
 	sourcesSetInCode: string[];
+	roleLimits: RoleLimitsData | null;
 	logsUrl: string;
 	connectorApprovalUrl: string | null;
 }

@@ -11,6 +11,8 @@ use WP_UnitTestCase;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
 use WordPress\AI\Logging\Monthly_Usage;
+use WordPress\AI\Logging\Role_Limit_Enforcer;
+use WordPress\AI\Logging\Role_Token_Limits;
 use WordPress\AI\Logging\Source_Limit_Enforcer;
 use WordPress\AI\Logging\Source_Token_Limits;
 use WordPress\AI\Logging\Usage_Limit_Monitor;
@@ -55,6 +57,7 @@ class Usage_Limits_PageTest extends WP_UnitTestCase {
 	 */
 	protected function tearDown(): void {
 		delete_option( Source_Token_Limits::OPTION );
+		delete_option( Role_Token_Limits::OPTION );
 		Monthly_Usage::flush();
 		wp_set_current_user( 0 );
 		wp_clear_scheduled_hook( 'wpai_request_logs_cleanup' );
@@ -65,10 +68,11 @@ class Usage_Limits_PageTest extends WP_UnitTestCase {
 	/**
 	 * Builds the page.
 	 *
-	 * @param int $limit Site-wide monthly token limit.
+	 * @param int  $limit      Site-wide monthly token limit.
+	 * @param bool $with_roles Whether to pass a role limit enforcer.
 	 * @return \WordPress\AI\Logging\Usage_Limits_Page
 	 */
-	private function create_page( int $limit ): Usage_Limits_Page {
+	private function create_page( int $limit, bool $with_roles = false ): Usage_Limits_Page {
 		$usage = new Monthly_Usage( $this->manager );
 
 		return new Usage_Limits_Page(
@@ -79,7 +83,8 @@ class Usage_Limits_PageTest extends WP_UnitTestCase {
 			array(
 				'limit'     => 'limit_option',
 				'threshold' => 'threshold_option',
-			)
+			),
+			$with_roles ? new Role_Limit_Enforcer( $usage, $this->manager, new Role_Token_Limits(), 80 ) : null
 		);
 	}
 
@@ -188,22 +193,43 @@ class Usage_Limits_PageTest extends WP_UnitTestCase {
 
 		$limits = new Source_Token_Limits();
 		$limits->set_limit( 'plugin:busy-plugin', 500 );
+		$role_limits = new Role_Token_Limits();
+		$role_limits->set_limit( 'administrator', 500 );
 
-		$usage    = new Monthly_Usage( $this->manager );
-		$monitor  = new Usage_Limit_Monitor( $usage, 1000, 80 );
-		$enforcer = new Source_Limit_Enforcer( $usage, $this->manager, $limits, 80 );
+		$usage           = new Monthly_Usage( $this->manager );
+		$monitor         = new Usage_Limit_Monitor( $usage, 1000, 80 );
+		$source_enforcer = new Source_Limit_Enforcer( $usage, $this->manager, $limits, 80 );
+		$role_enforcer   = new Role_Limit_Enforcer( $usage, $this->manager, $role_limits, 80 );
 		$monitor->register();
-		$enforcer->register();
+		$source_enforcer->register();
+		$role_enforcer->register();
 
 		$notices = get_echo( 'do_action', array( 'admin_notices' ) );
 		$this->assertStringContainsString( 'wpai-usage-limit-notice', $notices );
 		$this->assertStringContainsString( 'wpai-source-limit-notice', $notices );
+		$this->assertStringContainsString( 'wpai-role-limit-notice', $notices );
 
-		( new Usage_Limits_Page( $this->manager, $usage, $monitor, $enforcer, array( 'limit' => 'limit_option', 'threshold' => 'threshold_option' ) ) )->on_load(); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
+		( new Usage_Limits_Page( $this->manager, $usage, $monitor, $source_enforcer, array( 'limit' => 'limit_option', 'threshold' => 'threshold_option' ), $role_enforcer ) )->on_load(); // phpcs:ignore WordPress.Arrays.ArrayDeclarationSpacing.AssociativeArrayFound
 
 		$notices = get_echo( 'do_action', array( 'admin_notices' ) );
 		$this->assertStringNotContainsString( 'wpai-usage-limit-notice', $notices );
 		$this->assertStringNotContainsString( 'wpai-source-limit-notice', $notices );
+		$this->assertStringNotContainsString( 'wpai-role-limit-notice', $notices );
+	}
+
+	/**
+	 * Role limits are included only when roles can be limited.
+	 */
+	public function test_settings_include_role_limits(): void {
+		$this->assertNull( $this->create_page( 0 )->get_settings()['roleLimits'] );
+
+		( new Role_Token_Limits() )->set_limit( 'author', 5000 );
+
+		$settings = $this->create_page( 0, true )->get_settings();
+
+		$this->assertSame( 'ai/v1/logs/role-limits', $settings['rest']['routes']['roleLimits'] );
+		$this->assertSame( 5000, array_column( $settings['roleLimits']['roles'], 'limit', 'role' )['author'] );
+		$this->assertArrayHasKey( 'users', $settings['roleLimits'] );
 	}
 
 	/**
