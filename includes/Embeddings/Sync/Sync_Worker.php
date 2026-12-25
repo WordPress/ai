@@ -455,14 +455,15 @@ class Sync_Worker {
 		$batch_size = $this->get_batch_size();
 
 		foreach ( $this->registry->get_targets() as $key => $target ) {
-			while ( ! $this->should_stop( $deadline ) && $this->backfills->is_running( $key ) ) {
-				$step = $this->backfill_step( $key, $target, $batch_size, $deadline );
+			$stopped = false;
 
-				if ( null === $step ) {
+			while ( ! $this->should_stop( $deadline ) && $this->backfills->is_running( $key ) ) {
+				$processed += $this->backfill_step( $key, $target, $batch_size, $deadline, $stopped );
+
+				if ( $stopped ) {
 					break;
 				}
 
-				$processed += $step;
 				$this->between_batches();
 			}
 		}
@@ -479,10 +480,10 @@ class Sync_Worker {
 	 * @param \WordPress\AI\Embeddings\Sync\Embedding_Target $target     The target.
 	 * @param int                                            $batch_size Objects per batch.
 	 * @param float|null                                     $deadline   Microtime deadline, or null for none.
-	 * @return int|null Objects processed, or null when the target is paused or the batch ran out of time;
-	 *                  the objects settled before the cut are still recorded and the cursor moved past them.
+	 * @param bool                                           $stopped    Set to true when the target is paused or the batch ran out of time.
+	 * @return int Objects processed, including those settled before a batch was cut short.
 	 */
-	private function backfill_step( string $key, Embedding_Target $target, int $batch_size, ?float $deadline ): ?int {
+	private function backfill_step( string $key, Embedding_Target $target, int $batch_size, ?float $deadline, bool &$stopped ): int {
 		$position = $this->backfills->get_position( $key, $target );
 
 		// The sweep makes no API requests, so only the embedding pass waits out a pause.
@@ -491,7 +492,9 @@ class Sync_Worker {
 		}
 
 		if ( null !== $this->backoff->get_until_for( $target ) ) {
-			return null;
+			$stopped = true;
+
+			return 0;
 		}
 
 		$object_type = $position['object_type'];
@@ -568,7 +571,9 @@ class Sync_Worker {
 		}
 
 		// The target is paused or out of time: stop it for this run.
-		return null;
+		$stopped = true;
+
+		return count( $settled );
 	}
 
 	/**
