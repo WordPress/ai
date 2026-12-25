@@ -26,6 +26,7 @@ import CharacterCount from './CharacterCount';
 export default function MetaDescriptionPanel(): React.JSX.Element {
 	const {
 		isGenerating,
+		generationError,
 		suggestion,
 		currentDescription,
 		canApply,
@@ -160,6 +161,7 @@ export default function MetaDescriptionPanel(): React.JSX.Element {
 			{ isModalOpen && (
 				<MetaDescriptionModal
 					isGenerating={ isGenerating }
+					generationError={ generationError }
 					suggestion={ suggestion }
 					editableText={ editableText }
 					canApply={ canApply }
