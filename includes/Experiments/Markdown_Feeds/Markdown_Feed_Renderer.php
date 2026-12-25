@@ -52,21 +52,7 @@ class Markdown_Feed_Renderer {
 	 */
 	public function render(): string {
 		$use_excerpt = (bool) get_option( 'rss_use_excerpt' );
-
-		$blocks = array(
-			'# ' . $this->converter->decode_entities( (string) get_bloginfo( 'name' ) ),
-		);
-
-		$description = $this->converter->decode_entities( (string) get_bloginfo( 'description' ) );
-		if ( '' !== $description ) {
-			$blocks[] = $description;
-		}
-
-		$blocks[] = '- ' . sprintf(
-			/* translators: %s: site home URL. */
-			__( 'Site: %s', 'ai' ),
-			home_url( '/' )
-		);
+		$blocks      = array_values( $this->get_header_sections() );
 
 		while ( have_posts() ) {
 			the_post();
@@ -89,6 +75,73 @@ class Markdown_Feed_Renderer {
 		);
 
 		return implode( "\n\n", $blocks ) . "\n";
+	}
+
+	/**
+	 * Builds the named Markdown sections for the feed header.
+	 *
+	 * Archive feeds name the archive in the heading. Every section can be
+	 * changed, removed, or reordered through the filter.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, string> Named Markdown sections.
+	 */
+	private function get_header_sections(): array {
+		global $wp_query;
+
+		$site_name = $this->converter->decode_entities( (string) get_bloginfo( 'name' ) );
+		$title     = $site_name;
+
+		if ( is_archive() ) {
+			$archive_title = trim(
+				$this->converter->decode_entities( wp_strip_all_tags( (string) get_the_archive_title(), true ) )
+			);
+
+			if ( '' !== $archive_title ) {
+				$title = $this->converter->escape_markdown(
+					sprintf(
+						/* translators: 1: Archive title. 2: Site name. */
+						__( '%1$s — %2$s', 'ai' ),
+						$archive_title,
+						$site_name
+					)
+				);
+			}
+		}
+
+		$sections = array(
+			'title'       => '# ' . $title,
+			'description' => $this->converter->decode_entities( (string) get_bloginfo( 'description' ) ),
+			'site'        => '- ' . sprintf(
+				/* translators: %s: site home URL. */
+				__( 'Site: %s', 'ai' ),
+				home_url( '/' )
+			),
+		);
+
+		/**
+		 * Filters the Markdown sections for the feed header.
+		 *
+		 * Each entry is a named block of Markdown; blocks are joined with
+		 * blank lines in array order, before the feed items. Add, remove,
+		 * or reorder entries to customize the output.
+		 *
+		 * @since x.x.x
+		 *
+		 * @param array<string, string> $sections Named Markdown sections.
+		 * @param \WP_Query             $query    Current feed query.
+		 */
+		$sections = apply_filters( 'wpai_markdown_feed_header_sections', $sections, $wp_query );
+
+		$sections = array_filter(
+			array_map( 'strval', $sections ),
+			static function ( string $section ): bool {
+				return '' !== $section;
+			}
+		);
+
+		return $sections;
 	}
 
 	/**
