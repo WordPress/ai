@@ -48,15 +48,22 @@ export function useSpeechGeneration(): {
 	handleDelete: () => Promise< void >;
 	handleCheckAgain: () => void;
 } {
-	const { postId, isDirty, isSaving, meta } = useSelect( ( select ) => {
-		return {
-			postId: select( editorStore ).getCurrentPostId(),
-			isDirty: select( editorStore ).isEditedPostDirty(),
-			isSaving: select( editorStore ).isSavingPost(),
-			meta: select( editorStore ).getEditedPostAttribute( 'meta' ) as
-				{ wpai_tts_display_audio?: boolean } | undefined,
-		};
-	}, [] );
+	const { postId, isDirty, isSaving, meta, displayField } = useSelect(
+		( select ) => {
+			return {
+				postId: select( editorStore ).getCurrentPostId(),
+				isDirty: select( editorStore ).isEditedPostDirty(),
+				isSaving: select( editorStore ).isSavingPost(),
+				meta: select( editorStore ).getEditedPostAttribute( 'meta' ) as
+					{ wpai_tts_display_audio?: boolean } | undefined,
+				// Only set on post types without `custom-fields` support.
+				displayField: select( editorStore ).getEditedPostAttribute(
+					'wpai_tts_display_audio'
+				) as boolean | undefined,
+			};
+		},
+		[]
+	);
 	const { editPost } = useDispatch( editorStore );
 	const [ status, setStatus ] = useState< TtsStatus | null >( null );
 	const [ isStarting, setIsStarting ] = useState< boolean >( false );
@@ -187,10 +194,12 @@ export function useSpeechGeneration(): {
 		}
 	};
 
-	const displayAudio = meta?.wpai_tts_display_audio ?? true;
+	const displayAudio = displayField ?? meta?.wpai_tts_display_audio ?? true;
 
 	const setDisplayAudio = ( value: boolean ) => {
-		editPost( { meta: { wpai_tts_display_audio: value } } );
+		const edit = { wpai_tts_display_audio: value };
+
+		editPost( displayField === undefined ? { meta: edit } : edit );
 	};
 
 	return {
