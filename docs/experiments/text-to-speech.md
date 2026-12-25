@@ -47,7 +47,7 @@ When enabled, a "Text to Speech" panel appears in the document sidebar of the bl
 | Key | Purpose |
 | --- | --- |
 | `_wpai_tts_audio_id` | Generated audio attachment ID |
-| `wpai_tts_display_audio` | Front-end display toggle (REST-exposed, default true) |
+| `wpai_tts_display_audio` | Front-end display toggle (REST-exposed, default true). A top-level REST field on post types without `custom-fields` support |
 | `_wpai_tts_status` | `pending` / `processing` / `complete` / `error` |
 | `_wpai_tts_error` | Last error message |
 | `_wpai_tts_updated` | Last activity timestamp (stuck-job detection) |

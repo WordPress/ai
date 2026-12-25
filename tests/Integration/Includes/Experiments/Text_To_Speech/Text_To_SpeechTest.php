@@ -7,6 +7,8 @@
 
 namespace WordPress\AI\Tests\Integration\Includes\Experiments\Text_To_Speech;
 
+use WP_REST_Request;
+use WP_REST_Server;
 use WP_UnitTestCase;
 use WordPress\AI\Experiments\Text_To_Speech\Job_Manager;
 use WordPress\AI\Experiments\Text_To_Speech\Text_To_Speech;
@@ -428,5 +430,69 @@ class Text_To_SpeechTest extends WP_UnitTestCase {
 		$this->enter_singular_loop( $post_id );
 
 		$this->assertSame( '<p>CUSTOM PLAYER</p>CONTENT', $this->experiment->render_audio_player( 'CONTENT' ) );
+	}
+
+	/**
+	 * Test that the display toggle saves over REST with and without custom fields support.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_display_toggle_params
+	 *
+	 * @param list<string>         $supports The features the post type supports.
+	 * @param array<string, mixed> $params   The request parameters.
+	 */
+	public function test_display_toggle_saves_over_rest( array $supports, array $params ): void {
+		global $wp_rest_server;
+
+		register_post_type(
+			'wpai_tts_cpt',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+				'supports'     => $supports,
+			)
+		);
+		$this->experiment->register();
+
+		$wp_rest_server = new WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+		do_action( 'rest_api_init', $wp_rest_server ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+		[ $post_id ] = $this->create_post_with_audio( array( 'post_type' => 'wpai_tts_cpt' ) );
+
+		$request = new WP_REST_Request( 'POST', '/wp/v2/wpai_tts_cpt/' . $post_id );
+		$request->set_body_params( $params );
+
+		add_filter( 'auth_post_meta_' . Job_Manager::META_DISPLAY, '__return_false' );
+		$this->assertSame( 403, rest_do_request( $request )->get_status() );
+
+		remove_filter( 'auth_post_meta_' . Job_Manager::META_DISPLAY, '__return_false' );
+		$data = rest_do_request( $request )->get_data();
+
+		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound
+		unset( $GLOBALS['wp_rest_additional_fields']['wpai_tts_cpt'] );
+
+		$this->assertSame( $params, array_intersect_key( $data, $params ) );
+		$this->assertSame( ! isset( $data['meta'] ), isset( $data[ Job_Manager::META_DISPLAY ] ) );
+
+		$this->enter_singular_loop( $post_id );
+		$this->assertSame( 'Content', $this->experiment->render_audio_player( 'Content' ) );
+
+		unregister_post_type( 'wpai_tts_cpt' );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: list<string>, 1: array<string, mixed>}>
+	 */
+	public static function data_display_toggle_params(): array {
+		return array(
+			'with custom fields'    => array( array( 'editor', 'custom-fields' ), array( 'meta' => array( Job_Manager::META_DISPLAY => false ) ) ),
+			'without custom fields' => array( array( 'editor' ), array( Job_Manager::META_DISPLAY => false ) ),
+		);
 	}
 }
