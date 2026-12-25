@@ -897,6 +897,38 @@ class Revision_Change_SummaryTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that a change repeating one sentence of the summary is removed in other scripts.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_two_sentence_summaries
+	 *
+	 * @param string $first  The first sentence of the summary.
+	 * @param string $second The second sentence of the summary.
+	 */
+	public function test_remove_repeated_changes_splits_other_scripts( string $first, string $second ) {
+		$result = $this->invoke( $this->ability, 'remove_repeated_changes', array( "$first $second", array( $first, $second, 'Added a link.' ) ) );
+
+		$this->assertSame( array( 'Added a link.' ), $result );
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{string, string}>
+	 */
+	public function data_two_sentence_summaries(): array {
+		return array(
+			'danda'                => array( 'शीर्षक बदला गया।', 'वर्तनी की गलती ठीक की गई।' ),
+			'double danda'         => array( 'दोहा जोड़ा गया॥', 'वर्तनी की गलती ठीक की गई॥' ),
+			'Urdu full stop'       => array( 'عنوان تبدیل کیا گیا۔', 'املا کی غلطی درست کی گئی۔' ),
+			'Arabic question mark' => array( 'أضيف سؤال: ما الجديد؟', 'صُحح خطأ إملائي.' ),
+		);
+	}
+
+	/**
 	 * Tests that long diffs are cut and flagged.
 	 *
 	 * @since 1.5.0
