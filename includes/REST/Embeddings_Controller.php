@@ -10,6 +10,7 @@ declare( strict_types=1 );
 namespace WordPress\AI\REST;
 
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
+use WordPress\AI\Embeddings\Sync\Sync_Worker;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -105,6 +106,11 @@ final class Embeddings_Controller {
 	 * @return \WP_REST_Response|\WP_Error The response.
 	 */
 	public function get_status( \WP_REST_Request $request ) {
+		// WP-Cron drops a run that comes due while the plugin or feature is off.
+		if ( ! wp_next_scheduled( Sync_Worker::CRON_HOOK ) ) {
+			Embedding_Sync::instance()->get_worker()->schedule_next();
+		}
+
 		return $this->status_response( (string) $request->get_param( 'consumer' ) );
 	}
 
