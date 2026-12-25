@@ -95,14 +95,16 @@ abstract class Token_Limit_Enforcer {
 	abstract protected function match_request(): ?array;
 
 	/**
-	 * Runs the subclass's filter that can let a blocked request through.
+	 * Whether to block a request that is over its limit. Subclasses can let it through.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param array{key: string, status: array<string, mixed>, context: array<string, mixed>} $limited The matched limit.
 	 * @return bool Whether to block the request.
 	 */
-	abstract protected function should_enforce( array $limited ): bool;
+	protected function should_enforce( array $limited ): bool { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.Found -- Used by subclasses.
+		return true;
+	}
 
 	/**
 	 * Gets the error message the caller of a blocked request receives.
@@ -233,7 +235,7 @@ abstract class Token_Limit_Enforcer {
 			return;
 		}
 
-		throw new TokenLimitReachedException( esc_html( $this->get_blocked_message( $status ) ), (int) $status['limit'] );
+		throw new TokenLimitReachedException( $this->get_blocked_message( $status ), (int) $status['limit'] ); // phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- Core returns this as a plain-text WP_Error message, which is escaped where it is shown.
 	}
 
 	/**
@@ -285,6 +287,27 @@ abstract class Token_Limit_Enforcer {
 			return;
 		}
 
+		[ $blocked, $warning ] = $this->get_notice_names();
+
+		if ( array() !== $blocked ) {
+			Usage_Alerts::render_notice( $this->get_blocked_notice( $blocked ), 'error', $this->get_notice_class() );
+		}
+
+		if ( array() === $warning ) {
+			return;
+		}
+
+		Usage_Alerts::render_notice( $this->get_warning_notice( $warning ), 'warning', $this->get_notice_class() );
+	}
+
+	/**
+	 * Gets the names of blocked items, and of items close to their limit, for the admin notices.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array{0: list<string>, 1: list<string>} Blocked names, then names close to their limit.
+	 */
+	protected function get_notice_names(): array {
 		$blocked = array();
 		$warning = array();
 
@@ -296,15 +319,20 @@ abstract class Token_Limit_Enforcer {
 			}
 		}
 
-		if ( array() !== $blocked ) {
-			Usage_Alerts::render_notice( $this->get_blocked_notice( $blocked ), 'error', $this->get_notice_class() );
-		}
+		return array( $blocked, $warning );
+	}
 
-		if ( array() === $warning ) {
-			return;
-		}
-
-		Usage_Alerts::render_notice( $this->get_warning_notice( $warning ), 'warning', $this->get_notice_class() );
+	/**
+	 * Works out the usage state of an item with a limit.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $used  Tokens used this month.
+	 * @param int $limit Monthly token limit.
+	 * @return string One of the Usage_Limit_Monitor::STATE_* constants.
+	 */
+	protected function get_state( int $used, int $limit ): string {
+		return Usage_Limit_Monitor::evaluate( $used, $limit, $this->threshold )['state'];
 	}
 
 	/**

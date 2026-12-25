@@ -38,4 +38,4 @@ Requires permission to edit the post and a REST-enabled post type that supports 
 
 - Supports editable Table blocks in the post editor.
 - If the table, caption, or source context changes, generate a new suggestion before applying it.
-- Suggestions disappear when another block is selected or the editor is closed.
+- Unapplied suggestions are kept while the editor is open, but are lost when it is closed or reloaded.

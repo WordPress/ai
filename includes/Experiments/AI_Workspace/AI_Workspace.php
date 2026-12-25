@@ -23,6 +23,7 @@ use WordPress\AI\Abilities\Site\Get_Site_Info;
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Access_Control\Feature_Access;
 use WordPress\AI\Asset_Loader;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Stream_Responder;
@@ -161,7 +162,7 @@ class AI_Workspace extends Abstract_Feature {
 			'usage'          => array(
 				'trigger'  => 'on_demand',
 				'runs'     => __( 'When you send a message in the Workspace, and once after you approve or discard a proposal. A Command Palette search that finds nothing also asks for suggested screens', 'ai' ),
-				'sends'    => __( 'Your message, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands', 'ai' ),
+				'sends'    => __( 'Your message, the type and ID of any posts you add, recent messages from the chat, and what the assistant looks up with your permissions: titles, excerpts and bodies of content you can read, and site details. A Command Palette search sends your search text and the names of the available commands', 'ai' ),
 				'requests' => __( 'Up to five requests per message, one per tool round. One request per Command Palette search that finds nothing. Chats are saved on your site until you delete them', 'ai' ),
 			),
 		);
@@ -208,6 +209,7 @@ class AI_Workspace extends Abstract_Feature {
 		// Ownership and user-removal hooks are registered by `Main`, so they hold while this is off.
 		Conversation_Store::register_post_type();
 		( new Conversation_Controller() )->init();
+		( new Context_Controller() )->init();
 
 		add_action( 'wp_abilities_api_init', array( $this, 'register_command_palette_ability' ) );
 	}

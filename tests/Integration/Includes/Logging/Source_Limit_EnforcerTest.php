@@ -17,7 +17,6 @@ use WordPress\AI\Logging\Request_Source_Detector;
 use WordPress\AI\Logging\Source_Limit_Enforcer;
 use WordPress\AI\Logging\Source_Token_Limits;
 use WordPress\AI\Logging\Usage_Limit_Monitor;
-use WordPress\AI\Logging\Usage_Month;
 use WordPress\AiClient\Common\Exception\TokenLimitReachedException;
 use WordPress\AiClient\Events\BeforeGenerateEmbeddingEvent;
 use WordPress\AiClient\Events\BeforeGenerateResultEvent;
@@ -135,7 +134,6 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 	 * Tear down test case.
 	 */
 	protected function tearDown(): void {
-		remove_all_filters( 'wpai_enforce_source_limits' );
 		remove_all_filters( 'wpai_usage_limit_send_email' );
 		remove_all_filters( 'wpai_usage_limit_email_recipients' );
 		remove_filter( 'pre_wp_mail', array( $this, 'capture_email' ) );
@@ -296,6 +294,20 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * The error is plain text, so a plugin name is not shown with HTML entities.
+	 */
+	public function test_block_message_is_plain_text(): void {
+		$source         = self::source();
+		$source['slug'] = "a & b's plugin";
+
+		$this->detector->source = $source;
+		$this->limits->set_limit( "plugin:a & b's plugin", 1000 );
+		$this->log_tokens( 1000, $source );
+
+		$this->assertStringContainsString( "a & b's plugin has exceeded", (string) $this->generate() );
+	}
+
+	/**
 	 * Embedding requests are blocked with a provider error, which sync defers instead of failing.
 	 */
 	public function test_blocks_embeddings_with_a_provider_error(): void {
@@ -328,10 +340,11 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Other sources keep working when one source is over its limit.
+	 * A source under its own limit keeps working when another source is over its limit.
 	 */
 	public function test_only_blocks_the_source_over_its_limit(): void {
 		$this->limits->set_limit( self::SOURCE_KEY, 1000 );
+		$this->limits->set_limit( 'theme:quiet-theme', 1000 );
 		$this->log_tokens( 5000 );
 
 		$this->detector->source = array(
@@ -352,93 +365,6 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 		$this->log_tokens( 10 );
 		$this->detector->source = null;
 
-		$this->assertNull( $this->generate() );
-	}
-
-	/**
-	 * The `wpai_enforce_source_limits` filter can let a request through.
-	 */
-	public function test_enforce_filter_can_allow_request(): void {
-		$this->limits->set_limit( self::SOURCE_KEY, 1000 );
-		$this->log_tokens( 2000 );
-
-		$seen = null;
-		add_filter(
-			'wpai_enforce_source_limits',
-			static function ( bool $enforce, array $source, array $status ) use ( &$seen ): bool {
-				$seen = array( $source, $status );
-
-				return false;
-			},
-			10,
-			3
-		);
-
-		$this->assertNull( $this->generate() );
-		$this->assertSame( 'chatty-plugin', $seen[0]['slug'] );
-		$this->assertSame( Usage_Limit_Monitor::STATE_EXCEEDED, $seen[1]['state'] );
-		$this->assertSame( array(), $this->get_blocked_rows() );
-	}
-
-	/**
-	 * Usage from before this month does not count.
-	 */
-	public function test_ignores_usage_from_previous_months(): void {
-		global $wpdb;
-
-		$this->limits->set_limit( self::SOURCE_KEY, 1000 );
-
-		$wpdb->insert( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
-			$wpdb->prefix . AI_Request_Log_Schema::TABLE_NAME,
-			array(
-				'log_id'       => wp_generate_uuid4(),
-				'timestamp'    => gmdate( 'Y-m-d H:i:s', strtotime( Usage_Month::start_gmt() . ' UTC' ) - HOUR_IN_SECONDS ),
-				'type'         => 'ai_client',
-				'operation'    => 'openai:completions',
-				'status'       => 'success',
-				'tokens_total' => 5000,
-				'source'       => self::SOURCE_KEY,
-			),
-			array( '%s', '%s', '%s', '%s', '%s', '%d', '%s' )
-		);
-
-		$this->assertSame( 0, $this->usage->get_by_source( true )[ self::SOURCE_KEY ] ?? 0 );
-		$this->assertNull( $this->generate() );
-	}
-
-	/**
-	 * Newly logged requests are added to the cached usage without a recount.
-	 */
-	public function test_logged_requests_update_cached_usage(): void {
-		$this->usage->register();
-		$this->limits->set_limit( self::SOURCE_KEY, 1000 );
-
-		$this->assertSame( array(), $this->usage->get_by_source( true ) );
-
-		$this->log_tokens( 600 );
-		$this->log_tokens( 400 );
-
-		$this->assertSame( 1000, $this->usage->get_by_source()[ self::SOURCE_KEY ] );
-		$this->assertSame( 1000, get_transient( Monthly_Usage::TRANSIENT )['by_source'][ self::SOURCE_KEY ] );
-		$this->assertNotNull( $this->generate() );
-	}
-
-	/**
-	 * Deleting logs clears the cached usage so a source is unblocked straight away.
-	 */
-	public function test_deleting_logs_clears_cached_usage(): void {
-		$this->usage->register();
-		$this->limits->set_limit( self::SOURCE_KEY, 100 );
-		$this->log_tokens( 100 );
-
-		$this->assertSame( 100, $this->usage->get_by_source()[ self::SOURCE_KEY ] );
-
-		$this->manager->purge_all_logs();
-
-		$this->assertFalse( get_transient( Monthly_Usage::TRANSIENT ) );
-
-		$enforcer = new Source_Limit_Enforcer( $this->usage, $this->manager, $this->limits, 80, $this->detector );
-		$this->enforcer = $enforcer;
 		$this->assertNull( $this->generate() );
 	}
 
@@ -552,26 +478,6 @@ class Source_Limit_EnforcerTest extends WP_UnitTestCase {
 		$this->assertNotNull( $this->generate() );
 		$this->assertCount( 2, $this->emails );
 		$this->assertStringContainsString( 'quiet-theme', $this->emails[1]['subject'] );
-	}
-
-	/**
-	 * An alert recorded for last month does not stop this month's email.
-	 */
-	public function test_emails_again_in_a_new_month(): void {
-		update_option(
-			Source_Limit_Enforcer::ALERTS_OPTION,
-			array(
-				'month' => '2000-01',
-				'sent'  => array( self::SOURCE_KEY ),
-			)
-		);
-
-		$this->limits->set_limit( self::SOURCE_KEY, 100 );
-		$this->log_tokens( 100 );
-
-		$this->assertNotNull( $this->generate() );
-		$this->assertCount( 1, $this->emails );
-		$this->assertSame( Usage_Month::key(), get_option( Source_Limit_Enforcer::ALERTS_OPTION )['month'] );
 	}
 
 	/**

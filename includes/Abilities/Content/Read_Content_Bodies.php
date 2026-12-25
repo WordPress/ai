@@ -12,7 +12,9 @@ declare( strict_types=1 );
 namespace WordPress\AI\Abilities\Content;
 
 use WP_Post;
+use WordPress\AI\Abilities\Utilities\Content_Access;
 use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
+use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 
 // Exit if accessed directly.
 defined( 'ABSPATH' ) || exit;
@@ -23,6 +25,7 @@ defined( 'ABSPATH' ) || exit;
  * Registers the read-only `ai/read-content-bodies` ability, which returns the full body of posts named by ID.
  *
  * Missing and unreadable IDs are both reported in `unavailable`, with no withheld count, so it can't probe existence.
+ * In a General Knowledge turn, IDs the person did not pick go to `not_in_context` unread.
  *
  * @internal This class should not be used outside the plugin and there is no guarantee of backwards compatibility.
  *
@@ -145,18 +148,26 @@ final class Read_Content_Bodies {
 	 * @since 1.6.0
 	 *
 	 * @param mixed $input Optional. The ability input. Default empty array.
-	 * @return array{posts: list<array<string, mixed>>, unavailable: list<int>} The bounded, filtered result set.
+	 * @return array{posts: list<array<string, mixed>>, unavailable: list<int>, not_in_context?: list<int>} The bounded, filtered result set.
 	 */
 	public function execute_read_content_bodies( $input = array() ): array {
 		$input = rest_sanitize_object( $input );
 
-		$posts       = array();
-		$unavailable = array();
+		$posts          = array();
+		$unavailable    = array();
+		$not_in_context = array();
+		$restricted     = Turn_Context::is_restricted();
+		$picks          = $restricted ? Turn_Context::get_context_post_ids() : array();
 
 		// GET delivers the flag as a string.
 		$raw = isset( $input['raw'] ) && is_scalar( $input['raw'] ) && true === rest_sanitize_boolean( (string) $input['raw'] );
 
 		foreach ( $this->normalize_ids( $input ) as $post_id ) {
+			if ( $restricted && ! in_array( $post_id, $picks, true ) ) {
+				$not_in_context[] = $post_id;
+				continue;
+			}
+
 			$post = get_post( $post_id );
 
 			if ( ! $post instanceof WP_Post || ! $this->check_read_permission( $post ) ) {
@@ -167,10 +178,16 @@ final class Read_Content_Bodies {
 			$posts[] = $this->format_post( $post, $raw );
 		}
 
-		return array(
+		$result = array(
 			'posts'       => $posts,
 			'unavailable' => $unavailable,
 		);
+
+		if ( array() !== $not_in_context ) {
+			$result['not_in_context'] = $not_in_context;
+		}
+
+		return $result;
 	}
 
 	/**
@@ -214,61 +231,15 @@ final class Read_Content_Bodies {
 	/**
 	 * Checks if a post can be read by the current user.
 	 *
-	 * Mirrors {@see Search_Content}'s check, itself a mirror of the REST posts controller.
+	 * Delegates to {@see Content_Access::can_read()}.
 	 *
 	 * @since 1.6.0
 	 *
-	 * @param \WP_Post         $post             Post object.
-	 * @param array<int, true> $checked_post_ids Post IDs already checked while walking inherited parents.
+	 * @param \WP_Post $post Post object.
 	 * @return bool Whether the post can be read.
 	 */
-	private function check_read_permission( WP_Post $post, array $checked_post_ids = array() ): bool {
-		if ( isset( $checked_post_ids[ $post->ID ] ) ) {
-			return false;
-		}
-
-		$checked_post_ids[ $post->ID ] = true;
-
-		if ( null === Exposed_Post_Types::get( $post->post_type ) ) {
-			return false;
-		}
-
-		if ( is_post_publicly_viewable( $post ) ) {
-			return true;
-		}
-
-		$post_status = get_post_status( $post );
-		if ( ! is_string( $post_status ) ) {
-			return false;
-		}
-
-		$post_status_object = get_post_status_object( $post_status );
-		if ( ! $post_status_object instanceof \stdClass ) {
-			return false;
-		}
-
-		// Public but not viewable: core's `read_post` would only require `read`.
-		if ( $post_status_object->public ) {
-			return current_user_can( 'edit_post', $post->ID );
-		}
-
-		if ( current_user_can( 'read_post', $post->ID ) ) {
-			return true;
-		}
-
-		// Inherited-parent walk, fail-closed on missing parents or loops.
-		if (
-			'inherit' === $post->post_status &&
-			$post->post_parent > 0 &&
-			(int) $post->post_parent !== (int) $post->ID
-		) {
-			$parent = get_post( $post->post_parent );
-			if ( $parent instanceof WP_Post ) {
-				return $this->check_read_permission( $parent, $checked_post_ids );
-			}
-		}
-
-		return false;
+	private function check_read_permission( WP_Post $post ): bool {
+		return Content_Access::can_read( $post );
 	}
 
 	/**
@@ -562,14 +533,19 @@ final class Read_Content_Bodies {
 			'additionalProperties' => false,
 			'required'             => array( 'posts', 'unavailable' ),
 			'properties'           => array(
-				'posts'       => array(
+				'posts'          => array(
 					'type'        => 'array',
 					'description' => __( 'The requested posts the current user may read, with their bodies.', 'ai' ),
 					'items'       => $post_schema,
 				),
-				'unavailable' => array(
+				'unavailable'    => array(
 					'type'        => 'array',
 					'description' => __( 'The requested IDs that were not returned, either because no such post exists or because the current user may not read it. The two cases are not distinguished.', 'ai' ),
+					'items'       => array( 'type' => 'integer' ),
+				),
+				'not_in_context' => array(
+					'type'        => 'array',
+					'description' => __( 'The requested IDs that were not read because the person has not added them to this chat. Present only when there are any.', 'ai' ),
 					'items'       => array( 'type' => 'integer' ),
 				),
 			),

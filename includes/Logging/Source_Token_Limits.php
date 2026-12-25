@@ -52,12 +52,44 @@ class Source_Token_Limits extends Token_Limits {
 		 * Keys are source keys such as `plugin:my-plugin`, `theme:twentytwentyfive`
 		 * or `core:wordpress`. AI requests from a source are blocked once it has used
 		 * its whole limit this month. Remove a key, or set it to 0, for no limit.
+		 * A limit set here can't be changed on the AI Usage Limits screen.
 		 *
 		 * @since x.x.x
 		 *
 		 * @param array<string, int> $limits Monthly token limits keyed by source key.
 		 */
 		return apply_filters( 'wpai_source_token_limits', $limits );
+	}
+
+	/**
+	 * Gets the source keys whose limit is decided by code.
+	 *
+	 * A saved limit can match the one set in code, so this also checks whether a change would
+	 * take effect. A filter that only caps a limit or adds a default still allows some changes.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return list<string> Source keys.
+	 */
+	public function get_sources_set_in_code(): array {
+		$saved    = $this->get_stored_limits();
+		$filtered = $this->get_filtered_limits( $saved );
+		$sources  = array();
+
+		foreach ( array_keys( $saved + $filtered ) as $source ) {
+			$limit = $saved[ $source ] ?? 0;
+
+			if (
+				( $filtered[ $source ] ?? 0 ) === $limit
+				&& ! ( $this->is_set_in_code( $source, $limit + 1 ) && $this->is_set_in_code( $source, 0 ) )
+			) {
+				continue;
+			}
+
+			$sources[] = $source;
+		}
+
+		return $sources;
 	}
 
 	/**

@@ -77,15 +77,15 @@ class AI_Request_Logging extends Abstract_Feature {
 	 */
 	protected function load_metadata(): array {
 		return array(
-			'label'       => __( 'AI Request Logging', 'ai' ),
-			'description' => __( 'Logs AI requests for observability and debugging. View detailed logs and set monthly token limits under Tools.', 'ai' ),
+			'label'       => __( 'AI Request Logging and Usage Limits', 'ai' ),
+			'description' => __( 'Logs AI requests for observability and debugging, and lets you set monthly token limits for the whole site or for each plugin and theme. Find the logs and the limits under Tools.', 'ai' ),
 			'category'    => Experiment_Category::ADMIN,
 			'capability'  => 'none',
 			'usage'       => array(
 				'trigger' => 'none',
 				'runs'    => __( 'Records every AI request that filters through the WP AI Client', 'ai' ),
 				'sends'   => __( 'Nothing', 'ai' ),
-				'details' => __( 'Keeps prompt and response previews until you delete them. With a monthly token limit set, shows admin notices and emails the site admin as usage nears and passes it', 'ai' ),
+				'details' => __( 'Keeps prompt and response previews until you delete them. With a monthly token limit set, shows admin notices and emails the site admin as usage nears and passes it. A limit for a single plugin or theme also blocks its AI requests until the next month', 'ai' ),
 			),
 		);
 	}

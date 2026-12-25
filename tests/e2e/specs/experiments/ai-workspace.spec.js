@@ -133,7 +133,7 @@ test.describe( 'AI Workspace transcript', () => {
 
 		const order = [];
 
-		for ( let step = 0; step < 3; step++ ) {
+		for ( let step = 0; step < 4; step++ ) {
 			await page.keyboard.press( 'Tab' );
 
 			const focused = page.locator( ':focus' );
@@ -145,6 +145,7 @@ test.describe( 'AI Workspace transcript', () => {
 			);
 		}
 
+		expect( order.join( '|' ) ).toContain( 'Add context' );
 		expect( order.join( '|' ) ).toContain( 'Context scope' );
 		expect( order.join( '|' ) ).toContain( 'Stop' );
 		expect( order.join( '|' ) ).toContain( 'Send' );

@@ -8,10 +8,10 @@ import { __, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import LimitCell from '../../ai-request-logs/components/LimitCell';
 import { formatNumber } from '../../ai-request-logs/components/SummaryCards';
 import { getLimitStateLabel } from '../../ai-request-logs/status';
 import { evaluateLimit } from '../evaluate';
+import LimitCell from './LimitCell';
 import type { RoleLimitsData, UserLimitStatus } from '../types';
 
 interface RoleLimitsProps {
@@ -121,7 +121,7 @@ const RoleLimits: React.FC< RoleLimitsProps > = ( {
 										name={ role.name }
 										limit={ role.limit }
 										help={ __(
-											'Tokens per user per calendar month, counting input and output tokens. 0 removes the limit.',
+											'Tokens per user per calendar month, counting input and output tokens.',
 											'ai'
 										) }
 										onSaveLimit={ onSaveLimit }

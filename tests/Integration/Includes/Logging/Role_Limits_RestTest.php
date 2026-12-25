@@ -14,6 +14,8 @@ use WordPress\AI\Logging\Monthly_Usage;
 use WordPress\AI\Logging\REST\AI_Request_Log_Controller;
 use WordPress\AI\Logging\Role_Limit_Enforcer;
 use WordPress\AI\Logging\Role_Token_Limits;
+use WordPress\AI\Logging\Source_Limit_Enforcer;
+use WordPress\AI\Logging\Source_Token_Limits;
 
 /**
  * Role limit REST route test case.
@@ -42,8 +44,9 @@ class Role_Limits_RestTest extends WP_UnitTestCase {
 		$manager = new AI_Request_Log_Manager();
 		$manager->init();
 
-		$enforcer   = new Role_Limit_Enforcer( new Monthly_Usage( $manager ), $manager, new Role_Token_Limits(), 80 );
-		$controller = new AI_Request_Log_Controller( $manager, null, $enforcer );
+		$usage      = new Monthly_Usage( $manager );
+		$enforcer   = new Role_Limit_Enforcer( $usage, $manager, new Role_Token_Limits(), 80 );
+		$controller = new AI_Request_Log_Controller( $manager, new Source_Limit_Enforcer( $usage, $manager, new Source_Token_Limits(), 80 ), $enforcer );
 
 		add_action( 'rest_api_init', array( $controller, 'register_routes' ) );
 		do_action( 'rest_api_init', rest_get_server() ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.

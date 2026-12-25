@@ -2,15 +2,15 @@
  * WordPress dependencies
  */
 import { Button, TextControl } from '@wordpress/components';
-import { useState } from '@wordpress/element';
+import { useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 
 /**
  * Internal dependencies
  */
-import { getLimitStateLabel } from '../status';
-import { formatNumber } from './SummaryCards';
-import type { LimitState } from '../status';
+import { formatNumber } from '../../ai-request-logs/components/SummaryCards';
+import { getLimitStateLabel } from '../../ai-request-logs/status';
+import type { LimitState } from '../../ai-request-logs/status';
 
 export interface LimitUsage {
 	used: number;
@@ -25,15 +25,19 @@ interface LimitCellProps {
 	name: string;
 	/** Current monthly token limit; 0 means none. */
 	limit: number;
-	/** This month's usage against the limit, when it is tracked for this row. */
-	usage?: LimitUsage | undefined;
+	/** This month's usage against the limit. Left out when the limit isn't for a single total, such as a role's. */
+	usage?: LimitUsage;
 	/** Help text under the input. */
 	help: string;
+	/** Whether code sets this limit, so it can't be changed here. */
+	setInCode?: boolean;
 	onSaveLimit: ( key: string, limit: number ) => Promise< boolean >;
 }
 
 /**
  * Shows a monthly token limit, with an inline form to set, change, or remove it.
+ *
+ * A limit set in code with the `wpai_source_token_limits` filter is shown without the form.
  *
  * @param {LimitCellProps} props Component props.
  */
@@ -43,15 +47,32 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 	limit,
 	usage,
 	help,
+	setInCode = false,
 	onSaveLimit,
 } ) => {
 	const [ editing, setEditing ] = useState( false );
 	const [ value, setValue ] = useState( '' );
 	const [ saving, setSaving ] = useState( false );
+	const moveFocusRef = useRef< boolean >( false );
+
+	// Opening or closing the form removes the focused button, so focus moves to what replaces it.
+	const toggleEditing = ( isEditing: boolean ) => {
+		moveFocusRef.current = true;
+		setEditing( isEditing );
+	};
+
+	const focusOnMount = (
+		node: HTMLInputElement | HTMLButtonElement | null
+	) => {
+		if ( moveFocusRef.current && node ) {
+			node.focus();
+			moveFocusRef.current = false;
+		}
+	};
 
 	const startEditing = () => {
 		setValue( limit > 0 ? String( limit ) : '' );
-		setEditing( true );
+		toggleEditing( true );
 	};
 
 	const save = async ( newLimit: number ) => {
@@ -60,13 +81,15 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 		setSaving( false );
 
 		if ( saved ) {
-			setEditing( false );
+			toggleEditing( false );
 		}
 	};
 
 	if ( editing ) {
-		const parsed = parseInt( value, 10 );
-		const isValid = Number.isFinite( parsed ) && parsed >= 0;
+		const parsed = /^\d+$/.test( value.trim() )
+			? parseInt( value, 10 )
+			: NaN;
+		const isValid = parsed >= 1;
 
 		return (
 			<form
@@ -80,9 +103,8 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 			>
 				<TextControl
 					__next40pxDefaultSize
-					__nextHasNoMarginBottom
 					type="number"
-					min={ 0 }
+					min={ 1 }
 					step={ 1 }
 					label={ sprintf(
 						/* translators: %s: Plugin, theme, core, or role name. */
@@ -93,7 +115,8 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					help={ help }
 					value={ value }
 					onChange={ setValue }
-					disabled={ saving }
+					readOnly={ saving }
+					ref={ focusOnMount }
 				/>
 				<Button
 					variant="primary"
@@ -101,14 +124,33 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					type="submit"
 					isBusy={ saving }
 					disabled={ saving || ! isValid }
+					accessibleWhenDisabled
 				>
 					{ __( 'Save', 'ai' ) }
 				</Button>
+				{ limit > 0 && (
+					<Button
+						variant="secondary"
+						size="compact"
+						isDestructive
+						onClick={ () => save( 0 ) }
+						disabled={ saving }
+						accessibleWhenDisabled
+						aria-label={ sprintf(
+							/* translators: %s: Plugin, theme, core, or role name. */
+							__( 'Remove the monthly token limit for %s', 'ai' ),
+							name
+						) }
+					>
+						{ __( 'Remove limit', 'ai' ) }
+					</Button>
+				) }
 				<Button
 					variant="tertiary"
 					size="compact"
-					onClick={ () => setEditing( false ) }
+					onClick={ () => toggleEditing( false ) }
 					disabled={ saving }
+					accessibleWhenDisabled
 				>
 					{ __( 'Cancel', 'ai' ) }
 				</Button>
@@ -116,10 +158,21 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 		);
 	}
 
+	const setInCodeNote = setInCode && (
+		<span className="ai-request-logs__source-limit-note">
+			{ __( 'Set in code', 'ai' ) }
+		</span>
+	);
+
 	if ( limit <= 0 ) {
+		if ( setInCode ) {
+			return setInCodeNote;
+		}
+
 		return (
 			<Button
 				variant="link"
+				ref={ focusOnMount }
 				onClick={ startEditing }
 				aria-label={ sprintf(
 					/* translators: %s: Plugin, theme, core, or role name. */
@@ -156,17 +209,20 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					{ getLimitStateLabel( usage.state ) }
 				</span>
 			) }
-			<Button
-				variant="link"
-				onClick={ startEditing }
-				aria-label={ sprintf(
-					/* translators: %s: Plugin, theme, core, or role name. */
-					__( 'Edit the monthly token limit for %s', 'ai' ),
-					name
-				) }
-			>
-				{ __( 'Edit', 'ai' ) }
-			</Button>
+			{ setInCodeNote || (
+				<Button
+					variant="link"
+					ref={ focusOnMount }
+					onClick={ startEditing }
+					aria-label={ sprintf(
+						/* translators: %s: Plugin, theme, core, or role name. */
+						__( 'Edit the monthly token limit for %s', 'ai' ),
+						name
+					) }
+				>
+					{ __( 'Edit', 'ai' ) }
+				</Button>
+			) }
 		</div>
 	);
 };

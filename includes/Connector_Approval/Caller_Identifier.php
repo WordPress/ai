@@ -237,13 +237,10 @@ final class Caller_Identifier {
 	/**
 	 * Returns the display name for an extension identified by type and slug.
 	 *
-	 * Accepts the slug half of an extension_key(), so stored keys can be shown
-	 * without a file path.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param string $type One of the TYPE_* constants.
-	 * @param string $slug Plugin directory (or single-file plugin), mu-plugin file, or theme stylesheet.
+	 * @param string $slug Plugin directory (or single-file plugin), mu-plugin directory or file name without `.php`, or theme stylesheet.
 	 * @return string Display name, or the slug when nothing better is known.
 	 */
 	public function get_name( string $type, string $slug ): string {

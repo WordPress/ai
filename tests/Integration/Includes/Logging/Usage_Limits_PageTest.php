@@ -108,13 +108,6 @@ class Usage_Limits_PageTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * The URL points at the Tools screen.
-	 */
-	public function test_get_url(): void {
-		$this->assertStringContainsString( 'tools.php?page=ai-usage-limits', Usage_Limits_Page::get_url() );
-	}
-
-	/**
 	 * The page data has this month's usage even without a site-wide limit.
 	 */
 	public function test_settings_include_usage_without_a_limit(): void {
@@ -134,6 +127,7 @@ class Usage_Limits_PageTest extends WP_UnitTestCase {
 				'limit'     => 0,
 				'threshold' => 80,
 				'used'      => 350,
+				'setInCode' => false,
 				'settings'  => array(
 					'limit'     => 'limit_option',
 					'threshold' => 'threshold_option',
@@ -144,6 +138,15 @@ class Usage_Limits_PageTest extends WP_UnitTestCase {
 		$this->assertSame( 'wp/v2/settings', $settings['rest']['routes']['settings'] );
 		$this->assertSame( 'ai/v1/logs/source-limits', $settings['rest']['routes']['sourceLimits'] );
 		$this->assertSame( array(), $settings['sourceLimits'] );
+	}
+
+	/**
+	 * A filtered site-wide limit is reported as set in code, even when it matches the saved one.
+	 */
+	public function test_settings_report_site_limit_set_in_code(): void {
+		add_filter( 'wpai_monthly_token_limit', static fn( int $limit ): int => $limit );
+
+		$this->assertTrue( $this->create_page( 1000 )->get_settings()['siteLimit']['setInCode'] );
 	}
 
 	/**

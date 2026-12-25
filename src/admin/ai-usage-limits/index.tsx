@@ -72,23 +72,33 @@ const App: React.FC = () => {
 		limit: number,
 		threshold: number
 	): Promise< boolean > => {
-		const names = siteLimit.settings;
+		const { settings: names, setInCode } = siteLimit;
 
 		try {
 			const response = await apiFetch< Record< string, unknown > >( {
 				path: settings.rest.routes.settings,
 				method: 'POST',
 				data: {
-					[ names.limit ]: limit,
+					// A limit set in code is left out, so it is not saved as the site's own.
+					...( setInCode ? {} : { [ names.limit ]: limit } ),
 					[ names.threshold ]: threshold,
 				},
 			} );
 			setSiteLimit( ( previous ) => ( {
 				...previous,
-				limit: Number( response[ names.limit ] ?? limit ),
+				limit: setInCode
+					? previous.limit
+					: Number( response[ names.limit ] ?? limit ),
 				threshold: Number( response[ names.threshold ] ?? threshold ),
 			} ) );
-			showNotice( 'success', __( 'Site-wide token limit saved.', 'ai' ) );
+
+			let message: string = __( 'Site-wide token limit saved.', 'ai' );
+			if ( setInCode ) {
+				message = __( 'Alert threshold saved.', 'ai' );
+			} else if ( 0 === limit && siteLimit.limit > 0 ) {
+				message = __( 'Site-wide token limit removed.', 'ai' );
+			}
+			showNotice( 'success', message );
 
 			return true;
 		} catch ( apiError ) {
@@ -176,6 +186,7 @@ const App: React.FC = () => {
 				<SourceLimits
 					sources={ settings.sources }
 					limits={ sourceLimits }
+					sourcesSetInCode={ settings.sourcesSetInCode }
 					threshold={ siteLimit.threshold }
 					resetsOn={ resetsOn }
 					connectorApprovalUrl={ settings.connectorApprovalUrl }

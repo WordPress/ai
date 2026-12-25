@@ -123,9 +123,16 @@ class Source_Limit_Enforcer extends Token_Limit_Enforcer {
 			return null;
 		}
 
+		$used = $this->usage->get_by_source()[ $key ] ?? 0;
+
+		// Checked before building the status, which reads every plugin's headers to find the name.
+		if ( Usage_Limit_Monitor::STATE_EXCEEDED !== $this->get_state( $used, $limits[ $key ] ) ) {
+			return null;
+		}
+
 		return array(
 			'key'     => $key,
-			'status'  => $this->build_source_status( $key, $limits[ $key ], $this->usage->get_by_source()[ $key ] ?? 0 ),
+			'status'  => $this->build_source_status( $key, $limits[ $key ], $used ),
 			'context' => array( 'source' => $source ),
 		);
 	}
@@ -133,19 +140,29 @@ class Source_Limit_Enforcer extends Token_Limit_Enforcer {
 	/**
 	 * {@inheritDoc}
 	 */
-	protected function should_enforce( array $limited ): bool {
-		/**
-		 * Filters whether to block an AI request from a source that exceeded its monthly token limit.
-		 *
-		 * Return false to let the request through, for every source or only some.
-		 *
-		 * @since x.x.x
-		 *
-		 * @param bool                 $enforce Whether to block the request. Default true.
-		 * @param array<string, mixed> $source  Source that made the request: type, slug, name and file.
-		 * @param array<string, mixed> $status  The source's usage status from Source_Limit_Enforcer::get_statuses().
-		 */
-		return (bool) apply_filters( 'wpai_enforce_source_limits', true, $limited['context']['source'], $limited['status'] );
+	protected function get_notice_names(): array {
+		$limits = $this->limits->get_limits();
+
+		if ( array() === $limits ) {
+			return array( array(), array() );
+		}
+
+		$usage   = $this->usage->get_by_source();
+		$blocked = array();
+		$warning = array();
+
+		foreach ( $limits as $key => $limit ) {
+			$state = $this->get_state( $usage[ $key ] ?? 0, $limit );
+
+			// Only look up the names the notices need, as this runs on every admin screen.
+			if ( Usage_Limit_Monitor::STATE_EXCEEDED === $state ) {
+				$blocked[] = $this->manager->describe_source( $key )['name'];
+			} elseif ( Usage_Limit_Monitor::STATE_WARNING === $state ) {
+				$warning[] = $this->manager->describe_source( $key )['name'];
+			}
+		}
+
+		return array( $blocked, $warning );
 	}
 
 	/**

@@ -9,7 +9,9 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\AI_Workspace;
 
+use WordPress\AI\Abilities\Utilities\Content_Access;
 use WordPress\AI\Asset_Loader;
+use WordPress\AI\Experiments\AI_Workspace\REST\Context_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Conversation_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
 use WordPress\AI\Experiments\AI_Workspace\REST\Turn_Controller;
@@ -70,15 +72,6 @@ final class Admin_Page {
 	 * @var string
 	 */
 	public const FRAME_BODY_CLASS = 'ai-workspace-frame';
-
-	/**
-	 * Longest seeded post title carried to the client, in characters.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @var int
-	 */
-	private const MAX_SEED_TITLE_LENGTH = 200;
 
 	/**
 	 * Position in the admin menu, below Settings so it does not push Posts and Pages down.
@@ -253,9 +246,11 @@ final class Admin_Page {
 						'cancel'        => Turn_Controller::CANCEL_ROUTE,
 						'proposals'     => Proposal_Controller::PROPOSALS_ROUTE,
 						'conversations' => Conversation_Controller::CONVERSATIONS_ROUTE,
+						'context'       => Context_Controller::CONTEXT_ROUTE,
 					),
 				),
 				'availability'  => $this->get_availability(),
+				'canAddContext' => ( new Tool_Selector() )->can_read_context(),
 				'connectorsUrl' => admin_url( 'options-connectors.php' ),
 				// A post handoff carries only its ID; the body is read through the permission-checked tool path.
 				'seed'          => $this->get_seed(),
@@ -365,29 +360,17 @@ final class Admin_Page {
 			return $seed;
 		}
 
-		$seed['status']   = 'ready';
-		$seed['postType'] = $post->post_type;
-		$seed['title']    = $this->normalize_seed_title( (string) get_the_title( $post ) );
+		if ( ! Content_Access::can_read( $post ) ) {
+			$seed['status'] = 'unavailable';
 
-		return $seed;
-	}
-
-	/**
-	 * Flattens and clamps a seeded post title, so an author can't smuggle a multi-line instruction into the prompt.
-	 *
-	 * @since 1.6.0
-	 *
-	 * @param string $title The post title.
-	 * @return string The single-line, length-clamped title.
-	 */
-	private function normalize_seed_title( string $title ): string {
-		$flattened = trim( (string) preg_replace( '/\s+/u', ' ', $title ) );
-
-		if ( mb_strlen( $flattened ) <= self::MAX_SEED_TITLE_LENGTH ) {
-			return $flattened;
+			return $seed;
 		}
 
-		return mb_substr( $flattened, 0, self::MAX_SEED_TITLE_LENGTH ) . '…';
+		$seed['status']   = 'ready';
+		$seed['postType'] = $post->post_type;
+		$seed['title']    = Content_Access::title( $post );
+
+		return $seed;
 	}
 
 	/**

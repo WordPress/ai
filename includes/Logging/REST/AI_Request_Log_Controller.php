@@ -18,7 +18,6 @@ use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\Role_Limit_Enforcer;
 use WordPress\AI\Logging\Source_Limit_Enforcer;
 use WordPress\AI\Logging\Source_Token_Limits;
-use WordPress\AI\Logging\Token_Limit_Enforcer;
 
 defined( 'ABSPATH' ) || exit;
 
@@ -46,7 +45,7 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 	/**
 	 * Per-source monthly token limit enforcer.
 	 */
-	private ?Source_Limit_Enforcer $source_limit_enforcer;
+	private Source_Limit_Enforcer $source_limit_enforcer;
 
 	/**
 	 * Per-role monthly token limit enforcer.
@@ -56,11 +55,11 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 	/**
 	 * Constructor.
 	 *
-	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager     $manager               Log manager.
-	 * @param \WordPress\AI\Logging\Source_Limit_Enforcer|null $source_limit_enforcer Optional per-source limit enforcer.
-	 * @param \WordPress\AI\Logging\Role_Limit_Enforcer|null   $role_limit_enforcer   Optional per-role limit enforcer.
+	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager   $manager               Log manager.
+	 * @param \WordPress\AI\Logging\Source_Limit_Enforcer    $source_limit_enforcer Per-source limit enforcer.
+	 * @param \WordPress\AI\Logging\Role_Limit_Enforcer|null $role_limit_enforcer   Optional per-role limit enforcer.
 	 */
-	public function __construct( AI_Request_Log_Manager $manager, ?Source_Limit_Enforcer $source_limit_enforcer = null, ?Role_Limit_Enforcer $role_limit_enforcer = null ) {
+	public function __construct( AI_Request_Log_Manager $manager, Source_Limit_Enforcer $source_limit_enforcer, ?Role_Limit_Enforcer $role_limit_enforcer = null ) {
 		$this->namespace             = self::API_NAMESPACE;
 		$this->rest_base             = 'logs';
 		$this->manager               = $manager;
@@ -133,42 +132,32 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 			)
 		);
 
-		// GET /ai/v1/logs/source-limits - Usage against each source's monthly token limit.
 		// POST /ai/v1/logs/source-limits - Set or clear one source's limit.
-		if ( null !== $this->source_limit_enforcer ) {
-			register_rest_route(
-				self::API_NAMESPACE,
-				'/' . $this->rest_base . '/source-limits',
-				array(
-					array(
-						'methods'             => WP_REST_Server::READABLE,
-						'callback'            => array( $this, 'get_source_limits' ),
-						'permission_callback' => array( $this, 'permissions_check' ),
+		register_rest_route(
+			self::API_NAMESPACE,
+			'/' . $this->rest_base . '/source-limits',
+			array(
+				'methods'             => WP_REST_Server::CREATABLE,
+				'callback'            => array( $this, 'update_source_limit' ),
+				'permission_callback' => array( $this, 'permissions_check' ),
+				'args'                => array(
+					'source' => array(
+						'description'       => __( 'Source key, such as plugin:my-plugin.', 'ai' ),
+						'type'              => 'string',
+						'required'          => true,
+						'validate_callback' => static function ( $value ): bool {
+							return is_string( $value ) && Source_Token_Limits::is_valid_source_key( $value );
+						},
 					),
-					array(
-						'methods'             => WP_REST_Server::CREATABLE,
-						'callback'            => array( $this, 'update_source_limit' ),
-						'permission_callback' => array( $this, 'permissions_check' ),
-						'args'                => array(
-							'source' => array(
-								'description'       => __( 'Source key, such as plugin:my-plugin.', 'ai' ),
-								'type'              => 'string',
-								'required'          => true,
-								'validate_callback' => static function ( $value ): bool {
-									return is_string( $value ) && Source_Token_Limits::is_valid_source_key( $value );
-								},
-							),
-							'limit'  => array(
-								'description' => __( 'Monthly token limit. 0 removes the limit.', 'ai' ),
-								'type'        => 'integer',
-								'minimum'     => 0,
-								'required'    => true,
-							),
-						),
+					'limit'  => array(
+						'description' => __( 'Monthly token limit. 0 removes the limit.', 'ai' ),
+						'type'        => 'integer',
+						'minimum'     => 0,
+						'required'    => true,
 					),
-				)
-			);
-		}
+				),
+			)
+		);
 
 		// GET /ai/v1/logs/role-limits - Each role's monthly token limit per user, and the top users this month.
 		// POST /ai/v1/logs/role-limits - Set or clear one role's limit.
@@ -240,17 +229,6 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 	}
 
 	/**
-	 * Gets usage against each source's monthly token limit.
-	 *
-	 * @since x.x.x
-	 *
-	 * @return \WP_REST_Response
-	 */
-	public function get_source_limits(): WP_REST_Response {
-		return new WP_REST_Response( $this->get_source_limit_statuses( true ) );
-	}
-
-	/**
 	 * Sets or clears one source's monthly token limit.
 	 *
 	 * @since x.x.x
@@ -259,13 +237,22 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 	 * @return \WP_REST_Response|\WP_Error
 	 */
 	public function update_source_limit( WP_REST_Request $request ) {
-		if ( null === $this->source_limit_enforcer ) {
-			return new WP_Error( 'rest_no_route', __( 'Source limits are not available.', 'ai' ), array( 'status' => 404 ) );
+		$source = (string) $request->get_param( 'source' );
+		$limit  = (int) $request->get_param( 'limit' );
+		$store  = $this->source_limit_enforcer->get_limits_store();
+
+		// A limit the filter replaces would save without taking effect, so say so instead.
+		if ( $store->is_set_in_code( $source, $limit ) ) {
+			return new WP_Error(
+				'wpai_source_limit_set_in_code',
+				__( 'This limit is set in code with the wpai_source_token_limits filter, so it can’t be changed here.', 'ai' ),
+				array( 'status' => 409 )
+			);
 		}
 
-		$saved = $this->save_limit( $this->source_limit_enforcer, (string) $request->get_param( 'source' ), (int) $request->get_param( 'limit' ) );
+		$store->set_limit( $source, $limit );
 
-		return is_wp_error( $saved ) ? $saved : new WP_REST_Response( $this->get_source_limit_statuses( false ) );
+		return new WP_REST_Response( $this->source_limit_enforcer->get_statuses() );
 	}
 
 	/**
@@ -292,35 +279,9 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 			return new WP_Error( 'rest_no_route', __( 'Role limits are not available.', 'ai' ), array( 'status' => 404 ) );
 		}
 
-		$saved = $this->save_limit( $this->role_limit_enforcer, (string) $request->get_param( 'role' ), (int) $request->get_param( 'limit' ) );
+		$this->role_limit_enforcer->get_limits_store()->set_limit( (string) $request->get_param( 'role' ), (int) $request->get_param( 'limit' ) );
 
-		return is_wp_error( $saved ) ? $saved : new WP_REST_Response( $this->role_limit_enforcer->get_overview( false ) );
-	}
-
-	/**
-	 * Saves one limit through an enforcer's store.
-	 *
-	 * @param \WordPress\AI\Logging\Token_Limit_Enforcer $enforcer Enforcer that owns the limit.
-	 * @param string                                     $key      Limit key.
-	 * @param int                                        $limit    Monthly token limit, or 0 to remove it.
-	 * @return true|\WP_Error True when saved.
-	 */
-	private function save_limit( Token_Limit_Enforcer $enforcer, string $key, int $limit ) {
-		if ( ! $enforcer->get_limits_store()->set_limit( $key, $limit ) ) {
-			return new WP_Error( 'rest_invalid_param', __( 'Invalid limit key.', 'ai' ), array( 'status' => 400 ) );
-		}
-
-		return true;
-	}
-
-	/**
-	 * Gets the source limit statuses.
-	 *
-	 * @param bool $force_refresh Whether to recount usage from the logs.
-	 * @return list<array<string, mixed>>
-	 */
-	private function get_source_limit_statuses( bool $force_refresh ): array {
-		return null !== $this->source_limit_enforcer ? $this->source_limit_enforcer->get_statuses( $force_refresh ) : array();
+		return new WP_REST_Response( $this->role_limit_enforcer->get_overview( false ) );
 	}
 
 	/**

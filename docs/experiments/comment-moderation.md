@@ -37,6 +37,16 @@ A spinner and checking message appear next to **Post Comment** while a request r
 
 Readers can still submit if the check fails, times out, or reaches the server's request limit. The draft threshold only applies to the browser form. WordPress still accepts submissions made without JavaScript and the automatic moderation rule below applies to eligible comments after they're saved.
 
+### Tell commenters about AI checks
+
+Turn on **Show an AI notice in comment forms** under **Comment Moderation** (with **Advanced settings** on) to add a short line to comment forms: "Your comment, and your name if provided, will be sent to this site’s AI provider for review when you post." It is off by default and only shows to visitors whose comments are checked: logged-in users, and guests while **Automatically moderate guest comments** is enabled. When a privacy policy page is published under **Settings → Privacy**, the notice links to it.
+
+The notice appears directly above the comment field so readers see it before they type. Themes that build their own form and only fire WordPress's `comment_form` action show it at the bottom of the form instead.
+
+While draft checks are enabled the form always shows a notice, whatever this setting says, because draft text is sent before the comment is posted. It reads "Your comment text will be sent to this site’s AI provider for review before you post. Your name, if provided, will also be sent when you post." When a draft is blocked, the message says that the site's AI check flagged it.
+
+The notice helps a site tell visitors who receives their comment at the moment it is collected. It doesn't replace the privacy policy: add the matching text from **Settings → Privacy → Policy Guide** there too.
+
 ### Draft request limits and logging
 
 Draft checks allow up to 20 requests per minute per logged-in user or guest network address, with a site-wide limit of 90 per minute. These are fixed one-minute windows. Reaching either limit skips the draft check and leaves WordPress's existing moderation flow available.
@@ -207,6 +217,22 @@ add_filter( 'wpai_comment_moderation_should_moderate', function( $should_moderat
     return $should_moderate;
 }, 10, 3 );
 ```
+
+### Changing the comment form notice
+
+Use `wpai_comment_moderation_form_notice` to change the notice markup, or return an empty string to hide it. The filter receives the post ID and whether the form checks drafts:
+
+```php
+add_filter( 'wpai_comment_moderation_form_notice', function ( string $notice, int $post_id, bool $checks_drafts ): string {
+    if ( $checks_drafts ) {
+        return $notice;
+    }
+
+    return '<p class="wpai-comment-form-notice">' . esc_html__( 'Comments on this site are checked by an AI service.', 'my-theme' ) . ' ' . get_the_privacy_policy_link() . '</p>';
+}, 10, 3 );
+```
+
+Keep the `wpai-comment-form-notice` class so the notice keeps its styling and draft checks can link it to the comment field for screen readers. If you hide the notice while draft checks are on, tell visitors another way that their draft text is sent to your AI provider.
 
 ### Choosing which comment types are moderated
 

@@ -53,6 +53,8 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	public function setUp(): void {
 		parent::setUp();
 
+		get_post_type_object( 'post' )->show_in_abilities = true;
+		get_post_type_object( 'page' )->show_in_abilities = true;
 		Conversation_Store::register_post_type();
 
 		global $wp_rest_server;
@@ -70,6 +72,20 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 	public function tearDown(): void {
 		global $wp_rest_server;
 		$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Resetting the REST server after the test.
+
+		foreach ( array( 'post', 'page' ) as $post_type ) {
+			$object = get_post_type_object( $post_type );
+			if ( ! $object ) {
+				continue;
+			}
+
+			// Unsetting a property WordPress 7.2 declares leaves it uninitialized, so restore the default.
+			if ( property_exists( \WP_Post_Type::class, 'show_in_abilities' ) ) {
+				$object->show_in_abilities = true;
+			} else {
+				unset( $object->show_in_abilities );
+			}
+		}
 
 		wp_set_current_user( 0 );
 
@@ -390,6 +406,7 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 		$this->assertSame( 404, $this->request( 'GET', '/' . $id )->get_status() );
 		$this->assertSame( 404, $this->request( 'POST', '/' . $id, array( 'name' => 'Mine now' ) )->get_status() );
 		$this->assertSame( 404, $this->request( 'POST', '/' . $id, array( 'archived' => true ) )->get_status() );
+		$this->assertSame( 404, $this->request( 'POST', '/' . $id, array( 'context' => array() ) )->get_status() );
 		$this->assertSame( 404, $this->request( 'DELETE', '/' . $id )->get_status() );
 
 		$stored = ( new Conversation_Store() )->get( $id, self::$user_ids['owner'] );
@@ -442,6 +459,164 @@ class Conversation_ControllerTest extends WP_UnitTestCase {
 
 		$this->assertSame( 400, $long->get_status() );
 		$this->assertSame( $before, ( new Conversation_Store() )->get( $id, $owner )['name'] );
+	}
+
+	/**
+	 * Saves a chat with picked posts and returns its ID.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int       $user_id  The owner.
+	 * @param list<int> $post_ids The picked post IDs.
+	 * @return string The conversation ID.
+	 */
+	private function save_chat_with_context( int $user_id, array $post_ids ): string {
+		$store        = new Conversation_Store();
+		$id           = $this->save_chat( $user_id );
+		$conversation = $store->get( $id, $user_id );
+
+		$conversation[ Conversation_Store::CONTEXT_POSTS ] = $post_ids;
+		$store->save( $conversation );
+
+		return $id;
+	}
+
+	/**
+	 * Returns the picked post IDs saved on a chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $id      The chat ID.
+	 * @param int    $user_id The owner.
+	 * @return mixed The saved set, or null when none is saved.
+	 */
+	private function saved_context( string $id, int $user_id ) {
+		return ( new Conversation_Store() )->get( $id, $user_id )[ Conversation_Store::CONTEXT_POSTS ] ?? null;
+	}
+
+	/**
+	 * Removing a pick saves the smaller set at once and answers with the remaining chips.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_update_narrows_context(): void {
+		$owner = self::$user_ids['owner'];
+		wp_set_current_user( $owner );
+
+		$post_a = self::factory()->post->create( array( 'post_title' => 'Alpha' ) );
+		$post_b = self::factory()->post->create( array( 'post_title' => 'Beta' ) );
+		$id     = $this->save_chat_with_context( $owner, array( $post_a, $post_b ) );
+
+		$response = $this->request( 'POST', '/' . $id, array( 'context' => array( $post_a ) ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a ), $this->saved_context( $id, $owner ) );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => $post_a,
+					'title'  => 'Alpha',
+					'type'   => 'post',
+					'status' => 'publish',
+				),
+			),
+			$response->get_data()['context']
+		);
+
+		$invalid = $this->request( 'POST', '/' . $id, array( 'context' => array( $post_a, 0 ) ) );
+
+		$this->assertSame( 400, $invalid->get_status() );
+		$this->assertSame( 'rest_invalid_param', $invalid->as_error()->get_error_code() );
+		$this->assertSame( array( $post_a ), $this->saved_context( $id, $owner ) );
+	}
+
+	/**
+	 * A post not already picked is ignored by this route, while the rest of the request is saved.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_update_never_widens_context(): void {
+		$owner = self::$user_ids['owner'];
+		wp_set_current_user( $owner );
+
+		$post_a = self::factory()->post->create();
+		$post_b = self::factory()->post->create();
+		$id     = $this->save_chat_with_context( $owner, array( $post_a ) );
+
+		$response = $this->request(
+			'POST',
+			'/' . $id,
+			array(
+				'name'    => 'Renamed',
+				'context' => array( $post_b ),
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data()['context'] );
+		$this->assertSame( array(), $this->saved_context( $id, $owner ), 'Post A was left out, so it is removed.' );
+		$this->assertSame( 'Renamed', ( new Conversation_Store() )->get( $id, $owner )['name'] );
+	}
+
+	/**
+	 * Opening a chat returns its picks as chips, leaving out any that can no longer be read.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_get_conversation_returns_context_chips(): void {
+		$owner = self::$user_ids['owner'];
+		wp_set_current_user( $owner );
+
+		$page = self::factory()->post->create(
+			array(
+				'post_title'  => 'Draft page',
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			)
+		);
+		$gone = self::factory()->post->create();
+		wp_delete_post( $gone, true );
+
+		$id = $this->save_chat_with_context( $owner, array( $page, $gone ) );
+
+		$response = $this->request( 'GET', '/' . $id );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => $page,
+					'title'  => 'Draft page',
+					'type'   => 'page',
+					'status' => 'draft',
+				),
+			),
+			$response->get_data()['context']
+		);
+
+		$plain = $this->request( 'GET', '/' . $this->save_chat( $owner ) );
+
+		$this->assertSame( array(), $plain->get_data()['context'] );
+	}
+
+	/**
+	 * A request carrying only `context` is an update, and an empty list clears every pick.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_update_with_only_context_is_not_nothing_to_update(): void {
+		$owner = self::$user_ids['owner'];
+		wp_set_current_user( $owner );
+
+		$post_a = self::factory()->post->create();
+		$id     = $this->save_chat_with_context( $owner, array( $post_a ) );
+
+		$response = $this->request( 'POST', '/' . $id, array( 'context' => array() ) );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $response->get_data()['context'] );
+		$this->assertSame( array(), $this->saved_context( $id, $owner ) );
+		$this->assertSame( 'Hello', ( new Conversation_Store() )->get( $id, $owner )['name'] );
 	}
 
 	/**

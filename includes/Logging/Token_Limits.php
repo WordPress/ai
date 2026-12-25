@@ -58,7 +58,7 @@ abstract class Token_Limits {
 	 * @return array<string, int> Limits keyed by limit key. Keys without a limit are left out.
 	 */
 	public function get_limits(): array {
-		return $this->sanitize_limits( $this->filter_limits( $this->get_stored_limits() ) );
+		return $this->get_filtered_limits( $this->get_stored_limits() );
 	}
 
 	/**
@@ -85,6 +85,21 @@ abstract class Token_Limits {
 	}
 
 	/**
+	 * Whether the subclass's filter would replace a limit saved for a key.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $key   Limit key.
+	 * @param int    $limit Limit about to be saved, or 0 to remove it.
+	 * @return bool True when the limit in effect would differ from the saved one.
+	 */
+	public function is_set_in_code( string $key, int $limit ): bool {
+		$saved = $this->with_limit( $this->get_stored_limits(), $key, $limit );
+
+		return ( $saved[ $key ] ?? 0 ) !== ( $this->get_filtered_limits( $saved )[ $key ] ?? 0 );
+	}
+
+	/**
 	 * Sets or clears one monthly token limit.
 	 *
 	 * @since x.x.x
@@ -98,13 +113,7 @@ abstract class Token_Limits {
 			return false;
 		}
 
-		$limits = $this->get_stored_limits();
-
-		if ( $limit > 0 ) {
-			$limits[ $key ] = $limit;
-		} else {
-			unset( $limits[ $key ] );
-		}
+		$limits = $this->with_limit( $this->get_stored_limits(), $key, $limit );
 
 		ksort( $limits );
 		update_option( $this->get_option_name(), $limits, false );
@@ -143,7 +152,35 @@ abstract class Token_Limits {
 	 *
 	 * @return array<string, int> Stored limits.
 	 */
-	private function get_stored_limits(): array {
+	protected function get_stored_limits(): array {
 		return $this->sanitize_limits( get_option( $this->get_option_name(), array() ) );
+	}
+
+	/**
+	 * Runs limits through the subclass's filter and sanitizes the result.
+	 *
+	 * @param array<string, int> $limits Stored limits.
+	 * @return array<string, int> Limits in effect.
+	 */
+	protected function get_filtered_limits( array $limits ): array {
+		return $this->sanitize_limits( $this->filter_limits( $limits ) );
+	}
+
+	/**
+	 * Sets or removes one limit in a list of limits.
+	 *
+	 * @param array<string, int> $limits Limits keyed by limit key.
+	 * @param string             $key    Limit key.
+	 * @param int                $limit  Monthly token limit, or 0 to remove the limit.
+	 * @return array<string, int> Updated limits.
+	 */
+	private function with_limit( array $limits, string $key, int $limit ): array {
+		if ( $limit > 0 ) {
+			$limits[ $key ] = $limit;
+		} else {
+			unset( $limits[ $key ] );
+		}
+
+		return $limits;
 	}
 }

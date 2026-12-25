@@ -39,9 +39,6 @@ class Usage_Alerts {
 	/**
 	 * Emails site administrators about a usage limit, unless that alert was already handled this month.
 	 *
-	 * The alert is recorded once the email is sent, or when the filters turn the email off.
-	 * An email that `wp_mail()` fails to send is tried again the next time.
-	 *
 	 * @since x.x.x
 	 *
 	 * @param list<string>         $keys       The alert's key first, then any alerts it makes unnecessary for the rest of the month.

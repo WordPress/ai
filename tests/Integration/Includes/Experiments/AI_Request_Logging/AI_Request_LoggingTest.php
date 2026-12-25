@@ -70,7 +70,7 @@ class AI_Request_LoggingTest extends WP_UnitTestCase {
 	 */
 	public function test_experiment_registration() {
 		$this->assertSame( 'ai-request-logging', $this->experiment->get_id() );
-		$this->assertSame( 'AI Request Logging', $this->experiment->get_label() );
+		$this->assertSame( 'AI Request Logging and Usage Limits', $this->experiment->get_label() );
 		$this->assertSame( Experiment_Category::ADMIN, $this->experiment->get_category() );
 		$this->assertTrue( $this->experiment->is_enabled() );
 	}

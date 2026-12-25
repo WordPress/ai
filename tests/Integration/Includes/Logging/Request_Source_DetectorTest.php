@@ -164,7 +164,7 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Installed plugins use the name from their plugin header.
+	 * The AI plugin gets its translated display name.
 	 */
 	public function test_match_request_source_ai_plugin_uses_display_name(): void {
 		$source = $this->invoke( 'match_request_source', $this->plugins_dir() . 'ai/ai.php' );
@@ -174,7 +174,7 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Mu-plugin files are keyed the same way Connector Approval keys them.
+	 * Mu-plugin files are attributed to the mu-plugin, without the .php extension.
 	 */
 	public function test_match_request_source_mu_plugin(): void {
 		$mu_dir = trailingslashit( wp_normalize_path( WPMU_PLUGIN_DIR ) );
@@ -183,8 +183,8 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 		$this->assertSame(
 			array(
 				'type' => 'mu-plugin',
-				'slug' => 'site-tweaks.php',
-				'name' => 'site-tweaks.php',
+				'slug' => 'site-tweaks',
+				'name' => 'site-tweaks',
 				'file' => 'site-tweaks.php',
 			),
 			$single
@@ -253,34 +253,11 @@ class Request_Source_DetectorTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A path that is only the plugins, mu-plugins or themes directory itself has no slug.
+	 * A path that is only the plugins directory itself has no slug.
 	 */
-	public function test_match_request_source_returns_null_without_slug(): void {
-		$this->assertNull( $this->invoke( 'match_request_source', $this->plugins_dir() ) );
-		$this->assertNull( $this->invoke( 'match_request_source', trailingslashit( wp_normalize_path( WPMU_PLUGIN_DIR ) ) ) );
-		$this->assertNull( $this->invoke( 'match_request_source', trailingslashit( wp_normalize_path( get_theme_root() ) ) ) );
-	}
-
-	/**
-	 * Source keys match the extension keys Connector Approval uses for the same file.
-	 */
-	public function test_source_matches_connector_approval_extension_key(): void {
-		$identifier = new \WordPress\AI\Connector_Approval\Caller_Identifier();
-
-		foreach (
-			array(
-				$this->plugins_dir() . 'my-plugin/includes/class-foo.php',
-				trailingslashit( wp_normalize_path( WPMU_PLUGIN_DIR ) ) . 'site-tweaks.php',
-				trailingslashit( wp_normalize_path( get_theme_root() ) ) . 'wpai-missing-theme/functions.php',
-			) as $file
-		) {
-			$source = $this->invoke( 'match_request_source', $file );
-
-			$this->assertSame(
-				\WordPress\AI\Connector_Approval\Caller_Identifier::extension_key( $identifier->classify_file( $file ) ),
-				$source['type'] . ':' . $source['slug'],
-				$file
-			);
-		}
+	public function test_match_helpers_return_null_without_slug(): void {
+		$this->assertNull( $this->invoke( 'match_plugin_source', $this->plugins_dir() ) );
+		$this->assertNull( $this->invoke( 'match_mu_plugin_source', trailingslashit( wp_normalize_path( WPMU_PLUGIN_DIR ) ) ) );
+		$this->assertNull( $this->invoke( 'match_theme_source', trailingslashit( wp_normalize_path( get_theme_root() ) ) ) );
 	}
 }

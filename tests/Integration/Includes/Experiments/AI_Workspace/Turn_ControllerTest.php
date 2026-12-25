@@ -15,6 +15,8 @@ use WordPress\AI\Abilities\AI_Workspace\Ask_User;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
 use WordPress\AI\Abilities\Content\Read_Content_Bodies;
 use WordPress\AI\Abilities\Content\Search_Content;
+use WordPress\AI\Access_Control\Feature_Access;
+use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Agent_Audit;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Model_Client_Interface;
@@ -2553,6 +2555,456 @@ class Turn_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Sends one General Knowledge turn, optionally with picks or on an existing chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, mixed> $params Extra request parameters.
+	 * @return \WP_REST_Response The response.
+	 */
+	private function context_turn( array $params = array() ) {
+		return $this->dispatch_turn(
+			new Scripted_Model_Client( array( $this->text_message( 'Noted.' ) ) ),
+			array_merge(
+				array(
+					'message' => 'Look at these.',
+					'scope'   => Tool_Selector::SCOPE_GENERAL,
+				),
+				$params
+			)
+		);
+	}
+
+	/**
+	 * Returns the picked post IDs saved on a chat.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $conversation_id The chat ID.
+	 * @param int    $user_id         The owner.
+	 * @return mixed The saved set, or null when none is saved.
+	 */
+	private function saved_context( string $conversation_id, int $user_id ) {
+		$stored = ( new Conversation_Store() )->get( $conversation_id, $user_id );
+
+		$this->assertIsArray( $stored );
+
+		return $stored[ Conversation_Store::CONTEXT_POSTS ] ?? null;
+	}
+
+	/**
+	 * A new chat saves the resolved picks and answers with their chips.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_saves_resolved_context(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create( array( 'post_title' => 'Alpha' ) );
+		$page_b  = self::factory()->post->create(
+			array(
+				'post_title'  => 'Beta',
+				'post_type'   => 'page',
+				'post_status' => 'draft',
+			)
+		);
+
+		$response = $this->context_turn( array( 'context' => array( $post_a, $page_b ) ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame(
+			array(
+				array(
+					'id'     => $post_a,
+					'title'  => 'Alpha',
+					'type'   => 'post',
+					'status' => 'publish',
+				),
+				array(
+					'id'     => $page_b,
+					'title'  => 'Beta',
+					'type'   => 'page',
+					'status' => 'draft',
+				),
+			),
+			$data['context']
+		);
+		$this->assertSame( array(), $data['context_dropped'] );
+		$this->assertSame( array( $post_a, $page_b ), $this->saved_context( $data['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * A turn that sends no `context` keeps the chat's saved picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_without_context_param_keeps_saved_set(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+
+		$response = $this->context_turn( array( 'conversation_id' => $first['conversation_id'] ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a ), wp_list_pluck( $data['context'], 'id' ) );
+		$this->assertSame( array(), $data['context_dropped'] );
+		$this->assertSame( array( $post_a ), $this->saved_context( $first['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * An empty `context` clears the chat's picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_with_empty_context_clears_set(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+
+		$response = $this->context_turn(
+			array(
+				'conversation_id' => $first['conversation_id'],
+				'context'         => array(),
+			)
+		);
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $data['context'] );
+		$this->assertSame( array(), $this->saved_context( $first['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * More picks than the cap are refused before the model is called.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_rejects_more_than_five_context_ids(): void {
+		$this->login_as( 'administrator' );
+		$ids = self::factory()->post->create_many( Conversation_Store::MAX_CONTEXT_POSTS + 1 );
+
+		$client   = new Scripted_Model_Client( array( $this->text_message( 'Never.' ) ) );
+		$response = $this->dispatch_turn(
+			$client,
+			array(
+				'message' => 'Too many.',
+				'scope'   => Tool_Selector::SCOPE_GENERAL,
+				'context' => $ids,
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_param', $response->as_error()->get_error_code() );
+		$this->assertSame( array(), $client->calls );
+	}
+
+	/**
+	 * Duplicate picks are kept once, and a missing post is dropped and reported.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_dedupes_and_drops_invalid_ids(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+		$post_b  = self::factory()->post->create();
+		$gone    = self::factory()->post->create();
+		wp_delete_post( $gone, true );
+
+		$response = $this->context_turn( array( 'context' => array( $post_a, $post_a, (string) $post_b, $gone, $post_b ) ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a, $post_b ), wp_list_pluck( $data['context'], 'id' ) );
+		$this->assertSame( array( $gone ), $data['context_dropped'] );
+		$this->assertSame( array( $post_a, $post_b ), $this->saved_context( $data['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * A pick the person can't read, or of a type not exposed to abilities, is dropped.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_drops_unreadable_and_unexposed_ids(): void {
+		register_post_type( 'wpai_unexposed', array( 'public' => true ) );
+		update_option( Feature_Access::enabled_option( AI_Workspace::get_id() ), true );
+		update_option( Feature_Access::roles_option( AI_Workspace::get_id() ), array( 'contributor' ) );
+
+		try {
+			$user_id   = $this->login_as( 'contributor' );
+			$own       = self::factory()->post->create( array( 'post_author' => $user_id ) );
+			$draft     = self::factory()->post->create(
+				array(
+					'post_status' => 'draft',
+					'post_author' => self::$user_ids['author'],
+				)
+			);
+			$unexposed = self::factory()->post->create( array( 'post_type' => 'wpai_unexposed' ) );
+
+			$response = $this->context_turn( array( 'context' => array( $draft, $own, $unexposed ) ) );
+			$data     = $response->get_data();
+
+			$this->assertSame( 200, $response->get_status() );
+			$this->assertSame( array( $own ), wp_list_pluck( $data['context'], 'id' ) );
+			$this->assertSame( array( $draft, $unexposed ), $data['context_dropped'] );
+			$this->assertSame( array( $own ), $this->saved_context( $data['conversation_id'], $user_id ) );
+		} finally {
+			delete_option( Feature_Access::enabled_option( AI_Workspace::get_id() ) );
+			delete_option( Feature_Access::roles_option( AI_Workspace::get_id() ) );
+			unregister_post_type( 'wpai_unexposed' );
+		}
+	}
+
+	/**
+	 * A saved pick trashed since is dropped and reported on the next turn, never a failure.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_drops_post_trashed_after_pick(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+
+		wp_trash_post( $post_a );
+
+		$response = $this->context_turn( array( 'conversation_id' => $first['conversation_id'] ) );
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array(), $data['context'] );
+		$this->assertSame( array( $post_a ), $data['context_dropped'] );
+		$this->assertSame( array(), $this->saved_context( $first['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * A follow-up keeps the saved picks, even if it sends an empty `context`.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_follow_up_keeps_saved_context(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$conversation = $this->store_reported_conversation( $user_id );
+
+		$conversation[ Conversation_Store::CONTEXT_POSTS ] = array( $post_a );
+		( new Conversation_Store() )->save( $conversation );
+
+		$response = $this->dispatch_turn(
+			new Scripted_Model_Client( array( $this->text_message( 'Done.' ) ) ),
+			array(
+				'follow_up'       => true,
+				'conversation_id' => $conversation['id'],
+				'context'         => array(),
+			)
+		);
+		$data     = $response->get_data();
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a ), wp_list_pluck( $data['context'], 'id' ) );
+		$this->assertSame( array( $post_a ), $this->saved_context( $conversation['id'], $user_id ) );
+	}
+
+	/**
+	 * A pick that is not a positive post ID is refused by the schema, before anything is saved.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_rejects_a_zero_context_id(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+
+		$client   = new Scripted_Model_Client( array( $this->text_message( 'Never.' ) ) );
+		$response = $this->dispatch_turn(
+			$client,
+			array(
+				'message' => 'Look at these.',
+				'scope'   => Tool_Selector::SCOPE_GENERAL,
+				'context' => array( $post_a, 0 ),
+			)
+		);
+
+		$this->assertSame( 400, $response->get_status() );
+		$this->assertSame( 'rest_invalid_param', $response->as_error()->get_error_code() );
+		$this->assertSame( array(), $client->calls );
+		$this->assertSame( 0, ( new Conversation_Store() )->list_for_user( $user_id, false, 1, 20 )['total'] );
+	}
+
+	/**
+	 * A turn on a saved chat can still add picks.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turn_can_widen_saved_context(): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+		$post_b  = self::factory()->post->create();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a ) ) )->get_data();
+
+		$response = $this->context_turn(
+			array(
+				'conversation_id' => $first['conversation_id'],
+				'context'         => array( $post_a, $post_b ),
+			)
+		);
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( $post_a, $post_b ), $this->saved_context( $first['conversation_id'], $user_id ) );
+	}
+
+	/**
+	 * Ways a turn can end: answered, answered after an outcome was recorded, or failed.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: string}> The ending.
+	 */
+	public function data_turn_endings(): array {
+		return array(
+			'answered' => array( 'answered' ),
+			'outcome'  => array( 'outcome' ),
+			'failed'   => array( 'failed' ),
+		);
+	}
+
+	/**
+	 * Writes a chat's meta as another request would, leaving this request's cache stale.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int          $chat_id The chat post ID.
+	 * @param string       $key     The meta key.
+	 * @param array<mixed> $value   The value to store.
+	 */
+	private function write_meta_elsewhere( int $chat_id, string $key, array $value ): void {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Simulates another request's write.
+		$written = $wpdb->update(
+			$wpdb->postmeta,
+			array( 'meta_value' => wp_json_encode( $value ) ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value
+			array(
+				'post_id'  => $chat_id,
+				'meta_key' => $key,
+			)
+		);
+
+		$this->assertSame( 1, $written );
+	}
+
+	/**
+	 * A chip removed by another request while a turn runs stays removed after the turn saves.
+	 *
+	 * The turn sends the picks already saved, so nothing it writes first refreshes its meta cache.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_turn_endings
+	 *
+	 * @param string $ending How the turn ends.
+	 */
+	public function test_chip_removed_mid_turn_stays_removed( string $ending ): void {
+		$user_id = $this->login_as( 'administrator' );
+		$post_a  = self::factory()->post->create();
+		$post_b  = self::factory()->post->create();
+		$store   = new Conversation_Store();
+
+		$first = $this->context_turn( array( 'context' => array( $post_a, $post_b ) ) )->get_data();
+		$id    = $first['conversation_id'];
+		$chat  = get_page_by_path( $id, OBJECT, Conversation_Store::POST_TYPE );
+
+		$client              = new Scripted_Model_Client( array( 'failed' === $ending ? new WP_Error( 'provider_down', 'The provider is down.' ) : $this->text_message( 'Noted.' ) ) );
+		$client->on_generate = function () use ( $store, $id, $user_id, $chat, $post_a, $ending ): void {
+			if ( 'outcome' === $ending ) {
+				$messages   = $store->get( $id, $user_id )['messages'];
+				$messages[] = ( new \WordPress\AiClient\Messages\DTO\UserMessage( array( new MessagePart( '{"wp_write_result":{"proposal_id":"mid"}}' ) ) ) )->toArray();
+				$this->write_meta_elsewhere( $chat->ID, Conversation_Store::MESSAGES_META, $messages );
+			}
+
+			$state = json_decode( get_post_meta( $chat->ID, Conversation_Store::STATE_META, true ), true );
+
+			$state[ Conversation_Store::CONTEXT_POSTS ] = array( $post_a );
+			$this->write_meta_elsewhere( $chat->ID, Conversation_Store::STATE_META, $state );
+		};
+
+		$this->dispatch_turn(
+			$client,
+			array(
+				'message'         => 'Look at both.',
+				'scope'           => Tool_Selector::SCOPE_GENERAL,
+				'conversation_id' => $id,
+				'context'         => array( $post_a, $post_b ),
+			)
+		);
+
+		$this->assertCount( 1, $client->calls );
+		$this->assertSame( array( $post_a ), $this->saved_context( $id, $user_id ) );
+		$this->assertCount( 2, $store->get( $id, $user_id )['entries'], 'The turn itself is still saved.' );
+
+		if ( 'outcome' !== $ending ) {
+			return;
+		}
+
+		$texts = array_column( array_merge( ...array_column( $store->get( $id, $user_id )['messages'], 'parts' ) ), 'text' );
+
+		$this->assertContains( '{"wp_write_result":{"proposal_id":"mid"}}', $texts, 'The outcome recorded mid-turn is kept.' );
+	}
+
+	/**
+	 * General Knowledge with picks needs function calling, as Site Context does.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_with_picks_needs_function_calling(): void {
+		$this->login_as( 'administrator' );
+		$post_a = self::factory()->post->create();
+
+		$site_client = new No_Function_Calling_Model_Client( array( $this->text_message( 'Never.' ) ) );
+		$site        = $this->dispatch_turn( $site_client, array( 'message' => 'Hello' ) )->get_data();
+
+		$general_client = new No_Function_Calling_Model_Client( array( $this->text_message( 'Never.' ) ) );
+		$general        = $this->dispatch_turn(
+			$general_client,
+			array(
+				'message' => 'Hello',
+				'scope'   => Tool_Selector::SCOPE_GENERAL,
+				'context' => array( $post_a ),
+			)
+		)->get_data();
+
+		$this->assertSame( Turn_Controller::STATUS_MODEL_UNAVAILABLE, $site['status'] );
+		$this->assertSame( 'no_function_calling', $site['reason'] );
+		$this->assertSame( $site['status'], $general['status'] );
+		$this->assertSame( $site['reason'], $general['reason'] );
+		$this->assertSame( array(), $general_client->calls );
+	}
+
+	/**
+	 * General Knowledge without picks needs no function calling.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_without_picks_needs_no_function_calling(): void {
+		$this->login_as( 'administrator' );
+
+		$client   = new No_Function_Calling_Model_Client( array( $this->text_message( 'Hi.' ) ) );
+		$response = $this->dispatch_turn(
+			$client,
+			array(
+				'message' => 'Hello',
+				'scope'   => Tool_Selector::SCOPE_GENERAL,
+			)
+		);
+
+		$this->assertSame( Turn_Runner::STATUS_COMPLETE, $response->get_data()['status'] );
+		$this->assertCount( 1, $client->calls );
+	}
+
+	/**
 	 * Returns the tool payload handed back to the model on its last call.
 	 *
 	 * @since 1.6.0
@@ -2670,6 +3122,21 @@ class Scripted_Model_Client implements Model_Client_Interface {
 		}
 
 		return new Message( MessageRoleEnum::model(), array( new MessagePart( 'No more script.' ) ) );
+	}
+}
+
+/**
+ * A scripted model client whose model cannot call functions.
+ *
+ * @since x.x.x
+ */
+class No_Function_Calling_Model_Client extends Scripted_Model_Client {
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function supports_function_calling(): bool {
+		return false;
 	}
 }
 

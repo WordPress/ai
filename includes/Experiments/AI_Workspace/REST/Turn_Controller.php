@@ -13,6 +13,7 @@ use WP_Error;
 use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
+use WordPress\AI\Abilities\Utilities\Content_Access;
 use WordPress\AI\Experiments\AI_Workspace\AI_Workspace;
 use WordPress\AI\Experiments\AI_Workspace\Conversation_Store;
 use WordPress\AI\Experiments\AI_Workspace\Model_Client_Interface;
@@ -196,6 +197,15 @@ final class Turn_Controller {
 							'enum'    => array( Tool_Selector::SCOPE_SITE, Tool_Selector::SCOPE_GENERAL ),
 							'default' => Tool_Selector::SCOPE_SITE,
 						),
+						// Posts added to the chat; absent keeps the saved set, empty clears it.
+						'context'             => array(
+							'type'     => 'array',
+							'items'    => array(
+								'type'    => 'integer',
+								'minimum' => 1,
+							),
+							'maxItems' => Conversation_Store::MAX_CONTEXT_POSTS,
+						),
 					),
 				),
 			)
@@ -322,7 +332,11 @@ final class Turn_Controller {
 			);
 		}
 
-		$tools = $this->selector->get_tool_names( $scope );
+		$context = $this->resolve_context( $conversation, $follow_up ? null : $request->get_param( 'context' ) );
+
+		$conversation[ Conversation_Store::CONTEXT_POSTS ] = array_column( $context['posts'], 'id' );
+
+		$tools = $this->selector->get_tool_names( $scope, $conversation[ Conversation_Store::CONTEXT_POSTS ] );
 
 		if ( Tool_Selector::SCOPE_SITE === $scope && array() === $tools ) {
 			// Say why, rather than quietly answering from base knowledge.
@@ -376,9 +390,29 @@ final class Turn_Controller {
 				'tool_calls'      => $result['tool_calls'],
 				'messages'        => $result['messages'],
 				'text'            => $result['text'],
+				'context'         => $context['posts'],
+				'context_dropped' => $context['dropped'],
 			),
 			200
 		);
+	}
+
+	/**
+	 * Resolves the turn's picks: the requested IDs, or else the chat's saved set.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<string, mixed> $conversation The conversation.
+	 * @param mixed                $requested    The `context` parameter, or null to keep the saved set.
+	 * @return array{posts: list<array{id: int, title: string, type: string, status: string}>, dropped: list<int>} The readable posts and dropped IDs.
+	 */
+	private function resolve_context( array $conversation, $requested ): array {
+		if ( ! is_array( $requested ) ) {
+			$saved     = $conversation[ Conversation_Store::CONTEXT_POSTS ] ?? array();
+			$requested = is_array( $saved ) ? $saved : array();
+		}
+
+		return Content_Access::resolve( $requested, Conversation_Store::MAX_CONTEXT_POSTS );
 	}
 
 	/**

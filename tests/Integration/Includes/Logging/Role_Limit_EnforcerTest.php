@@ -445,5 +445,4 @@ class Role_Limit_EnforcerTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'Ada Author has used 80% or more', $output );
 		$this->assertStringContainsString( 'wpai-role-limit-notice', $output );
 	}
-
 }

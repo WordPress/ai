@@ -8,10 +8,10 @@ import { __, sprintf } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
-import LimitCell from '../../ai-request-logs/components/LimitCell';
 import { getTypeLabel } from '../../ai-request-logs/components/SourceUsage';
 import { formatNumber } from '../../ai-request-logs/components/SummaryCards';
 import { evaluateLimit } from '../evaluate';
+import LimitCell from './LimitCell';
 import type { SourceLimitStatus, SourceMonthlyUsage } from '../types';
 
 interface SourceLimitsProps {
@@ -19,6 +19,8 @@ interface SourceLimitsProps {
 	sources: SourceMonthlyUsage[];
 	/** Sources with a limit. */
 	limits: SourceLimitStatus[];
+	/** Sources whose limit is set in code, so it can't be changed here. */
+	sourcesSetInCode: string[];
 	/** Percentage of a limit at which to warn. */
 	threshold: number;
 	/** Formatted date the monthly usage resets. */
@@ -35,6 +37,7 @@ interface SourceLimitsProps {
 const SourceLimits: React.FC< SourceLimitsProps > = ( {
 	sources,
 	limits,
+	sourcesSetInCode,
 	threshold,
 	resetsOn,
 	connectorApprovalUrl,
@@ -131,8 +134,11 @@ const SourceLimits: React.FC< SourceLimitsProps > = ( {
 													threshold
 												) }
 												help={ __(
-													'Tokens per calendar month, counting input and output tokens. 0 removes the limit.',
+													'Tokens per calendar month, counting input and output tokens.',
 													'ai'
+												) }
+												setInCode={ sourcesSetInCode.includes(
+													source.source
 												) }
 												onSaveLimit={ onSaveLimit }
 											/>

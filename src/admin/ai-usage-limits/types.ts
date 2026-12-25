@@ -10,6 +10,8 @@ export interface SiteLimit {
 	threshold: number;
 	/** Tokens used this month. */
 	used: number;
+	/** Whether the wpai_monthly_token_limit filter decides the limit, so it can't be changed here. */
+	setInCode: boolean;
 	/** Option names the limit and threshold are saved under. */
 	settings: {
 		limit: string;
@@ -67,6 +69,8 @@ export interface UsageLimitsSettings {
 	siteLimit: SiteLimit;
 	sources: SourceMonthlyUsage[];
 	sourceLimits: SourceLimitStatus[];
+	/** Source keys whose limit the wpai_source_token_limits filter decides. */
+	sourcesSetInCode: string[];
 	roleLimits: RoleLimitsData | null;
 	logsUrl: string;
 	connectorApprovalUrl: string | null;

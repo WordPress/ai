@@ -1,7 +1,7 @@
 /**
  * Internal dependencies
  */
-import type { LimitUsage } from '../ai-request-logs/components/LimitCell';
+import type { LimitUsage } from './components/LimitCell';
 
 /**
  * Works out how much of a limit is used, matching Usage_Limit_Monitor::evaluate().

@@ -11,7 +11,10 @@ use WP_UnitTestCase;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\AI_Request_Log_Repository;
 use WordPress\AI\Logging\AI_Request_Log_Schema;
+use WordPress\AI\Logging\Monthly_Usage;
 use WordPress\AI\Logging\REST\AI_Request_Log_Controller;
+use WordPress\AI\Logging\Source_Limit_Enforcer;
+use WordPress\AI\Logging\Source_Token_Limits;
 
 /**
  * AI_Request_Log_Manager test case.
@@ -673,7 +676,7 @@ class AI_Request_Log_ManagerTest extends WP_UnitTestCase {
 	 * @since 1.3.0
 	 */
 	public function test_get_types_matches_rest_collection_enum(): void {
-		$controller = new AI_Request_Log_Controller( $this->manager );
+		$controller = new AI_Request_Log_Controller( $this->manager, new Source_Limit_Enforcer( new Monthly_Usage( $this->manager ), $this->manager, new Source_Token_Limits(), 80 ) );
 		$params     = $controller->get_collection_params();
 
 		$this->assertSame(

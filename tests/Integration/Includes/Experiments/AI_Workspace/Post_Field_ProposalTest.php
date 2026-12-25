@@ -18,6 +18,7 @@ use WordPress\AI\Experiments\AI_Workspace\Post_Field_Writer;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Kind;
 use WordPress\AI\Experiments\AI_Workspace\Proposal_Store;
 use WordPress\AI\Experiments\AI_Workspace\REST\Proposal_Controller;
+use WordPress\AI\Experiments\AI_Workspace\Tool_Selector;
 use WordPress\AI\Experiments\AI_Workspace\Turn_Context;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\Logging_Integration;
@@ -181,10 +182,12 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	 * @since 1.6.0
 	 *
 	 * @param list<array<string, mixed>> $items The proposed items.
+	 * @param string                     $scope Optional. The turn scope. Default site.
+	 * @param list<int>                  $picks Optional. The picked post IDs. Default none.
 	 * @return mixed The ability result.
 	 */
-	private function propose( array $items ) {
-		Turn_Context::enter( self::CONVERSATION, get_current_user_id() );
+	private function propose( array $items, string $scope = Tool_Selector::SCOPE_SITE, array $picks = array() ) {
+		Turn_Context::enter( self::CONVERSATION, get_current_user_id(), $scope, $picks );
 
 		try {
 			return wp_get_ability( Propose_Post_Changes::ABILITY )->execute( array( 'items' => $items ) );
@@ -550,14 +553,14 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 	 * @since x.x.x
 	 */
 	public function test_a_write_never_keeps_a_damaged_copy_as_a_revision(): void {
-		$markup = array(
+		$markup    = array(
 			'post_title'   => 'Old <span>title</span>',
 			'post_excerpt' => 'Old <iframe src="https://example.com/e"></iframe>',
 			'post_content' => '<p>Watch:</p><iframe src="https://example.com/embed"></iframe>',
 			'none'         => '',
 		);
-		$posts  = array();
-		$items  = array();
+		$posts     = array();
+		$proposals = array();
 
 		foreach ( $markup as $column => $value ) {
 			$posts[ $column ] = $this->make_post( array( 'post_status' => 'publish' ) );
@@ -566,14 +569,17 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 				$this->set_raw( $posts[ $column ], $column, $value );
 			}
 
-			$items[] = array(
-				'post_id' => $posts[ $column ],
-				'field'   => 'excerpt',
-				'value'   => 'New excerpt',
+			// One post per proposal.
+			$proposals[] = $this->store_changes(
+				array(
+					array(
+						'post_id' => $posts[ $column ],
+						'field'   => 'excerpt',
+						'value'   => 'New excerpt',
+					),
+				)
 			);
 		}
-
-		$proposal = $this->store_changes( $items );
 
 		$deny = static function ( $allcaps ) {
 			$allcaps['unfiltered_html'] = false;
@@ -585,7 +591,9 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		kses_init_filters();
 
 		try {
-			$this->assertSame( 4, $this->execute( $proposal )->get_data()['updated'] );
+			foreach ( $proposals as $proposal ) {
+				$this->assertSame( 1, $this->execute( $proposal )->get_data()['updated'] );
+			}
 		} finally {
 			kses_remove_filters();
 			remove_filter( 'user_has_cap', $deny );
@@ -973,24 +981,14 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 		$this->assertSame( 'workspace_post_change_duplicate_field', $result->get_error_code() );
 		$this->assertSame( 400, $result->get_error_data()['status'] );
 
-		// One field each of two posts, and two fields of one post, are fine.
+		// The same field of another post, in its own proposal, is fine.
 		$this->assertIsArray(
 			$this->propose(
 				array(
 					array(
-						'post_id' => $post_id,
-						'field'   => 'title',
-						'value'   => 'First',
-					),
-					array(
 						'post_id' => $other,
 						'field'   => 'title',
 						'value'   => 'Second',
-					),
-					array(
-						'post_id' => $post_id,
-						'field'   => 'excerpt',
-						'value'   => 'Third',
 					),
 				)
 			)
@@ -1312,6 +1310,13 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 							'field'   => 'content',
 							'value'   => '<!-- wp:paragraph --><p>Rewritten.</p><!-- /wp:paragraph -->',
 						),
+					),
+				)
+			);
+
+			$unread_result = wp_get_ability( Propose_Post_Changes::ABILITY )->execute(
+				array(
+					'items' => array(
 						array(
 							'post_id' => $not_read,
 							'field'   => 'content',
@@ -1324,8 +1329,8 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 			Turn_Context::leave();
 		}
 
-		$this->assertIsArray( $result, 'A post read this turn and unchanged since, and one not read at all, can both be proposed.' );
-		$this->assertSame( 2, $result['item_count'] );
+		$this->assertIsArray( $result, 'A post read this turn and unchanged since can be proposed.' );
+		$this->assertIsArray( $unread_result, 'A post not read this turn can be proposed.' );
 
 		// A read from an earlier turn does not carry over.
 		$this->set_raw( $read, 'post_content', '<!-- wp:paragraph --><p>Edited later.</p><!-- /wp:paragraph -->' );
@@ -1415,6 +1420,163 @@ class Post_Field_ProposalTest extends WP_UnitTestCase {
 			$this->assertWPError( $result );
 			$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
 		}
+	}
+
+	/**
+	 * Counts the proposals stored so far.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return int The number of stored proposals.
+	 */
+	private function count_stored_proposals(): int {
+		global $wpdb;
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Counting test fixtures.
+		return (int) $wpdb->get_var(
+			$wpdb->prepare(
+				"SELECT COUNT(*) FROM {$wpdb->options} WHERE option_name LIKE %s",
+				$wpdb->esc_like( '_transient_' . Proposal_Store::TRANSIENT_PREFIX ) . '%'
+			)
+		);
+	}
+
+	/**
+	 * In a General Knowledge turn a proposal for a post the person did not pick is refused.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_turn_refuses_proposal_for_unpicked_post(): void {
+		$picked   = $this->make_post();
+		$unpicked = $this->make_post();
+		$before   = $this->count_stored_proposals();
+
+		$result = $this->propose(
+			array(
+				array(
+					'post_id' => $unpicked,
+					'field'   => 'title',
+					'value'   => 'Unpicked title',
+				),
+			),
+			Tool_Selector::SCOPE_GENERAL,
+			array( $picked )
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_post_not_in_context', $result->get_error_code() );
+		$this->assertSame( 403, $result->get_error_data()['status'] );
+		$this->assertSame( $before, $this->count_stored_proposals(), 'Nothing is stored.' );
+
+		$allowed = $this->propose(
+			array(
+				array(
+					'post_id' => $picked,
+					'field'   => 'title',
+					'value'   => 'Picked title',
+				),
+			),
+			Tool_Selector::SCOPE_GENERAL,
+			array( $picked )
+		);
+
+		$this->assertIsArray( $allowed, 'A picked post can be proposed for.' );
+	}
+
+	/**
+	 * A post removed from the saved chat mid-turn can no longer be proposed for.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_general_turn_refuses_proposal_for_post_removed_mid_turn(): void {
+		$picked = $this->make_post();
+		$store  = new Conversation_Store();
+
+		$store->save(
+			array(
+				'id'                              => self::CONVERSATION,
+				'user_id'                         => get_current_user_id(),
+				'scope'                           => Tool_Selector::SCOPE_GENERAL,
+				Conversation_Store::CONTEXT_POSTS => array(),
+			)
+		);
+		$before = $this->count_stored_proposals();
+
+		$result = $this->propose(
+			array(
+				array(
+					'post_id' => $picked,
+					'field'   => 'title',
+					'value'   => 'Removed title',
+				),
+			),
+			Tool_Selector::SCOPE_GENERAL,
+			array( $picked )
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_post_not_in_context', $result->get_error_code() );
+		$this->assertSame( $before, $this->count_stored_proposals(), 'Nothing is stored.' );
+	}
+
+	/**
+	 * A proposal naming two posts is refused, so each post is approved on its own.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_proposal_refuses_items_across_two_posts(): void {
+		$first  = $this->make_post();
+		$second = $this->make_post();
+		$before = $this->count_stored_proposals();
+
+		$result = $this->propose(
+			array(
+				array(
+					'post_id' => $first,
+					'field'   => 'title',
+					'value'   => 'First title',
+				),
+				array(
+					'post_id' => $second,
+					'field'   => 'title',
+					'value'   => 'Second title',
+				),
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'workspace_post_change_one_post', $result->get_error_code() );
+		$this->assertSame( 'Propose changes to one post at a time, so each can be approved on its own.', $result->get_error_message() );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+		$this->assertSame( $before, $this->count_stored_proposals(), 'Nothing is stored.' );
+	}
+
+	/**
+	 * Two fields of one post can be proposed together.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_proposal_allows_two_fields_of_one_post(): void {
+		$post_id = $this->make_post();
+
+		$result = $this->propose(
+			array(
+				array(
+					'post_id' => $post_id,
+					'field'   => 'title',
+					'value'   => 'One post title',
+				),
+				array(
+					'post_id' => $post_id,
+					'field'   => 'excerpt',
+					'value'   => 'One post excerpt',
+				),
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$this->assertSame( 2, $result['item_count'] );
+		$this->assertIsArray( ( new Proposal_Store() )->get( $result['proposal_id'], get_current_user_id() ), 'The proposal is stored.' );
 	}
 
 	/**

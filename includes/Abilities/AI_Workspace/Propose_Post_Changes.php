@@ -104,7 +104,7 @@ final class Propose_Post_Changes {
 			'label'               => __( 'Propose Post Changes', 'ai' ),
 			'description'         => sprintf(
 				/* translators: %d: the maximum number of items a proposal may contain. */
-				__( 'Records proposed changes to the title, excerpt or content of existing posts, for the person to review. This writes nothing: each item names one field of one post and its complete new value, the person sees the current value next to yours, may edit yours, and must approve before anything changes. A title is plain text with no HTML. To change content, first read the post with ai/read-content-bodies and "raw": true, then propose its complete block markup built from "content_raw", changing only what was asked and keeping every other block as it is; the plain-text body has lost its blocks and must not be used. Content that holds embeds or iframes cannot be rewritten. Propose at most %d items at a time, and never claim a post changed until you are told the outcome.', 'ai' ),
+				__( 'Records proposed changes to the title, excerpt or content of existing posts, for the person to review. This writes nothing: each item names one field of one post and its complete new value, the person sees the current value next to yours, may edit yours, and must approve before anything changes. A title is plain text with no HTML. To change content, first read the post with ai/read-content-bodies and "raw": true, then propose its complete block markup built from "content_raw", changing only what was asked and keeping every other block as it is; the plain-text body has lost its blocks and must not be used. Content that holds embeds or iframes cannot be rewritten. Each proposal covers one post: propose changes to another post in a separate call. Propose at most %d items at a time, and never claim a post changed until you are told the outcome.', 'ai' ),
 				Proposal_Store::MAX_ITEMS
 			),
 			'category'            => self::CATEGORY,
@@ -161,7 +161,8 @@ final class Propose_Post_Changes {
 		$items = isset( $input['items'] ) && is_array( $input['items'] ) ? $input['items'] : array();
 
 		// Two values for one field would leave the second stale once the first is written; keyed as the writer normalizes.
-		$seen = array();
+		$seen     = array();
+		$post_ids = array();
 
 		foreach ( $items as $item ) {
 			if ( ! is_array( $item ) ) {
@@ -180,7 +181,26 @@ final class Propose_Post_Changes {
 				);
 			}
 
-			$seen[ $target ] = true;
+			$seen[ $target ]      = true;
+			$post_ids[ $post_id ] = true;
+		}
+
+		$post_ids = array_keys( $post_ids );
+
+		if ( Turn_Context::is_restricted() && array() !== array_diff( $post_ids, Turn_Context::get_context_post_ids() ) ) {
+			return new WP_Error(
+				'workspace_post_not_in_context',
+				__( 'Changes can only be proposed to posts the person added to this chat.', 'ai' ),
+				array( 'status' => 403 )
+			);
+		}
+
+		if ( count( $post_ids ) > 1 ) {
+			return new WP_Error(
+				'workspace_post_change_one_post',
+				__( 'Propose changes to one post at a time, so each can be approved on its own.', 'ai' ),
+				array( 'status' => 400 )
+			);
 		}
 
 		$proposal = $this->store->create(

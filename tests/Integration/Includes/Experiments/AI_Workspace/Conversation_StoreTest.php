@@ -213,6 +213,29 @@ class Conversation_StoreTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Setting the picks writes only them, and never to another user's chat.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_set_context_writes_only_the_picks(): void {
+		$owner        = self::$user_ids['owner'];
+		$store        = new Conversation_Store();
+		$conversation = $this->save_chat( $owner );
+
+		$this->assertTrue( $store->set_context( $conversation['id'], $owner, array( 7, '3', 7, 0, -2 ) ) );
+
+		$stored = $store->get( $conversation['id'], $owner );
+
+		$this->assertSame( array( 7, 3 ), $stored[ Conversation_Store::CONTEXT_POSTS ] );
+		$this->assertSame( 'site', $stored['scope'] );
+		$this->assertCount( 1, $stored['entries'] );
+
+		$this->assertFalse( $store->set_context( $conversation['id'], self::$user_ids['peer'], array() ) );
+		$this->assertFalse( $store->set_context( 'no-such-chat', $owner, array() ) );
+		$this->assertSame( array( 7, 3 ), $store->get( $conversation['id'], $owner )[ Conversation_Store::CONTEXT_POSTS ] );
+	}
+
+	/**
 	 * Another user's save cannot take over a chat by reusing its ID.
 	 *
 	 * @since 1.6.0

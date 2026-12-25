@@ -14,6 +14,7 @@ namespace WordPress\AI\Abilities\Content;
 use WP_Post;
 use WP_Post_Type;
 use WP_Query;
+use WordPress\AI\Abilities\Utilities\Content_Access;
 use WordPress\AI\Abilities\Utilities\Exposed_Post_Types;
 
 // Exit if accessed directly.
@@ -486,61 +487,15 @@ final class Search_Content {
 	/**
 	 * Checks if a post can be read by the current user.
 	 *
-	 * Mirrors `check_read_permission()` in {@see Content}, itself a mirror of the REST posts controller.
+	 * Delegates to {@see Content_Access::can_read()}.
 	 *
 	 * @since 1.6.0
 	 *
-	 * @param \WP_Post         $post             Post object.
-	 * @param array<int, true> $checked_post_ids Post IDs already checked while walking inherited parents.
+	 * @param \WP_Post $post Post object.
 	 * @return bool Whether the post can be read.
 	 */
-	private function check_read_permission( WP_Post $post, array $checked_post_ids = array() ): bool {
-		if ( isset( $checked_post_ids[ $post->ID ] ) ) {
-			return false;
-		}
-
-		$checked_post_ids[ $post->ID ] = true;
-
-		if ( null === Exposed_Post_Types::get( $post->post_type ) ) {
-			return false;
-		}
-
-		if ( is_post_publicly_viewable( $post ) ) {
-			return true;
-		}
-
-		$post_status = get_post_status( $post );
-		if ( ! is_string( $post_status ) ) {
-			return false;
-		}
-
-		$post_status_object = get_post_status_object( $post_status );
-		if ( ! $post_status_object instanceof \stdClass ) {
-			return false;
-		}
-
-		// Public but not viewable: core's `read_post` would only require `read`.
-		if ( $post_status_object->public ) {
-			return current_user_can( 'edit_post', $post->ID );
-		}
-
-		if ( current_user_can( 'read_post', $post->ID ) ) {
-			return true;
-		}
-
-		// Inherited-parent walk, fail-closed on missing parents or loops.
-		if (
-			'inherit' === $post->post_status &&
-			$post->post_parent > 0 &&
-			(int) $post->post_parent !== (int) $post->ID
-		) {
-			$parent = get_post( $post->post_parent );
-			if ( $parent instanceof WP_Post ) {
-				return $this->check_read_permission( $parent, $checked_post_ids );
-			}
-		}
-
-		return false;
+	private function check_read_permission( WP_Post $post ): bool {
+		return Content_Access::can_read( $post );
 	}
 
 	/**

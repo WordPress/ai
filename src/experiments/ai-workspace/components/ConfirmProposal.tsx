@@ -29,6 +29,7 @@ import {
 	toProposal,
 	toProposalExecution,
 } from '../utils/proposal';
+import { notInContextMessage } from '../utils/context';
 import {
 	applyLabel,
 	bulkSelectable,
@@ -636,6 +637,15 @@ export default function ConfirmProposal( {
 			}
 		}
 
+		const removed =
+			! narrowed && 409 === status ? notInContextMessage( payload ) : '';
+
+		if ( '' !== removed ) {
+			setState( 'error' );
+			setDetail( removed );
+			return;
+		}
+
 		if ( ! narrowed ) {
 			setState( 'error' );
 
@@ -933,7 +943,6 @@ export default function ConfirmProposal( {
 			{ proposal.items.map( ( item ) => (
 				<div key={ item.key } className="ai-workspace__proposal-item">
 					<CheckboxControl
-						__nextHasNoMarginBottom
 						checked={ selected.includes( item.key ) }
 						disabled={ 'working' === state }
 						onChange={ ( isChecked: boolean ) =>
