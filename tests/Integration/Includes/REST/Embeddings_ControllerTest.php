@@ -11,6 +11,7 @@ use WP_REST_Request;
 use WP_UnitTestCase;
 use WordPress\AI\Embeddings\Embedding_Record;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
+use WordPress\AI\Embeddings\Sync\Sync_Worker;
 use WordPress\AI\REST\Embeddings_Controller;
 use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Fake_Embedding_Client;
 use WordPress\AI\Tests\Integration\Includes\Embeddings\Sync\Sync_Tables_Trait;
@@ -147,6 +148,28 @@ class Embeddings_ControllerTest extends WP_UnitTestCase {
 			),
 			$data['totals']
 		);
+	}
+
+	/**
+	 * Tests that the status route schedules the next run again after WP-Cron dropped it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_status_reschedules_a_dropped_run(): void {
+		self::factory()->tag->create();
+		$this->register_consumer();
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+
+		$request = new WP_REST_Request( 'GET', self::ROUTE );
+
+		rest_get_server()->dispatch( $request );
+		$this->assertFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ), 'Nothing is scheduled when there is no work.' );
+
+		Embedding_Sync::start_backfill( self::CONSUMER );
+		wp_clear_scheduled_hook( Sync_Worker::CRON_HOOK );
+
+		rest_get_server()->dispatch( $request );
+		$this->assertNotFalse( wp_next_scheduled( Sync_Worker::CRON_HOOK ) );
 	}
 
 	/**
