@@ -26,7 +26,7 @@ A `markdown` feed format is registered with WordPress and is reachable at:
 
 The feed is available in every feed context WordPress supports — main, category, tag, and author — because it hooks into the standard feed machinery. It respects the site's `posts_per_rss` setting (the "Syndication feeds show the most recent" value under **Settings → Reading**) and the **Settings → Reading** feed content option: when "For each post in a feed, include Full text / Excerpt" is set to **Excerpt** (the `rss_use_excerpt` option), each item renders the excerpt as plain text; otherwise the full post content is converted to Markdown.
 
-The feed opens with the site name (as an H1), the site description, and the site URL, followed by one block per post. Each item block contains the post title (H2), a metadata list (link, published date, author), and the content.
+The feed opens with a heading (as an H1), the site description, and the site URL, followed by one block per post. On archive feeds (category, tag, taxonomy, author, date and post type archives) the heading names the archive before the site name, for example `Category: News — Example Site`; the main feed keeps the site name alone. Each item block contains the post title (H2), a metadata list (link, published date, author), and the content.
 
 Comment feed contexts are served too. `/comments/feed/markdown/` (or `?feed=markdown&withcomments=1`) lists the latest approved comments across the site: each comment block has a heading naming the post and the author, a metadata list (link, published date), and the comment text converted to Markdown. Comments on password-protected posts are listed without their text, as in the core comment feeds. A single post has no Markdown feed: `/your-post/feed/markdown/` answers 404, because the post's Markdown document (`?output_format=markdown`, below) already carries its comments.
 
@@ -77,7 +77,7 @@ The experiment does not change its behaviour when it finds one of these plugins.
 
 ## Extending the Experiment
 
-Both the singular document and each feed item are assembled from an ordered, named array of Markdown sections (`title`, `meta`, `content`, plus `comments` for a singular document). Blocks are joined with blank lines in array order, so you can add, remove, or reorder entries. Three filters expose these arrays, and one more controls which comments a singular document lists.
+The singular document, the feed header, and each feed item are assembled from an ordered, named array of Markdown sections (`title`, `meta`, `content`, plus `comments` for a singular document; `title`, `description` and `site` for the feed header). Blocks are joined with blank lines in array order, so you can add, remove, or reorder entries. Four filters expose these arrays, and one more controls which comments a singular document lists.
 
 ### `wpai_markdown_singular_sections`
 
@@ -90,6 +90,19 @@ Filters the sections for a singular Markdown document.
  * @return array<string, string>
  */
 apply_filters( 'wpai_markdown_singular_sections', array $sections, WP_Post $post );
+```
+
+### `wpai_markdown_feed_header_sections`
+
+Filters the sections that open a Markdown feed, before the feed items. In array order they are `title` (an H1: the site name, or the archive title and site name on archive feeds), `description` (the site description) and `site` (the site URL). Remove an entry or return an empty string to drop it from the output.
+
+```php
+/**
+ * @param array<string, string> $sections Named Markdown sections.
+ * @param WP_Query              $query    Current feed query.
+ * @return array<string, string>
+ */
+apply_filters( 'wpai_markdown_feed_header_sections', array $sections, WP_Query $query );
 ```
 
 ### `wpai_markdown_feed_item_sections`
