@@ -9,7 +9,7 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Decisions;
 
-use Throwable;
+use RuntimeException;
 use WP_AI_Client_Prompt_Builder;
 use WP_Error;
 use WordPress\AiClient\Results\DTO\GenerativeAiResult;
@@ -111,18 +111,20 @@ final class Text_Decision {
 	private function parse_answers( GenerativeAiResult $result ) {
 		$finish_reason = $result->getCandidates()[0]->getFinishReason();
 
-		// How providers report that the model declined the request.
-		if ( $finish_reason->isContentFilter() ) {
+		try {
+			$text = $result->toText();
+		} catch ( RuntimeException $e ) {
+			$text = null;
+		}
+
+		// How providers report that the model declined the request. The OpenAI provider drops the refusal, which
+		// leaves a completed response without text.
+		if ( $finish_reason->isContentFilter() || ( $finish_reason->isStop() && null === $text ) ) {
 			return array_map( array( Decision_Answer::class, 'refusal' ), $this->questions );
 		}
 
-		try {
-			$parsed = $finish_reason->isStop() ? json_decode( $result->toText(), true ) : null;
-		} catch ( Throwable $e ) {
-			$parsed = null;
-		}
-
-		$ids = $this->get_ids();
+		$parsed = $finish_reason->isStop() ? json_decode( (string) $text, true ) : null;
+		$ids    = $this->get_ids();
 
 		if ( ! is_array( $parsed ) || array() !== array_diff_key( $ids, $parsed ) || array() !== array_diff_key( $parsed, $ids ) ) {
 			return new WP_Error( 'wpai_decision_invalid_answer', __( 'The AI model did not answer every question in the expected format.', 'ai' ) );

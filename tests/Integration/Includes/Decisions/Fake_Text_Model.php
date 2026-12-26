@@ -20,7 +20,7 @@ use WordPress\AiClient\Results\DTO\TokenUsage;
 use WordPress\AiClient\Results\Enums\FinishReasonEnum;
 
 /**
- * Responds with the text its provider was installed with.
+ * Responds with the text, or the message parts, its provider was installed with.
  *
  * phpcs:disable WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Matches the AI client API.
  *
@@ -72,11 +72,12 @@ class Fake_Text_Model implements ModelInterface, TextGenerationModelInterface {
 	}
 
 	public function generateTextResult( array $prompt ): GenerativeAiResult {
-		$text = $this->provider::call( $this->id, $prompt[0]->getParts()[0]->getText(), $this->config );
+		$response = $this->provider::call( $this->id, $prompt[0]->getParts()[0]->getText(), $this->config );
+		$parts    = is_array( $response ) ? $response : array( new MessagePart( $response ) );
 
 		return new GenerativeAiResult(
 			'result-1',
-			array( new Candidate( new ModelMessage( array( new MessagePart( $text ) ) ), FinishReasonEnum::from( Fake_Provider::$finish_reason ) ) ),
+			array( new Candidate( new ModelMessage( $parts ), FinishReasonEnum::from( Fake_Provider::$finish_reason ) ) ),
 			new TokenUsage( 100, 20, 120 ),
 			$this->providerMetadata(),
 			$this->metadata()

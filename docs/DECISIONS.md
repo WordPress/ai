@@ -35,13 +35,15 @@ $result = decide(
 	'my-feature'
 );
 
-if ( is_wp_error( $result ) ) {
-	return $result; // Nothing was decided.
+// Without an answer, take the cautious path: a person has to look at the comment.
+$hold = true;
+
+if ( ! is_wp_error( $result ) ) {
+	$abusive = $result->get_answer( 'abusive' );
+	$hold    = $abusive->is_refusal() || $abusive->get_probability() >= 0.8;
 }
 
-$abusive = $result->get_answer( 'abusive' );
-
-if ( $abusive->is_refusal() || $abusive->get_probability() >= 0.8 ) {
+if ( $hold ) {
 	wp_set_comment_status( $comment, 'hold' );
 }
 ```
@@ -63,9 +65,11 @@ if ( $abusive->is_refusal() || $abusive->get_probability() >= 0.8 ) {
 A failure never looks like an answer:
 
 - **`WP_Error`**: the request was invalid, no model is available, the request was blocked or failed, or any answer was missing or out of range. There are no partial results.
-- **Refusal**: the model would not answer that question. Check `is_refusal()` first. Reading the value of a refusal, or using the getter of another type, throws a `RuntimeException`.
+- **Refusal**: the model would not answer that question. If it declines the whole request, or completes without any text, every question is refused. Check `is_refusal()` first. Reading the value of a refusal, or using the getter of another type, throws a `RuntimeException`.
 
-Do not turn either into 0 or a default. Codes set by this API are `wpai_decision_invalid_request`, `wpai_decision_unavailable`, `wpai_decision_prevented`, `wpai_decision_failed`, and `wpai_decision_invalid_answer`. Errors from core's prompt builder keep their own codes.
+Do not turn either into 0 or a default. `decide()` only reports that there is no answer, so **your code must choose what happens then, for both cases**. Holding content on a refusal but returning early on a `WP_Error` lets it through whenever the provider is down, a limit is reached, or the content itself makes the model fail. The example above makes the cautious choice and holds the comment in both cases. If holding everything during an outage is not acceptable, choose that on purpose, and log the error or try again later.
+
+Codes set by this API are `wpai_decision_invalid_request`, `wpai_decision_unavailable`, `wpai_decision_prevented`, `wpai_decision_failed`, and `wpai_decision_invalid_answer`. Errors from core's prompt builder keep their own codes.
 
 ## Which model answers
 

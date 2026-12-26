@@ -39,7 +39,7 @@ class Fake_Provider {
 	/**
 	 * What each model does when called, keyed by provider ID and model ID.
 	 *
-	 * Text models return the response text, and decision models the answers.
+	 * Text models return the response text or message parts, and decision models the answers.
 	 *
 	 * @var array<string, array<string, callable>>
 	 */

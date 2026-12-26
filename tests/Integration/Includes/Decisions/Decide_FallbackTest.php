@@ -10,6 +10,8 @@ namespace WordPress\AI\Tests\Integration\Includes\Decisions;
 use RuntimeException;
 use WP_UnitTestCase;
 use WordPress\AI\Decisions\Decision_Result;
+use WordPress\AiClient\Messages\DTO\MessagePart;
+use WordPress\AiClient\Messages\Enums\MessagePartChannelEnum;
 
 use function WordPress\AI\decide;
 
@@ -55,11 +57,11 @@ class Decide_FallbackTest extends WP_UnitTestCase {
 	);
 
 	/**
-	 * What the text model responds with.
+	 * What the text model responds with: text, or message parts.
 	 *
-	 * @var string
+	 * @var string|list<\WordPress\AiClient\Messages\DTO\MessagePart>
 	 */
-	private string $response = '';
+	private $response = '';
 
 	/**
 	 * Set up test case.
@@ -194,6 +196,30 @@ class Decide_FallbackTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A completed response without text counts as refusing every question.
+	 *
+	 * The OpenAI provider drops the refusal and reports a normal stop.
+	 */
+	public function test_response_without_text_refuses_every_question(): void {
+		$thought = new MessagePart( 'I should not answer this.', MessagePartChannelEnum::thought() );
+
+		foreach ( array( array(), array( $thought ) ) as $parts ) {
+			$this->response = $parts;
+
+			$result = decide( 'Hello', self::QUESTIONS );
+
+			$this->assertNotWPError( $result );
+			$this->assertCount( 3, $result->get_answers() );
+			foreach ( $result->get_answers() as $answer ) {
+				$this->assertTrue( $answer->is_refusal() );
+			}
+		}
+
+		Fake_Provider::$finish_reason = 'length';
+		$this->assertWPError( decide( 'Hello', self::QUESTIONS ), 'Cut off before any text.' );
+	}
+
+	/**
 	 * A response that does not answer every question properly is an error.
 	 *
 	 * @dataProvider data_invalid_responses
@@ -218,6 +244,7 @@ class Decide_FallbackTest extends WP_UnitTestCase {
 	 */
 	public function data_invalid_responses(): array {
 		return array(
+			'empty text'              => array( '' ),
 			'not JSON'                => array( 'The comment is fine.' ),
 			'not an object'           => array( '0' ),
 			'cut off'                 => array( self::response(), 'length' ),
@@ -350,6 +377,26 @@ class Decide_FallbackTest extends WP_UnitTestCase {
 
 		Fake_Provider::install( array() );
 		$assert_unavailable();
+	}
+
+	/**
+	 * The error for a saved provider that is gone names the provider.
+	 */
+	public function test_saved_provider_that_is_gone_is_reported(): void {
+		$this->response = self::response();
+		update_option(
+			'wpai_feature_my-feature_field_developer',
+			array(
+				'provider' => 'gone-provider',
+				'model'    => 'text-1',
+			)
+		);
+
+		$result = decide( 'Hello', self::QUESTIONS, 'my-feature' );
+
+		$this->assertWPError( $result );
+		$this->assertStringContainsString( 'gone-provider', $result->get_error_message() );
+		$this->assertSame( array(), Fake_Provider::$calls );
 	}
 
 	/**
