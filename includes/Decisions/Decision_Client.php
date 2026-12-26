@@ -63,16 +63,17 @@ final class Decision_Client {
 
 		try {
 			$text_decision = new Text_Decision( $state_text, $questions, $feature );
-			$model         = $this->get_decision_model( $feature );
 
-			if ( null === $model ) {
-				return $text_decision->decide();
-			}
-
-			// Core only applies this filter to prompts, so apply it here to keep it working as an off switch.
+			// Core does not apply this filter to decision models, and reports a prevented prompt as unsupported.
 			// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, documented in class-wp-ai-client-prompt-builder.php.
 			if ( apply_filters( 'wp_ai_client_prevent_prompt', false, clone $text_decision->get_prompt_builder() ) ) {
 				return new WP_Error( 'wpai_decision_prevented', __( 'The decision was prevented by a filter.', 'ai' ) );
+			}
+
+			$model = $this->get_decision_model( $feature );
+
+			if ( null === $model ) {
+				return $text_decision->decide();
 			}
 
 			return $this->decide_with_model( $model, $state, $questions );

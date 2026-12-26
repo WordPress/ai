@@ -361,12 +361,17 @@ class Decide_NativeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Core's filter that turns off prompts also turns off decisions.
+	 * Core's filter that turns off prompts also turns off decisions, with either kind of model.
+	 *
+	 * @dataProvider data_operations
+	 *
+	 * @param string $model Model ID.
 	 */
-	public function test_prevent_prompt_filter_applies(): void {
+	public function test_prevent_prompt_filter_applies( string $model ): void {
 		add_filter( 'wp_ai_client_prevent_prompt', '__return_true' );
+		$this->save_model( 'fake-provider', $model );
 
-		$result = decide( 'Hello', self::QUESTIONS );
+		$result = decide( 'Hello', self::QUESTIONS, 'my-feature' );
 
 		$this->assertWPError( $result );
 		$this->assertSame( 'wpai_decision_prevented', $result->get_error_code() );
