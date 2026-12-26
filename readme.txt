@@ -88,7 +88,7 @@ You can view the active plugin roadmap in a filtered view in the WordPress AI [G
 2. Activate the plugin through the `Plugins` screen in WordPress.
 3. Install and activate at least one AI Connector plugin, then go to `Settings -> Connectors` and add your API key.
 4. Go to `Settings -> AI` and enable the Features or Experiments you want to use. Select the info icon next to each Experiment's name to see when it runs and what it sends to your AI provider.
-5. Try it out. For Title Generation, edit a post and click into the title field. Click the `Generate` button above the field, then choose a suggestion and click `Select` to insert it.
+5. Try it out. For Title Generation, edit a post and click into the title field. Click the `Generate` or `Regenerate` button above the field, then review the suggestion and click `Insert`.
 
 == For Developers ==
 
