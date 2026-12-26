@@ -11,6 +11,7 @@ namespace WordPress\AI;
 
 use Throwable;
 use WordPress\AI\Abilities\Utilities\Posts;
+use WordPress\AI\Decisions\Decision_Client;
 use WordPress\AI\Embeddings\Sync\Embedding_Sync;
 use WordPress\AI\Experiments\Summarization\Summarization;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
@@ -489,6 +490,27 @@ function get_preferred_speech_models(): array {
 	 * @return array<int, array{string, string}> The filtered preferred models.
 	 */
 	return (array) apply_filters( 'wpai_preferred_speech_models', $preferred_models );
+}
+
+/**
+ * Returns the preferred decision models.
+ *
+ * @since x.x.x
+ *
+ * @return array<int, array{string, string}> The preferred decision models.
+ */
+function get_preferred_decision_models(): array {
+	/**
+	 * Filters the preferred decision models.
+	 *
+	 * Empty by default, which uses the first decision model found.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<int, array{string, string}> $preferred_models The preferred decision models.
+	 * @return array<int, array{string, string}> The filtered preferred models.
+	 */
+	return (array) apply_filters( 'wpai_preferred_decision_models', array() );
 }
 
 /**
@@ -1149,6 +1171,34 @@ function generate_embeddings( $input, array $args = array() ) {
 	} catch ( Throwable $e ) {
 		return new \WP_Error( 'ai_embeddings_failed', $e->getMessage() );
 	}
+}
+
+/**
+ * Asks an AI model typed questions about a state, and returns one bounded answer per question.
+ *
+ * An answer may add scrutiny, such as holding a comment for review. It must never be the only thing that
+ * approves something, because whoever wrote the state can influence it.
+ *
+ * @since x.x.x
+ *
+ * @see docs/DECISIONS.md
+ *
+ * @param string|array<mixed>                 $state     What to judge: a string, or an array that can be encoded as JSON. May be untrusted.
+ * @param array<string, array<string, mixed>> $questions {
+ *     Questions, keyed by a name of your choice. Must be trusted text.
+ *
+ *     @type string       $type             Required. 'binary', 'choice', or 'score'.
+ *     @type string       $instructions     Required. The question.
+ *     @type string       $trueDescription  Optional, binary only. What counts as yes.
+ *     @type string       $falseDescription Optional, binary only. What counts as no.
+ *     @type list<mixed>  $options          Required for a choice. Each a string, or an array with a `value` and an optional `description`.
+ *     @type list<string> $levels           Required for a score. A description of each level, from lowest to highest.
+ * }
+ * @param string                              $feature   Optional. The ID of the feature that asks, to use its provider and model setting. Default empty string.
+ * @return \WordPress\AI\Decisions\Decision_Result|\WP_Error The result, or a WP_Error if any question was not answered or refused.
+ */
+function decide( $state, array $questions, string $feature = '' ) {
+	return ( new Decision_Client() )->decide( $state, $questions, $feature );
 }
 
 /**
