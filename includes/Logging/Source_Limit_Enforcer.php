@@ -11,6 +11,7 @@ namespace WordPress\AI\Logging;
 
 use WordPress\AI\Embeddings\Sync\Embedding_Client_Exception;
 use WordPress\AiClient\Common\Exception\TokenLimitReachedException;
+use WordPress\AiClient\Events\BeforeDecideEvent;
 use WordPress\AiClient\Events\BeforeGenerateEmbeddingEvent;
 use WordPress\AiClient\Events\BeforeGenerateResultEvent;
 
@@ -109,6 +110,7 @@ class Source_Limit_Enforcer {
 	 */
 	public function register(): void {
 		add_action( 'wp_ai_client_before_generate_result', array( $this, 'maybe_block_generation' ), 1 );
+		add_action( 'wp_ai_client_before_decide', array( $this, 'maybe_block_generation' ), 1 );
 		add_action( 'wp_ai_client_before_generate_embedding', array( $this, 'maybe_block_embedding' ), 1 );
 		add_action( 'admin_notices', array( $this, 'render_admin_notice' ) );
 	}
@@ -125,7 +127,7 @@ class Source_Limit_Enforcer {
 	}
 
 	/**
-	 * Stops a generation request when its source has exceeded its monthly limit.
+	 * Stops a generation or decision request when its source has exceeded its monthly limit.
 	 *
 	 * @since x.x.x
 	 *
@@ -414,7 +416,7 @@ class Source_Limit_Enforcer {
 			),
 		);
 
-		if ( $event instanceof BeforeGenerateResultEvent || $event instanceof BeforeGenerateEmbeddingEvent ) {
+		if ( $event instanceof BeforeGenerateResultEvent || $event instanceof BeforeGenerateEmbeddingEvent || $event instanceof BeforeDecideEvent ) {
 			$model      = $event->getModel();
 			$capability = $event->getCapability();
 

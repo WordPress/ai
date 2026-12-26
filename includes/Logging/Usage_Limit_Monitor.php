@@ -138,11 +138,12 @@ class Usage_Limit_Monitor {
 
 		// Early priority, so a blocked request is stopped before other listeners start tracking it.
 		add_action( 'wp_ai_client_before_generate_result', array( $this, 'maybe_block_generation' ), 1 );
+		add_action( 'wp_ai_client_before_decide', array( $this, 'maybe_block_generation' ), 1 );
 		add_action( 'wp_ai_client_before_generate_embedding', array( $this, 'maybe_block_embedding' ), 1 );
 	}
 
 	/**
-	 * Stops a generation request once the monthly limit is exceeded, if blocking is turned on.
+	 * Stops a generation or decision request once the monthly limit is exceeded, if blocking is turned on.
 	 *
 	 * @since x.x.x
 	 *

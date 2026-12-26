@@ -9,8 +9,10 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Logging;
 
+use WordPress\AiClient\Events\AfterDecideEvent;
 use WordPress\AiClient\Events\AfterGenerateEmbeddingEvent;
 use WordPress\AiClient\Events\AfterGenerateResultEvent;
+use WordPress\AiClient\Events\BeforeDecideEvent;
 use WordPress\AiClient\Events\BeforeGenerateEmbeddingEvent;
 use WordPress\AiClient\Events\BeforeGenerateResultEvent;
 use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
@@ -71,6 +73,8 @@ class Logging_Event_Listener {
 		add_action( 'wp_ai_client_after_generate_result', array( $this, 'handle_after_generate' ) );
 		add_action( 'wp_ai_client_before_generate_embedding', array( $this, 'handle_before_generate' ) );
 		add_action( 'wp_ai_client_after_generate_embedding', array( $this, 'handle_after_generate' ) );
+		add_action( 'wp_ai_client_before_decide', array( $this, 'handle_before_generate' ) );
+		add_action( 'wp_ai_client_after_decide', array( $this, 'handle_after_generate' ) );
 		add_action( 'wpai_request_logged', array( $this, 'handle_request_logged' ), 10, 2 );
 	}
 
@@ -82,7 +86,7 @@ class Logging_Event_Listener {
 	 * @param object $event The before-generate event.
 	 */
 	public function handle_before_generate( object $event ): void {
-		if ( ! $event instanceof BeforeGenerateResultEvent && ! $event instanceof BeforeGenerateEmbeddingEvent ) {
+		if ( ! $event instanceof BeforeGenerateResultEvent && ! $event instanceof BeforeGenerateEmbeddingEvent && ! $event instanceof BeforeDecideEvent ) {
 			return;
 		}
 
@@ -123,7 +127,7 @@ class Logging_Event_Listener {
 	 * @param object $event The after-generate event.
 	 */
 	public function handle_after_generate( object $event ): void {
-		if ( ! $event instanceof AfterGenerateResultEvent && ! $event instanceof AfterGenerateEmbeddingEvent ) {
+		if ( ! $event instanceof AfterGenerateResultEvent && ! $event instanceof AfterGenerateEmbeddingEvent && ! $event instanceof AfterDecideEvent ) {
 			return;
 		}
 
