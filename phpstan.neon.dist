@@ -31,7 +31,7 @@ parameters:
 			- vendor/phpstan/php-8-stubs/stubs/ext/standard/str_contains.php
 			- vendor/phpstan/php-8-stubs/stubs/ext/standard/str_starts_with.php
 			# Classes the PHP AI Client does not have yet. Remove once wordpress-stubs includes them.
-			- tests/fixtures/ai-client-decisions.php
+			- tests/fixtures/vendor/ai-client-decisions.php
 		excludePaths:
 			analyse:
 				- tests/

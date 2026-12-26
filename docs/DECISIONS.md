@@ -104,6 +104,6 @@ The person who wrote the content can influence the answer. The text model prompt
 
 ## Limits, logging, and approval
 
-Decisions follow the same rules as other AI requests: `wp_supports_ai()`, connected credentials, the `wp_ai_client_prevent_prompt` filter, connector approval, request logs, and monthly token limits. Set a timeout with core's `wp_ai_client_default_request_timeout` filter.
+Decisions follow the same rules as other AI requests: `wp_supports_ai()`, connected credentials, the `wp_ai_client_prevent_prompt` filter, connector approval, request logs, and monthly token limits. Logs and limits count a decision towards the plugin or theme that called `decide()`. Set a timeout with core's `wp_ai_client_default_request_timeout` filter.
 
 `decide()` does not check user permissions. Do that before calling it.

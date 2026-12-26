@@ -38,6 +38,11 @@ use function WordPress\AI\decide;
 class Decide_NativeTest extends WP_UnitTestCase {
 
 	/**
+	 * Slug of the plugin made by create_other_plugin().
+	 */
+	private const OTHER_PLUGIN = 'wpai-test-other-plugin';
+
+	/**
 	 * A question of each type.
 	 */
 	private const QUESTIONS = array(
@@ -112,6 +117,10 @@ class Decide_NativeTest extends WP_UnitTestCase {
 	 * Tear down test case.
 	 */
 	protected function tearDown(): void {
+		if ( is_dir( WP_PLUGIN_DIR . '/' . self::OTHER_PLUGIN ) ) {
+			$this->rmdir( WP_PLUGIN_DIR . '/' . self::OTHER_PLUGIN );
+			rmdir( WP_PLUGIN_DIR . '/' . self::OTHER_PLUGIN ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_rmdir
+		}
 		Fake_Provider::uninstall();
 		delete_option( 'wpai_request_logs_schema_version' );
 		Monthly_Usage::flush();
@@ -423,6 +432,56 @@ class Decide_NativeTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A decision for another plugin counts towards that plugin, not this one.
+	 *
+	 * @dataProvider data_operations
+	 *
+	 * @param string $model     Model ID.
+	 * @param string $operation The logged operation when blocked.
+	 */
+	public function test_decision_is_attributed_to_the_calling_plugin( string $model, string $operation ): void {
+		$manager = $this->create_log_manager();
+		$limits  = new Source_Token_Limits();
+		$this->log_usage( $manager );
+		$limits->set_limit( 'plugin:ai', 1000 );
+		$limits->set_limit( 'plugin:' . self::OTHER_PLUGIN, 1000 );
+		( new Logging_Event_Listener( $manager ) )->register();
+		( new Source_Limit_Enforcer( new Monthly_Usage( $manager ), $manager, $limits, 80 ) )->register();
+		add_filter( 'pre_wp_mail', '__return_true' );
+		$this->save_model( 'fake-provider', $model );
+		$decide = $this->create_other_plugin();
+
+		$this->assertNotWPError( $decide( 'Hello', self::QUESTIONS, 'my-feature' ), "This plugin's limit does not apply." );
+		$row = $manager->get_logs()['items'][0];
+		$this->assertSame( $model, $row['model'] );
+		$this->assertSame( self::OTHER_PLUGIN, $row['context']['source']['slug'] );
+
+		$this->log_usage( $manager, self::OTHER_PLUGIN );
+		$result = $decide( 'Hello', self::QUESTIONS, 'my-feature' );
+
+		$this->assertWPError( $result );
+		$this->assertStringContainsString( 'monthly AI limit', $result->get_error_message() );
+		$this->assertCount( 1, Fake_Provider::$calls );
+
+		$rows = $manager->get_logs( array( 'status' => 'error' ) )['items'];
+		$this->assertSame( array( $operation ), wp_list_pluck( $rows, 'operation' ) );
+		$this->assertSame( self::OTHER_PLUGIN, $rows[0]['context']['source']['slug'] );
+	}
+
+	/**
+	 * Creates a plugin that makes decisions. It is removed after the test.
+	 *
+	 * @return callable The plugin's function, with the parameters of decide().
+	 */
+	private function create_other_plugin(): callable {
+		$dir = WP_PLUGIN_DIR . '/' . self::OTHER_PLUGIN;
+		wp_mkdir_p( $dir );
+		file_put_contents( $dir . '/plugin.php', '<?php return static function ( ...$args ) { return \WordPress\AI\decide( ...$args ); };' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents
+
+		return require $dir . '/plugin.php';
+	}
+
+	/**
 	 * Data provider for the kinds of models.
 	 *
 	 * @return array<string, array{0: string, 1: string}> Cases.
@@ -450,11 +509,12 @@ class Decide_NativeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Logs 1,000 tokens used by this plugin.
+	 * Logs 1,000 tokens used by a plugin.
 	 *
 	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager $manager The log manager.
+	 * @param string                                       $plugin  Optional. Plugin slug. Default this plugin.
 	 */
-	private function log_usage( AI_Request_Log_Manager $manager ): void {
+	private function log_usage( AI_Request_Log_Manager $manager, string $plugin = 'ai' ): void {
 		$manager->log(
 			array(
 				'type'         => 'ai_client',
@@ -465,7 +525,7 @@ class Decide_NativeTest extends WP_UnitTestCase {
 				'context'      => array(
 					'source' => array(
 						'type' => 'plugin',
-						'slug' => 'ai',
+						'slug' => $plugin,
 					),
 				),
 			)

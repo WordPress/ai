@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Logging;
 
+use WordPress\AI\Decisions\Decision_Client;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -29,7 +31,9 @@ class Request_Source_Detector {
 	public function detect( bool $skip_hook_dispatch = false ): ?array {
 		$frames = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace -- Required to attribute the originating plugin/theme/core source for a request.
 
-		foreach ( $frames as $frame ) {
+		$decide_index = $this->find_decide_frame( $frames );
+
+		foreach ( $frames as $index => $frame ) {
 			if ( empty( $frame['file'] ) || ! is_string( $frame['file'] ) ) {
 				continue;
 			}
@@ -37,6 +41,11 @@ class Request_Source_Detector {
 			$file = wp_normalize_path( $frame['file'] );
 
 			if ( $this->is_infrastructure_file( $file ) ) {
+				continue;
+			}
+
+			// Decisions belong to the code that called decide().
+			if ( $index <= $decide_index && $this->is_decision_file( $file ) ) {
 				continue;
 			}
 
@@ -52,6 +61,40 @@ class Request_Source_Detector {
 		}
 
 		return null;
+	}
+
+	/**
+	 * Finds the innermost call that makes a decision.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param list<array<string, mixed>> $frames Backtrace frames.
+	 * @return int The index of the frame, or -1 if no decision is being made.
+	 */
+	private function find_decide_frame( array $frames ): int {
+		foreach ( $frames as $index => $frame ) {
+			if ( 'decide' === $frame['function'] && Decision_Client::class === ( $frame['class'] ?? '' ) ) {
+				return $index;
+			}
+		}
+
+		return -1;
+	}
+
+	/**
+	 * Checks whether a file is part of how decide() works.
+	 *
+	 * Only meaningful up to the decide() call: other code in helpers.php makes its own requests.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $file Normalized absolute file path.
+	 * @return bool True for the decision classes and the file with the decide() function.
+	 */
+	private function is_decision_file( string $file ): bool {
+		$includes_dir = wp_normalize_path( dirname( __DIR__ ) );
+
+		return $includes_dir . '/helpers.php' === $file || 0 === strpos( $file, $includes_dir . '/Decisions/' );
 	}
 
 	/**

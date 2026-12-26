@@ -19,7 +19,7 @@ use WordPress\AiClient\Results\DTO\DecisionResult;
 use WordPress\AiClient\Results\DTO\TokenUsage;
 
 if ( ! class_exists( DecisionBuilder::class ) ) {
-	require_once __DIR__ . '/ai-client-decisions.php';
+	require_once __DIR__ . '/vendor/ai-client-decisions.php';
 }
 
 /**

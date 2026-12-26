@@ -4,6 +4,7 @@
  *
  * They cover only what this plugin calls, with the names and signatures of
  * https://github.com/WordPress/php-ai-client/pull/300 at c78a57c, and are used by the tests and PHPStan.
+ * They are in a "vendor" directory so that, like the real classes, they are not taken for the source of a request.
  * Load them only when the client does not have the real classes. Delete them once it always does.
  *
  * phpcs:disable
