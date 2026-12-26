@@ -69,7 +69,7 @@ Do not turn either into 0 or a default. Codes set by this API are `wpai_decision
 
 ## Which model answers
 
-`decide()` uses a **decision model** if the PHP AI Client and a connected provider support one. Otherwise a **text model** is asked for JSON. As of this writing no released client supports decision models, so a text model always answers.
+`decide()` asks a **text model** for JSON, unless a **decision model** was explicitly chosen and is available. Connecting a provider that has decision models changes nothing by itself. As of this writing no released client supports decision models, so a text model always answers.
 
 | | Decision model | Text model |
 | --- | --- | --- |
@@ -79,14 +79,22 @@ Do not turn either into 0 or a default. Codes set by this API are `wpai_decision
 
 **Numbers from a text model are uncalibrated.** They are text the model wrote, not a measured probability. `false` only means that a decision model reported the numbers, not that they are accurate.
 
-**A threshold only holds for the model it was tuned on.** Store `get_provider_id()`, `get_model_id()`, and `get_method()` with any number you keep, and do not compare numbers from different models. The model that answers can change when a site connects another provider or updates WordPress.
+**A threshold only holds for the model it was tuned on.** Store `get_provider_id()`, `get_model_id()`, and `get_method()` with any number you keep, and do not compare numbers from different models. The text model that answers can still change when a site connects another provider, unless the feature has a saved model.
 
 The model is chosen in this order:
 
-1. The feature's saved model. A saved text model is respected even if a decision model is available.
-2. The feature's saved provider. Another provider is never used instead.
-3. The `wpai_preferred_decision_models` filter (empty by default), and otherwise the first decision model found.
-4. If there is no decision model, the `wpai_preferred_text_models` filter.
+1. The feature's saved model, whether it is a decision model or a text model.
+2. The first available decision model in the `wpai_preferred_decision_models` filter (empty by default). If the feature has a saved provider, only models from that provider count. A saved provider alone does not turn on decision models.
+3. A text model, chosen as for any other text request: from the saved provider if there is one, following the `wpai_preferred_text_models` filter.
+
+To opt in for every feature that has no saved model or other provider:
+
+```php
+add_filter(
+	'wpai_preferred_decision_models',
+	static fn() => array( array( 'my-provider', 'my-decision-model' ) )
+);
+```
 
 If a decision model fails, the result is an error. A text model is not asked instead, because its numbers mean something else.
 
