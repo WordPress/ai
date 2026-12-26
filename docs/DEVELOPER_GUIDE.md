@@ -515,6 +515,7 @@ For more detailed information on plugin architecture, creating experiments, and 
 - [Example Experiment](../includes/Experiments/Example_Experiment/README.md) - Reference implementation
 - [Custom Experiment Reference](experiments/custom-experiment-reference.md) - Documented example for extending the plugin
 - [Embeddings: Architecture and Developer API](experiments/embeddings.md) - Generating embeddings through the PHP AI Client, the storage/CRUD layer, and the comparison/ranking helpers built on top of them
+- [Decisions](DECISIONS.md) - Asking an AI model typed questions (yes/no, one of a list, a score) and getting bounded answers
 - [Release Instructions](RELEASE_INSTRUCTIONS.md) - Checklist steps for releasing versions of the plugin
 - [WordPress Plugin Handbook](https://developer.wordpress.org/plugins/)
 - [Feature and Experiment Lifecycle](FEATURE_EXPERIMENT_LIFECYCLE.md) - Defines how new Experiments land in the plugin and how they could graduate towards WordPress core
