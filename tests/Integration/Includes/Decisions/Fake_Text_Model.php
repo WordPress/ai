@@ -9,7 +9,10 @@ namespace WordPress\AI\Tests\Integration\Includes\Decisions;
 
 use WordPress\AiClient\Messages\DTO\MessagePart;
 use WordPress\AiClient\Messages\DTO\ModelMessage;
+use WordPress\AiClient\Providers\DTO\ProviderMetadata;
 use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
+use WordPress\AiClient\Providers\Models\DTO\ModelConfig;
+use WordPress\AiClient\Providers\Models\DTO\ModelMetadata;
 use WordPress\AiClient\Providers\Models\TextGeneration\Contracts\TextGenerationModelInterface;
 use WordPress\AiClient\Results\DTO\Candidate;
 use WordPress\AiClient\Results\DTO\GenerativeAiResult;
@@ -19,12 +22,55 @@ use WordPress\AiClient\Results\Enums\FinishReasonEnum;
 /**
  * Responds with the text its provider was installed with.
  *
+ * phpcs:disable WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Matches the AI client API.
+ *
  * @since x.x.x
  */
 class Fake_Text_Model implements ModelInterface, TextGenerationModelInterface {
-	use Fake_Model_Trait;
 
-	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Matches the AI client API.
+	/**
+	 * The provider class.
+	 *
+	 * @var class-string<\WordPress\AI\Tests\Integration\Includes\Decisions\Fake_Provider>
+	 */
+	protected string $provider;
+
+	/**
+	 * The model ID.
+	 *
+	 * @var string
+	 */
+	protected string $id;
+
+	/**
+	 * The model configuration.
+	 *
+	 * @var \WordPress\AiClient\Providers\Models\DTO\ModelConfig
+	 */
+	protected ModelConfig $config;
+
+	public function __construct( string $provider, string $id, ModelConfig $config ) {
+		$this->provider = $provider;
+		$this->id       = $id;
+		$this->config   = $config;
+	}
+
+	public function metadata(): ModelMetadata {
+		return $this->provider::model_metadata( $this->id );
+	}
+
+	public function providerMetadata(): ProviderMetadata {
+		return $this->provider::metadata();
+	}
+
+	public function setConfig( ModelConfig $config ): void {
+		$this->config = $config;
+	}
+
+	public function getConfig(): ModelConfig {
+		return $this->config;
+	}
+
 	public function generateTextResult( array $prompt ): GenerativeAiResult {
 		$text = $this->provider::call( $this->id, $prompt[0]->getParts()[0]->getText(), $this->config );
 

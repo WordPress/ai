@@ -15,6 +15,7 @@ use WordPress\AiClient\AiClient;
 use WordPress\AiClient\Builders\DecisionBuilder;
 use WordPress\AiClient\Decisions\DTO\DecisionQuestion;
 use WordPress\AiClient\Providers\Http\DTO\RequestOptions;
+use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
 use WordPress\AiClient\Providers\Models\Decision\Contracts\DecisionModelInterface;
 
 use function WordPress\AI\get_feature_developer_model_config;
@@ -24,7 +25,7 @@ use function WordPress\AI\has_ai_credentials;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Uses a decision model when the PHP AI Client and a provider support one, and otherwise a text model.
+ * Uses a decision model when one was explicitly chosen and is available, and otherwise a text model.
  *
  * The choice is made before anything is sent. A decision model that fails is an error, not a reason to
  * ask a text model, whose numbers mean something else.
@@ -62,9 +63,9 @@ final class Decision_Client {
 
 		try {
 			$text_decision = new Text_Decision( $state_text, $questions, $feature );
-			$builder       = $this->get_decision_builder( $state, $questions, $feature );
+			$model         = $this->get_decision_model( $feature );
 
-			if ( null === $builder ) {
+			if ( null === $model ) {
 				return $text_decision->decide();
 			}
 
@@ -74,7 +75,7 @@ final class Decision_Client {
 				return new WP_Error( 'wpai_decision_prevented', __( 'The decision was prevented by a filter.', 'ai' ) );
 			}
 
-			return $this->decide_with_model( $builder, $questions );
+			return $this->decide_with_model( $model, $state, $questions );
 		} catch ( Throwable $e ) {
 			return new WP_Error( 'wpai_decision_failed', $e->getMessage(), array( 'exception_class' => get_class( $e ) ) );
 		}
@@ -134,25 +135,69 @@ final class Decision_Client {
 	}
 
 	/**
-	 * Gets a builder for a decision model, if the client and a provider support one.
+	 * Gets the decision model that was explicitly chosen, if it is available.
 	 *
-	 * Follows the same order as text generation: the feature's model, then its provider, then the preferred models.
+	 * A decision model is never picked just because a provider has one, because that could send content to
+	 * another provider and change what a feature's thresholds mean.
 	 *
 	 * @since x.x.x
 	 *
-	 * @param string|array<mixed>                                      $state     The state.
-	 * @param array<string, \WordPress\AI\Decisions\Decision_Question> $questions The questions, keyed by question key.
-	 * @param string                                                   $feature   The feature ID.
-	 * @return \WordPress\AiClient\Builders\DecisionBuilder|null The builder, or null to use a text model.
+	 * @param string $feature The feature ID.
+	 * @return \WordPress\AiClient\Providers\Models\Contracts\ModelInterface|null The decision model, or null to use a text model.
 	 */
-	private function get_decision_builder( $state, array $questions, string $feature ): ?DecisionBuilder {
+	private function get_decision_model( string $feature ): ?ModelInterface {
 		// Not part of the PHP AI Client yet: https://github.com/WordPress/php-ai-client/pull/300.
 		if ( ! class_exists( DecisionBuilder::class ) ) {
 			return null;
 		}
 
 		$registry = AiClient::defaultRegistry();
-		$builder  = new DecisionBuilder( $registry, $state, AiClient::getEventDispatcher() );
+		$config   = get_feature_developer_model_config( $feature );
+
+		if ( $config['provider'] && $config['model'] ) {
+			try {
+				$model = $registry->getProviderModel( $config['provider'], $config['model'] );
+
+				return $model instanceof DecisionModelInterface ? $model : null;
+			} catch ( Throwable $e ) {
+				// Saved model unavailable: keep the saved provider, like set_provider_model_preference().
+				unset( $e );
+			}
+		}
+
+		// Not left to usingModelPreference(), which uses any decision model when no preference is available.
+		foreach ( get_preferred_decision_models() as [ $provider, $model_id ] ) {
+			if ( $config['provider'] && $config['provider'] !== $provider ) {
+				continue;
+			}
+
+			try {
+				$model = $registry->isProviderConfigured( $provider ) ? $registry->getProviderModel( $provider, $model_id ) : null;
+			} catch ( Throwable $e ) {
+				continue;
+			}
+
+			if ( $model instanceof DecisionModelInterface ) {
+				return $model;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * Asks a decision model.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \WordPress\AiClient\Providers\Models\Contracts\ModelInterface $model     The decision model.
+	 * @param string|array<mixed>                                      $state     The state.
+	 * @param array<string, \WordPress\AI\Decisions\Decision_Question> $questions The questions, keyed by question key.
+	 * @return \WordPress\AI\Decisions\Decision_Result|\WP_Error The result, or a WP_Error if an answer is invalid.
+	 */
+	private function decide_with_model( ModelInterface $model, $state, array $questions ) {
+		$builder = new DecisionBuilder( AiClient::defaultRegistry(), $state, AiClient::getEventDispatcher() );
+		$builder->usingModel( $model );
 
 		// Core sets the default timeout with the same filter for the builders it wraps.
 		// phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook, documented in class-wp-ai-client-builder.php.
@@ -163,76 +208,6 @@ final class Decision_Client {
 			$builder->withQuestion( $key, DecisionQuestion::fromArray( $question->to_array() ) );
 		}
 
-		$config = get_feature_developer_model_config( $feature );
-
-		if ( $config['provider'] && $config['model'] ) {
-			try {
-				$model = $registry->getProviderModel( $config['provider'], $config['model'] );
-
-				return $model instanceof DecisionModelInterface ? $builder->usingModel( $model ) : null;
-			} catch ( Throwable $e ) {
-				// Saved model unavailable: keep the saved provider, like set_provider_model_preference().
-				unset( $e );
-			}
-		}
-
-		if ( $config['provider'] ) {
-			if ( ! $this->provider_has_decision_model( $config['provider'] ) ) {
-				return null;
-			}
-
-			$builder->usingProvider( $config['provider'] );
-		}
-
-		$preferred_models = get_preferred_decision_models();
-
-		if ( array() !== $preferred_models ) {
-			$builder->usingModelPreference( ...$preferred_models );
-		}
-
-		return $builder->isSupported() ? $builder : null;
-	}
-
-	/**
-	 * Checks whether a provider is configured and lists a decision model.
-	 *
-	 * Needed because `DecisionBuilder::isSupported()` looks at every provider, even after `usingProvider()`.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param string $provider The provider ID.
-	 * @return bool True if it does.
-	 */
-	private function provider_has_decision_model( string $provider ): bool {
-		$registry = AiClient::defaultRegistry();
-
-		if ( ! $registry->hasProvider( $provider ) || ! $registry->isProviderConfigured( $provider ) ) {
-			return false;
-		}
-
-		$provider_class = $registry->getProviderClassName( $provider );
-
-		foreach ( $provider_class::modelMetadataDirectory()->listModelMetadata() as $model ) {
-			foreach ( $model->getSupportedCapabilities() as $capability ) {
-				if ( 'decision' === $capability->value ) {
-					return true;
-				}
-			}
-		}
-
-		return false;
-	}
-
-	/**
-	 * Asks a decision model.
-	 *
-	 * @since x.x.x
-	 *
-	 * @param \WordPress\AiClient\Builders\DecisionBuilder             $builder   The builder.
-	 * @param array<string, \WordPress\AI\Decisions\Decision_Question> $questions The questions, keyed by question key.
-	 * @return \WordPress\AI\Decisions\Decision_Result|\WP_Error The result, or a WP_Error if an answer is invalid.
-	 */
-	private function decide_with_model( DecisionBuilder $builder, array $questions ) {
 		$result  = $builder->decideResult();
 		$answers = array();
 

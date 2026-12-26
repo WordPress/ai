@@ -211,12 +211,7 @@ namespace WordPress\AiClient\Builders {
 	use WordPress\AiClient\Providers\ProviderRegistry;
 	use WordPress\AiClient\Results\DTO\DecisionResult;
 
-	/**
-	 * Finds models by the `decision` capability value, because the client's CapabilityEnum does not have it yet.
-	 */
 	class DecisionBuilder {
-		private ProviderRegistry $registry;
-
 		/** @var string|array<mixed> */
 		private $state;
 
@@ -226,19 +221,13 @@ namespace WordPress\AiClient\Builders {
 		/** @var array<string, DecisionQuestion> */
 		private array $questions = array();
 
-		private ?ModelInterface $model = null;
-
-		private ?string $provider = null;
-
-		/** @var list<string|array{0: string, 1: string}> */
-		private array $preferences = array();
+		private ModelInterface $model;
 
 		/**
 		 * @param string|array<mixed> $state
 		 * @param object|null         $eventDispatcher
 		 */
 		public function __construct( ProviderRegistry $registry, $state = null, $eventDispatcher = null ) {
-			$this->registry        = $registry;
 			$this->state           = $state;
 			$this->eventDispatcher = $eventDispatcher;
 		}
@@ -255,63 +244,18 @@ namespace WordPress\AiClient\Builders {
 			return $this;
 		}
 
-		public function usingProvider( string $providerIdOrClassName ): self {
-			$this->provider = $providerIdOrClassName;
-
-			return $this;
-		}
-
-		/** @param string|array{0: string, 1: string} ...$preferredModels */
-		public function usingModelPreference( ...$preferredModels ): self {
-			$this->preferences = array_values( $preferredModels );
-
-			return $this;
-		}
-
 		public function usingRequestOptions( RequestOptions $requestOptions ): self {
 			return $this;
 		}
 
-		public function isSupported(): bool {
-			return array() !== $this->findModels( $this->registry->getRegisteredProviderIds() );
-		}
-
 		public function decideResult(): DecisionResult {
-			$model = $this->model;
-
-			if ( null === $model ) {
-				$found     = $this->findModels( null === $this->provider ? $this->registry->getRegisteredProviderIds() : array( $this->provider ) );
-				$preferred = array_filter( $this->preferences, static fn( array $preference ): bool => in_array( $preference, $found, true ) );
-				$pair      = array() !== $preferred ? reset( $preferred ) : $found[0];
-				$model     = $this->registry->getProviderModel( ...$pair );
-			}
-
 			$request = new DecisionRequest( $this->state, $this->questions );
 
-			$this->eventDispatcher->dispatch( new BeforeDecideEvent( $request, $model, 'decision' ) );
-			$result = $model->decideResult( $request );
-			$this->eventDispatcher->dispatch( new AfterDecideEvent( $request, $model, 'decision', $result ) );
+			$this->eventDispatcher->dispatch( new BeforeDecideEvent( $request, $this->model, 'decision' ) );
+			$result = $this->model->decideResult( $request );
+			$this->eventDispatcher->dispatch( new AfterDecideEvent( $request, $this->model, 'decision', $result ) );
 
 			return $result;
-		}
-
-		/**
-		 * @param list<string> $providers
-		 * @return list<array{string, string}>
-		 */
-		private function findModels( array $providers ): array {
-			$found = array();
-			foreach ( $providers as $provider ) {
-				foreach ( $this->registry->getProviderClassName( $provider )::modelMetadataDirectory()->listModelMetadata() as $metadata ) {
-					foreach ( $metadata->getSupportedCapabilities() as $capability ) {
-						if ( 'decision' === $capability->value ) {
-							$found[] = array( $provider, $metadata->getId() );
-						}
-					}
-				}
-			}
-
-			return $found;
 		}
 	}
 }

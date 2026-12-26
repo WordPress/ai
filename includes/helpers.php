@@ -503,7 +503,8 @@ function get_preferred_decision_models(): array {
 	/**
 	 * Filters the preferred decision models.
 	 *
-	 * Empty by default, which uses the first decision model found.
+	 * Empty by default, so features only use a decision model they saved. Listing one applies to every feature
+	 * without a saved model, except those that saved another provider. Unavailable models are skipped.
 	 *
 	 * @since x.x.x
 	 *

@@ -185,16 +185,8 @@ class Fake_Provider {
 		$input = new SupportedOption( OptionEnum::inputModalities(), array( array( ModalityEnum::text() ) ) );
 
 		if ( 0 === strpos( $id, 'decision' ) ) {
-			$capability = CapabilityEnum::tryFrom( 'decision' );
-
-			// The client's enum does not have the capability yet, so report an object with the same value.
-			return null !== $capability
-				? new ModelMetadata( $id, $id, array( $capability ), array( $input ) )
-				: new class( $id, $id, array(), array( $input ) ) extends ModelMetadata {
-					public function getSupportedCapabilities(): array {
-						return array( (object) array( 'value' => 'decision' ) );
-					}
-				};
+			// Null until the client has the capability.
+			return new ModelMetadata( $id, $id, array_filter( array( CapabilityEnum::tryFrom( 'decision' ) ) ), array( $input ) );
 		}
 
 		return new ModelMetadata(

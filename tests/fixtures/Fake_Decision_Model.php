@@ -10,10 +10,9 @@
 
 namespace WordPress\AI\Tests\fixtures;
 
-use WordPress\AI\Tests\Integration\Includes\Decisions\Fake_Model_Trait;
+use WordPress\AI\Tests\Integration\Includes\Decisions\Fake_Text_Model;
 use WordPress\AiClient\Builders\DecisionBuilder;
 use WordPress\AiClient\Decisions\DTO\DecisionRequest;
-use WordPress\AiClient\Providers\Models\Contracts\ModelInterface;
 use WordPress\AiClient\Providers\Models\Decision\Contracts\DecisionModelInterface;
 use WordPress\AiClient\Results\DTO\DecisionAnswer;
 use WordPress\AiClient\Results\DTO\DecisionResult;
@@ -28,8 +27,7 @@ if ( ! class_exists( DecisionBuilder::class ) ) {
  *
  * @since x.x.x
  */
-class Fake_Decision_Model implements ModelInterface, DecisionModelInterface {
-	use Fake_Model_Trait;
+class Fake_Decision_Model extends Fake_Text_Model implements DecisionModelInterface {
 
 	// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Matches the AI client API.
 	public function decideResult( DecisionRequest $request ): DecisionResult {

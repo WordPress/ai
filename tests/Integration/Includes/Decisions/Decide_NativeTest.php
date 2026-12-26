@@ -104,6 +104,7 @@ class Decide_NativeTest extends WP_UnitTestCase {
 		parent::setUp();
 
 		add_filter( 'wpai_has_ai_credentials', '__return_true' );
+		$this->prefer( array( 'fake-provider', 'decision-1' ) );
 		$this->install();
 	}
 
@@ -116,6 +117,25 @@ class Decide_NativeTest extends WP_UnitTestCase {
 		Monthly_Usage::flush();
 
 		parent::tearDown();
+	}
+
+	/**
+	 * Sets the preferred decision models.
+	 *
+	 * @param array{string, string} ...$models Provider and model IDs.
+	 */
+	private function prefer( array ...$models ): void {
+		remove_all_filters( 'wpai_preferred_decision_models' );
+		add_filter( 'wpai_preferred_decision_models', static fn(): array => $models );
+	}
+
+	/**
+	 * Gets the ID of the model that answers for the test feature.
+	 *
+	 * @return string The model ID.
+	 */
+	private function get_answering_model(): string {
+		return decide( 'Hello', self::QUESTIONS, 'my-feature' )->get_model_id();
 	}
 
 	/**
@@ -182,7 +202,7 @@ class Decide_NativeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * A decision model is preferred over a text model, and all three question types are answered.
+	 * A chosen decision model is used instead of a text model, and all three question types are answered.
 	 */
 	public function test_answers_every_question_type(): void {
 		$result = decide( array( 'comment' => 'Hello <b>' ), self::QUESTIONS );
@@ -281,42 +301,63 @@ class Decide_NativeTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Without a decision model, a text model answers.
+	 * A decision model that nobody chose is not used, also not when its provider is saved.
 	 */
-	public function test_falls_back_to_a_text_model(): void {
-		Fake_Provider::install( array( 'text-1' => array( $this, 'answer_with_text' ) ) );
+	public function test_decision_models_are_opt_in(): void {
+		remove_all_filters( 'wpai_preferred_decision_models' );
 
-		$this->assertSame( Decision_Result::METHOD_TEXT_MODEL, decide( 'Hello', self::QUESTIONS )->get_method() );
+		$result = decide( 'Hello', self::QUESTIONS, 'my-feature' );
+		$this->assertSame( Decision_Result::METHOD_TEXT_MODEL, $result->get_method() );
+		$this->assertSame( 'text-1', $result->get_model_id() );
+
+		$this->save_model( 'fake-provider', '' );
+		$this->assertSame( 'text-1', $this->get_answering_model(), 'Saved provider.' );
+
+		$this->save_model( 'fake-provider', 'gone' );
+		$this->assertSame( 'text-1', $this->get_answering_model(), 'Saved model that is gone.' );
 	}
 
 	/**
-	 * Preferred models and the feature's setting decide which model answers.
+	 * The feature's saved model is used, whatever its kind and whatever is preferred.
 	 */
-	public function test_model_selection(): void {
-		add_filter( 'wpai_preferred_decision_models', static fn(): array => array( array( 'fake-provider', 'decision-2' ) ) );
-		$this->assertSame( 'decision-2', decide( 'Hello', self::QUESTIONS, 'my-feature' )->get_model_id(), 'Preferred model.' );
-
-		$this->save_model( 'fake-provider', 'decision-1' );
-		$this->assertSame( 'decision-1', decide( 'Hello', self::QUESTIONS, 'my-feature' )->get_model_id(), 'Saved decision model.' );
+	public function test_saved_model_wins(): void {
+		$this->save_model( 'fake-provider', 'decision-2' );
+		$this->assertSame( 'decision-2', $this->get_answering_model() );
 
 		$this->save_model( 'fake-provider', 'text-1' );
-		$this->assertSame( 'text-1', decide( 'Hello', self::QUESTIONS, 'my-feature' )->get_model_id(), 'Saved text model.' );
+		$this->assertSame( 'text-1', $this->get_answering_model() );
 	}
 
 	/**
-	 * A saved provider is never swapped for another one that has a decision model.
+	 * Preferences that cannot be used are skipped, and no other decision model is used in their place.
+	 */
+	public function test_unavailable_preferences_are_skipped(): void {
+		$unavailable = array(
+			array( 'gone-provider', 'decision-1' ),
+			array( 'fake-provider', 'decision-gone' ),
+			array( 'fake-provider', 'text-1' ),
+		);
+
+		$this->prefer( ...array_merge( $unavailable, array( array( 'fake-provider', 'decision-2' ) ) ) );
+		$this->assertSame( 'decision-2', $this->get_answering_model() );
+
+		$this->prefer( ...$unavailable );
+		$this->assertSame( 'text-1', $this->get_answering_model() );
+	}
+
+	/**
+	 * Only preferred models of the saved provider are considered.
 	 */
 	public function test_saved_provider_is_kept(): void {
 		Other_Fake_Provider::add( array( 'text-9' => array( $this, 'answer_with_text' ) ) );
 
-		$this->save_model( 'other-fake-provider', '' );
-		$this->assertSame( 'text-9', decide( 'Hello', self::QUESTIONS, 'my-feature' )->get_model_id() );
+		foreach ( array( '', 'gone' ) as $model ) {
+			$this->save_model( 'other-fake-provider', $model );
+			$this->assertSame( 'text-9', $this->get_answering_model() );
 
-		$this->save_model( 'other-fake-provider', 'gone' );
-		$this->assertSame( 'text-9', decide( 'Hello', self::QUESTIONS, 'my-feature' )->get_model_id() );
-
-		$this->save_model( 'fake-provider', '' );
-		$this->assertSame( 'decision-1', decide( 'Hello', self::QUESTIONS, 'my-feature' )->get_model_id() );
+			$this->save_model( 'fake-provider', $model );
+			$this->assertSame( 'decision-1', $this->get_answering_model() );
+		}
 	}
 
 	/**
