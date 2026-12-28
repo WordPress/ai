@@ -28,6 +28,8 @@ The feed is available in every feed context WordPress supports — main, categor
 
 The feed opens with the site name (as an H1), the site description, and the site URL, followed by one block per post. Each item block contains the post title (H2), a metadata list (link, published date, author), and the content.
 
+When the feed has more posts than fit on one page, it ends with links to the previous and next pages, and the same URLs are sent as `Link` response headers with `rel="prev"` and `rel="next"` ([RFC 8288](https://www.rfc-editor.org/rfc/rfc8288)). The links are the requested feed URL with its `paged` query argument changed, so other query arguments are kept. The first page has no previous link and the last page has no next link. No links are added when WordPress has no page count for the query (for example with `no_found_rows`), or to comment feeds, which WordPress does not page.
+
 Comment feed contexts are served too. `/comments/feed/markdown/` (or `?feed=markdown&withcomments=1`) lists the latest approved comments across the site: each comment block has a heading naming the post and the author, a metadata list (link, published date), and the comment text converted to Markdown. Comments on password-protected posts are listed without their text, as in the core comment feeds. A single post has no Markdown feed: `/your-post/feed/markdown/` answers 404, because the post's Markdown document (`?output_format=markdown`, below) already carries its comments.
 
 ### Singular

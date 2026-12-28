@@ -20,7 +20,7 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	/**
 	 * Experiment under test.
 	 *
-	 * @var Markdown_Feeds
+	 * @var \WordPress\AI\Experiments\Markdown_Feeds\Markdown_Feeds
 	 */
 	private $experiment;
 
@@ -182,6 +182,57 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '# Comments for ' . get_bloginfo( 'name' ), $site_comments_feed );
 		$this->assertStringContainsString( 'Switch comment.', $site_comments_feed );
 		$this->assertStringNotContainsString( 'Switch body.', $site_comments_feed );
+	}
+
+	/**
+	 * Tests that adjacent feed pages are sent as added Link headers, except for comment feeds.
+	 */
+	public function test_feed_callback_sends_pagination_link_headers(): void {
+		update_option( 'posts_per_rss', 1 );
+		$post_ids = self::factory()->post->create_many( 3 );
+		self::factory()->comment->create_many( 3, array( 'comment_post_ID' => $post_ids[0] ) );
+
+		$feeds = new class() extends Markdown_Feeds {
+			/**
+			 * Link headers sent, with whether each replaces earlier ones.
+			 *
+			 * @var array<string, bool>
+			 */
+			public $links = array();
+
+			/**
+			 * Records Link headers, which cannot be sent from a test.
+			 */
+			protected function send_header( string $header, bool $replace = true ): void {
+				if ( 0 !== strpos( $header, 'Link:' ) ) {
+					return;
+				}
+
+				$this->links[ $header ] = $replace;
+			}
+		};
+
+		$this->go_to( '/?feed=markdown&paged=2' );
+		ob_start();
+		$feeds->do_feed_markdown();
+		ob_end_clean();
+
+		$this->assertSame(
+			array(
+				'Link: <' . home_url( '/?feed=markdown&paged=1' ) . '>; rel="prev"' => false,
+				'Link: <' . home_url( '/?feed=markdown&paged=3' ) . '>; rel="next"' => false,
+			),
+			$feeds->links
+		);
+
+		$feeds->links = array();
+		$this->go_to( '/?feed=markdown&withcomments=1' );
+		ob_start();
+		$feeds->do_feed_markdown();
+		$comments_feed = (string) ob_get_clean();
+
+		$this->assertSame( array(), $feeds->links );
+		$this->assertStringNotContainsString( 'Next page', $comments_feed );
 	}
 
 	/**

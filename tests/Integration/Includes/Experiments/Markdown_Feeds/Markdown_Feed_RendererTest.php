@@ -172,4 +172,105 @@ class Markdown_Feed_RendererTest extends WP_UnitTestCase {
 
 		$this->assertStringContainsString( '- Author: Bob & \\*Alice\\*', $markdown );
 	}
+
+	/**
+	 * Tests that each feed page links to the pages next to it.
+	 *
+	 * @dataProvider data_pagination
+	 *
+	 * @param string                $query    Query string added to the feed URL.
+	 * @param array<string, string> $expected Expected query string of each linked page, keyed by link relation.
+	 */
+	public function test_pagination_links_to_adjacent_pages( string $query, array $expected ): void {
+		update_option( 'posts_per_rss', 2 );
+		self::factory()->post->create_many( 5 );
+
+		$this->go_to( '/?feed=markdown' . $query );
+		$renderer = new Markdown_Feed_Renderer();
+		$markdown = $renderer->render();
+
+		$urls = array_map(
+			static function ( string $expected_query ): string {
+				return home_url( '/?feed=markdown' . $expected_query );
+			},
+			$expected
+		);
+		$this->assertSame( $urls, $renderer->get_pagination_urls() );
+
+		$labels = array(
+			'prev' => 'Previous page',
+			'next' => 'Next page',
+		);
+		foreach ( $labels as $rel => $label ) {
+			if ( isset( $urls[ $rel ] ) ) {
+				$this->assertStringContainsString( "- [{$label}](<{$urls[ $rel ]}>)\n", $markdown );
+			} else {
+				$this->assertStringNotContainsString( $label, $markdown );
+			}
+		}
+	}
+
+	/**
+	 * Data provider for feed pages and the pages they link to.
+	 *
+	 * @return array<string, array{0: string, 1: array<string, string>}>
+	 */
+	public function data_pagination(): array {
+		return array(
+			'first page'               => array( '', array( 'next' => '&paged=2' ) ),
+			'middle page'              => array(
+				'&paged=2',
+				array(
+					'prev' => '&paged=1',
+					'next' => '&paged=3',
+				),
+			),
+			'last page'                => array( '&paged=3', array( 'prev' => '&paged=2' ) ),
+			'past the last page'       => array( '&paged=4', array() ),
+			'other arguments are kept' => array( '&ref=a%26b', array( 'next' => '&ref=a%26b&paged=2' ) ),
+		);
+	}
+
+	/**
+	 * Tests that an archive feed is paged by its own posts and keeps its URL.
+	 */
+	public function test_pagination_of_archive_feed(): void {
+		update_option( 'posts_per_rss', 2 );
+		$category_id = self::factory()->category->create();
+		self::factory()->post->create_many( 3, array( 'post_category' => array( $category_id ) ) );
+		self::factory()->post->create_many( 4 );
+		$url = '/?cat=' . $category_id . '&feed=markdown';
+
+		$this->go_to( $url );
+		$this->assertSame(
+			array( 'next' => home_url( $url . '&paged=2' ) ),
+			( new Markdown_Feed_Renderer() )->get_pagination_urls()
+		);
+
+		$this->go_to( $url . '&paged=2' );
+		$this->assertSame(
+			array( 'prev' => home_url( $url . '&paged=1' ) ),
+			( new Markdown_Feed_Renderer() )->get_pagination_urls()
+		);
+	}
+
+	/**
+	 * Tests that no pages are linked when the query did not count them.
+	 */
+	public function test_no_pagination_without_page_count(): void {
+		update_option( 'posts_per_rss', 2 );
+		self::factory()->post->create_many( 3 );
+		add_action(
+			'pre_get_posts',
+			static function ( \WP_Query $query ): void {
+				$query->set( 'no_found_rows', true );
+			}
+		);
+
+		$this->go_to( '/?feed=markdown' );
+		$renderer = new Markdown_Feed_Renderer();
+
+		$this->assertSame( array(), $renderer->get_pagination_urls() );
+		$this->assertStringNotContainsString( 'Next page', $renderer->render() );
+	}
 }

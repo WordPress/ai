@@ -237,14 +237,22 @@ class Markdown_Feeds extends Abstract_Feature {
 	 * Renders the markdown feed for the current feed query.
 	 *
 	 * @since 1.4.0
+	 * @since x.x.x Sends `Link` headers for the previous and next feed pages.
 	 */
 	public function do_feed_markdown(): void {
 		$this->send_header( 'Content-Type: text/markdown; charset=' . get_option( 'blog_charset' ) );
 
+		$feed_renderer = new Markdown_Feed_Renderer();
+
+		// Appended, because core sends its own Link headers.
+		foreach ( $feed_renderer->get_pagination_urls() as $rel => $url ) {
+			$this->send_header( sprintf( 'Link: <%s>; rel="%s"', $url, $rel ), false );
+		}
+
 		// Comment feed contexts list comments; singular feed requests never reach this point, they are answered with a 404 earlier.
 		$markdown = is_comment_feed() && ! is_singular()
 			? ( new Markdown_Comment_Renderer() )->render_feed()
-			: ( new Markdown_Feed_Renderer() )->render();
+			: $feed_renderer->render();
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain-text Markdown response, not HTML.
 		echo $markdown;

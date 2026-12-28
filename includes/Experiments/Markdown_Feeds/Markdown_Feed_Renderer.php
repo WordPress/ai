@@ -81,6 +81,8 @@ class Markdown_Feed_Renderer {
 
 		wp_reset_postdata();
 
+		$blocks[] = $this->render_pagination();
+
 		$blocks = array_filter(
 			$blocks,
 			static function ( string $block ): bool {
@@ -89,6 +91,73 @@ class Markdown_Feed_Renderer {
 		);
 
 		return implode( "\n\n", $blocks ) . "\n";
+	}
+
+	/**
+	 * Returns the URLs of the feed pages before and after the current one.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, string> URLs keyed by link relation, `prev` and `next`. A missing page has no entry.
+	 */
+	public function get_pagination_urls(): array {
+		global $wp_query;
+
+		// Core does not page comment feeds: every page would list the same comments.
+		if ( is_comment_feed() ) {
+			return array();
+		}
+
+		$current = max( 1, (int) get_query_var( 'paged' ) );
+		$total   = (int) $wp_query->max_num_pages;
+
+		// The total is 0 when it was not counted, or when the requested page has no posts.
+		if ( $current > $total ) {
+			return array();
+		}
+
+		$pages = array();
+		if ( $current > 1 ) {
+			$pages['prev'] = $current - 1;
+		}
+		if ( $current < $total ) {
+			$pages['next'] = $current + 1;
+		}
+
+		// Feed rewrite rules have no /page/N/ form, so get_pagenum_link() would return URLs that do not work.
+		return array_map(
+			static function ( int $page ): string {
+				return sanitize_url( add_query_arg( 'paged', $page, get_self_link() ) );
+			},
+			$pages
+		);
+	}
+
+	/**
+	 * Renders the links to the previous and next feed pages.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return string Markdown block, or an empty string when there are no other pages to link to.
+	 */
+	private function render_pagination(): string {
+		$urls  = $this->get_pagination_urls();
+		$links = array();
+
+		// Angle brackets keep URLs that contain parentheses intact.
+		if ( isset( $urls['prev'] ) ) {
+			$links[] = sprintf( '- [%s](<%s>)', __( 'Previous page', 'ai' ), $urls['prev'] );
+		}
+		if ( isset( $urls['next'] ) ) {
+			$links[] = sprintf( '- [%s](<%s>)', __( 'Next page', 'ai' ), $urls['next'] );
+		}
+
+		if ( empty( $links ) ) {
+			return '';
+		}
+
+		// The rule separates the links from the content of the last item.
+		return "---\n\n" . implode( "\n", $links );
 	}
 
 	/**
