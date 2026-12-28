@@ -200,6 +200,54 @@ test.describe( 'AI Editorial Notes Experiment', () => {
 		).toBeVisible();
 	} );
 
+	test( 'Reviews only the alt text of an image and sends its caption as context', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( { title: 'Image Review Test' } );
+
+		// Long enough content for the review to be enabled.
+		await editor.insertBlock( {
+			name: 'core/paragraph',
+			attributes: {
+				content:
+					'This paragraph contains content that is long enough for the AI review system to analyze and provide feedback about.',
+			},
+		} );
+		await editor.insertBlock( {
+			name: 'core/image',
+			attributes: {
+				url: '/wp-includes/images/w-logo-blue.png',
+				alt: 'Dog',
+				caption: 'Photo by <a href="https://example.com">Jane</a>',
+			},
+		} );
+
+		await editor.saveDraft();
+		await page.reload();
+		await editor.openDocumentSettingsSidebar();
+
+		const imageRequest = page.waitForRequest( ( request ) => {
+			const url = decodeURIComponent( request.url() );
+			return (
+				url.includes( 'ai/editorial-notes/run' ) &&
+				request.postDataJSON()?.input?.block_type === 'core/image'
+			);
+		} );
+
+		await page
+			.getByRole( 'button', { name: 'Generate Editorial Notes' } )
+			.click();
+
+		// Only the alt text is reviewed; the caption is plain-text context.
+		const { input } = ( await imageRequest ).postDataJSON();
+		expect( input.block_content ).toBe( 'Dog' );
+		expect( input.context ).toContain(
+			'Image has a visible caption: "Photo by Jane"'
+		);
+	} );
+
 	test( 'Shows suggestion count after a successful single block review', async ( {
 		admin,
 		editor,

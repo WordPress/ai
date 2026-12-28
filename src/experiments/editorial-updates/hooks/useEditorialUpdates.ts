@@ -20,8 +20,9 @@ import { store as noticesStore } from '@wordpress/notices';
 import type { MetadataActions } from '../../../types/wordpress-data';
 import {
 	flattenBlocks,
-	getBlockText,
+	getBlockPlaceholder,
 	getPostContentBlockContext,
+	getReviewText,
 	replaceBlockWithPlaceholder,
 	getEditableTextAttribute,
 	getBlockContent,
@@ -170,8 +171,7 @@ export function useEditorialUpdates(): {
 				if ( getRefinableNoteIds( block ).length === 0 ) {
 					return false;
 				}
-				const blockText = getBlockText( block );
-				return blockText.length > 0;
+				return getReviewText( block ).length > 0;
 			} );
 
 			if ( refineableBlocks.length === 0 ) {
@@ -225,8 +225,15 @@ export function useEditorialUpdates(): {
 					batch.map( async ( block ) => {
 						const pendingNoteIds = getRefinableNoteIds( block );
 
-						// Keep inline formatting; images are refined through their plain-text alt.
-						const blockContent = getBlockContent( block );
+						// Used to detect edits made while the request runs.
+						const originalContent = getBlockContent( block );
+
+						// Keep inline formatting. Images are refined through their
+						// alt text only; their caption is sent as context.
+						const blockContent =
+							block.name === 'core/image'
+								? getReviewText( block )
+								: originalContent;
 
 						// Collect notes logic
 						const existingNoteTexts = collectThreadTexts(
@@ -240,7 +247,7 @@ export function useEditorialUpdates(): {
 							replaceBlockWithPlaceholder(
 								content,
 								block.clientId,
-								BLOCK_PLACEHOLDER
+								getBlockPlaceholder( block, BLOCK_PLACEHOLDER )
 							);
 
 						const refinementContext = buildContextWindow(
@@ -265,7 +272,7 @@ export function useEditorialUpdates(): {
 
 							// The block may have been removed or edited while its request was in flight.
 							if (
-								isBlockStale( block.clientId, blockContent )
+								isBlockStale( block.clientId, originalContent )
 							) {
 								isStale = true;
 								staleBlocks++;

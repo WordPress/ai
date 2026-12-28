@@ -20,7 +20,8 @@ import {
 } from '../../../utils/notes';
 import {
 	getBlockContent,
-	getBlockText,
+	getBlockPlaceholder,
+	getReviewText,
 	isBlockStale,
 	replaceBlockWithPlaceholder,
 } from '../../../utils/blocks';
@@ -63,7 +64,8 @@ export async function reviewSingleBlock(
 		return 0;
 	}
 
-	const blockText = getBlockText( block );
+	// For an image this is only its alt text; its caption is sent as context.
+	const blockText = getReviewText( block );
 
 	if ( blockText.length === 0 ) {
 		return 0;
@@ -82,7 +84,7 @@ export async function reviewSingleBlock(
 			? replaceBlockWithPlaceholder(
 					content,
 					block.clientId,
-					BLOCK_PLACEHOLDER
+					getBlockPlaceholder( block, BLOCK_PLACEHOLDER )
 				)
 			: content;
 
