@@ -102,6 +102,7 @@ export default function RenameModalWrapper(): React.JSX.Element {
 		let isAttached = false;
 		let root: ReturnType< typeof createRoot > | null = null;
 		let container: HTMLElement | null = null;
+		let noticeContainer: HTMLElement | null = null;
 		let timeoutId: ReturnType< typeof setTimeout > | null = null;
 
 		const detach = () => {
@@ -112,6 +113,10 @@ export default function RenameModalWrapper(): React.JSX.Element {
 			if ( container ) {
 				container.remove();
 				container = null;
+			}
+			if ( noticeContainer ) {
+				noticeContainer.remove();
+				noticeContainer = null;
 			}
 			isAttached = false;
 		};
@@ -173,6 +178,12 @@ export default function RenameModalWrapper(): React.JSX.Element {
 
 				const targetClientId = resolveTargetClientId();
 
+				// Keep feedback above the Name field, outside the action button row.
+				noticeContainer = document.createElement( 'div' );
+				noticeContainer.className =
+					'ai-block-container-label-generation-rename-notice';
+				form.prepend( noticeContainer );
+
 				// Insert our container immediately before the Cancel button.
 				container = document.createElement( 'div' );
 				container.className =
@@ -187,6 +198,7 @@ export default function RenameModalWrapper(): React.JSX.Element {
 				root = createRoot( container );
 				root.render(
 					<RenameModalButton
+						noticeContainer={ noticeContainer }
 						inputElement={ textInput }
 						formElement={ form }
 						clientId={ targetClientId }
