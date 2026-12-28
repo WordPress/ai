@@ -169,7 +169,10 @@ final class Settings_IO_Controller {
 
 		foreach ( $exportable as $option_name ) {
 			$default = $registered[ $option_name ]['default'] ?? false;
-			$value   = get_option( $option_name, $default );
+			$value   = $this->normalize_value(
+				get_option( $option_name, $default ),
+				$this->get_option_schema( $registered[ $option_name ] ?? array() )
+			);
 
 			if ( $this->is_developer_config_option( $option_name ) ) {
 				$providers[ $option_name ] = $value;
@@ -246,6 +249,7 @@ final class Settings_IO_Controller {
 			}
 
 			$schema = $this->get_option_schema( $registered[ $option_name ] ?? array() );
+			$value  = $this->normalize_value( $value, $schema );
 
 			// Reject values that don't match the option's registered type/shape
 			// (e.g. a string passed where the setting expects a boolean or object)
@@ -306,6 +310,28 @@ final class Settings_IO_Controller {
 		}
 
 		return array( 'type' => $args['type'] ?? 'string' );
+	}
+
+	/**
+	 * Normalizes an option value before it is exported or validated.
+	 *
+	 * WordPress stores a boolean option that was saved as `false` as an empty
+	 * string, which fails boolean validation. Treating it as `false` makes
+	 * exports contain a real boolean, and lets files exported before this fix
+	 * still import.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed                $value  The option value.
+	 * @param array<string, mixed> $schema The option's schema.
+	 * @return mixed The normalized value.
+	 */
+	private function normalize_value( $value, array $schema ) {
+		if ( '' === $value && 'boolean' === ( $schema['type'] ?? '' ) ) {
+			return false;
+		}
+
+		return $value;
 	}
 
 	/**
