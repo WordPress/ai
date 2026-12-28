@@ -185,9 +185,11 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that adjacent feed pages are sent as added Link headers, except for comment feeds.
+	 * Tests that adjacent feed pages are sent as added Link headers before the feed callback runs.
+	 *
+	 * Core skips the callback for HEAD requests. Comment feeds and other feed formats get no headers.
 	 */
-	public function test_feed_callback_sends_pagination_link_headers(): void {
+	public function test_pagination_link_headers_are_sent_before_the_feed_callback(): void {
 		update_option( 'posts_per_rss', 1 );
 		$post_ids = self::factory()->post->create_many( 3 );
 		self::factory()->comment->create_many( 3, array( 'comment_post_ID' => $post_ids[0] ) );
@@ -213,9 +215,7 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 		};
 
 		$this->go_to( '/?feed=markdown&paged=2' );
-		ob_start();
-		$feeds->do_feed_markdown();
-		ob_end_clean();
+		$feeds->handle_template_redirect();
 
 		$this->assertSame(
 			array(
@@ -225,14 +225,13 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 			$feeds->links
 		);
 
-		$feeds->links = array();
-		$this->go_to( '/?feed=markdown&withcomments=1' );
-		ob_start();
-		$feeds->do_feed_markdown();
-		$comments_feed = (string) ob_get_clean();
+		foreach ( array( '/?feed=markdown&withcomments=1', '/?feed=rss2&paged=2' ) as $url ) {
+			$feeds->links = array();
+			$this->go_to( $url );
+			$feeds->handle_template_redirect();
 
-		$this->assertSame( array(), $feeds->links );
-		$this->assertStringNotContainsString( 'Next page', $comments_feed );
+			$this->assertSame( array(), $feeds->links, $url );
+		}
 	}
 
 	/**

@@ -237,22 +237,14 @@ class Markdown_Feeds extends Abstract_Feature {
 	 * Renders the markdown feed for the current feed query.
 	 *
 	 * @since 1.4.0
-	 * @since x.x.x Sends `Link` headers for the previous and next feed pages.
 	 */
 	public function do_feed_markdown(): void {
 		$this->send_header( 'Content-Type: text/markdown; charset=' . get_option( 'blog_charset' ) );
 
-		$feed_renderer = new Markdown_Feed_Renderer();
-
-		// Appended, because core sends its own Link headers.
-		foreach ( $feed_renderer->get_pagination_urls() as $rel => $url ) {
-			$this->send_header( sprintf( 'Link: <%s>; rel="%s"', $url, $rel ), false );
-		}
-
 		// Comment feed contexts list comments; singular feed requests never reach this point, they are answered with a 404 earlier.
 		$markdown = is_comment_feed() && ! is_singular()
 			? ( new Markdown_Comment_Renderer() )->render_feed()
-			: $feed_renderer->render();
+			: ( new Markdown_Feed_Renderer() )->render();
 
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain-text Markdown response, not HTML.
 		echo $markdown;
@@ -276,13 +268,19 @@ class Markdown_Feeds extends Abstract_Feature {
 	}
 
 	/**
-	 * Serves singular content as Markdown when requested.
+	 * Serves singular content as Markdown when requested, and sends the Markdown feed's pagination headers.
 	 *
 	 * @since 1.4.0
+	 * @since x.x.x Sends `Link` headers for the previous and next feed pages.
 	 */
 	public function handle_template_redirect(): void {
 		if ( $this->is_singular_feed_request() ) {
 			$this->send_not_found();
+			return;
+		}
+
+		if ( is_feed( self::FEED_NAME ) ) {
+			$this->send_pagination_headers();
 			return;
 		}
 
@@ -302,6 +300,20 @@ class Markdown_Feeds extends Abstract_Feature {
 		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Plain-text Markdown response, not HTML.
 		echo $markdown;
 		exit;
+	}
+
+	/**
+	 * Sends `Link` headers for the previous and next feed pages.
+	 *
+	 * Runs before the feed callback, which core does not call for HEAD requests.
+	 *
+	 * @since x.x.x
+	 */
+	private function send_pagination_headers(): void {
+		foreach ( ( new Markdown_Feed_Renderer() )->get_pagination_urls() as $rel => $url ) {
+			// Appended, because core sends its own Link headers.
+			$this->send_header( sprintf( 'Link: <%s>; rel="%s"', $url, $rel ), false );
+		}
 	}
 
 	/**
