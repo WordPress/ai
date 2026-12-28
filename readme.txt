@@ -115,7 +115,6 @@ These building blocks power the Features and Experiments above. They aren't sett
 **Developer Tools Coming Soon:**
 
 * **AI Playground** - Experiment with different AI models and prompts.
-* **MCP (Model Context Protocol)** – Integrate and test Model Context Protocol capabilities in WordPress workflows.
 * **Extended Providers** – Support for experimenting with additional or alternate AI providers.
 
 **Get Started:**
