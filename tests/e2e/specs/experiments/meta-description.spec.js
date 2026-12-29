@@ -285,6 +285,91 @@ test.describe( 'Meta Description Experiment', () => {
 		).toHaveText( 'Edited in Rank Math.' );
 	} );
 
+	test( 'Undo and Redo of an applied description also update the Rank Math store', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await admin.createNewPost( {
+			title: 'Meta Description Rank Math Undo Test',
+			content: LONG_CONTENT,
+		} );
+
+		await editor.saveDraft();
+
+		const postId = await page.evaluate( () =>
+			window.wp.data.select( 'core/editor' ).getCurrentPostId()
+		);
+
+		// Reopen the post with Rank Math reported as active and a stand-in `rank-math` store.
+		await admin.visitAdminPage(
+			'post.php',
+			`post=${ postId }&action=edit&ai-e2e-rank-math=1`
+		);
+
+		// Start from a description that was written in Rank Math.
+		await page.evaluate( () => {
+			const rankMath = window.wp.data.dispatch( 'rank-math' );
+			rankMath.updateDescription( 'Written in Rank Math.' );
+			rankMath.updateSerpDescription( 'Written in Rank Math.' );
+		} );
+
+		const getRankMathData = () =>
+			page.evaluate( () => {
+				const rankMath = window.wp.data.select( 'rank-math' );
+				return [
+					rankMath.getDescription(),
+					rankMath.getSerpDescription(),
+				];
+			} );
+
+		await openMetaDescriptionPanel( editor, page );
+
+		await page
+			.getByRole( 'region', { name: 'Editor settings', exact: true } )
+			.getByRole( 'button', {
+				name: 'Regenerate meta description',
+				exact: true,
+			} )
+			.click();
+
+		const dialog = page.getByRole( 'dialog', {
+			name: 'Meta Description',
+			exact: true,
+		} );
+
+		await expect(
+			dialog.getByRole( 'textbox', {
+				name: 'Meta description',
+				exact: true,
+			} )
+		).toHaveValue( MOCK_DESCRIPTION_PATTERN, { timeout: 10000 } );
+
+		await dialog
+			.getByRole( 'button', { name: 'Apply', exact: true } )
+			.click();
+
+		const applied = await getRankMathData();
+		expect( applied[ 0 ] ).toMatch( MOCK_DESCRIPTION_PATTERN );
+
+		const toolbar = page.getByRole( 'region', {
+			name: 'Editor top bar',
+			exact: true,
+		} );
+
+		await toolbar
+			.getByRole( 'button', { name: 'Undo', exact: true } )
+			.click();
+		await expect
+			.poll( getRankMathData )
+			.toEqual( [ 'Written in Rank Math.', 'Written in Rank Math.' ] );
+
+		await toolbar
+			.getByRole( 'button', { name: 'Redo', exact: true } )
+			.click();
+		await expect.poll( getRankMathData ).toEqual( applied );
+	} );
+
 	test( 'Shows Edit and Regenerate actions after applying a description', async ( {
 		admin,
 		editor,
