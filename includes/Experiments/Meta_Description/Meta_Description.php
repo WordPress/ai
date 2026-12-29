@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\Meta_Description;
 
+use WP_Error;
+use WP_Post;
 use WordPress\AI\Abilities\Meta_Description\Meta_Description as Meta_Description_Ability;
 use WordPress\AI\Abilities\Meta_Description\SEO_Integration;
 use WordPress\AI\Abstracts\Abstract_Feature;
@@ -66,6 +68,9 @@ class Meta_Description extends Abstract_Feature {
 
 		$this->maybe_output_meta_description();
 		$this->register_post_meta();
+
+		// To register top level rest field when custom-fields support is not added on post type.
+		add_action( 'rest_api_init', array( $this, 'register_description_field' ) );
 	}
 
 	/**
@@ -132,6 +137,54 @@ class Meta_Description extends Abstract_Feature {
 					'auth_callback' => static function ( $allowed, $meta_key, $post_id ) {
 						return current_user_can( 'edit_post', $post_id );
 					},
+				)
+			);
+		}
+	}
+
+	/**
+	 * Registers the fallback meta key as a REST field on post types without `custom-fields` support.
+	 *
+	 * Core only reads and saves `meta` over REST for post types that support it.
+	 *
+	 * @since x.x.x
+	 */
+	public function register_description_field(): void {
+		// SEO plugins store the description in their own fields.
+		if ( null !== SEO_Integration::detect_active_plugin() ) {
+			return;
+		}
+
+		$meta_key = SEO_Integration::get_meta_key();
+
+		foreach ( get_post_types( array( 'show_in_rest' => true ) ) as $post_type ) {
+			if ( 'attachment' === $post_type || post_type_supports( $post_type, 'custom-fields' ) ) {
+				continue;
+			}
+
+			register_rest_field(
+				$post_type,
+				$meta_key,
+				array(
+					'get_callback'    => static function ( array $post ) use ( $meta_key ): string {
+						return (string) get_post_meta( $post['id'], $meta_key, true );
+					},
+					'update_callback' => static function ( string $value, WP_Post $post ) use ( $meta_key ) {
+						// Core checks this for `meta` too, so the meta's auth callback still applies.
+						if ( ! current_user_can( 'edit_post_meta', $post->ID, $meta_key ) ) {
+							return new WP_Error(
+								'rest_cannot_update',
+								__( 'Sorry, you are not allowed to edit this setting.', 'ai' ),
+								array( 'status' => rest_authorization_required_code() )
+							);
+						}
+
+						return update_post_meta( $post->ID, $meta_key, $value );
+					},
+					'schema'          => array(
+						'type'    => 'string',
+						'context' => array( 'edit' ),
+					),
 				)
 			);
 		}

@@ -299,6 +299,62 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that the meta description saves over REST with and without custom fields support.
+	 *
+	 * @since x.x.x
+	 *
+	 * @dataProvider data_meta_description_params
+	 *
+	 * @param list<string>         $supports The features the post type supports.
+	 * @param array<string, mixed> $params   The request parameters.
+	 */
+	public function test_meta_description_saves_over_rest( array $supports, array $params ): void {
+		global $wp_rest_server;
+
+		register_post_type(
+			'wpai_meta_cpt',
+			array(
+				'public'       => true,
+				'show_in_rest' => true,
+				'supports'     => $supports,
+			)
+		);
+		( new Meta_Description() )->register();
+
+		try {
+			$wp_rest_server = new \WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- A fresh server, reset below.
+			do_action( 'rest_api_init', $wp_rest_server ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
+
+			wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+			$post_id = self::factory()->post->create( array( 'post_type' => 'wpai_meta_cpt' ) );
+
+			$request = new \WP_REST_Request( 'POST', '/wp/v2/wpai_meta_cpt/' . $post_id );
+			$request->set_body_params( $params );
+			rest_do_request( $request );
+
+			$this->assertSame( 'A description.', get_post_meta( $post_id, 'wpai_meta_description', true ) );
+		} finally {
+			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Reset to the default server.
+			unset( $GLOBALS['wp_rest_additional_fields']['wpai_meta_cpt'] );
+			unregister_post_type( 'wpai_meta_cpt' );
+		}
+	}
+
+	/**
+	 * Data provider.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return array<string, array{0: list<string>, 1: array<string, mixed>}>
+	 */
+	public static function data_meta_description_params(): array {
+		return array(
+			'with custom fields'    => array( array( 'editor', 'custom-fields' ), array( 'meta' => array( 'wpai_meta_description' => 'A description.' ) ) ),
+			'without custom fields' => array( array( 'editor' ), array( 'wpai_meta_description' => 'A description.' ) ),
+		);
+	}
+
+	/**
 	 * Tests that enqueue_assets() does not load on irrelevant screens.
 	 *
 	 * @since 0.7.0

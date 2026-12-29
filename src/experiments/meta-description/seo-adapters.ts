@@ -13,7 +13,7 @@
 /**
  * WordPress dependencies
  */
-import { dispatch } from '@wordpress/data';
+import { dispatch, select as selectStore } from '@wordpress/data';
 import type { SelectFunction } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { applyFilters } from '@wordpress/hooks';
@@ -30,7 +30,7 @@ export interface ReadContext {
  */
 export interface ApplyContext extends ReadContext {
 	meta: Record< string, string > | undefined;
-	editPost: ( edits: { meta: Record< string, string > } ) => unknown;
+	editPost: ( edits: Record< string, unknown > ) => unknown;
 }
 
 /**
@@ -71,12 +71,31 @@ const RANK_MATH_STORE = 'rank-math';
 
 /**
  * Default adapter: stores the description in core/editor post meta.
+ *
+ * On post types without `custom-fields` support, the meta key is a REST field of the
+ * same name instead, because core does not save `meta` for them.
  */
 export const defaultAdapter: SeoEditorAdapter = {
 	apply: ( text, { metaKey, meta, editPost } ) => {
-		editPost( { meta: { ...meta, [ metaKey ]: text } } );
+		const field = selectStore( editorStore ).getEditedPostAttribute(
+			metaKey
+		) as string | undefined;
+
+		editPost(
+			field === undefined
+				? { meta: { ...meta, [ metaKey ]: text } }
+				: { [ metaKey ]: text }
+		);
 	},
 	read: ( select, { metaKey } ) => {
+		const field = select( editorStore ).getEditedPostAttribute(
+			metaKey
+		) as string | undefined;
+
+		if ( field !== undefined ) {
+			return field;
+		}
+
 		const meta = select( editorStore ).getEditedPostAttribute( 'meta' ) as
 			Record< string, string > | undefined;
 		return meta?.[ metaKey ] ?? '';
