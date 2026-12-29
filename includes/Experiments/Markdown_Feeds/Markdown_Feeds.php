@@ -139,9 +139,82 @@ class Markdown_Feeds extends Abstract_Feature {
 	 */
 	public function register(): void {
 		add_feed( self::FEED_NAME, array( $this, 'do_feed_markdown' ) );
+		$this->add_post_type_archive_feed_rules();
 		add_filter( 'feed_content_type', array( $this, 'filter_feed_content_type' ), 10, 2 );
 		add_action( 'template_redirect', array( $this, 'handle_template_redirect' ) );
 		add_action( 'wp_head', array( $this, 'add_discovery_links' ) );
+	}
+
+	/**
+	 * Returns the archive slug core uses for a post type's archive rewrite rules.
+	 *
+	 * Mirrors WP_Post_Type::add_rewrite_rules().
+	 *
+	 * @since 1.7.0
+	 *
+	 * @param \WP_Post_Type $post_type Post type object.
+	 * @return string|null Archive slug, or null when the post type has no archive feeds.
+	 */
+	private function get_archive_feed_slug( \WP_Post_Type $post_type ): ?string {
+		global $wp_rewrite;
+
+		if ( ! $post_type->has_archive || ! $post_type->rewrite ) {
+			return null;
+		}
+
+		/*
+		 * Core only fills in the rewrite defaults while building the rules, which it
+		 * skips for plain permalinks, so apply them here as it does.
+		 */
+		$rewrite = wp_parse_args(
+			is_array( $post_type->rewrite ) ? $post_type->rewrite : array(),
+			array(
+				'slug'       => $post_type->name,
+				'with_front' => true,
+				'feeds'      => $post_type->has_archive,
+			)
+		);
+
+		if ( empty( $rewrite['feeds'] ) ) {
+			return null;
+		}
+
+		$archive_slug = true === $post_type->has_archive ? $rewrite['slug'] : $post_type->has_archive;
+
+		if ( ! empty( $rewrite['with_front'] ) ) {
+			return substr( $wp_rewrite->front, 1 ) . $archive_slug;
+		}
+
+		return $wp_rewrite->root . $archive_slug;
+	}
+
+	/**
+	 * Re-adds archive feed rules of already registered post types with the full feed list.
+	 *
+	 * Post types registered before this feature runs build their archive feed
+	 * rules before the markdown feed is known, so those rules omit it.
+	 *
+	 * @since 1.7.0
+	 */
+	private function add_post_type_archive_feed_rules(): void {
+		global $wp_rewrite;
+
+		if ( empty( $wp_rewrite->feeds ) ) {
+			return;
+		}
+
+		$feeds = '(' . trim( implode( '|', $wp_rewrite->feeds ) ) . ')';
+
+		foreach ( get_post_types( array(), 'objects' ) as $post_type ) {
+			$archive_slug = $this->get_archive_feed_slug( $post_type );
+
+			if ( null === $archive_slug ) {
+				continue;
+			}
+
+			add_rewrite_rule( "{$archive_slug}/feed/{$feeds}/?$", "index.php?post_type={$post_type->name}" . '&feed=$matches[1]', 'top' );
+			add_rewrite_rule( "{$archive_slug}/{$feeds}/?$", "index.php?post_type={$post_type->name}" . '&feed=$matches[1]', 'top' );
+		}
 	}
 
 	/**
@@ -471,7 +544,38 @@ class Markdown_Feeds extends Abstract_Feature {
 		 */
 		$feed_rules = array_keys( $rules, 'index.php?&feed=$matches[1]', true );
 
-		return array() !== $feed_rules && array() === preg_grep( '/[(|]' . preg_quote( self::FEED_NAME, '/' ) . '[|)]/', $feed_rules );
+		if ( array() !== $feed_rules && array() === preg_grep( '/[(|]' . preg_quote( self::FEED_NAME, '/' ) . '[|)]/', $feed_rules ) ) {
+			return true;
+		}
+
+		// Post type archive feed rules are built separately, so check them too.
+		foreach ( get_post_types( array(), 'objects' ) as $post_type ) {
+			$archive_slug = $this->get_archive_feed_slug( $post_type );
+
+			if ( null === $archive_slug ) {
+				continue;
+			}
+
+			$prefix = "{$archive_slug}/feed/(";
+			$found  = false;
+
+			foreach ( $rules as $regex => $query ) {
+				if ( 0 === strpos( (string) $regex, $prefix ) && 'index.php?post_type=' . $post_type->name . '&feed=$matches[1]' === $query ) {
+					$found = true;
+
+					if ( 1 === preg_match( '/[(|]' . preg_quote( self::FEED_NAME, '/' ) . '[|)]/', (string) $regex ) ) {
+						continue 2;
+					}
+				}
+			}
+
+			// Rules exist for this archive but none list markdown.
+			if ( $found ) {
+				return true;
+			}
+		}
+
+		return false;
 	}
 
 	/**

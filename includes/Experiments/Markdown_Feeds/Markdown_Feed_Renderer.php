@@ -53,20 +53,48 @@ class Markdown_Feed_Renderer {
 	public function render(): string {
 		$use_excerpt = (bool) get_option( 'rss_use_excerpt' );
 
-		$blocks = array(
-			'# ' . $this->converter->decode_entities( (string) get_bloginfo( 'name' ) ),
-		);
+		global $wp_query;
 
-		$description = $this->converter->decode_entities( (string) get_bloginfo( 'description' ) );
-		if ( '' !== $description ) {
-			$blocks[] = $description;
+		// The main feed keeps the plain site name; archives prefix their (escaped) archive title.
+		$title = $this->converter->decode_entities( (string) get_bloginfo( 'name' ) );
+
+		if ( is_archive() ) {
+			$archive_title = trim( $this->converter->decode_entities( wp_strip_all_tags( (string) get_the_archive_title(), true ) ) );
+
+			if ( '' !== $archive_title ) {
+				$title = sprintf(
+					/* translators: 1: Archive title. 2: Site name. */
+					__( '%1$s — %2$s', 'ai' ),
+					$this->converter->escape_markdown( $archive_title ),
+					$this->converter->escape_markdown( $title )
+				);
+			}
 		}
 
-		$blocks[] = '- ' . sprintf(
-			/* translators: %s: site home URL. */
-			__( 'Site: %s', 'ai' ),
-			home_url( '/' )
+		$header = array(
+			'title'       => '# ' . $title,
+			'description' => $this->converter->decode_entities( (string) get_bloginfo( 'description' ) ),
+			'site'        => '- ' . sprintf(
+				/* translators: %s: site home URL. */
+				__( 'Site: %s', 'ai' ),
+				home_url( '/' )
+			),
 		);
+
+		/**
+		 * Filters the named Markdown sections of the feed header.
+		 *
+		 * Blocks are joined with blank lines in array order; empty sections
+		 * are dropped. Runs even when the feed has no items.
+		 *
+		 * @since x.x.x
+		 *
+		 * @param array<string, string> $header Named Markdown header sections.
+		 * @param \WP_Query             $query  Current feed query.
+		 */
+		$header = apply_filters( 'wpai_markdown_feed_header_sections', $header, $wp_query );
+
+		$blocks = array_values( array_map( 'strval', (array) $header ) );
 
 		while ( have_posts() ) {
 			the_post();
