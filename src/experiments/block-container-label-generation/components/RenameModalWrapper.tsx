@@ -33,7 +33,7 @@ const LIST_VIEW_ROW_SELECTOR = '.block-editor-list-view-leaf[data-block]';
  * Selector for UI the user passes through between a List View row and the
  * Rename modal.
  */
-const RENAME_FLOW_SELECTOR = `[role="menu"], ${ MODAL_SELECTOR }`;
+const RENAME_FLOW_SELECTOR = `.components-dropdown-menu__popover, [role="menu"], ${ MODAL_SELECTOR }`;
 
 /**
  * Client ID of the List View row the user last interacted with.
