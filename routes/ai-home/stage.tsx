@@ -597,7 +597,7 @@ function InlineFeatureSettings( { feature }: { feature: FeatureData } ) {
 			base[ field.id ] =
 				value === null && field.type === 'boolean'
 					? false
-					: value ?? field.default;
+					: ( value ?? field.default );
 		}
 		return base;
 	}, [ feature.settingsFields, editedRecord ] );
