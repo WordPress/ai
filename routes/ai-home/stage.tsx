@@ -591,7 +591,13 @@ function InlineFeatureSettings( { feature }: { feature: FeatureData } ) {
 	const data = useMemo( () => {
 		const base: Record< string, unknown > = {};
 		for ( const field of feature.settingsFields ) {
-			base[ field.id ] = editedRecord?.[ field.id ] ?? field.default;
+			const value = editedRecord?.[ field.id ];
+			// WordPress stores a boolean saved as false as '', which the settings
+			// endpoint returns as null. Show it as off, not as the default.
+			base[ field.id ] =
+				value === null && field.type === 'boolean'
+					? false
+					: value ?? field.default;
 		}
 		return base;
 	}, [ feature.settingsFields, editedRecord ] );

@@ -14,6 +14,7 @@ const {
 
 const setting = 'wpai_feature_comment-moderation_field_check_drafts';
 const noticeSetting = 'wpai_feature_comment-moderation_field_show_form_notice';
+const guestSetting = 'wpai_feature_comment-moderation_field_moderate_guests';
 const route = '**/*ai/v1/comment-draft-check*';
 const toxic = 'This is a mean and toxic comment.';
 const constructive = 'This plugin did not work for me.';
@@ -53,6 +54,7 @@ test.describe( 'Comment draft moderation', () => {
 			'wpai_feature_comment-moderation_enabled': false,
 			[ setting ]: false,
 			[ noticeSetting ]: false,
+			[ guestSetting ]: true,
 		} );
 		await Promise.all(
 			postIds.splice( 0 ).map( ( postId ) =>
@@ -494,6 +496,25 @@ test.describe( 'Comment draft moderation', () => {
 				path: '/wp/v2/settings',
 			} );
 			expect( settings[ setting ] ).toBe( true );
+		} finally {
+			await disableAdvancedSettings( page );
+		}
+	} );
+
+	test( 'shows guest moderation as off after it is saved off', async ( {
+		admin,
+		page,
+		requestUtils,
+	} ) => {
+		await updateSettings( requestUtils, { [ guestSetting ]: false } );
+		await visitSettingsPage( admin );
+		await enableAdvancedSettings( page );
+		try {
+			await expect(
+				page.getByRole( 'checkbox', {
+					name: 'Automatically moderate guest comments',
+				} )
+			).not.toBeChecked();
 		} finally {
 			await disableAdvancedSettings( page );
 		}
