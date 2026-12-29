@@ -170,6 +170,53 @@ test.describe( 'Alt Text Generation Experiment', () => {
 		expect( requests ).toBe( 1 );
 	} );
 
+	test( 'Regenerate in the media modal keeps existing alt text for decorative images', async ( {
+		admin,
+		requestUtils,
+		page,
+	} ) => {
+		await enableExperiment( admin, page, 'Alt Text Generation' );
+
+		const media = await requestUtils.uploadMedia( TEST_IMAGE_PATH );
+		const altText = 'Hand-written alt text';
+
+		try {
+			await requestUtils.rest( {
+				method: 'POST',
+				path: `/wp/v2/media/${ media.id }`,
+				data: { alt_text: altText },
+			} );
+
+			// Mock the AI response to return the decorative result.
+			await page.route(
+				/\/wp-abilities\/v1\/abilities\/ai\/alt-text-generation\/run/,
+				( route ) =>
+					route.fulfill( {
+						json: { alt_text: '', is_decorative: true },
+					} )
+			);
+
+			await admin.visitAdminPage( 'upload.php', 'mode=grid' );
+			await page.locator( `li[data-id="${ media.id }"]` ).click();
+
+			const modal = page.getByRole( 'dialog' );
+			await modal
+				.getByRole( 'button', { name: 'Regenerate', exact: true } )
+				.click();
+
+			await expect(
+				modal.getByText(
+					'Image identified as decorative. Alt text left unchanged.'
+				)
+			).toBeVisible();
+			await expect(
+				modal.getByLabel( 'Alternative Text', { exact: true } )
+			).toHaveValue( altText );
+		} finally {
+			await requestUtils.deleteMedia( media.id );
+		}
+	} );
+
 	test( 'Can use the Alt Text Generation Experiment in the editor', async ( {
 		admin,
 		editor,

@@ -147,6 +147,19 @@ class AltTextMediaControls {
 
 		try {
 			const result = await requestAltText( this.context );
+
+			// A decorative result has empty alt text. The media modal saves the
+			// field on change, so writing it would erase the existing alt text.
+			if ( result.is_decorative ) {
+				this.setStatus(
+					__(
+						'Image identified as decorative. Alt text left unchanged.',
+						'ai'
+					)
+				);
+				return;
+			}
+
 			this.textarea.value = result.alt_text;
 			this.textarea.dispatchEvent(
 				new Event( 'input', { bubbles: true } )
@@ -155,14 +168,7 @@ class AltTextMediaControls {
 				new Event( 'change', { bubbles: true } )
 			);
 
-			const message = result.is_decorative
-				? __(
-						'Image identified as decorative. Alt text cleared.',
-						'ai'
-					)
-				: __( 'Alt text generated and applied.', 'ai' );
-
-			this.setStatus( message );
+			this.setStatus( __( 'Alt text generated and applied.', 'ai' ) );
 		} catch ( error ) {
 			const message = getErrorMessage(
 				error,
