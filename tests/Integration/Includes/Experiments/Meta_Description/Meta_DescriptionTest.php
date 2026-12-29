@@ -299,16 +299,39 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the meta description saves over REST with and without custom fields support.
+	 * Tests that the REST field is not registered when an SEO plugin is active.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_register_description_field_skips_when_seo_plugin_active(): void {
+		register_post_type( 'wpai_meta_cpt', array( 'show_in_rest' => true ) );
+
+		// Simulate an active SEO plugin via the active_plugins option.
+		$active = get_option( 'active_plugins', array() );
+		update_option( 'active_plugins', array_merge( $active, array( 'wordpress-seo/wp-seo.php' ) ) );
+
+		( new Meta_Description() )->register_description_field();
+
+		$this->assertArrayNotHasKey( 'wpai_meta_cpt', $GLOBALS['wp_rest_additional_fields'] ?? array(), 'Should not register the REST field when an SEO plugin is active' );
+
+		// Restore.
+		update_option( 'active_plugins', $active );
+		unregister_post_type( 'wpai_meta_cpt' );
+	}
+
+	/**
+	 * Tests that the meta description saves over REST with and without custom fields support,
+	 * only when the user can edit the meta.
 	 *
 	 * @since x.x.x
 	 *
 	 * @dataProvider data_meta_description_params
 	 *
-	 * @param list<string>         $supports The features the post type supports.
-	 * @param array<string, mixed> $params   The request parameters.
+	 * @param list<string>         $supports      The features the post type supports.
+	 * @param array<string, mixed> $params        The request parameters.
+	 * @param bool                 $can_edit_meta Whether the user can edit the meta.
 	 */
-	public function test_meta_description_saves_over_rest( array $supports, array $params ): void {
+	public function test_meta_description_saves_over_rest( array $supports, array $params, bool $can_edit_meta ): void {
 		global $wp_rest_server;
 
 		register_post_type(
@@ -321,6 +344,11 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 		);
 		( new Meta_Description() )->register();
 
+		if ( ! $can_edit_meta ) {
+			// The user can still edit the post, but the site restricts the meta.
+			add_filter( 'auth_post_meta_wpai_meta_description_for_wpai_meta_cpt', '__return_false', 20 );
+		}
+
 		try {
 			$wp_rest_server = new \WP_REST_Server(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- A fresh server, reset below.
 			do_action( 'rest_api_init', $wp_rest_server ); // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- Core hook.
@@ -332,7 +360,7 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 			$request->set_body_params( $params );
 			rest_do_request( $request );
 
-			$this->assertSame( 'A description.', get_post_meta( $post_id, 'wpai_meta_description', true ) );
+			$this->assertSame( $can_edit_meta ? 'A description.' : '', get_post_meta( $post_id, 'wpai_meta_description', true ) );
 		} finally {
 			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Reset to the default server.
 			unset( $GLOBALS['wp_rest_additional_fields']['wpai_meta_cpt'] );
@@ -345,12 +373,13 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	 *
 	 * @since x.x.x
 	 *
-	 * @return array<string, array{0: list<string>, 1: array<string, mixed>}>
+	 * @return array<string, array{0: list<string>, 1: array<string, mixed>, 2: bool}>
 	 */
 	public static function data_meta_description_params(): array {
 		return array(
-			'with custom fields'    => array( array( 'editor', 'custom-fields' ), array( 'meta' => array( 'wpai_meta_description' => 'A description.' ) ) ),
-			'without custom fields' => array( array( 'editor' ), array( 'wpai_meta_description' => 'A description.' ) ),
+			'with custom fields'                     => array( array( 'editor', 'custom-fields' ), array( 'meta' => array( 'wpai_meta_description' => 'A description.' ) ), true ),
+			'without custom fields'                  => array( array( 'editor' ), array( 'wpai_meta_description' => 'A description.' ), true ),
+			'without custom fields, meta restricted' => array( array( 'editor' ), array( 'wpai_meta_description' => 'A description.' ), false ),
 		);
 	}
 
