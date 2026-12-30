@@ -885,6 +885,7 @@ function AISettingsPage() {
 		fileInputRef,
 		pendingImport,
 		isImporting,
+		importError,
 		handleExport,
 		handleImportFileSelect,
 		handleImportConfirm,
@@ -1431,6 +1432,7 @@ function AISettingsPage() {
 									/>
 									{ pendingImport && (
 										<ImportConfirmModal
+											importError={ importError }
 											onConfirm={ () => {
 												void handleImportConfirm();
 											} }

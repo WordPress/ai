@@ -251,6 +251,93 @@ test.describe( 'Settings import/export', () => {
 		await disableExperiment( admin, page, 'Title Generation' );
 	} );
 
+	test( 'Shows import errors inside the confirmation modal and allows retrying', async ( {
+		admin,
+		page,
+	} ) => {
+		await visitSettingsPage( admin );
+		const filePath = writeTempExportFile();
+		tempFiles.push( filePath );
+		const errorMessage = 'Settings import is temporarily unavailable.';
+		let requests = 0;
+		let resumeRetry;
+		const retryResponse = new Promise( ( resolve ) => {
+			resumeRetry = resolve;
+		} );
+
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'/ai/v1/settings/import'
+				),
+			async ( route ) => {
+				requests++;
+				if ( requests === 1 ) {
+					await route.fulfill( {
+						status: 503,
+						json: {
+							code: 'import_unavailable',
+							message: errorMessage,
+							data: { status: 503 },
+						},
+					} );
+					return;
+				}
+				await retryResponse;
+				await route.fulfill( {
+					json: {
+						imported: 0,
+						rejected: 0,
+						message: 'Settings imported successfully.',
+					},
+				} );
+			}
+		);
+
+		await openSettingsMenu( page );
+		await selectImportFile( page, filePath );
+		const dialog = page.getByRole( 'dialog', {
+			name: 'Import AI Settings',
+		} );
+		const importButton = dialog.getByRole( 'button', {
+			name: 'Import',
+			exact: true,
+		} );
+		await importButton.click();
+		await expect(
+			dialog
+				.locator( '[data-wp-ui-notice-politeness="assertive"]' )
+				.getByText( errorMessage, { exact: true } )
+		).toBeVisible();
+		await expect( dialog.getByRole( 'alert' ) ).toContainText(
+			errorMessage
+		);
+		await expect( importButton ).toBeEnabled();
+		await expect(
+			dialog.getByRole( 'button', { name: 'Cancel', exact: true } )
+		).toBeEnabled();
+
+		try {
+			await importButton.click();
+			await expect( importButton ).toBeDisabled();
+			await expect(
+				dialog
+					.locator( '[data-wp-ui-notice-politeness="assertive"]' )
+					.getByText( errorMessage, { exact: true } )
+			).toHaveCount( 0 );
+		} finally {
+			resumeRetry();
+		}
+
+		await expect( dialog ).not.toBeVisible();
+		await expect(
+			page
+				.getByRole( 'main' )
+				.getByText( 'Settings imported successfully.', { exact: true } )
+		).toBeVisible();
+		expect( requests ).toBe( 2 );
+	} );
+
 	test( 'Rejects an invalid file and shows an error notice', async ( {
 		admin,
 		page,
