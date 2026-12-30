@@ -62,6 +62,14 @@ export function GenerateImageStandalone() {
 
 	const focusOnMountRef = useFocusOnMount( 'firstElement' );
 
+	function resetGeneration() {
+		resetHistory();
+		setSavedUploads( [] );
+		setSavedHistoryIndices( new Set() );
+		setState( 'idle' );
+		setError( null );
+	}
+
 	async function handleSaveImage(): Promise< void > {
 		if ( ! activeEntry ) {
 			return;
@@ -197,11 +205,7 @@ export function GenerateImageStandalone() {
 						</Button>
 						<Button
 							variant="tertiary"
-							onClick={ () => {
-								resetHistory();
-								setState( 'idle' );
-								setError( null );
-							} }
+							onClick={ resetGeneration }
 							__next40pxDefaultSize
 						>
 							{ __( 'Edit Prompt', 'ai' ) }
@@ -210,12 +214,8 @@ export function GenerateImageStandalone() {
 							variant="tertiary"
 							isDestructive
 							onClick={ () => {
-								resetHistory();
-								setSavedUploads( [] );
-								setSavedHistoryIndices( new Set() );
+								resetGeneration();
 								setPrompt( '' );
-								setState( 'idle' );
-								setError( null );
 							} }
 							style={ { marginInlineStart: 'auto' } }
 							__next40pxDefaultSize
