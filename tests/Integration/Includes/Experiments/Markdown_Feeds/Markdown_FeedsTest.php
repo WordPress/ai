@@ -528,15 +528,17 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 				'rewrite'     => array( 'slug' => 'example-job' ),
 			)
 		);
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules -- Simulate a rewrite flush that runs before the feed is registered.
 		flush_rewrite_rules( false );
 
 		$this->assertArrayHasKey( 'example-jobs/feed/(feed|rdf|rss|rss2|atom)/?$', get_option( 'rewrite_rules' ) );
 
 		// The root rules list markdown, but the archive rules do not.
 		$this->set_feed_registered( true );
-		$this->assertTrue( ( function () {
+		$is_missing = ( function () {
 			return $this->is_feed_missing_from_rewrite_rules();
-		} )->call( $this->experiment ) );
+		} )->call( $this->experiment );
+		$this->assertTrue( $is_missing );
 
 		// Registering the feature (init priority 15) adds the full archive rules.
 		$this->experiment->register();

@@ -560,12 +560,14 @@ class Markdown_Feeds extends Abstract_Feature {
 			$found  = false;
 
 			foreach ( $rules as $regex => $query ) {
-				if ( 0 === strpos( (string) $regex, $prefix ) && 'index.php?post_type=' . $post_type->name . '&feed=$matches[1]' === $query ) {
-					$found = true;
+				if ( 0 !== strpos( (string) $regex, $prefix ) || 'index.php?post_type=' . $post_type->name . '&feed=$matches[1]' !== $query ) {
+					continue;
+				}
 
-					if ( 1 === preg_match( '/[(|]' . preg_quote( self::FEED_NAME, '/' ) . '[|)]/', (string) $regex ) ) {
-						continue 2;
-					}
+				$found = true;
+
+				if ( 1 === preg_match( '/[(|]' . preg_quote( self::FEED_NAME, '/' ) . '[|)]/', (string) $regex ) ) {
+					continue 2;
 				}
 			}
 
