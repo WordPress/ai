@@ -192,7 +192,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * Thinking from earlier turns is dropped, while the current turn keeps its own.
 	 *
-	 * @since 1.7.0
+	 * @since x.x.x
 	 */
 	public function test_earlier_turn_thoughts_are_dropped_and_current_turn_keeps_them(): void {
 		$messages = $this->conversation_with_thought( 'signature-123' );
@@ -209,7 +209,7 @@ class Prompt_Model_ClientTest extends WP_UnitTestCase {
 	/**
 	 * An earlier model message that held only thinking is removed entirely.
 	 *
-	 * @since 1.7.0
+	 * @since x.x.x
 	 */
 	public function test_earlier_thought_only_message_is_removed(): void {
 		$messages = array(

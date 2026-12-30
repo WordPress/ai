@@ -122,7 +122,7 @@ class Prompt_Model_Client implements Model_Client_Interface {
 	 * Signed thinking is bound to the system instruction and tools it was produced with, and a follow-up
 	 * turn uses different ones, so Anthropic rejects a replay of it.
 	 *
-	 * @since 1.7.0
+	 * @since x.x.x
 	 *
 	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages The conversation.
 	 * @param int                                            $current  Index of the first message of the current turn.
@@ -140,9 +140,11 @@ class Prompt_Model_Client implements Model_Client_Interface {
 			$parts = array();
 
 			foreach ( $message->getParts() as $part ) {
-				if ( ! $part->getChannel()->isThought() ) {
-					$parts[] = $part;
+				if ( $part->getChannel()->isThought() ) {
+					continue;
 				}
+
+				$parts[] = $part;
 			}
 
 			if ( array() === $parts ) {

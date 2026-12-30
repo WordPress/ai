@@ -7,6 +7,7 @@
 
 namespace WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace;
 
+use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\AI_Workspace\Ask_User;
 use WordPress\AI\Abilities\AI_Workspace\Propose_Drafts;
@@ -22,6 +23,7 @@ use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Te
 use WordPress\AI\Tests\Integration\Includes\Experiments\AI_Workspace\Fixtures\Workspace_Tools;
 use WordPress\AiClient\Messages\DTO\Message;
 use WordPress\AiClient\Messages\DTO\MessagePart;
+use WordPress\AiClient\Messages\Enums\MessagePartChannelEnum;
 use WordPress\AiClient\Messages\Enums\MessageRoleEnum;
 use WordPress\AiClient\Tools\DTO\FunctionCall;
 
@@ -924,6 +926,78 @@ class Turn_RunnerTest extends WP_UnitTestCase {
 			}
 		}
 	}
+
+	/**
+	 * Earlier turns' thinking is not replayed, so a follow-up and the turn after it both succeed.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_turns_around_a_follow_up_do_not_replay_earlier_thinking(): void {
+		$user_id = self::$user_ids['administrator'];
+		wp_set_current_user( $user_id );
+
+		$store  = new Conversation_Store();
+		$client = new Thinking_Bound_Model_Client();
+		$runner = new Turn_Runner( new Tool_Selector(), $store, $client );
+
+		$first = $runner->run( $store->create( $user_id, Tool_Selector::SCOPE_SITE ), 'Propose a draft' );
+		$this->assertNotWPError( $first );
+
+		// Approving a proposal stores its outcome as a message, then runs the follow-up.
+		$conversation               = $first['conversation'];
+		$outcome                    = new Message( MessageRoleEnum::user(), array( new MessagePart( 'Approved.' ) ) );
+		$conversation['messages'][] = $outcome->toArray();
+
+		$follow_up = $runner->run( $conversation, '', null, true );
+		$this->assertNotWPError( $follow_up );
+
+		$next = $runner->run( $follow_up['conversation'], 'Suggest categories' );
+		$this->assertNotWPError( $next );
+
+		$this->assertSame( array( 0, 1, 0, 1, 0, 1 ), $client->thoughts_received, 'Only the running turn replays its thinking.' );
+
+		// Each turn stores a tool call, its result and a reply, after the message that opened it.
+		$stored = $next['conversation']['messages'];
+		$this->assertCount( 12, $stored );
+		$this->assertSame( $follow_up['conversation']['messages'], array_slice( $stored, 0, 8 ), 'Earlier messages are stored unchanged.' );
+		$this->assertSame( 'Suggest categories', $stored[8]['parts'][0]['text'] );
+		$this->assertCount( 4, $next['messages'], 'The new message, the tool call, its result and the reply.' );
+		$this->assertSame( 'Done.', $next['text'] );
+	}
+
+	/**
+	 * Dropping a message that held only thinking does not shift or lose stored messages.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_a_dropped_thought_only_message_stays_stored(): void {
+		$user_id = self::$user_ids['administrator'];
+		wp_set_current_user( $user_id );
+
+		$store        = new Conversation_Store();
+		$conversation = $store->create( $user_id, Tool_Selector::SCOPE_SITE );
+
+		foreach (
+			array(
+				new Message( MessageRoleEnum::user(), array( new MessagePart( 'Hello' ) ) ),
+				new Message( MessageRoleEnum::model(), array( new MessagePart( 'Only thinking.', MessagePartChannelEnum::thought(), 'signature' ) ) ),
+			) as $message
+		) {
+			$conversation['messages'][] = $message->toArray();
+		}
+
+		$client = new Instruction_Recording_Model_Client();
+		$result = ( new Turn_Runner( new Tool_Selector(), $store, $client ) )->run( $conversation, 'Continue' );
+
+		$this->assertNotWPError( $result );
+		$this->assertCount( 2, $client->received );
+
+		$stored = $result['conversation']['messages'];
+		$this->assertCount( 4, $stored );
+		$this->assertSame( $conversation['messages'], array_slice( $stored, 0, 2 ) );
+		$this->assertSame( 'Continue', $stored[2]['parts'][0]['text'] );
+		$this->assertSame( 'Done.', $stored[3]['parts'][0]['text'] );
+	}
 }
 
 /**
@@ -1013,5 +1087,96 @@ class Instruction_Recording_Model_Client implements Model_Client_Interface {
 		$next = array_shift( $this->replies );
 
 		return null !== $next ? $next : new Message( MessageRoleEnum::model(), array( new MessagePart( 'Done.' ) ) );
+	}
+}
+
+/**
+ * A model client that binds its thinking to the request, and rejects a replay that differs, as Anthropic does.
+ *
+ * Each turn runs two rounds: a tool call, then a reply. Both carry signed thinking.
+ *
+ * @since x.x.x
+ */
+class Thinking_Bound_Model_Client implements Model_Client_Interface {
+
+	/**
+	 * The number of thought parts each call received.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var list<int>
+	 */
+	public $thoughts_received = array();
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function supports_text_generation(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 */
+	public function supports_function_calling(): bool {
+		return true;
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The conversation so far.
+	 * @param list<string>                                   $ability_names      Declared abilities.
+	 * @param string                                         $system_instruction The system instruction.
+	 * @param callable|null                                  $on_text            Text delta callback.
+	 * @return \WordPress\AiClient\Messages\DTO\Message|\WP_Error The reply, or an error for thinking bound to another request.
+	 */
+	public function generate( array $messages, array $ability_names, string $system_instruction, ?callable $on_text = null ) {
+		unset( $on_text );
+
+		$thoughts = 0;
+
+		foreach ( $messages as $index => $message ) {
+			foreach ( $message->getParts() as $part ) {
+				if ( ! $part->getChannel()->isThought() ) {
+					continue;
+				}
+
+				++$thoughts;
+
+				if ( $this->sign( array_slice( $messages, 0, $index ), $ability_names, $system_instruction ) !== $part->getThoughtSignature() ) {
+					return new WP_Error( 'invalid_signature', "messages.{$index}: Invalid signature in thinking block." );
+				}
+			}
+		}
+
+		$this->thoughts_received[] = $thoughts;
+
+		$last  = $messages[ count( $messages ) - 1 ]->getParts()[0];
+		$reply = $last->getType()->isFunctionResponse()
+			? new MessagePart( 'Done.' )
+			: new MessagePart( new FunctionCall( 'call-' . count( $messages ), 'unknown_tool', array() ) );
+
+		return new Message(
+			MessageRoleEnum::model(),
+			array(
+				new MessagePart( 'Thinking.', MessagePartChannelEnum::thought(), $this->sign( $messages, $ability_names, $system_instruction ) ),
+				$reply,
+			)
+		);
+	}
+
+	/**
+	 * Signs the request that a thought part is produced from.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param list<\WordPress\AiClient\Messages\DTO\Message> $messages           The messages before the thought part.
+	 * @param list<string>                                   $ability_names      Declared abilities.
+	 * @param string                                         $system_instruction The system instruction.
+	 * @return string The signature.
+	 */
+	private function sign( array $messages, array $ability_names, string $system_instruction ): string {
+		return md5( (string) wp_json_encode( array( $system_instruction, $ability_names, $messages ) ) );
 	}
 }
