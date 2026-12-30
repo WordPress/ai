@@ -179,7 +179,8 @@ class Meta_Description extends Abstract_Feature {
 							);
 						}
 
-						return update_post_meta( $post->ID, $meta_key, $value );
+						// update_post_meta() unslashes the value, so slash it first, as core does for `meta`.
+						return update_post_meta( $post->ID, $meta_key, wp_slash( $value ) );
 					},
 					'schema'          => array(
 						'type'    => 'string',

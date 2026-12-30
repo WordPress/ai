@@ -320,8 +320,8 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that the meta description saves over REST with and without custom fields support,
-	 * only when the user can edit the meta.
+	 * Tests that the meta description saves over REST, backslashes included, with and without
+	 * custom fields support, only when the user can edit the meta.
 	 *
 	 * @since x.x.x
 	 *
@@ -360,7 +360,7 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 			$request->set_body_params( $params );
 			rest_do_request( $request );
 
-			$this->assertSame( $can_edit_meta ? 'A description.' : '', get_post_meta( $post_id, 'wpai_meta_description', true ) );
+			$this->assertSame( $can_edit_meta ? 'A C:\new description.' : '', get_post_meta( $post_id, 'wpai_meta_description', true ) );
 		} finally {
 			$wp_rest_server = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited, WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedVariableFound -- Reset to the default server.
 			unset( $GLOBALS['wp_rest_additional_fields']['wpai_meta_cpt'] );
@@ -377,9 +377,9 @@ class Meta_DescriptionTest extends WP_UnitTestCase {
 	 */
 	public static function data_meta_description_params(): array {
 		return array(
-			'with custom fields'                     => array( array( 'editor', 'custom-fields' ), array( 'meta' => array( 'wpai_meta_description' => 'A description.' ) ), true ),
-			'without custom fields'                  => array( array( 'editor' ), array( 'wpai_meta_description' => 'A description.' ), true ),
-			'without custom fields, meta restricted' => array( array( 'editor' ), array( 'wpai_meta_description' => 'A description.' ), false ),
+			'with custom fields'                     => array( array( 'editor', 'custom-fields' ), array( 'meta' => array( 'wpai_meta_description' => 'A C:\new description.' ) ), true ),
+			'without custom fields'                  => array( array( 'editor' ), array( 'wpai_meta_description' => 'A C:\new description.' ), true ),
+			'without custom fields, meta restricted' => array( array( 'editor' ), array( 'wpai_meta_description' => 'A C:\new description.' ), false ),
 		);
 	}
 
