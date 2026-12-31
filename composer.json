@@ -16,7 +16,7 @@
 		"phpstan/extension-installer": "^1.4",
 		"phpstan/php-8-stubs": "^0.4.49",
 		"phpstan/phpstan-deprecation-rules": "^2.0.7",
-		"phpstan/phpstan-phpunit": "^2.1.10",
+		"phpstan/phpstan-phpunit": "^2.1.11",
 		"phpstan/phpstan": "^2.3.5",
 		"phpunit/phpunit": "^9.6",
 		"sirbrillig/phpcs-variable-analysis": "3.0.0 as 2.13",
