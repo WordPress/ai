@@ -140,6 +140,18 @@ export function toChatList( value: unknown ): ChatSummary[] | null {
 }
 
 /**
+ * Reads how many chats the list route has across all its pages.
+ *
+ * @param value The raw response.
+ * @return The total, or zero.
+ */
+export function toChatTotal( value: unknown ): number {
+	const record = toRecord( value );
+
+	return record ? readNumber( record, 'total' ) : 0;
+}
+
+/**
  * Narrows the single-chat route's response.
  *
  * @param value The raw response.

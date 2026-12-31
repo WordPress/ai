@@ -310,6 +310,56 @@ test.describe( 'AI Workspace chat history', () => {
 		await expect( kept ).toBeFocused();
 	} );
 
+	test( 'loads more chats and moves focus to the first one added', async ( {
+		admin,
+		page,
+	} ) => {
+		const chats = Array.from( { length: 51 }, ( _, index ) => ( {
+			id: `space-${ index + 1 }`,
+			name: `Space ${ index + 1 }`,
+			archived: false,
+			created: 1,
+			updated: 1,
+		} ) );
+
+		await page.route(
+			( url ) =>
+				/\/workspace\/conversations([?&]|$)/.test(
+					decodeURIComponent( url.href )
+				),
+			async ( route ) => {
+				const query = new URL( route.request().url() ).searchParams;
+				const start = ( Number( query.get( 'page' ) ?? 1 ) - 1 ) * 50;
+
+				await route.fulfill( {
+					json: {
+						conversations: chats.slice( start, start + 50 ),
+						total: chats.length,
+						total_pages: 2,
+					},
+				} );
+			}
+		);
+
+		await admin.visitAdminPage( WORKSPACE_PAGE );
+
+		const panel = await openSpacesPanel( page );
+		const loadMore = panel.getByRole( 'button', {
+			name: 'Load more spaces',
+		} );
+
+		await expect( panel.getByRole( 'listitem' ) ).toHaveCount( 50 );
+		await loadMore.click();
+
+		await expect( panel.getByRole( 'listitem' ) ).toHaveCount( 51 );
+		await expect(
+			panel.getByRole( 'button', { name: 'Space 51', exact: true } )
+		).toBeFocused();
+		await expect( loadMore ).toHaveCount( 0 );
+
+		await page.unrouteAll( { behavior: 'ignoreErrors' } );
+	} );
+
 	test( 'a chat that fails to load stays in the address', async ( {
 		admin,
 		page,
