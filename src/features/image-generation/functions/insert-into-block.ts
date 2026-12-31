@@ -27,7 +27,8 @@ export function insertIntoBlock(
 	setAttributes: ( attrs: Record< string, unknown > ) => void,
 	uploadedImage: UploadedImage
 ): void {
-	const { id, url, title: alt } = uploadedImage;
+	// Use the full alt text: the title is cut to 80 characters.
+	const { id, url, alt_text: alt } = uploadedImage;
 
 	switch ( blockName ) {
 		case 'core/image':
@@ -46,7 +47,12 @@ export function insertIntoBlock(
 			break;
 
 		case 'core/media-text':
-			setAttributes( { mediaId: id, mediaUrl: url, mediaType: 'image' } );
+			setAttributes( {
+				mediaId: id,
+				mediaUrl: url,
+				mediaType: 'image',
+				mediaAlt: alt,
+			} );
 			break;
 
 		case 'core/gallery': {

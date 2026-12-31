@@ -133,7 +133,7 @@ function addSelectionToGallery(
  * selection is merged into the gallery block's inner blocks.
  *
  * @param {string}        clientId      The gallery block's client ID.
- * @param {UploadedImage} uploadedImage The uploaded image to pre-select (id, url, title as alt).
+ * @param {UploadedImage} uploadedImage The uploaded image to pre-select.
  * @return {boolean} True if the media library was opened; false if wp.media is unavailable
  *                  (caller should use insertIntoBlock).
  */
