@@ -6,7 +6,7 @@ import { select } from '@wordpress/data';
 import { store as editorStore } from '@wordpress/editor';
 import { __ } from '@wordpress/i18n';
 import { image } from '@wordpress/icons';
-import { useEffect, useRef } from '@wordpress/element';
+import { useEffect, useRef, useState } from '@wordpress/element';
 import { useFocusOnMount } from '@wordpress/compose';
 import { focus } from '@wordpress/dom';
 
@@ -81,6 +81,22 @@ export function GenerateImageInlineModal( {
 
 	const focusOnMountRef = useFocusOnMount( 'firstElement' );
 	const containerRef = useRef( null );
+	const [ errorAnnouncement, setErrorAnnouncement ] = useState( '' );
+
+	useEffect( () => {
+		setErrorAnnouncement( '' );
+		if ( ! error ) {
+			return;
+		}
+
+		// The modal hides the global live regions. Populate its own mounted alert
+		// after rendering so repeated failures can be announced on each attempt.
+		const animationFrame = requestAnimationFrame( () => {
+			setErrorAnnouncement( error );
+		} );
+
+		return () => cancelAnimationFrame( animationFrame );
+	}, [ error ] );
 
 	useEffect( () => {
 		// Entering the generating state can unmount the currently focused element;
@@ -152,12 +168,14 @@ export function GenerateImageInlineModal( {
 			className="ai-generate-image-inline-modal"
 			ref={ containerRef }
 		>
+			<div className="screen-reader-text" role="alert" aria-atomic="true">
+				{ errorAnnouncement }
+			</div>
 			{ state === 'idle' && (
 				<PromptForm
 					prompt={ prompt }
 					onPromptChange={ setPrompt }
 					onGenerate={ () => generate( prompt.trim() ) }
-					error={ error }
 					hasImageGenerationSupport={ Boolean(
 						aiImageGenerationData?.hasImageGenerationSupport
 					) }
@@ -234,11 +252,6 @@ export function GenerateImageInlineModal( {
 							{ __( 'Edit Prompt', 'ai' ) }
 						</Button>
 					</div>
-					{ error && (
-						<Notice status="error" isDismissible={ false }>
-							{ error }
-						</Notice>
-					) }
 				</div>
 			) }
 
@@ -259,8 +272,12 @@ export function GenerateImageInlineModal( {
 						setState( 'preview' );
 						setError( null );
 					} }
-					error={ error }
 				/>
+			) }
+			{ error && (
+				<Notice status="error" isDismissible={ false } spokenMessage="">
+					{ error }
+				</Notice>
 			) }
 		</Modal>
 	);
