@@ -47,7 +47,7 @@ A user without access gets a `wpai_feature_access_denied` error (HTTP 401 when l
 
 ### Which features support it
 
-Only features whose `access_control` metadata is `true` show these controls. Access control is opt-in. Every built-in feature outside the **Admin** category opts in, and so do Comment Moderation, Suggest Reply and AI Workspace. Other admin features already require `manage_options`. AI Workspace is for administrators by default; once its access control is saved, the chosen roles and users decide instead, so it can open the workspace to other roles as well as narrow it. Third-party features must set `'access_control' => true` to opt in.
+Only features whose `access_control` metadata is `true` show these controls. Access control is opt-in. Every built-in feature outside the **Admin** category opts in, and so do Comment Moderation, Suggest Reply and AI Workspace. Other admin features already require `manage_options`, except Topic Pages, which defers per-feature access controls in its starter version and checks term-management capabilities (`manage_terms` / `edit_term`) for generation and REST actions while relying on Site Editor access for the UI. AI Workspace is for administrators by default; once its access control is saved, the chosen roles and users decide instead, so it can open the workspace to other roles as well as narrow it. Third-party features must set `'access_control' => true` to opt in.
 
 ### Settings export and import
 

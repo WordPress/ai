@@ -67,6 +67,7 @@ Experiments marked "runs automatically" do their work without you clicking anyth
 * **Table Caption Generation** – Suggests a concise caption for a Table block using its cells and nearby post content, for you to review and edit before applying.
 * **Text to Speech** – Generates an audio version of a post that visitors can listen to instead of reading.
 * **Title Generation** – Generates title suggestions for your posts.
+* **Topic Pages** – Adds summaries, narrative overviews, and chronological timelines to eligible category archives, with generation and review in the Site Editor.
 * **Type-ahead Text** (runs automatically) – Suggests text as you type in the Block Editor.
 * **WebMCP** – Lets an agent browser work in the Block Editor through WebMCP, with every change visible on the page as it happens.
 
