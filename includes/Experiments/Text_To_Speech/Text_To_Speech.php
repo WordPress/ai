@@ -9,6 +9,8 @@ declare( strict_types=1 );
 
 namespace WordPress\AI\Experiments\Text_To_Speech;
 
+use WP_Error;
+use WP_Post;
 use WordPress\AI\Abilities\Speech\Generate_Speech;
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Asset_Loader;
@@ -63,6 +65,7 @@ class Text_To_Speech extends Abstract_Feature {
 
 		add_action( 'wp_abilities_api_init', array( $this, 'register_abilities' ) );
 		add_action( 'rest_api_init', array( $this, 'register_rest_routes' ) );
+		add_action( 'rest_api_init', array( $this, 'register_display_field' ) );
 		add_action( 'wp_enqueue_scripts', array( $this, 'enqueue_frontend_assets' ) );
 		add_action( Job_Manager::CRON_HOOK, array( $this, 'process_chunk' ) );
 		add_filter( 'the_content', array( $this, 'render_audio_player' ) );
@@ -160,6 +163,51 @@ class Text_To_Speech extends Abstract_Feature {
 	 */
 	public function register_rest_routes(): void {
 		( new REST_Controller() )->register_routes();
+	}
+
+	/**
+	 * Registers the display toggle as a REST field on post types without `custom-fields` support.
+	 *
+	 * Core only reads and saves `meta` over REST for post types that support it.
+	 *
+	 * @since x.x.x
+	 */
+	public function register_display_field(): void {
+		foreach ( get_post_types( array( 'show_in_rest' => true ) ) as $post_type ) {
+			if (
+				'attachment' === $post_type
+				|| ! is_post_type_viewable( $post_type )
+				|| post_type_supports( $post_type, 'custom-fields' )
+			) {
+				continue;
+			}
+
+			register_rest_field(
+				$post_type,
+				Job_Manager::META_DISPLAY,
+				array(
+					'get_callback'    => static function ( array $post ): bool {
+						return (bool) get_post_meta( $post['id'], Job_Manager::META_DISPLAY, true );
+					},
+					'update_callback' => static function ( bool $value, WP_Post $post ) {
+						// Core checks this for `meta` too, so the auth filter for the key keeps working.
+						if ( ! current_user_can( 'edit_post_meta', $post->ID, Job_Manager::META_DISPLAY ) ) {
+							return new WP_Error(
+								'rest_cannot_update',
+								__( 'Sorry, you are not allowed to edit this setting.', 'ai' ),
+								array( 'status' => rest_authorization_required_code() )
+							);
+						}
+
+						return update_post_meta( $post->ID, Job_Manager::META_DISPLAY, $value );
+					},
+					'schema'          => array(
+						'type'    => 'boolean',
+						'context' => array( 'edit' ),
+					),
+				)
+			);
+		}
 	}
 
 	/**
