@@ -412,7 +412,7 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 					)
 				),
 				'method'   => 'generate_alt_text',
-				'args'     => array( array( 'reference' => $png ), 'SENTINEL_ALT', '' ),
+				'args'     => array( $png, 'SENTINEL_ALT', '' ),
 				'sentinel' => 'SENTINEL_ALT',
 			),
 			array(

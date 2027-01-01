@@ -90,23 +90,23 @@ class Testable_Alt_Text_Generation extends Alt_Text_Generation {
 	 * Returns a mock image reference.
 	 *
 	 * @param array<string, mixed> $args The input arguments.
-	 * @return array{reference: string} Mock image reference.
+	 * @return string Mock image data URI.
 	 */
-	protected function get_image_reference( array $args ) {
+	protected function resolve_image_reference( array $args ) {
 		$this->last_image_reference_args = $args;
 
-		return array( 'reference' => 'data:image/png;base64,dGVzdA==' );
+		return 'data:image/png;base64,dGVzdA==';
 	}
 
 	/**
 	 * Returns mock generated alt text.
 	 *
-	 * @param array{reference: string} $image_reference Prepared image reference.
-	 * @param string                   $context         Optional context.
-	 * @param string                   $image_meta      Optional image metadata.
+	 * @param string $image_reference Image data URI.
+	 * @param string $context         Optional context.
+	 * @param string $image_meta      Optional image metadata.
 	 * @return string Mock generated alt text.
 	 */
-	protected function generate_alt_text( array $image_reference, string $context = '', string $image_meta = '' ) {
+	protected function generate_alt_text( string $image_reference, string $context = '', string $image_meta = '' ) {
 		return $this->generated_alt_text;
 	}
 
@@ -205,13 +205,13 @@ class Fetch_Testable_Alt_Text_Generation extends Alt_Text_Generation {
 	}
 
 	/**
-	 * Exposes file_to_data_uri() for testing.
+	 * Exposes image_file_to_data_uri() for testing.
 	 *
 	 * @param string $file_path Path to the file.
 	 * @return string|null Data URI or null on failure.
 	 */
-	public function public_file_to_data_uri( string $file_path ): ?string {
-		return $this->file_to_data_uri( $file_path );
+	public function public_image_file_to_data_uri( string $file_path ): ?string {
+		return $this->image_file_to_data_uri( $file_path );
 	}
 
 	/**
@@ -225,13 +225,13 @@ class Fetch_Testable_Alt_Text_Generation extends Alt_Text_Generation {
 	}
 
 	/**
-	 * Exposes remote_url_to_reference() for testing.
+	 * Exposes download_url_to_data_uri() for testing.
 	 *
 	 * @param string $url The image URL to fetch.
-	 * @return array{reference: string}|\WP_Error Reference array or WP_Error on failure.
+	 * @return string|\WP_Error Data URI or WP_Error on failure.
 	 */
-	public function public_remote_url_to_reference( string $url ) {
-		return $this->remote_url_to_reference( $url );
+	public function public_download_url_to_data_uri( string $url ) {
+		return $this->download_url_to_data_uri( $url );
 	}
 }
 
@@ -999,11 +999,11 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that file_to_data_uri() rejects non-image content regardless of file name.
+	 * Test that image_file_to_data_uri() rejects non-image content regardless of file name.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_file_to_data_uri_rejects_non_image_content(): void {
+	public function test_image_file_to_data_uri_rejects_non_image_content(): void {
 		$ability = new Fetch_Testable_Alt_Text_Generation();
 
 		// An image extension on a file that is not an image must not be believed.
@@ -1011,7 +1011,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 
 		file_put_contents( $file, 'DB_PASSWORD=hunter2' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
 
-		$result = $ability->public_file_to_data_uri( $file );
+		$result = $ability->public_image_file_to_data_uri( $file );
 
 		wp_delete_file( $file );
 
@@ -1019,11 +1019,11 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that file_to_data_uri() reads the media type from the file contents.
+	 * Test that image_file_to_data_uri() reads the media type from the file contents.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_file_to_data_uri_uses_sniffed_media_type(): void {
+	public function test_image_file_to_data_uri_uses_sniffed_media_type(): void {
 		$ability = new Fetch_Testable_Alt_Text_Generation();
 
 		// A real PNG stored with the arbitrary extension that downloads receive.
@@ -1031,7 +1031,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 
 		file_put_contents( $file, $this->get_png_bytes() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- Test fixture.
 
-		$result = $ability->public_file_to_data_uri( $file );
+		$result = $ability->public_image_file_to_data_uri( $file );
 
 		wp_delete_file( $file );
 
@@ -1099,7 +1099,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 
 		add_filter( 'pre_http_request', $mock, 10, 2 );
 
-		$result = $ability->public_remote_url_to_reference( home_url( '/image.png' ) );
+		$result = $ability->public_download_url_to_data_uri( home_url( '/image.png' ) );
 
 		remove_filter( 'pre_http_request', $mock, 10 );
 
@@ -1154,7 +1154,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		foreach ( array( $refused, $not_found, $answered_non_image ) as $mock ) {
 			add_filter( 'pre_http_request', $mock, 10, 2 );
 
-			$result = $ability->public_remote_url_to_reference( home_url( '/image.png' ) );
+			$result = $ability->public_download_url_to_data_uri( home_url( '/image.png' ) );
 
 			remove_filter( 'pre_http_request', $mock, 10 );
 
@@ -1164,7 +1164,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		}
 
 		// A rejected URL never reaches the network, so it is compared against the same error.
-		$rejected = $ability->public_remote_url_to_reference( 'http://127.0.0.1/image.png' );
+		$rejected = $ability->public_download_url_to_data_uri( 'http://127.0.0.1/image.png' );
 
 		$this->assertInstanceOf( WP_Error::class, $rejected, 'A disallowed URL should fail.' );
 
@@ -1299,7 +1299,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 
 		add_filter( 'pre_http_request', $mock, 10, 2 );
 
-		$result = $ability->public_remote_url_to_reference( 'http://93.184.216.34/a.png' );
+		$result = $ability->public_download_url_to_data_uri( 'http://93.184.216.34/a.png' );
 
 		remove_filter( 'pre_http_request', $mock, 10 );
 
@@ -1408,12 +1408,12 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 
 		add_filter( 'pre_http_request', $mock, 10, 3 );
 
-		$result = $ability->public_remote_url_to_reference( home_url( '/image.png' ) );
+		$result = $ability->public_download_url_to_data_uri( home_url( '/image.png' ) );
 
 		remove_filter( 'pre_http_request', $mock, 10 );
 
-		$this->assertIsArray( $result, 'A redirect to an allowed image should still produce a reference.' );
-		$this->assertStringStartsWith( 'data:image/png;base64,', $result['reference'], 'The final hop should supply the image.' );
+		$this->assertIsString( $result, 'A redirect to an allowed image should still produce a reference.' );
+		$this->assertStringStartsWith( 'data:image/png;base64,', $result, 'The final hop should supply the image.' );
 	}
 
 	/**
@@ -1507,12 +1507,12 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 
 		add_filter( 'pre_http_request', $mock, 10, 2 );
 
-		$result = $ability->public_remote_url_to_reference( home_url( '/image.png' ) );
+		$result = $ability->public_download_url_to_data_uri( home_url( '/image.png' ) );
 
 		remove_filter( 'pre_http_request', $mock, 10 );
 
-		$this->assertIsArray( $result, 'A real image should produce a reference array.' );
-		$this->assertStringStartsWith( 'data:image/png;base64,', $result['reference'], 'The reference should be a PNG data URI.' );
+		$this->assertIsString( $result, 'A real image should produce a data URI.' );
+		$this->assertStringStartsWith( 'data:image/png;base64,', $result, 'The reference should be a PNG data URI.' );
 	}
 
 	/**
@@ -1564,7 +1564,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		wp_set_current_user( $author );
 		$author_attachment = self::factory()->attachment->create_upload_object( $png_path, 0 );
 
-		$method = new \ReflectionMethod( $this->ability, 'get_image_reference' );
+		$method = new \ReflectionMethod( $this->ability, 'resolve_image_reference' );
 		$method->setAccessible( true );
 
 		// Any URL not read from disk falls back to HTTP, which fails here.
@@ -1579,7 +1579,7 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 		remove_filter( 'pre_http_request', $block_http );
 
 		$this->assertWPError( $others, 'Another user\'s attachment the author cannot edit must not be read from disk.' );
-		$this->assertIsArray( $own, 'The author\'s own attachment should still be read from disk.' );
-		$this->assertStringStartsWith( 'data:image/png;base64,', $own['reference'], 'The own attachment should be sent as a data URI.' );
+		$this->assertIsString( $own, 'The author\'s own attachment should still be read from disk.' );
+		$this->assertStringStartsWith( 'data:image/png;base64,', $own, 'The own attachment should be sent as a data URI.' );
 	}
 }
