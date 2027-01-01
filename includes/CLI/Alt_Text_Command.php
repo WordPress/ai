@@ -359,14 +359,11 @@ class Alt_Text_Command {
 					continue;
 				}
 
-				$alt_text      = $result['alt_text'] ?? '';
-				$is_decorative = ! empty( $result['is_decorative'] );
-
-				update_post_meta( $id, '_wp_attachment_image_alt', $alt_text );
-
-				if ( $is_decorative ) {
+				// A decorative result has empty alt text; saving it would erase the existing alt text.
+				if ( ! empty( $result['is_decorative'] ) ) {
 					++$stats['decorative'];
 				} else {
+					update_post_meta( $id, '_wp_attachment_image_alt', $result['alt_text'] ?? '' );
 					++$stats['generated'];
 				}
 
@@ -417,9 +414,8 @@ class Alt_Text_Command {
 
 		Utils\format_items( 'table', $items, array( 'Metric', 'Count' ) );
 
-		$total = $stats['generated'] + $stats['decorative'];
-		if ( $total > 0 ) {
-			WP_CLI::success( sprintf( 'Generated alt text for %d image(s).', $total ) );
+		if ( $stats['generated'] > 0 ) {
+			WP_CLI::success( sprintf( 'Generated alt text for %d image(s).', $stats['generated'] ) );
 		} else {
 			WP_CLI::log( 'No alt text was generated.' );
 		}

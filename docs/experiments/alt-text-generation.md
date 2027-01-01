@@ -11,7 +11,7 @@ The Alt Text Generation experiment adds an AI-powered "Generate Alt Text" experi
 - **When it runs:** When you click Generate Alt Text or run the bulk action, and automatically when you import an image made with Image Generation
 - **Sent to your AI provider:** The image, plus post content when used in the editor
 - **Requests and data:** One request per image
-- **Good to know:** The bulk action and the `wp ai alt-text generate` WP-CLI command save alt text directly, without a preview. The bulk action skips images identified as decorative, so their existing alt text is kept.
+- **Good to know:** The bulk action and the `wp ai alt-text generate` WP-CLI command save alt text directly, without a preview. Both skip images identified as decorative, so their existing alt text is kept.
 
 ## Overview
 

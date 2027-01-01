@@ -315,7 +315,7 @@ class Alt_Text_CommandTest extends WP_UnitTestCase {
 
 		$success_messages = $this->get_cli_messages( 'success' );
 		$this->assertNotEmpty( $success_messages );
-		$this->assertStringContainsString( '6', $success_messages[0] );
+		$this->assertStringContainsString( '5', $success_messages[0] );
 	}
 
 	/**
@@ -418,6 +418,31 @@ class Alt_Text_CommandTest extends WP_UnitTestCase {
 		$this->assertEquals( 0, $stats['generated'] );
 		$this->assertEquals( 1, $stats['decorative'] );
 		$this->assertEquals( '', get_post_meta( $image_id, '_wp_attachment_image_alt', true ) );
+	}
+
+	/**
+	 * Test process_images keeps existing alt text when --force gets a decorative result.
+	 */
+	public function test_process_images_force_keeps_alt_text_for_decorative(): void {
+		$image_id = $this->factory->attachment->create_upload_object( TESTS_REPO_ROOT_DIR . '/tests/data/sample.png' );
+		update_post_meta( $image_id, '_wp_attachment_image_alt', 'Hand-written alt text' );
+
+		$fake_ability = new class() {
+			public function execute( $input ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter
+				return array(
+					'alt_text'      => '',
+					'is_decorative' => true,
+				);
+			}
+		};
+
+		ob_start();
+		$stats = $this->invoke_private_method( 'process_images', array( $fake_ability, array( $image_id ), 1, 10, 0, true ) );
+		ob_end_clean();
+
+		$this->assertEquals( 0, $stats['generated'] );
+		$this->assertEquals( 1, $stats['decorative'] );
+		$this->assertEquals( 'Hand-written alt text', get_post_meta( $image_id, '_wp_attachment_image_alt', true ) );
 	}
 
 	/**
