@@ -293,6 +293,25 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that export writes a disabled boolean setting as `false`, not as
+	 * the empty string WordPress stores for it.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_export_writes_disabled_boolean_setting_as_false(): void {
+		// WordPress stores a boolean option saved as false as an empty string.
+		update_option( 'wpai_feature_io-test-feature_enabled', '' );
+
+		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		$response = $this->controller->export_settings();
+		$data     = $response->get_data();
+
+		$this->assertFalse( $data['settings']['wpai_feature_io-test-feature_enabled'] );
+	}
+
+	/**
 	 * Tests that developer config options appear in the providers section.
 	 *
 	 * @since 1.3.0
@@ -598,6 +617,34 @@ class Settings_IO_ControllerTest extends WP_UnitTestCase {
 		// "1" rather than a native PHP `true`. Casting to bool confirms the
 		// sanitized value is truthy without relying on strict type identity.
 		$this->assertTrue( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ) );
+	}
+
+	/**
+	 * Tests that an empty string for a boolean setting, as written by exports
+	 * made before booleans were normalized, imports as `false`.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_import_treats_empty_string_boolean_as_false(): void {
+		$admin_id = $this->factory->user->create( array( 'role' => 'administrator' ) );
+		wp_set_current_user( $admin_id );
+
+		update_option( 'wpai_feature_io-test-feature_enabled', true );
+
+		$request = new WP_REST_Request( 'POST', '/ai/v1/settings/import' );
+		$request->set_param( 'version', 1 );
+		$request->set_param(
+			'settings',
+			array( 'wpai_feature_io-test-feature_enabled' => '' )
+		);
+		$request->set_param( 'providers', array() );
+
+		$response = $this->controller->import_settings( $request );
+		$data     = $response->get_data();
+
+		$this->assertSame( 1, $data['imported'] );
+		$this->assertSame( 0, $data['rejected'] );
+		$this->assertFalse( (bool) get_option( 'wpai_feature_io-test-feature_enabled' ) );
 	}
 
 	/**
