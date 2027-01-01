@@ -24,7 +24,7 @@ import { addQueryArgs } from '@wordpress/url';
 /**
  * Internal dependencies
  */
-import { toChatList } from '../utils/chat';
+import { toChatList, toChatTotal } from '../utils/chat';
 import { restFetch } from '../utils/rest';
 import type { ChatSummary, RestData } from '../types';
 
@@ -32,6 +32,11 @@ import type { ChatSummary, RestData } from '../types';
  * How the list is currently behaving.
  */
 type ListState = 'loading' | 'ready' | 'error';
+
+/**
+ * Chats per request, the most the route allows.
+ */
+const PER_PAGE = 50;
 
 /**
  * One request to the conversations route, never throwing.
@@ -259,18 +264,23 @@ export default function ChatHistory( {
 } ) {
 	const [ archived, setArchived ] = useState( false );
 	const [ chats, setChats ] = useState< ChatSummary[] >( [] );
+	const [ total, setTotal ] = useState( 0 );
+	const [ isLoadingMore, setIsLoadingMore ] = useState( false );
 	const [ state, setState ] = useState< ListState >( 'loading' );
 	const [ notice, setNotice ] = useState( '' );
 	const [ deleting, setDeleting ] = useState< ChatSummary | null >( null );
 	const [ attempt, setAttempt ] = useState( 0 );
-	// The row to focus once a removed row is gone; null focuses "New space".
+	// The row to focus once rows are removed or added; null focuses "New space".
 	const [ focusAfter, setFocusAfter ] = useState< string | null | undefined >(
 		undefined
 	);
 	const listRef = useRef< HTMLUListElement | null >( null );
 	const newSpace = useRef< HTMLButtonElement | null >( null );
+	// Counts list loads, so a "Load more" answer for a replaced list is dropped.
+	const loads = useRef( 0 );
+	const hasMore = chats.length < total;
 
-	// The removed row held focus (its menu, or the dialog returning to it), so move it to a neighbour.
+	// The removed row or "Load more" held focus, so move it to a neighbour or the first added row.
 	useEffect( () => {
 		if ( undefined === focusAfter ) {
 			return;
@@ -303,6 +313,7 @@ export default function ChatHistory( {
 			setChats( ( current ) =>
 				current.filter( ( item ) => item.id !== chat.id )
 			);
+			setTotal( ( current ) => current - 1 );
 			setFocusAfter( neighbour ? neighbour.id : null );
 			speak( message );
 		},
@@ -311,6 +322,7 @@ export default function ChatHistory( {
 
 	useEffect( () => {
 		let cancelled = false;
+		loads.current++;
 
 		setState( ( current ) =>
 			'ready' === current ? current : 'loading'
@@ -319,7 +331,7 @@ export default function ChatHistory( {
 		void ( async () => {
 			const { ok, payload } = await request( rest, '', 'GET', undefined, {
 				archived: archived ? 1 : 0,
-				per_page: 50,
+				per_page: PER_PAGE,
 			} );
 
 			if ( cancelled ) {
@@ -334,6 +346,7 @@ export default function ChatHistory( {
 			}
 
 			setChats( list );
+			setTotal( toChatTotal( payload ) );
 			setState( 'ready' );
 		} )();
 
@@ -341,6 +354,48 @@ export default function ChatHistory( {
 			cancelled = true;
 		};
 	}, [ archived, attempt, refreshKey, rest ] );
+
+	const loadMore = async (): Promise< void > => {
+		const load = loads.current;
+
+		setIsLoadingMore( true );
+
+		const { ok, payload } = await request( rest, '', 'GET', undefined, {
+			archived: archived ? 1 : 0,
+			per_page: PER_PAGE,
+			page: Math.floor( chats.length / PER_PAGE ) + 1,
+		} );
+
+		setIsLoadingMore( false );
+
+		if ( load !== loads.current ) {
+			return;
+		}
+
+		const list = ok ? toChatList( payload ) : null;
+
+		if ( ! list ) {
+			setNotice( __( 'More spaces could not be loaded.', 'ai' ) );
+			return;
+		}
+
+		// Removing a chat shifts the pages, so some of these may be listed already.
+		const added = list.filter(
+			( chat ) => ! chats.some( ( item ) => item.id === chat.id )
+		);
+
+		setNotice( '' );
+		setChats( ( current ) => [ ...current, ...added ] );
+		setTotal( toChatTotal( payload ) );
+
+		if ( added[ 0 ] ) {
+			setFocusAfter( added[ 0 ].id );
+		} else {
+			// The list changed elsewhere, such as in another tab, so reload it.
+			setFocusAfter( null );
+			setAttempt( ( count ) => count + 1 );
+		}
+	};
 
 	const rename = useCallback(
 		async ( chat: ChatSummary, name: string ): Promise< void > => {
@@ -437,7 +492,7 @@ export default function ChatHistory( {
 				</Button>
 			</Notice>
 		);
-	} else if ( 0 === chats.length ) {
+	} else if ( 0 === chats.length && ! hasMore ) {
 		body = (
 			<p className="ai-workspace__history-state">
 				{ archived
@@ -497,6 +552,23 @@ export default function ChatHistory( {
 			) }
 
 			{ body }
+
+			{ 'ready' === state && hasMore && (
+				<div className="ai-workspace__history-actions">
+					<Button
+						__next40pxDefaultSize
+						variant="secondary"
+						isBusy={ isLoadingMore }
+						disabled={ isLoadingMore }
+						accessibleWhenDisabled
+						onClick={ () => {
+							void loadMore();
+						} }
+					>
+						{ __( 'Load more spaces', 'ai' ) }
+					</Button>
+				</div>
+			) }
 
 			<ConfirmDialog
 				isOpen={ null !== deleting }
