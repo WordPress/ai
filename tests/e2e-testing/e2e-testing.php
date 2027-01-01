@@ -81,6 +81,15 @@ if ( isset( $_GET['ai-e2e-rank-math'] ) ) {
 	add_action( 'enqueue_block_editor_assets', 'ai_e2e_enqueue_rank_math_store', 1 );
 }
 
+// Register a stand-in for All in One SEO's REST field. On an editor visit with
+// `?ai-e2e-aioseo`, report it as the active SEO plugin and add its editor globals.
+add_action( 'rest_api_init', 'ai_e2e_register_aioseo_field' );
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- E2E test query flag.
+if ( isset( $_GET['ai-e2e-aioseo'] ) ) {
+	add_filter( 'pre_transient_wpai_active_seo_plugin', 'ai_e2e_fake_aioseo_slug' );
+	add_action( 'enqueue_block_editor_assets', 'ai_e2e_enqueue_aioseo_globals', 1 );
+}
+
 /**
  * Registers REST endpoints for seeding and clearing dummy AI provider credentials.
  *
@@ -1112,6 +1121,51 @@ function ai_e2e_enqueue_rank_math_store() {
 		array( 'wp-data' ),
 		'0.1.0',
 		false
+	);
+}
+
+/**
+ * Reports All in One SEO as the active SEO plugin, through the detection cache.
+ *
+ * @return string The All in One SEO slug used by SEO_Integration.
+ */
+function ai_e2e_fake_aioseo_slug() {
+	return 'all-in-one-seo';
+}
+
+/**
+ * Registers a stand-in for the `aioseo_meta_data` REST field, stored outside `_aioseo_description`.
+ */
+function ai_e2e_register_aioseo_field() {
+	register_rest_field(
+		'post',
+		'aioseo_meta_data',
+		array(
+			'get_callback'    => static function ( $post ) {
+				return array( 'description' => get_post_meta( $post['id'], 'ai_e2e_aioseo_description', true ) );
+			},
+			'update_callback' => static function ( $value, $post ) {
+				update_post_meta( $post->ID, 'ai_e2e_aioseo_description', sanitize_text_field( $value['description'] ?? '' ) );
+			},
+			'schema'          => array( 'type' => 'object' ),
+		)
+	);
+}
+
+/**
+ * Adds the All in One SEO editor globals that the Meta Description adapter reads.
+ *
+ * `?ai-e2e-aioseo=forbidden` stands for a user who cannot edit the All in One SEO settings.
+ */
+function ai_e2e_enqueue_aioseo_globals() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- E2E test query flag.
+	$allowed = 'forbidden' !== ( $_GET['ai-e2e-aioseo'] ?? '' );
+
+	wp_add_inline_script(
+		'wp-data',
+		'window.aioseo = ' . wp_json_encode( array( 'user' => array( 'capabilities' => array( 'aioseo_page_general_settings' => $allowed ) ) ) ) . ';' .
+		'window.aioseoEvents = [];' .
+		'window.aioseoBus = { $emit: ( ...event ) => window.aioseoEvents.push( event ) };'
 	);
 }
 
