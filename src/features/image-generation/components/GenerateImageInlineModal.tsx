@@ -275,7 +275,12 @@ export function GenerateImageInlineModal( {
 				/>
 			) }
 			{ error && (
-				<Notice status="error" isDismissible={ false } spokenMessage="">
+				<Notice
+					className="ai-generate-image-inline-modal__error"
+					status="error"
+					isDismissible={ false }
+					spokenMessage=""
+				>
 					{ error }
 				</Notice>
 			) }
