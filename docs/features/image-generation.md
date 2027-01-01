@@ -93,7 +93,7 @@ All three abilities can be called directly via REST API, making them useful for 
      - Shows preview with "Keep", "Refine", and "Start Over" actions
      - "Refine" switches to refinement state: user enters a follow-up prompt; the current image is passed as `reference` so models supporting edits can use it as context
      - "Keep" calls `uploadImage()` (with optional alt text generation) and `insertIntoBlock()` to insert the imported image into the block
-   - `insertIntoBlock()` sets block attributes based on block type: `core/image` (id, url, alt), `core/cover` (id, url, alt, dimRatio: 50, isDark: false, sizeSlug: 'full'), `core/media-text` (mediaId, mediaUrl, mediaType), `core/gallery` (appends a new inner `core/image` block)
+   - `insertIntoBlock()` sets block attributes based on block type, using the imported image's `alt_text` as the alt: `core/image` (id, url, alt), `core/cover` (id, url, alt, dimRatio: 50, isDark: false, sizeSlug: 'full'), `core/media-text` (mediaId, mediaUrl, mediaType, mediaAlt), `core/gallery` (appends a new inner `core/image` block)
 
 4. **Ability Execution Flow:**
    - **Image Prompt Generation** (via `ai/image-prompt-generation`):
