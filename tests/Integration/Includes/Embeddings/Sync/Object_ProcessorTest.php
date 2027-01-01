@@ -209,6 +209,35 @@ class Object_ProcessorTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * A term moved to another taxonomy is stored under it, once.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_term_moved_to_another_taxonomy_is_stored_under_it(): void {
+		global $wpdb;
+
+		$this->registry->register(
+			'terms',
+			array(
+				'provider' => 'openai',
+				'model'    => self::MODEL,
+				'objects'  => array( 'term' => array( 'category', 'post_tag' ) ),
+			)
+		);
+
+		$term_id = self::factory()->category->create();
+		$this->processor()->process( 'term', array( $term_id ) );
+
+		$wpdb->update( $wpdb->term_taxonomy, array( 'taxonomy' => 'post_tag' ), array( 'term_id' => $term_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Core has no API to move a term.
+		clean_term_cache( $term_id );
+		$this->processor()->process( 'term', array( $term_id ) );
+		$this->processor()->process( 'term', array( $term_id ) );
+
+		$this->assertSame( 'post_tag', $this->repository->get( 'term', $term_id, 'openai', self::MODEL )[0]->get_object_subtype() );
+		$this->assertCount( 2, $this->client->calls );
+	}
+
+	/**
 	 * Unchanged multibyte content is not re-embedded.
 	 *
 	 * @since 1.5.0

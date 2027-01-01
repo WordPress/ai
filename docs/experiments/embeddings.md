@@ -242,7 +242,7 @@ Nothing runs until at least one consumer is registered: no tables, no cron event
 
 - **Live sync.** Creating or editing a covered post or term queues it and schedules the worker (WP-Cron hook `wpai_embedding_sync_run`) to run right away, so it is embedded on the next cron run. Saves never wait on an API call. A newly due job replaces a later-scheduled run, so a backfill waiting out a provider pause never delays live edits for other consumers.
 - **Removal.** Unpublishing, trashing, password-protecting or deleting a post, deleting a term, or moving a post out of a covered post type deletes its vectors immediately. It deletes them for every model, because vectors of non-public content are a leak risk for any similarity feature. An object whose text is empty is treated the same way.
-- **Skip if unchanged.** Each object's text is hashed; an edit that does not change the embedded text costs no API call.
+- **Skip if unchanged.** Each object's text is hashed; an edit that changes neither the embedded text nor the object's post type or taxonomy costs no API call.
 - **Shared work.** Consumers on the same provider and model share one **target**: one set of rows, one set of API calls, and one backfill covering the union of their subtypes. They must request the same `dimensions`; a conflicting registration is rejected.
 
 ### What needs an explicit start: backfill

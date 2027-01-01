@@ -299,8 +299,9 @@ class Embedding_Repository implements Embedding_Repository_Interface {
 	 * {@inheritDoc}
 	 *
 	 * @since 1.5.0
+	 * @since x.x.x Added the `$subtypes` parameter.
 	 */
-	public function get_indexed_hashes( string $object_type, array $object_ids, string $provider, string $model ): array {
+	public function get_indexed_hashes( string $object_type, array $object_ids, string $provider, string $model, array $subtypes = array() ): array {
 		global $wpdb;
 
 		$object_ids = array_values( array_unique( array_filter( array_map( 'intval', $object_ids ), static fn( int $id ): bool => $id > 0 ) ) );
@@ -315,7 +316,7 @@ class Embedding_Repository implements Embedding_Repository_Interface {
 		// Chunk 0 always exists for a stored object and carries the object-level hash.
 		$rows = $wpdb->get_results(
 			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- The IN () list adds one %d per object ID.
-				"SELECT object_id, content_hash FROM {$table}
+				"SELECT object_id, object_subtype, content_hash FROM {$table}
 				WHERE object_type = %s AND provider = %s AND model = %s AND chunk_index = 0
 				AND object_id IN ({$placeholders})",
 				array_merge( array( trim( $object_type ), trim( $provider ), trim( $model ) ), $object_ids )
@@ -326,7 +327,13 @@ class Embedding_Repository implements Embedding_Repository_Interface {
 		$hashes = array();
 
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
-			$hashes[ (int) $row['object_id'] ] = (string) $row['content_hash'];
+			$object_id = (int) $row['object_id'];
+
+			if ( isset( $subtypes[ $object_id ] ) && $subtypes[ $object_id ] !== $row['object_subtype'] ) {
+				continue;
+			}
+
+			$hashes[ $object_id ] = (string) $row['content_hash'];
 		}
 
 		return $hashes;

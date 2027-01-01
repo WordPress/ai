@@ -288,8 +288,9 @@ class Object_Processor {
 			return $results;
 		}
 
-		$stored  = $this->repository->get_indexed_hashes( $object_type, array_keys( $prepared ), $target->get_provider(), $target->get_model() );
-		$pending = array();
+		$subtypes = array_map( static fn( array $item ): string => $item['subtype'], $prepared );
+		$stored   = $this->repository->get_indexed_hashes( $object_type, array_keys( $prepared ), $target->get_provider(), $target->get_model(), $subtypes );
+		$pending  = array();
 
 		foreach ( $prepared as $object_id => $item ) {
 			// Per target: the same text embedded at other dimensions is a different vector.

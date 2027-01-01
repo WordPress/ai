@@ -101,14 +101,16 @@ interface Embedding_Repository_Interface {
 	 * Returns the stored content hashes for the given objects, keyed by object ID.
 	 *
 	 * @since 1.5.0
+	 * @since x.x.x Added the `$subtypes` parameter.
 	 *
-	 * @param string    $object_type Object type.
-	 * @param list<int> $object_ids  Candidate object IDs. Keep to a few hundred per call.
-	 * @param string    $provider    Provider ID.
-	 * @param string    $model       Model ID.
+	 * @param string             $object_type Object type.
+	 * @param list<int>          $object_ids  Candidate object IDs. Keep to a few hundred per call.
+	 * @param string             $provider    Provider ID.
+	 * @param string             $model       Model ID.
+	 * @param array<int, string> $subtypes    Optional. Current subtypes keyed by object ID. Objects stored under another subtype are omitted.
 	 * @return array<int, string> Map of object ID to content hash.
 	 */
-	public function get_indexed_hashes( string $object_type, array $object_ids, string $provider, string $model ): array;
+	public function get_indexed_hashes( string $object_type, array $object_ids, string $provider, string $model, array $subtypes = array() ): array;
 
 	/**
 	 * Replaces every stored chunk of one object for one model.
