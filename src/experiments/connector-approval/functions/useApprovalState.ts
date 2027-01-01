@@ -11,19 +11,9 @@ import { __ } from '@wordpress/i18n';
 /**
  * Internal dependencies
  */
+import { getErrorMessage } from '../../../utils/errors';
 import { deletePending, fetchApprovalState, postApproval } from './api';
 import type { ApprovalState } from '../types';
-
-/**
- * Returns the message from an error.
- *
- * @param {unknown} err      Error.
- * @param {string}  fallback Fallback message.
- * @return {string} Message from the error.
- */
-function messageFromError( err: unknown, fallback: string ): string {
-	return err instanceof Error ? err.message : fallback;
-}
 
 export interface UseApprovalState {
 	state: ApprovalState | null;
@@ -54,7 +44,7 @@ export function useApprovalState(): UseApprovalState {
 			setState( await fetchApprovalState() );
 		} catch ( err ) {
 			setError(
-				messageFromError(
+				getErrorMessage(
 					err,
 					__( 'Failed to load approval data.', 'ai' )
 				)
@@ -80,7 +70,7 @@ export function useApprovalState(): UseApprovalState {
 				);
 			} catch ( err ) {
 				setError(
-					messageFromError(
+					getErrorMessage(
 						err,
 						__( 'Failed to update approval.', 'ai' )
 					)
@@ -99,10 +89,7 @@ export function useApprovalState(): UseApprovalState {
 			setState( await deletePending( key ) );
 		} catch ( err ) {
 			setError(
-				messageFromError(
-					err,
-					__( 'Failed to dismiss request.', 'ai' )
-				)
+				getErrorMessage( err, __( 'Failed to dismiss request.', 'ai' ) )
 			);
 		} finally {
 			setIsSaving( false );
