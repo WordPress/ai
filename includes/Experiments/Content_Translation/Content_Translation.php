@@ -13,6 +13,9 @@ use WordPress\AI\Abilities\Content_Translation\Content_Translation as Content_Tr
 use WordPress\AI\Abstracts\Abstract_Feature;
 use WordPress\AI\Asset_Loader;
 use WordPress\AI\Experiments\Experiment_Category;
+use WordPress\AI\Settings\Settings_Page;
+use WordPress\AI\Settings\Settings_Registration;
+
 use function WordPress\AI\get_min_content_length;
 
 // Exit if accessed directly.
@@ -26,6 +29,123 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @since 1.3.0
  */
 class Content_Translation extends Abstract_Feature {
+
+	/**
+	 * Maximum number of languages that can be stored.
+	 *
+	 * @since x.x.x
+	 *
+	 * @var int
+	 */
+	private const MAX_LANGUAGES = 50;
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function register_settings(): void {
+		parent::register_settings();
+
+		register_setting(
+			Settings_Registration::OPTION_GROUP,
+			static::get_field_option_name( 'languages' ),
+			array(
+				'type'              => 'array',
+				'default'           => Languages::to_list( Languages::get_default_languages() ),
+				'sanitize_callback' => array( $this, 'sanitize_languages' ),
+				'show_in_rest'      => array(
+					'schema' => array(
+						'type'     => 'array',
+						'maxItems' => self::MAX_LANGUAGES,
+						'items'    => array(
+							'type'                 => 'object',
+							'additionalProperties' => false,
+							'properties'           => array(
+								'code' => array(
+									'type'     => 'string',
+									'required' => true,
+								),
+								'name' => array(
+									'type'     => 'string',
+									'required' => true,
+								),
+							),
+						),
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function get_preloaded_options(): array {
+		return array( static::get_field_option_name( 'languages' ) );
+	}
+
+	/**
+	 * {@inheritDoc}
+	 *
+	 * @since x.x.x
+	 */
+	public function get_settings_fields(): array {
+		return array(
+			array(
+				'id'      => 'languages',
+				'label'   => __( 'Available Languages', 'ai' ),
+				'edit'    => 'languages',
+				'default' => Languages::to_list( Languages::get_default_languages() ),
+				'props'   => array(
+					'defaultLanguages' => Languages::to_list( Languages::get_default_languages() ),
+					'maxLanguages'     => self::MAX_LANGUAGES,
+				),
+			),
+		);
+	}
+
+	/**
+	 * Sanitizes languages into an ordered, de-duplicated list of `{code, name}` entries.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $value The raw option value.
+	 * @return list<array{code: string, name: string}> Sanitized languages.
+	 */
+	public function sanitize_languages( $value ): array {
+		if ( ! is_array( $value ) ) {
+			return array();
+		}
+
+		$languages = array();
+
+		foreach ( $value as $language ) {
+			if ( ! is_string( $language['code'] ?? null ) || ! is_string( $language['name'] ?? null ) ) {
+				continue;
+			}
+
+			$code = sanitize_key( $language['code'] );
+			$name = sanitize_text_field( $language['name'] );
+
+			if ( '' === $code || '' === $name ) {
+				continue;
+			}
+
+			$languages[ $code ] = array(
+				'code' => $code,
+				'name' => $name,
+			);
+
+			if ( count( $languages ) >= self::MAX_LANGUAGES ) {
+				break;
+			}
+		}
+
+		return array_values( $languages );
+	}
 
 	/**
 	 * {@inheritDoc}
@@ -128,6 +248,7 @@ class Content_Translation extends Abstract_Feature {
 					'content-translation',
 					Content_Translation_Ability::DEFAULT_MIN_CONTENT_LENGTH
 				),
+				'settingsUrl'      => current_user_can( 'manage_options' ) ? Settings_Page::get_url() : '',
 			)
 		);
 	}

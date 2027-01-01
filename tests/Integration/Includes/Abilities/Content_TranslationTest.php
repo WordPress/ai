@@ -11,6 +11,7 @@ use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Content_Translation\Content_Translation;
 use WordPress\AI\Abstracts\Abstract_Feature;
+use WordPress\AI\Experiments\Content_Translation\Content_Translation as Content_Translation_Experiment;
 use WordPress\AI\Experiments\Content_Translation\Languages;
 
 /**
@@ -100,6 +101,7 @@ class Content_TranslationTest extends WP_UnitTestCase {
 	 */
 	public function tearDown(): void {
 		wp_set_current_user( 0 );
+		delete_option( Content_Translation_Experiment::get_field_option_name( 'languages' ) );
 		parent::tearDown();
 	}
 
@@ -305,6 +307,59 @@ class Content_TranslationTest extends WP_UnitTestCase {
 			'invalid_target_language',
 			$result->get_error_code(),
 			'Error code should be invalid_target_language'
+		);
+	}
+
+	/**
+	 * Test that a saved language is accepted by the schema and the target language check.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_saved_language_is_accepted(): void {
+		update_option(
+			Content_Translation_Experiment::get_field_option_name( 'languages' ),
+			array(
+				array(
+					'code' => 'mr',
+					'name' => 'Marathi',
+				),
+			)
+		);
+
+		$reflection = new \ReflectionClass( $this->ability );
+		$schema     = $reflection->getMethod( 'input_schema' );
+		$execute    = $reflection->getMethod( 'execute_callback' );
+
+		$schema->setAccessible( true );
+		$execute->setAccessible( true );
+
+		$this->assertContains(
+			'mr',
+			$schema->invoke( $this->ability )['properties']['target_language']['enum'],
+			'Saved language codes should be in the schema enum'
+		);
+
+		try {
+			$result = $execute->invoke(
+				$this->ability,
+				array(
+					'content'         => 'A content to translate.',
+					'target_language' => 'mr',
+				)
+			);
+		} catch ( \Throwable $e ) {
+			// Reaching the AI client means the language passed validation.
+			$result = null;
+		}
+
+		if ( ! is_wp_error( $result ) ) {
+			return;
+		}
+
+		$this->assertNotSame(
+			'invalid_target_language',
+			$result->get_error_code(),
+			'Saved language codes should pass target language validation'
 		);
 	}
 

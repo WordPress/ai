@@ -3,14 +3,18 @@
  */
 import {
 	Button,
+	ExternalLink,
 	Modal,
 	Notice,
-	SelectControl,
 	ToggleControl,
 } from '@wordpress/components';
-import { useMemo, useState } from '@wordpress/element';
+import {
+	createInterpolateElement,
+	useMemo,
+	useState,
+} from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
-import { Stack } from '@wordpress/ui';
+import { SearchableSelectControl, Stack } from '@wordpress/ui';
 
 /**
  * Internal dependencies
@@ -45,7 +49,7 @@ export default function TranslationModal( {
 	closeModal,
 	translate,
 }: TranslationModalProps ) {
-	const controls = useMemo(
+	const items = useMemo(
 		() =>
 			getSettings().languages.map( ( language ) => ( {
 				label: language.name,
@@ -54,25 +58,50 @@ export default function TranslationModal( {
 		[]
 	);
 
+	const { settingsUrl } = getSettings();
+
 	const [ translateTitle, setTranslateTitle ] = useState( false );
 	const [ selectedLanguage, setSelectedLanguage ] = useState(
-		controls?.[ 0 ]?.value || ''
+		items?.[ 0 ]?.value || ''
 	);
 
 	return (
 		<Modal
 			onRequestClose={ closeModal }
 			title={ __( 'Generate Translation', 'ai' ) }
-			focusOnMount="firstInputElement"
+			focusOnMount="firstContentElement"
 			size="medium"
 		>
 			<Stack direction="column" gap="xl">
-				<SelectControl
+				<SearchableSelectControl
 					label={ __( 'Translate to', 'ai' ) }
-					options={ controls }
-					value={ selectedLanguage }
-					onChange={ ( value ) => setSelectedLanguage( value ) }
-					__next40pxDefaultSize
+					items={ items }
+					value={
+						items.find(
+							( item ) => item.value === selectedLanguage
+						) ?? null
+					}
+					onValueChange={ ( item ) =>
+						item && setSelectedLanguage( item.value )
+					}
+					details={
+						settingsUrl
+							? createInterpolateElement(
+									__(
+										'To change the available languages, turn on Advanced settings in <a>Settings → AI</a> and open Content Translation.',
+										'ai'
+									),
+									{
+										a: (
+											// @ts-expect-error createInterpolateElement provides the children.
+											<ExternalLink
+												href={ settingsUrl }
+											/>
+										),
+									}
+								)
+							: undefined
+					}
 				/>
 
 				<Stack direction="column" gap="md">

@@ -5,6 +5,7 @@ export type AIContentTranslationData = {
 		code: string;
 		name: string;
 	} >;
+	settingsUrl: string;
 };
 
 declare global {
