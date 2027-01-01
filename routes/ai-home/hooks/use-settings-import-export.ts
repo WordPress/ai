@@ -76,6 +76,7 @@ interface UseSettingsImportExportReturn {
 	fileInputRef: React.RefObject< HTMLInputElement >;
 	pendingImport: ExportPayload | null;
 	isImporting: boolean;
+	importError: string;
 	handleExport: () => Promise< void >;
 	handleImportFileSelect: (
 		event: React.ChangeEvent< HTMLInputElement >
@@ -97,6 +98,7 @@ export function useSettingsImportExport(): UseSettingsImportExportReturn {
 	const [ pendingImport, setPendingImport ] =
 		useState< ExportPayload | null >( null );
 	const [ isImporting, setIsImporting ] = useState( false );
+	const [ importError, setImportError ] = useState( '' );
 	const registry = useRegistry();
 
 	const { createSuccessNotice, createErrorNotice } =
@@ -157,6 +159,7 @@ export function useSettingsImportExport(): UseSettingsImportExportReturn {
 						return;
 					}
 
+					setImportError( '' );
 					setPendingImport( parsed );
 				} catch {
 					createErrorNotice(
@@ -179,6 +182,7 @@ export function useSettingsImportExport(): UseSettingsImportExportReturn {
 		}
 
 		setIsImporting( true );
+		setImportError( '' );
 		try {
 			const response = await apiFetch< ImportResponse >( {
 				path: '/ai/v1/settings/import',
@@ -199,26 +203,27 @@ export function useSettingsImportExport(): UseSettingsImportExportReturn {
 				}
 			);
 		} catch ( error ) {
-			createErrorNotice(
+			setImportError(
 				getErrorMessage(
 					error,
 					__( 'Failed to import settings.', 'ai' )
-				),
-				{ type: 'snackbar' }
+				)
 			);
 		} finally {
 			setIsImporting( false );
 		}
-	}, [ pendingImport, createSuccessNotice, createErrorNotice, registry ] );
+	}, [ pendingImport, createSuccessNotice, registry ] );
 
 	const handleImportCancel = useCallback( () => {
 		setPendingImport( null );
+		setImportError( '' );
 	}, [] );
 
 	return {
 		fileInputRef,
 		pendingImport,
 		isImporting,
+		importError,
 		handleExport,
 		handleImportFileSelect,
 		handleImportConfirm,
