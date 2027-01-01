@@ -57,6 +57,13 @@ export interface SeoEditorAdapter {
 	apply: ( text: string, ctx: ApplyContext ) => void;
 
 	/**
+	 * Optional write to the SEO plugin's own store only, used to mirror Undo and Redo.
+	 *
+	 * @param text Description to write.
+	 */
+	write?: ( text: string ) => void;
+
+	/**
 	 * Reads the currently stored description for display.
 	 *
 	 * @param select The `useSelect` select function.
@@ -92,15 +99,18 @@ export const defaultAdapter: SeoEditorAdapter = {
  * marks the editor dirty so the Save button enables (and persists via REST on `post`).
  */
 export const yoastAdapter: SeoEditorAdapter = {
-	apply: ( text, { metaKey, meta, editPost } ) => {
+	write: ( text ) => {
 		try {
 			const yoast = dispatch( YOAST_STORE ) as unknown as
 				| { updateData?: ( data: { description: string } ) => void }
 				| undefined;
 			yoast?.updateData?.( { description: text } );
 		} catch {
-			// Yoast store not registered; the editPost below still applies the value.
+			// Yoast store not registered; the editPost in `apply` still applies the value.
 		}
+	},
+	apply: ( text, { metaKey, meta, editPost } ) => {
+		yoastAdapter.write?.( text );
 
 		// Mark the editor dirty on every post type; also persists via REST on `post`.
 		editPost( { meta: { ...meta, [ metaKey ]: text } } );
@@ -130,7 +140,7 @@ export const yoastAdapter: SeoEditorAdapter = {
  * does. The extra `editPost` marks the editor dirty so the Save button enables.
  */
 export const rankMathAdapter: SeoEditorAdapter = {
-	apply: ( text, { metaKey, meta, editPost } ) => {
+	write: ( text ) => {
 		try {
 			const rankMath = dispatch( RANK_MATH_STORE ) as unknown as
 				| {
@@ -141,8 +151,11 @@ export const rankMathAdapter: SeoEditorAdapter = {
 			rankMath?.updateDescription?.( text );
 			rankMath?.updateSerpDescription?.( text );
 		} catch {
-			// Rank Math store not registered; the editPost below still applies the value.
+			// Rank Math store not registered; the editPost in `apply` still applies the value.
 		}
+	},
+	apply: ( text, { metaKey, meta, editPost } ) => {
+		rankMathAdapter.write?.( text );
 
 		// Mark the editor dirty so the post can be saved.
 		editPost( { meta: { ...meta, [ metaKey ]: text } } );

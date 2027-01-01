@@ -25,6 +25,7 @@ import { runAbility } from '../../../utils/run-ability';
 import { ensureProvider } from '../../../utils/provider-status';
 import { hasMinimumContent } from '../../../utils/character-count';
 import { getAdapter } from '../seo-adapters';
+import { applyWithUndoSync } from '../undo-sync';
 import type {
 	MetaDescriptionAbilityInput,
 	MetaDescriptionAbilityResponse,
@@ -219,7 +220,7 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 
 	const applyDescription = useCallback(
 		( text: string ) => {
-			adapter.apply( text, { metaKey, meta, editPost } );
+			applyWithUndoSync( adapter, text, { metaKey, meta, editPost } );
 		},
 		[ adapter, editPost, metaKey, meta ]
 	);
