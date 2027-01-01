@@ -149,6 +149,22 @@ final class Fake_Speech_Provider {
 				$this->mime_types = $mime_types;
 			}
 
+			/**
+			 * Return the fake model selected in developer settings.
+			 *
+			 * @since x.x.x
+			 *
+			 * @param string $id Model ID.
+			 * @return \WordPress\AiClient\Providers\Models\DTO\ModelMetadata Model metadata.
+			 */
+			// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Matches the AI client API.
+			public function getModelMetadata( string $id ): ModelMetadata {
+				if ( 'fake-tts' !== $id ) {
+					throw new \InvalidArgumentException( 'Unknown model.' );
+				}
+				return $this->listModelMetadata()[0];
+			}
+
 			// phpcs:ignore WordPress.NamingConventions.ValidFunctionName.MethodNameInvalid -- Matches the AI client API.
 			public function listModelMetadata(): array {
 				return array(

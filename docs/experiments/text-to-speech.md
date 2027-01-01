@@ -10,7 +10,7 @@ The Text to Speech experiment generates an audio version of a post's content so 
 - **Runs without a user action:** No. Generation only starts when you click Generate Audio or Regenerate Audio. Once started, it keeps running in the background through WP-Cron, even if you close the editor
 - **When it runs:** When you click Generate Audio or Regenerate Audio in the Text to Speech panel
 - **Sent to your AI provider:** The post title and the saved post content as plain text, plus the voice chosen in the Voice setting
-- **Requests and data:** About one request per 4,000 characters of title and content. Chunks break at sentence boundaries and are capped by `wpai_tts_max_chunk_length`, so a 10,000-character post makes three or more requests. The audio is saved to the Media Library as an MP3 attached to the post
+- **Requests and data:** About one request per 4,000 characters of title and content. Chunks break at sentence boundaries and are capped by `wpai_tts_max_chunk_length`, so a 10,000-character post makes three or more requests. The audio is saved to the Media Library as an attachment to the post
 - **Good to know:** The front-end audio player is on by default, so visitors can hear the audio as soon as it's generated on a published post. Turn off **Display audio player on the front end** in the panel to hide it. Regenerating replaces the current audio file.
 
 ## Overview
@@ -29,7 +29,7 @@ When enabled, a "Text to Speech" panel appears in the document sidebar of the bl
 
 - One-click audio generation from a post's title and content
 - Background processing — generation survives page refreshes and closed tabs
-- Long content is split into chunks (to respect provider request limits) and combined into a single MP3
+- Long content is split into chunks (to respect provider request limits) and combined into one audio file
 - Per-post front-end display toggle
 - Explicit regeneration control — audio is only replaced when you ask for it
 - Explicit deletion — remove the audio and its state without regenerating
@@ -37,7 +37,7 @@ When enabled, a "Text to Speech" panel appears in the document sidebar of the bl
 ## Architecture & Implementation
 
 - `register()` wires: `wp_abilities_api_init` (abilities), `rest_api_init` (job trigger/status/delete routes), `enqueue_block_editor_assets` (editor script and panel styles), `wp_enqueue_scripts` (player styles, only on singular views that render the player), the `wpai_tts_process_chunk` cron hook (one content chunk per event), and a `the_content` filter (front-end player, guarded by `is_singular()` / `in_the_loop()` / `is_main_query()` so player markup never leaks into REST responses or AI context building).
-- The post title is prepended to the body so the audio announces it first, then the combined text is normalized (`normalize_content()` after `the_content`), split into ≤ 4,000-character sentence-boundary chunks, generated chunk-by-chunk as `audio/mpeg` (`Speech_Generator`, the single place the AI client is called), appended to a temp file in the uploads directory (ID3 tags stripped at joins), and finally imported via `media_handle_sideload()` as an attachment of the post (`wpai_generated` meta = 1). The previous attachment is deleted only after the new one exists.
+- The post title is prepended to the body so the audio announces it first, then the combined text is normalized (`normalize_content()` after `the_content`), split into ≤ 4,000-character sentence-boundary chunks, generated chunk-by-chunk (`Speech_Generator`, the single place the AI client is called), appended to a temp file in the uploads directory (inner MP3 tags or repeated WAV headers stripped), and finally imported via `media_handle_sideload()` as an attachment of the post (`wpai_generated` meta = 1). The previous attachment is deleted only after the new one exists.
 - Job state lives in post meta. Only the display toggle is exposed to REST; the editor reads everything else through the status endpoint. The job-state keys are underscore-prefixed (protected), so they never appear in the Custom Fields meta box and a stale editor save can never clobber them.
 - Until a post is published without a password, its audio attachment has `private` status. Core's REST media endpoints and attachment-ID redirects then never reveal the file to visitors (core otherwise lets anyone read attachments of a published, password-protected post), and core's Media Library lists it only to users who can read private posts (core otherwise lists attachments of drafts, scheduled, pending and private posts to everyone who can upload files). The status is set on import and kept in sync on `wp_after_insert_post`, which also runs when cron publishes a scheduled post. The front-end player is likewise only rendered once the visitor has entered the password. On a post that is not public (draft, scheduled, pending, or private), the player is only rendered for users who can edit the post, so they can check it before publishing.
 - Each chunk event holds a per-post `Background\Lock` (`tts_job_{ID}`), so two cron runners can never process the same job at once; an event that finds the lock taken reschedules itself 30 seconds later. Each job also carries a random token, and a chunk whose job was expired, restarted, or deleted while its provider call was in flight is discarded instead of being written into the new job. Events are scheduled through `Background\Scheduler::schedule_at()`.
@@ -97,7 +97,7 @@ Note: `ai/speech-generation` runs synchronously in a single request — long con
 | Filter | Purpose |
 | --- | --- |
 | `wpai_tts_max_chunk_length` | Maximum characters per chunk (default 4000) |
-| `wpai_tts_pre_generate_chunk` | Short-circuit chunk generation (return `{data: base64, mime_type?: string}` or `WP_Error`; `mime_type` must be an `audio/*` type). The fourth argument is the MIME type required: `audio/mpeg` when the post is generated in several chunks, otherwise empty |
+| `wpai_tts_pre_generate_chunk` | Short-circuit chunk generation (return `{data: base64, mime_type?: string}` or `WP_Error`; `mime_type` must be an `audio/*` type). The fourth argument is the MIME type required: `audio/mpeg` or `audio/wav` for several chunks, otherwise empty |
 | `wpai_tts_audio_filename` | Base filename of audio imported by the background job (default `post-audio-{ID}-{random}`, so the URL cannot be guessed from the post ID) |
 | `wpai_tts_player_markup` | Front-end player markup |
 | `wpai_has_text_to_speech_support` | Override TTS capability detection |
@@ -110,7 +110,7 @@ Note: `ai/speech-generation` runs synchronously in a single request — long con
 ## Limitations
 
 - Requires a connector with a working text to speech model.
-- Chunk joins are plain MP3 concatenation: not guaranteed gapless, and multi-chunk jobs require MP3 output. When a post needs more than one chunk, MP3 is requested explicitly and the job is refused when it starts, before any provider request, if no connected model declares MP3 output (for example, a provider that only returns WAV). Single-chunk posts use the provider's default audio format.
+- Multi-part requests prefer MP3. If the selected provider cannot produce MP3, it can instead supply canonical 24 kHz, 16-bit mono PCM WAV files with a 44-byte header. All parts must use the same format. Other WAV layouts fail validation. WAV uses about 2.9 MB per minute, so consider upload and memory limits for long articles. Single-part requests still use the provider default.
 - Generation reads the post's **saved** content; the editor blocks the button while there are unsaved changes.
 - WP-Cron scheduling depends on site traffic; the editor's status polling keeps it moving while the editor is open. On very low-traffic sites with the editor closed, generation may pause until the next request arrives (or a real cron runner is configured).
 - Generation requires WP-Cron (or a system cron) to run. Stuck jobs are cancelled when their status is next read: a job still `pending` after 90 seconds (`wpai_tts_pending_timeout`) is failed with a message that WP-Cron isn't running, and a `processing` job is failed once it has made no progress for the provider request timeout (default 120 seconds, via `wpai_default_request_timeout`) plus the one-minute WP-Cron lock plus 60 seconds of slack (`wpai_tts_processing_timeout`). With WP-Cron disabled and a system cron that runs every few minutes, raise both timeouts above the cron interval.

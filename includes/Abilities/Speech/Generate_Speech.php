@@ -151,9 +151,13 @@ class Generate_Speech extends Abstract_Ability {
 		$total  = count( $chunks );
 
 		$generator = new Speech_Generator();
-		$mime_type = $total > 1 ? Audio_Combiner::MIME_TYPE : '';
-		$combined  = '';
-		$audio     = array(
+		$mime_type = $total > 1 ? $generator->get_joinable_mime_type( $voice ) : '';
+		if ( is_wp_error( $mime_type ) ) {
+			return $mime_type;
+		}
+
+		$combined = '';
+		$audio    = array(
 			'data'              => '',
 			'mime_type'         => '',
 			'provider_metadata' => array(),
@@ -190,14 +194,30 @@ class Generate_Speech extends Abstract_Ability {
 				);
 			}
 
-			if ( $total > 1 && Audio_Combiner::MIME_TYPE !== $audio['mime_type'] ) {
+			if ( $total > 1 && $mime_type !== $audio['mime_type'] ) {
 				return new WP_Error(
 					'unsupported_format',
-					esc_html__( 'Combining audio chunks requires MP3 output, which the provider did not return.', 'ai' )
+					esc_html__( 'The provider did not return the requested audio format.', 'ai' )
 				);
 			}
 
-			$combined .= Audio_Combiner::prepare_chunk( $bytes, $is_first, $is_last );
+			if ( Audio_Combiner::WAV_TYPE === $mime_type ) {
+				$pcm = Audio_Combiner::wav_payload( $bytes );
+				if ( is_wp_error( $pcm ) ) {
+					return $pcm;
+				}
+				$combined .= $pcm;
+			} else {
+				$combined .= Audio_Combiner::prepare_chunk( $bytes, $is_first, $is_last );
+			}
+		}
+
+		if ( Audio_Combiner::WAV_TYPE === $mime_type ) {
+			$header = Audio_Combiner::wav_header( strlen( $combined ) );
+			if ( is_wp_error( $header ) ) {
+				return $header;
+			}
+			$combined = $header . $combined;
 		}
 
 		$audio['data'] = base64_encode( $combined );

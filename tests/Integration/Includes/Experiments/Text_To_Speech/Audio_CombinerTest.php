@@ -139,4 +139,43 @@ class Audio_CombinerTest extends WP_UnitTestCase {
 
 		wp_delete_file( $file );
 	}
+
+	/**
+	 * Join three standalone PCM files without carrying over old data or headers.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_append_wav_chunk_rewrites_lengths(): void {
+		$file = wp_tempnam( 'wpai-wav' );
+		$fmt  = 'WAVEfmt ' . pack( 'VvvVVvv', 16, 1, 1, 24000, 48000, 2, 16 ) . 'data';
+		$wav  = 'RIFF' . pack( 'V', 38 ) . $fmt . pack( 'V', 2 ) . "\x01\x02";
+
+		try {
+			$this->assertTrue( Audio_Combiner::append_wav_chunk( $file, $wav, true ) );
+			$this->assertTrue( Audio_Combiner::append_wav_chunk( $file, $wav, false ) );
+			$this->assertTrue( Audio_Combiner::append_wav_chunk( $file, $wav, false ) );
+			$this->assertStringEqualsFile(
+				$file,
+				'RIFF' . pack( 'V', 42 ) . $fmt . pack( 'V', 6 ) . str_repeat( "\x01\x02", 3 )
+			);
+			$this->assertTrue( Audio_Combiner::append_wav_chunk( $file, $wav, true ) );
+			$this->assertStringEqualsFile( $file, $wav );
+		} finally {
+			wp_delete_file( $file );
+		}
+	}
+
+	/**
+	 * Reject malformed headers, unsupported formats and incomplete samples.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_rejects_invalid_wav(): void {
+		$wav = Audio_Combiner::wav_header( 2 ) . "\x00\x00";
+		$this->assertWPError( Audio_Combiner::wav_payload( substr( $wav, 0, -1 ) ) );
+		$this->assertWPError( Audio_Combiner::wav_payload( substr_replace( $wav, pack( 'V', 48000 ), 24, 4 ) ) );
+		$this->assertWPError( Audio_Combiner::wav_payload( substr_replace( $wav, pack( 'V', 4 ), 40, 4 ) ) );
+		$this->assertWPError( Audio_Combiner::wav_header( 0 ) );
+		$this->assertWPError( Audio_Combiner::wav_header( 3 ) );
+	}
 }

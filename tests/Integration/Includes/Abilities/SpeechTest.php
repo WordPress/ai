@@ -158,13 +158,13 @@ class SpeechTest extends WP_UnitTestCase {
 
 	/**
 	 * Test that multi-chunk generation is refused before any request when the
-	 * provider cannot output MP3.
+	 * provider cannot output either MP3 or WAV.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_generate_multi_chunk_requires_mp3_provider(): void {
+	public function test_generate_multi_chunk_requires_joinable_output(): void {
 		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
-		Fake_Speech_Provider::install( array( 'audio/wav' ) );
+		Fake_Speech_Provider::install( array( 'audio/ogg' ) );
 		add_filter(
 			'wpai_tts_max_chunk_length',
 			static function () {

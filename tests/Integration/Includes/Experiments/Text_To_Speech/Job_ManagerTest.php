@@ -464,13 +464,13 @@ class Job_ManagerTest extends WP_UnitTestCase {
 
 	/**
 	 * Test that a multi-chunk job is refused before anything is generated or
-	 * scheduled when the provider cannot output MP3.
+	 * scheduled when the provider cannot output either MP3 or WAV.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_multi_chunk_job_requires_mp3_provider(): void {
+	public function test_multi_chunk_job_requires_joinable_output(): void {
 		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
-		Fake_Speech_Provider::install( array( 'audio/wav' ) );
+		Fake_Speech_Provider::install( array( 'audio/ogg' ) );
 		add_filter(
 			'wpai_tts_max_chunk_length',
 			static function () {
@@ -792,5 +792,54 @@ class Job_ManagerTest extends WP_UnitTestCase {
 		);
 
 		$this->assertEqualsCanonicalizing( array_values( $meta_constants ), Job_Manager::META_KEYS );
+	}
+
+	/**
+	 * Use real WAV type detection during the upload and inspect the resulting file.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_multi_chunk_wav_attachment(): void {
+		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
+		remove_all_filters( 'wp_check_filetype_and_ext' );
+		add_filter(
+			'wpai_tts_max_chunk_length',
+			static function () {
+				return 30;
+			}
+		);
+		$post_id = $this->create_post();
+		Fake_Speech_Provider::install( array( 'audio/wav' ) );
+		try {
+			$result = $this->job_manager->start_job( $post_id, get_current_user_id() );
+		} finally {
+			Fake_Speech_Provider::uninstall();
+		}
+		$this->assertIsArray( $result );
+		$job = get_post_meta( $post_id, Job_Manager::META_JOB, true );
+		$this->assertGreaterThan( 1, $job['total'] );
+		$this->assertSame( 'audio/wav', $job['mime_type'] );
+
+		$pcm = str_repeat( "\x00", 4800 );
+		$wav = Audio_Combiner::wav_header( strlen( $pcm ) ) . $pcm;
+		add_filter(
+			'wpai_tts_pre_generate_chunk',
+			static function ( $pre, $text, $voice, $mime_type ) use ( $wav ) {
+				return array(
+					'data'      => base64_encode( $wav ),
+					'mime_type' => $mime_type,
+				);
+			},
+			10,
+			4
+		);
+
+		$this->run_all_chunk_events( $post_id );
+		$id = (int) get_post_meta( $post_id, Job_Manager::META_AUDIO_ID, true );
+		$this->assertGreaterThan( 0, $id, (string) get_post_meta( $post_id, Job_Manager::META_ERROR, true ) );
+		$file     = get_attached_file( $id );
+		$combined = str_repeat( $pcm, $job['total'] );
+		$this->assertStringEndsWith( '.wav', $file );
+		$this->assertStringEqualsFile( $file, Audio_Combiner::wav_header( strlen( $combined ) ) . $combined );
 	}
 }

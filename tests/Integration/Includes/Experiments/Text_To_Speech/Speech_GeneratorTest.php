@@ -196,4 +196,37 @@ class Speech_GeneratorTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result );
 		$this->assertSame( 'audio/wav', $result['mime_type'] );
 	}
+
+	/**
+	 * Prefer MP3 and allow canonical WAV when MP3 is unavailable.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_select_joinable_mime_type(): void {
+		$generator = new Speech_Generator();
+		Fake_Speech_Provider::install( array( 'audio/wav' ) );
+		$this->assertSame( 'audio/wav', $generator->get_joinable_mime_type( '' ) );
+
+		Fake_Speech_Provider::uninstall();
+		Fake_Speech_Provider::install( array( 'audio/wav', 'audio/mpeg' ) );
+		$this->assertSame( 'audio/mpeg', $generator->get_joinable_mime_type( '' ) );
+	}
+
+	/**
+	 * A filter that only observes the request cannot force a WAV-only model to use MP3.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_pass_through_filter_keeps_wav_only_format(): void {
+		Fake_Speech_Provider::install( array( 'audio/wav' ) );
+		update_option(
+			'wpai_feature_text-to-speech_field_developer',
+			array(
+				'provider' => Fake_Speech_Provider::ID,
+				'model'    => 'fake-tts',
+			)
+		);
+		add_filter( 'wpai_tts_pre_generate_chunk', '__return_null' );
+		$this->assertSame( 'audio/wav', ( new Speech_Generator() )->get_joinable_mime_type( '' ) );
+	}
 }
