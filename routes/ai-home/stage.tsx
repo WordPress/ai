@@ -89,6 +89,7 @@ interface FeatureGroupData {
 }
 
 interface SettingsFieldData {
+	advanced?: boolean;
 	id: string;
 	label: string;
 	type: string;
@@ -516,6 +517,9 @@ const FIELD_EDIT_COMPONENTS: Record<
 		const consumer = field.props?.[ 'consumer' ] ?? '';
 		// eslint-disable-next-line dot-notation
 		const enabledField = field.props?.[ 'enabledField' ] ?? '';
+		const contentType =
+			// eslint-disable-next-line dot-notation
+			field.props?.[ 'contentType' ] === 'posts' ? 'posts' : 'terms';
 		const methodField = field.visibleWhen?.field ?? '';
 		const modelField =
 			siblings.find( ( sibling ) => sibling.edit === 'embedding-model' )
@@ -529,6 +533,7 @@ const FIELD_EDIT_COMPONENTS: Record<
 					{ ...props }
 					consumer={ consumer }
 					enabledField={ enabledField }
+					contentType={ contentType }
 					methodField={ methodField }
 					modelField={ modelField }
 				/>
@@ -624,6 +629,7 @@ function InlineFeatureSettings( { feature }: { feature: FeatureData } ) {
 		() =>
 			feature.settingsFields.map(
 				( {
+					advanced: _advanced,
 					default: _default,
 					visibleWhen,
 					disabledWhen,
@@ -762,6 +768,17 @@ function FeatureToggleWithSettings( {
 	const isAccessControlMode = useAccessControlModeContext();
 	const { isAdvancedSettingsEnabled } = useAdvancedSettingsContext();
 	const isDeveloperLocked = useIsDeveloperLocked( feature?.developerLock );
+	const visibleFeature = useMemo(
+		() =>
+			feature && {
+				...feature,
+				settingsFields: feature.settingsFields.filter(
+					( setting ) =>
+						isAdvancedSettingsEnabled || setting.advanced === false
+				),
+			},
+		[ feature, isAdvancedSettingsEnabled ]
+	);
 
 	return (
 		<div className="ai-feature-toggle-with-settings">
@@ -775,9 +792,11 @@ function FeatureToggleWithSettings( {
 					onChange( { [ field.id ]: value } );
 				} }
 			/>
-			{ checked && isAdvancedSettingsEnabled && feature && (
-				<InlineFeatureSettings feature={ feature } />
-			) }
+			{ checked &&
+				visibleFeature &&
+				visibleFeature.settingsFields.length > 0 && (
+					<InlineFeatureSettings feature={ visibleFeature } />
+				) }
 			{ checked &&
 				feature?.supportsAccessControl &&
 				( isAccessControlMode ? (

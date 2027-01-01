@@ -175,9 +175,10 @@ class Models_ControllerTest extends WP_UnitTestCase {
 	 */
 	public function data_valid_capabilities(): array {
 		return array(
-			'text generation'  => array( 'text_generation' ),
-			'image generation' => array( 'image_generation' ),
-			'vision'           => array( 'vision' ),
+			'text generation'      => array( 'text_generation' ),
+			'image generation'     => array( 'image_generation' ),
+			'vision'               => array( 'vision' ),
+			'embedding generation' => array( 'embedding_generation' ),
 		);
 	}
 

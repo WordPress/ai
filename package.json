@@ -114,6 +114,7 @@
 		"@wordpress/notices": "5.40.1",
 		"@wordpress/plugins": "7.40.1",
 		"@wordpress/primitives": "4.40.1",
+		"@wordpress/rich-text": "7.57.0",
 		"@wordpress/ui": "0.28.0",
 		"@wordpress/url": "4.40.1",
 		"@wordpress/wordcount": "4.40.1",

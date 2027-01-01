@@ -163,6 +163,7 @@ export function FeatureToggle( {
 					disabledNote={ developerLock?.note }
 				/>
 			) }
+
 			{ checked &&
 				resolvedFeatureId === CONNECTOR_APPROVAL_FEATURE_ID && (
 					<>
