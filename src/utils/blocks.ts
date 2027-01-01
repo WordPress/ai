@@ -87,6 +87,51 @@ export function getBlockText( block: BlockWithContent ): string {
 }
 
 /**
+ * Returns the text an AI review or refinement of a block works on.
+ *
+ * Same as `getBlockText()`, except that an image gives only its alt text. Its
+ * caption is passed as context instead (see `getBlockPlaceholder()`), so it is
+ * not reviewed as alt text or copied into the alt text.
+ *
+ * @param {BlockWithContent} block The block.
+ * @return {string} The text to review or refine.
+ */
+export function getReviewText( block: BlockWithContent ): string {
+	if ( block.name === 'core/image' ) {
+		return block.attributes.alt ?? '';
+	}
+
+	return getBlockText( block );
+}
+
+/**
+ * Returns the placeholder that stands in for a block in the post context.
+ *
+ * An image keeps its visible caption next to the placeholder, as plain text,
+ * so the model can use it as context for the alt text.
+ *
+ * @param {BlockWithContent} block       The block.
+ * @param {string}           placeholder The placeholder text.
+ * @return {string} The placeholder, followed by the image caption if there is one.
+ */
+export function getBlockPlaceholder(
+	block: BlockWithContent,
+	placeholder: string
+): string {
+	if ( block.name !== 'core/image' ) {
+		return placeholder;
+	}
+
+	const caption = toPlainText( block.attributes.caption )
+		.replace( /<[^>]+>/g, '' )
+		.trim();
+
+	return caption
+		? `${ placeholder }\nImage has a visible caption: "${ caption }"`
+		: placeholder;
+}
+
+/**
  * Recursively flattens a block tree into a flat array.
  *
  * @template T Block type extending BlockWithContent.

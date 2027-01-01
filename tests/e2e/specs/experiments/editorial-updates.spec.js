@@ -601,6 +601,15 @@ test.describe( 'Editorial Updates Experiment', () => {
 			},
 		} );
 
+		await editor.insertBlock( {
+			name: 'core/image',
+			attributes: {
+				url: '/wp-includes/images/w-logo-blue.png',
+				alt: 'Dog',
+				caption: 'Photo by <a href="https://example.com">Jane</a>',
+			},
+		} );
+
 		const noteIds = await page.evaluate( async () => {
 			const postId = window.wp.data
 				.select( 'core/editor' )
@@ -721,12 +730,20 @@ test.describe( 'Editorial Updates Experiment', () => {
 			name: 'Apply Editorial Updates',
 		} );
 
+		const imageRequest = page.waitForRequest( ( request ) => {
+			const url = decodeURIComponent( request.url() );
+			return (
+				url.includes( 'ai/editorial-updates/run' ) &&
+				request.postDataJSON()?.input?.block_type === 'core/image'
+			);
+		} );
+
 		await expect( refineButton ).toBeVisible();
 		await refineButton.click();
 
 		await expect(
 			page.getByTestId( 'snackbar' ).filter( {
-				hasText: '2 blocks refined with AI.',
+				hasText: '3 blocks refined with AI.',
 			} )
 		).toBeVisible();
 
@@ -748,6 +765,16 @@ test.describe( 'Editorial Updates Experiment', () => {
 			'This is the refined block content.'
 		);
 		expect( attributes[ 1 ].content ).toBeUndefined();
+
+		// Verify only the image alt text was refined, with its caption as context.
+		const { input } = ( await imageRequest ).postDataJSON();
+		expect( input.block_content ).toBe( 'Dog' );
+		expect( input.context ).toContain(
+			'Image has a visible caption: "Photo by Jane"'
+		);
+		expect( attributes[ 2 ].alt ).toBe(
+			'This is the refined block content.'
+		);
 	} );
 } );
 
