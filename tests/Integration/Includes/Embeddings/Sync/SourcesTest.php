@@ -50,53 +50,11 @@ class SourcesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that build_text() matches get_text() for a saved post.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_build_text_matches_get_text_for_saved_post(): void {
-		$source  = new Post_Source();
-		$post_id = self::factory()->post->create(
-			array(
-				'post_title'   => 'Hello',
-				'post_content' => '<p>World</p>',
-			)
-		);
-		$post    = get_post( $post_id );
-
-		$this->assertSame( "Hello\n\nWorld", $source->build_text( $post ) );
-		$this->assertSame( $source->get_text( $post_id ), $source->build_text( $post ) );
-	}
-
-	/**
-	 * Tests that build_text() uses override content and runs the text filter.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_build_text_uses_override_content_and_runs_filter(): void {
-		$source  = new Post_Source();
-		$post_id = self::factory()->post->create(
-			array(
-				'post_title'   => 'Hello',
-				'post_content' => '<p>World</p>',
-			)
-		);
-		$post    = get_post( $post_id );
-
-		$this->assertSame( "Hello\n\nDraft", $source->build_text( $post, '<p>Draft</p>' ) );
-
-		add_filter( 'wpai_embedding_sync_post_text', static fn( $text ): string => $text . '!' );
-
-		$this->assertSame( "Hello\n\nWorld!", $source->get_text( $post_id ) );
-		$this->assertSame( "Hello\n\nDraft!", $source->build_text( $post, '<p>Draft</p>' ) );
-	}
-
-	/**
-	 * Tests the post text representation and its filter.
+	 * Tests the post text: title and normalized content, build_text() parity with get_text(), override content and the text filter.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_post_text_is_title_and_normalized_content(): void {
+	public function test_post_text(): void {
 		$source  = new Post_Source();
 		$post_id = self::factory()->post->create(
 			array(
@@ -105,20 +63,34 @@ class SourcesTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertSame( "Tom & Jerry\n\nCat and mouse.", $source->get_text( $post_id ) );
+		$this->assertSame( "Tom & Jerry\n\nCat and mouse.", $source->get_text( $post_id ), 'Title and normalized content.' );
 
-		add_filter( 'wpai_embedding_sync_post_text', static fn( string $text ): string => $text . ' Extra.' );
+		$post_id = self::factory()->post->create(
+			array(
+				'post_title'   => 'Hello',
+				'post_content' => '<p>World</p>',
+			)
+		);
+		$post    = get_post( $post_id );
 
-		$this->assertStringEndsWith( 'Extra.', $source->get_text( $post_id ) );
+		$this->assertSame( "Hello\n\nWorld", $source->build_text( $post ), 'build_text() for a saved post.' );
+		$this->assertSame( $source->get_text( $post_id ), $source->build_text( $post ), 'build_text() matches get_text().' );
+		$this->assertSame( "Hello\n\nDraft", $source->build_text( $post, '<p>Draft</p>' ), 'build_text() uses override content.' );
+
+		add_filter( 'wpai_embedding_sync_post_text', static fn( string $text ): string => $text . '!' );
+
+		$this->assertSame( "Hello\n\nWorld!", $source->get_text( $post_id ), 'get_text() runs the text filter.' );
+		$this->assertSame( "Hello\n\nDraft!", $source->build_text( $post, '<p>Draft</p>' ), 'build_text() runs the text filter on override content.' );
 	}
 
 	/**
-	 * Tests keyset paging over indexable posts of the given types.
+	 * Tests keyset paging over indexable posts of the given types, and indexable counts per post type.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_post_ids_after_pages_indexable_posts_in_id_order(): void {
+	public function test_post_ids_after_and_count_indexable(): void {
 		$source = new Post_Source();
+		$before = $source->count_indexable( array( 'post', 'page' ) );
 		$a      = self::factory()->post->create();
 		$page   = self::factory()->post->create( array( 'post_type' => 'page' ) );
 		$b      = self::factory()->post->create();
@@ -128,28 +100,15 @@ class SourcesTest extends WP_UnitTestCase {
 		// Cursor just below this test's first post, so fixtures left by other classes cannot interfere.
 		$cursor = $a - 1;
 
-		$this->assertSame( array( $a, $b ), $source->get_ids_after( $cursor, array( 'post' ), 2 ) );
-		$this->assertSame( array( $c ), $source->get_ids_after( $b, array( 'post' ), 2 ) );
-		$this->assertSame( array( $a, $page, $b, $c ), $source->get_ids_after( $cursor, array( 'post', 'page' ), 10 ) );
-		$this->assertSame( array(), $source->get_ids_after( $cursor, array(), 10 ) );
-	}
-
-	/**
-	 * Tests indexable counts per post type.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_post_count_indexable(): void {
-		$source = new Post_Source();
-		$before = $source->count_indexable( array( 'post', 'page' ) );
-
-		self::factory()->post->create_many( 2 );
-		self::factory()->post->create( array( 'post_status' => 'draft' ) );
+		$this->assertSame( array( $a, $b ), $source->get_ids_after( $cursor, array( 'post' ), 2 ), 'First page of posts.' );
+		$this->assertSame( array( $c ), $source->get_ids_after( $b, array( 'post' ), 2 ), 'Next page skips the draft.' );
+		$this->assertSame( array( $a, $page, $b, $c ), $source->get_ids_after( $cursor, array( 'post', 'page' ), 10 ), 'Several types in ID order.' );
+		$this->assertSame( array(), $source->get_ids_after( $cursor, array(), 10 ), 'No types, no IDs.' );
 
 		$after = $source->count_indexable( array( 'post', 'page' ) );
 
-		$this->assertSame( 2, $after['post'] - $before['post'] );
-		$this->assertSame( 0, $after['page'] - $before['page'] );
+		$this->assertSame( 3, $after['post'] - $before['post'], 'Published posts are counted, the draft is not.' );
+		$this->assertSame( 1, $after['page'] - $before['page'], 'Pages are counted per type.' );
 	}
 
 	/**

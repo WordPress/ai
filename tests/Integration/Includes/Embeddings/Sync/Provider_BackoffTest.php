@@ -22,48 +22,42 @@ use WordPress\AI\Embeddings\Sync\Provider_Backoff;
 class Provider_BackoffTest extends WP_UnitTestCase {
 
 	/**
-	 * Tests that rate limits double the delay up to the cap.
+	 * Tests that rate limits double the delay up to the cap, and the pause state over time, between providers and after clearing.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_rate_limits_back_off_exponentially_to_a_cap(): void {
+	public function test_rate_limits_back_off_exponentially_and_pause_the_provider(): void {
 		$backoff = new Provider_Backoff();
 		$now     = 1000000;
 
-		$this->assertSame( $now + 30, $backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now ) );
-		$this->assertSame( $now + 60, $backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now ) );
-		$this->assertSame( $now + 120, $backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now ) );
+		$this->assertSame( $now + 30, $backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now ), 'First rate limit.' );
+		$this->assertSame( $now + 60, $backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now ), 'The delay doubles.' );
+		$this->assertSame( $now + 120, $backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now ), 'The delay doubles again.' );
 
 		for ( $i = 0; $i < 10; $i++ ) {
 			$until = $backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now );
 		}
 
-		$this->assertSame( $now + Provider_Backoff::MAX_DELAY, $until );
-	}
-
-	/**
-	 * Tests pause state over time, isolation between providers, and clearing.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_pause_state(): void {
-		$backoff = new Provider_Backoff();
-		$now     = time();
-
-		$backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now );
-
-		$this->assertTrue( $backoff->is_paused( 'openai', $now ) );
-		$this->assertFalse( $backoff->is_paused( 'openai', $now + 31 ) );
-		$this->assertFalse( $backoff->is_paused( 'google', $now ) );
+		$this->assertSame( $now + Provider_Backoff::MAX_DELAY, $until, 'The delay is capped.' );
 
 		$backoff->clear( 'openai' );
 
-		$this->assertNull( $backoff->get( 'openai' ) );
-		$this->assertSame( $now + 30, $backoff->record_rate_limit( 'openai', 'again', $now ) );
+		$now = time();
+
+		$backoff->record_rate_limit( 'openai', 'Too Many Requests (429)', $now );
+
+		$this->assertTrue( $backoff->is_paused( 'openai', $now ), 'Paused during the delay.' );
+		$this->assertFalse( $backoff->is_paused( 'openai', $now + 31 ), 'Not paused after the delay.' );
+		$this->assertFalse( $backoff->is_paused( 'google', $now ), 'Other providers are not paused.' );
+
+		$backoff->clear( 'openai' );
+
+		$this->assertNull( $backoff->get( 'openai' ), 'Clearing removes the state.' );
+		$this->assertSame( $now + 30, $backoff->record_rate_limit( 'openai', 'again', $now ), 'Clearing resets the delay.' );
 	}
 
 	/**
-	 * Tests the hour-long provider error pause, that model-scoped pauses do not affect other models, and that get_until_for() combines both scopes.
+	 * Tests the hour-long provider error pause, that model-scoped pauses do not affect other models, that get_until_for() combines both scopes, and that stored errors are decoded.
 	 *
 	 * @since 1.5.0
 	 */
@@ -99,16 +93,8 @@ class Provider_BackoffTest extends WP_UnitTestCase {
 
 		$this->assertSame( Embedding_Client_Exception::PROVIDER, $state['error_class'] );
 		$this->assertSame( 'Unauthorized (401)', $state['error'] );
-	}
 
-	/**
-	 * Tests that a stored error is decoded, so HTML-escaped text is kept raw.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_stored_error_is_decoded(): void {
-		$backoff = new Provider_Backoff();
-
+		// A stored error is decoded, so HTML-escaped text is kept raw.
 		$backoff->record_provider_error( 'openai', esc_html( 'Model "a" & <b>' ), null, 'model-a' );
 
 		$this->assertSame( 'Model "a" & <b>', $backoff->get( 'openai', 'model-a' )['error'] );

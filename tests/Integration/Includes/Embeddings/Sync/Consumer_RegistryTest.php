@@ -59,12 +59,13 @@ class Consumer_RegistryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that consumers on one model share a target covering the union of their subtypes.
+	 * Tests how consumers map to targets: one model shares a target covering the union of subtypes,
+	 * different models produce different targets, and the cached targets are rebuilt after changes.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_consumers_on_one_model_share_a_target(): void {
-		$this->assertTrue( $this->registry->register( 'related', $this->args() ) );
+	public function test_consumers_map_to_targets_by_model(): void {
+		$this->assertTrue( $this->registry->register( 'content-classification', $this->args() ), 'An ID within the route charset registers.' );
 		$this->assertTrue(
 			$this->registry->register(
 				'search',
@@ -76,35 +77,47 @@ class Consumer_RegistryTest extends WP_UnitTestCase {
 						),
 					)
 				)
-			)
+			),
+			'A second consumer on the same model registers.'
 		);
 
 		$targets = $this->registry->get_targets();
 
-		$this->assertCount( 1, $targets );
+		$this->assertCount( 1, $targets, 'Consumers on one model share a target.' );
 
 		$target = reset( $targets );
 
-		$this->assertSame( array( 'page', 'post' ), $target->get_subtypes_for( 'post' ) );
-		$this->assertSame( array( 'post_tag' ), $target->get_subtypes_for( 'term' ) );
-		$this->assertSame( $target->get_key(), Embedding_Target::key_for( 'openai', 'text-embedding-3-small' ) );
-		$this->assertSame( $target->get_key(), $this->registry->get_target_for_consumer( 'related' )->get_key() );
-	}
+		$this->assertSame( array( 'page', 'post' ), $target->get_subtypes_for( 'post' ), 'Post subtypes are the union.' );
+		$this->assertSame( array( 'post_tag' ), $target->get_subtypes_for( 'term' ), 'Term subtypes are the union.' );
+		$this->assertSame( $target->get_key(), Embedding_Target::key_for( 'openai', 'text-embedding-3-small' ), 'Target key.' );
+		$this->assertSame( $target->get_key(), $this->registry->get_target_for_consumer( 'content-classification' )->get_key(), 'Consumer resolves to the shared target.' );
 
-	/**
-	 * Tests that different models produce different targets.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_different_models_produce_different_targets(): void {
+		// Different models produce different targets.
+		$this->registry = new Consumer_Registry();
 		$this->registry->register( 'a', $this->args() );
 		$this->registry->register( 'b', $this->args( array( 'model' => 'text-embedding-3-large' ) ) );
 
-		$this->assertCount( 2, $this->registry->get_targets() );
-		$this->assertCount( 2, $this->registry->get_targets_covering( 'post', 'post' ) );
-		$this->assertTrue( $this->registry->covers( 'post', 'post' ) );
-		$this->assertFalse( $this->registry->covers( 'post', 'page' ) );
-		$this->assertFalse( $this->registry->covers( 'term', 'post_tag' ) );
+		$this->assertCount( 2, $this->registry->get_targets(), 'Two models, two targets.' );
+		$this->assertCount( 2, $this->registry->get_targets_covering( 'post', 'post' ), 'Both targets cover posts.' );
+		$this->assertTrue( $this->registry->covers( 'post', 'post' ), 'Posts are covered.' );
+		$this->assertFalse( $this->registry->covers( 'post', 'page' ), 'Pages are not covered.' );
+		$this->assertFalse( $this->registry->covers( 'term', 'post_tag' ), 'Tags are not covered.' );
+
+		// The cached targets are rebuilt after registering and unregistering.
+		$this->registry = new Consumer_Registry();
+		$this->registry->register( 'a', $this->args( array( 'model' => 'm1' ) ) );
+		$this->registry->get_targets();
+
+		$this->registry->register( 'b', $this->args( array( 'model' => 'm2' ) ) );
+
+		$this->assertCount( 2, $this->registry->get_targets(), 'Registering rebuilds the cache.' );
+
+		$this->registry->unregister( 'a' );
+
+		$targets = $this->registry->get_targets();
+
+		$this->assertCount( 1, $targets, 'Unregistering rebuilds the cache.' );
+		$this->assertSame( array( Embedding_Target::key_for( 'openai', 'm2' ) ), array_keys( $targets ), 'Only the remaining target is left.' );
 	}
 
 	/**
@@ -172,44 +185,20 @@ class Consumer_RegistryTest extends WP_UnitTestCase {
 		);
 
 		return array(
-			'empty id'            => array( ' ', $valid ),
-			'missing provider'    => array( 'x', array_merge( $valid, array( 'provider' => '' ) ) ),
-			'missing model'       => array( 'x', array_merge( $valid, array( 'model' => null ) ) ),
-			'zero dimensions'     => array( 'x', array_merge( $valid, array( 'dimensions' => 0 ) ) ),
-			'no objects'          => array( 'x', array_merge( $valid, array( 'objects' => array() ) ) ),
-			'unsupported type'    => array( 'x', array_merge( $valid, array( 'objects' => array( 'user' => array( 'administrator' ) ) ) ) ),
-			'empty subtypes'      => array( 'x', array_merge( $valid, array( 'objects' => array( 'post' => array( '' ) ) ) ) ),
-			'subtypes not a list' => array( 'x', array_merge( $valid, array( 'objects' => array( 'post' => 'post' ) ) ) ),
+			'empty id'                 => array( ' ', $valid ),
+			'missing provider'         => array( 'x', array_merge( $valid, array( 'provider' => '' ) ) ),
+			'missing model'            => array( 'x', array_merge( $valid, array( 'model' => null ) ) ),
+			'zero dimensions'          => array( 'x', array_merge( $valid, array( 'dimensions' => 0 ) ) ),
+			'no objects'               => array( 'x', array_merge( $valid, array( 'objects' => array() ) ) ),
+			'unsupported type'         => array( 'x', array_merge( $valid, array( 'objects' => array( 'user' => array( 'administrator' ) ) ) ) ),
+			'empty subtypes'           => array( 'x', array_merge( $valid, array( 'objects' => array( 'post' => array( '' ) ) ) ) ),
+			'subtypes not a list'      => array( 'x', array_merge( $valid, array( 'objects' => array( 'post' => 'post' ) ) ) ),
+			'id outside route charset' => array( 'MyPlugin.Search', $valid ),
 		);
 	}
 
 	/**
-	 * Tests that a duplicate ID is rejected.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_rejects_duplicate_id(): void {
-		$this->setExpectedIncorrectUsage( Consumer_Registry::class . '::register' );
-
-		$this->registry->register( 'a', $this->args() );
-
-		$this->assertFalse( $this->registry->register( 'a', $this->args() ) );
-	}
-
-	/**
-	 * Tests that IDs outside the REST route's character set are rejected.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_rejects_id_outside_route_charset(): void {
-		$this->setExpectedIncorrectUsage( Consumer_Registry::class . '::register' );
-
-		$this->assertFalse( $this->registry->register( 'MyPlugin.Search', $this->args() ) );
-		$this->assertTrue( $this->registry->register( 'content-classification', $this->args() ) );
-	}
-
-	/**
-	 * Tests that unknown subtypes are dropped, and a consumer left with none is removed.
+	 * Tests that a duplicate ID is rejected, and that unknown subtypes are dropped and a consumer left with none is removed.
 	 *
 	 * @since 1.5.0
 	 */
@@ -217,6 +206,9 @@ class Consumer_RegistryTest extends WP_UnitTestCase {
 		$this->setExpectedIncorrectUsage( Consumer_Registry::class . '::register' );
 
 		$this->registry->register( 'a', $this->args( array( 'objects' => array( 'post' => array( 'post', 'not_a_type' ) ) ) ) );
+
+		$this->assertFalse( $this->registry->register( 'a', $this->args() ), 'A duplicate ID is rejected.' );
+
 		$this->registry->register(
 			'b',
 			$this->args(
@@ -232,26 +224,5 @@ class Consumer_RegistryTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'a' ), $this->registry->get_consumer_ids() );
 		$this->assertSame( array( 'post' ), $this->registry->get_consumer( 'a' )['objects']['post'] );
 		$this->assertCount( 1, $this->registry->get_targets() );
-	}
-
-	/**
-	 * Tests that the cached targets are rebuilt after registering and unregistering.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_targets_cache_is_rebuilt_after_changes(): void {
-		$this->registry->register( 'a', $this->args( array( 'model' => 'm1' ) ) );
-		$this->registry->get_targets();
-
-		$this->registry->register( 'b', $this->args( array( 'model' => 'm2' ) ) );
-
-		$this->assertCount( 2, $this->registry->get_targets() );
-
-		$this->registry->unregister( 'a' );
-
-		$targets = $this->registry->get_targets();
-
-		$this->assertCount( 1, $targets );
-		$this->assertSame( array( Embedding_Target::key_for( 'openai', 'm2' ) ), array_keys( $targets ) );
 	}
 }

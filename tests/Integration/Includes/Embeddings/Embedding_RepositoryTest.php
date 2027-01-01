@@ -108,11 +108,27 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that reads on a site that never stored an embedding do not create the table.
+	 * Returns the stored coarse code of a row.
+	 *
+	 * @since 1.4.0
+	 *
+	 * @param int $id Row ID.
+	 * @return string The raw coarse code.
+	 */
+	private function coarse_for( int $id ): string {
+		global $wpdb;
+
+		$table = $this->schema->get_table_name();
+
+		return (string) $wpdb->get_var( $wpdb->prepare( "SELECT embedding_coarse FROM {$table} WHERE id = %d", $id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+	}
+
+	/**
+	 * Tests that reads on a site that never stored an embedding do not create the table, and the first write does.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_reads_do_not_create_table(): void {
+	public function test_reads_do_not_create_table_and_first_write_does(): void {
 		$this->assertSame( array(), $this->repository->get( 'post', 1, self::PROVIDER, self::MODEL ) );
 		$this->assertNull( $this->repository->get_by_id( 1 ) );
 		$this->assertNull( $this->repository->get_content_hash( 'post', 1, self::PROVIDER, self::MODEL ) );
@@ -124,28 +140,27 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 		$this->assertSame( array(), $this->repository->get_indexed_hashes( 'post', array( 1 ), self::PROVIDER, self::MODEL ) );
 		$this->assertSame( array(), $this->repository->count_objects_by_subtype( 'post', self::PROVIDER, self::MODEL ) );
 
-		$this->assertFalse( $this->schema->table_exists() );
-	}
-
-	/**
-	 * Tests that the first write creates the table.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_save_creates_table_on_first_write(): void {
-		$this->assertFalse( $this->schema->table_exists() );
+		$this->assertFalse( $this->schema->table_exists(), 'Reads must not create the table.' );
 
 		$this->repository->save( $this->make_record( 1 ) );
 
-		$this->assertTrue( $this->schema->table_exists() );
+		$this->assertTrue( $this->schema->table_exists(), 'The first write creates the table.' );
 	}
 
 	/**
-	 * Tests a save and read round trip.
+	 * Tests that vectors round-trip, with a coarse code stored alongside each one.
+	 *
+	 * Populating the coarse code on write is the point: deriving it later would mean reading and
+	 * rewriting every row. A `VARBINARY` column silently truncates an over-long value under a
+	 * non-strict SQL mode, and a truncated code scores as a valid but wrong distance, so the round
+	 * trip has to be exact. The column must stay a `VARBINARY` so a first-pass scan that reads only
+	 * it never follows an off-page pointer.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_save_and_get_round_trip(): void {
+	public function test_save_round_trips_vectors_and_coarse_codes(): void {
+		global $wpdb;
+
 		$vector = array( 0.123456, -0.654321, 1.0, 0.0 );
 		$saved  = $this->repository->save( $this->make_record( 5, $vector, self::MODEL, 0, 'hash-5' ) );
 
@@ -168,20 +183,59 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 		$by_id = $this->repository->get_by_id( $saved->get_id() );
 		$this->assertNotNull( $by_id );
 		$this->assertSame( 5, $by_id->get_object_id() );
+
+		// A coarse code is stored alongside the vector.
+		$vector = array( 0.5, -0.5, 2.0, -2.0, 0.0, -0.1, -9.0, 0.001 );
+		$coarse = $this->coarse_for( $this->repository->save( $this->make_record( 1, $vector ) )->get_id() );
+
+		$this->assertSame( bin2hex( Vector_Codec::pack_coarse( $vector ) ), bin2hex( $coarse ), 'The coarse code is stored on save.' );
+		$this->assertSame( 1, strlen( $coarse ), 'Eight components pack into a single byte.' );
+
+		// A large, realistic vector round-trips, and so does its coarse code.
+		$vector = array();
+		for ( $i = 0; $i < 3072; $i++ ) {
+			$vector[] = sin( $i ) / 10;
+		}
+
+		$saved   = $this->repository->save( $this->make_record( 2, $vector, 'gemini-embedding-001', 0, '', 'post', 'google' ) );
+		$records = $this->repository->get( 'post', 2, 'google', 'gemini-embedding-001' );
+
+		$this->assertCount( 1, $records );
+		$this->assertSame( 3072, $records[0]->get_dimensions() );
+		$this->assertEqualsWithDelta( $vector, $records[0]->get_vector(), 1.0e-6 );
+
+		$coarse = $this->coarse_for( $saved->get_id() );
+
+		$this->assertSame( 384, strlen( $coarse ), '3072 components pack into 384 bytes.' );
+		$this->assertSame( bin2hex( Vector_Codec::pack_coarse( $vector ) ), bin2hex( $coarse ) );
+		$this->assertSame( 0, Vector_Codec::hamming( $coarse, Vector_Codec::pack_coarse( $vector ) ) );
+
+		$table  = $this->schema->get_table_name();
+		$column = $wpdb->get_row( "SHOW COLUMNS FROM {$table} LIKE 'embedding_coarse'", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+
+		$this->assertSame( 'varbinary(512)', strtolower( (string) $column['Type'] ), 'The coarse column stays inline in the clustered index.' );
+		$this->assertSame( 'YES', (string) $column['Null'], 'Rows written before the coarse path existed have no code.' );
 	}
 
 	/**
 	 * Tests that saving again for the same object, model and chunk replaces the row in place.
 	 *
+	 * An object's subtype is mutable — a post converted to a page, a term moved between
+	 * taxonomies — and the read side does not take a subtype argument, so a subtype change (or a
+	 * subtype first supplied on a later save) must replace the row rather than insert a second one.
+	 * `generate_embeddings()` accepts a dimensions argument, so one model can also produce vectors of
+	 * two lengths on the same site; the newer vector has to win outright. The unique key compares
+	 * under the table's case-insensitive collation, so a batch read-back has to match the same way.
+	 *
 	 * @since 1.4.0
 	 */
-	public function test_save_replaces_existing_vector_in_place(): void {
+	public function test_save_upserts_by_object_model_and_chunk(): void {
 		global $wpdb;
 
 		$first  = $this->repository->save( $this->make_record( 3, array( 0.1, 0.1 ), self::MODEL, 0, 'old' ) );
 		$second = $this->repository->save( $this->make_record( 3, array( 0.9, 0.9 ), self::MODEL, 0, 'new' ) );
 
-		$this->assertSame( $first->get_id(), $second->get_id() );
+		$this->assertSame( $first->get_id(), $second->get_id(), 'The row is replaced in place.' );
 
 		$records = $this->repository->get( 'post', 3, self::PROVIDER, self::MODEL );
 		$this->assertCount( 1, $records );
@@ -190,20 +244,8 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 
 		$table = $this->schema->get_table_name();
 		$this->assertSame( '1', $wpdb->get_var( "SELECT COUNT(*) FROM {$table}" ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-	}
 
-	/**
-	 * Tests that re-indexing an object whose subtype changed replaces the row.
-	 *
-	 * An object's subtype is mutable — a post converted to a page, a term moved between
-	 * taxonomies — and the read side of the interface does not take a subtype argument. If subtype
-	 * were part of the row's identity, the second save would insert instead of replacing and
-	 * `get()` would return two vectors for one chunk while `get_content_hash()` picked between them
-	 * by index order.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_save_replaces_row_when_object_subtype_changes(): void {
+		// Subtype changes.
 		$first  = $this->repository->save(
 			new Embedding_Record( 'post', 7, self::PROVIDER, self::MODEL, array( 0.1, 0.1 ), 0, 'old', 0, 'post' )
 		);
@@ -211,25 +253,17 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 			new Embedding_Record( 'post', 7, self::PROVIDER, self::MODEL, array( 0.9, 0.9 ), 0, 'new', 0, 'page' )
 		);
 
-		$this->assertSame( $first->get_id(), $second->get_id() );
+		$this->assertSame( $first->get_id(), $second->get_id(), 'A subtype change replaces the row.' );
 
 		$records = $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL );
 
 		$this->assertCount( 1, $records );
 		$this->assertSame( 'page', $records[0]->get_object_subtype(), 'The stored subtype should follow the object.' );
 		$this->assertSame( 'new', $this->repository->get_content_hash( 'post', 7, self::PROVIDER, self::MODEL ) );
-	}
 
-	/**
-	 * Tests that a record saved without a subtype and then with one stays a single row.
-	 *
-	 * The documented usage example omits the subtype argument, so the same object reaching the
-	 * repository from a subtype-aware path and a subtype-blind one is the likeliest way to end up
-	 * with duplicates.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_save_replaces_row_when_subtype_is_added_later(): void {
+		// A subtype supplied on a later save.
+		$before = $this->repository->count_objects( 'post', self::PROVIDER, self::MODEL );
+
 		$this->repository->save( $this->make_record( 8, array( 0.2, 0.2 ) ) );
 		$this->repository->save(
 			new Embedding_Record( 'post', 8, self::PROVIDER, self::MODEL, array( 0.4, 0.4 ), 0, '', 0, 'post' )
@@ -237,43 +271,92 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 
 		$records = $this->repository->get( 'post', 8, self::PROVIDER, self::MODEL );
 
-		$this->assertCount( 1, $records );
+		$this->assertCount( 1, $records, 'Adding a subtype later keeps a single row.' );
 		$this->assertSame( 'post', $records[0]->get_object_subtype() );
-		$this->assertSame( 1, $this->repository->count_objects( 'post', self::PROVIDER, self::MODEL ) );
-	}
+		$this->assertSame( $before + 1, $this->repository->count_objects( 'post', self::PROVIDER, self::MODEL ) );
 
-	/**
-	 * Tests that re-indexing the same model at a different dimension count replaces the row.
-	 *
-	 * `generate_embeddings()` accepts a dimensions argument, so one model can legitimately produce
-	 * vectors of two lengths on the same site. The newer vector has to win outright: a mixture
-	 * would hand a similarity pass two vectors of different lengths for a single chunk.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_save_replaces_row_when_dimensions_change(): void {
+		// Dimensions change.
 		$this->repository->save( $this->make_record( 9, array( 0.1, 0.2, 0.3 ) ) );
 		$this->repository->save( $this->make_record( 9, array( 0.4, 0.5 ) ) );
 
 		$records = $this->repository->get( 'post', 9, self::PROVIDER, self::MODEL );
 
-		$this->assertCount( 1, $records );
+		$this->assertCount( 1, $records, 'A dimension change replaces the row.' );
 		$this->assertSame( 2, $records[0]->get_dimensions() );
 		$this->assertEqualsWithDelta( array( 0.4, 0.5 ), $records[0]->get_vector(), 1.0e-6 );
+
+		// Re-indexing refreshes the coarse code rather than leaving the old one.
+		$this->repository->save( $this->make_record( 10, array( 1.0, 1.0, 1.0, 1.0 ) ) );
+		$saved = $this->repository->save( $this->make_record( 10, array( -1.0, -1.0, -1.0, -1.0 ) ) );
+
+		$this->assertSame( bin2hex( Vector_Codec::pack_coarse( array( -1.0, -1.0, -1.0, -1.0 ) ) ), bin2hex( $this->coarse_for( $saved->get_id() ) ), 'The coarse code is refreshed on re-index.' );
+
+		// A batch matching a stored row only up to letter case still reads back its row ID.
+		$original = $this->repository->save( $this->make_record( 1, array( 0.1, 0.2, 0.3 ), 'Mixed-Case-Model', 0, 'old', 'post', 'Ollama' ) );
+
+		$saved = $this->repository->save_many(
+			array( $this->make_record( 1, array( 0.4, 0.5, 0.6 ), 'mixed-case-model', 0, 'new', 'post', 'ollama' ) )
+		);
+
+		$this->assertCount( 1, $saved );
+		$this->assertSame( $original->get_id(), $saved[0]->get_id(), 'A case-only difference reads back the existing row ID.' );
 	}
 
 	/**
-	 * Tests that models whose IDs share a long prefix are stored as separate vectors.
+	 * Tests that rows are kept apart by model, provider, object type and chunk.
 	 *
 	 * Registry-qualified model IDs routinely run past 64 characters and differ only in a trailing
-	 * quantization tag. If the unique key indexed a prefix of `model`, these two would collide on
-	 * one row: the second save would overwrite the first's vector via `ON DUPLICATE KEY UPDATE`
-	 * while the row kept reporting the first model's name, so reading back the first model would
-	 * silently return the second model's vector.
+	 * quantization tag. If the unique key indexed a prefix of `model`, two such models would collide
+	 * on one row and reading back the first would silently return the second model's vector.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_models_sharing_a_long_id_prefix_are_kept_apart(): void {
+	public function test_rows_are_isolated_by_model_provider_type_and_chunk(): void {
+		$this->repository->save( $this->make_record( 1, array( 0.1, 0.2 ), 'nomic-embed-text:latest' ) );
+		$this->repository->save( $this->make_record( 1, array( 0.5, 0.6, 0.7 ), 'mxbai-embed-large:latest' ) );
+		$this->repository->save( $this->make_record( 1, array( 0.9 ), 'gemini-embedding-001', 0, '', 'post', 'google' ) );
+
+		$nomic  = $this->repository->get( 'post', 1, self::PROVIDER, 'nomic-embed-text:latest' );
+		$mxbai  = $this->repository->get( 'post', 1, self::PROVIDER, 'mxbai-embed-large:latest' );
+		$gemini = $this->repository->get( 'post', 1, 'google', 'gemini-embedding-001' );
+
+		$this->assertCount( 1, $nomic );
+		$this->assertSame( 2, $nomic[0]->get_dimensions() );
+		$this->assertCount( 1, $mxbai );
+		$this->assertSame( 3, $mxbai[0]->get_dimensions() );
+		$this->assertCount( 1, $gemini );
+		$this->assertSame( 1, $gemini[0]->get_dimensions() );
+
+		$this->assertSame( array(), $this->repository->get( 'post', 1, 'google', 'nomic-embed-text:latest' ), 'Same model ID under a different provider is a different model.' );
+
+		$this->assertSame( 1, $this->repository->count_objects( 'post', self::PROVIDER, 'nomic-embed-text:latest' ) );
+		$this->assertSame( 0, $this->repository->count_objects( 'post', self::PROVIDER, 'gemini-embedding-001' ) );
+
+		$this->repository->delete_for_object( 'post', 1 );
+
+		// Chunks are stored separately and returned in order.
+		$this->repository->save_many(
+			array(
+				$this->make_record( 8, array( 0.3 ), self::MODEL, 2 ),
+				$this->make_record( 8, array( 0.1 ), self::MODEL, 0 ),
+				$this->make_record( 8, array( 0.2 ), self::MODEL, 1 ),
+			)
+		);
+
+		$records = $this->repository->get( 'post', 8, self::PROVIDER, self::MODEL );
+
+		$this->assertSame( array( 0, 1, 2 ), array_map( static fn( Embedding_Record $r ): int => $r->get_chunk_index(), $records ), 'Chunks come back in order.' );
+		$this->assertSame( 1, $this->repository->count_objects( 'post', self::PROVIDER, self::MODEL ), 'Chunks count as one object.' );
+
+		// Object types.
+		$this->repository->save( $this->make_record( 1, array( 0.1 ), self::MODEL, 0, '', 'post' ) );
+		$this->repository->save( $this->make_record( 1, array( 0.2 ), self::MODEL, 0, '', 'term' ) );
+
+		$this->assertCount( 1, $this->repository->get( 'post', 1, self::PROVIDER, self::MODEL ) );
+		$this->assertCount( 1, $this->repository->get( 'term', 1, self::PROVIDER, self::MODEL ) );
+		$this->assertSame( array( 1 ), $this->repository->get_object_ids( 'term', self::PROVIDER, self::MODEL, 10 ) );
+
+		// Models sharing a long ID prefix.
 		$model_a = 'hf.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2:Q4_K_M';
 		$model_b = 'hf.co/sentence-transformers/paraphrase-multilingual-mpnet-base-v2:Q8_0';
 
@@ -294,107 +377,97 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that vectors from different models for the same object are kept apart.
+	 * Tests the single and batch content hash lookups, scoped to the object type and model.
 	 *
-	 * @since 1.4.0
+	 * @since 1.5.0
 	 */
-	public function test_models_are_isolated(): void {
-		$this->repository->save( $this->make_record( 1, array( 0.1, 0.2 ), 'nomic-embed-text:latest' ) );
-		$this->repository->save( $this->make_record( 1, array( 0.5, 0.6, 0.7 ), 'mxbai-embed-large:latest' ) );
-		$this->repository->save( $this->make_record( 1, array( 0.9 ), 'gemini-embedding-001', 0, '', 'post', 'google' ) );
+	public function test_content_hash_lookups(): void {
+		$this->repository->save( $this->make_record( 1, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, 'hash-1' ) );
+		$this->repository->save( $this->make_record( 1, array( 0.1, 0.2, 0.3 ), self::MODEL, 1, 'hash-1' ) );
+		$this->repository->save( $this->make_record( 2, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, 'hash-2' ) );
+		$this->repository->save( $this->make_record( 3, array( 0.1, 0.2, 0.3 ), 'other-model', 0, 'hash-3' ) );
+		$this->repository->save( $this->make_record( 4, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, 'hash-4', 'term' ) );
 
-		$nomic  = $this->repository->get( 'post', 1, self::PROVIDER, 'nomic-embed-text:latest' );
-		$mxbai  = $this->repository->get( 'post', 1, self::PROVIDER, 'mxbai-embed-large:latest' );
-		$gemini = $this->repository->get( 'post', 1, 'google', 'gemini-embedding-001' );
+		$this->assertSame( 'hash-2', $this->repository->get_content_hash( 'post', 2, self::PROVIDER, self::MODEL ) );
+		$this->assertNull( $this->repository->get_content_hash( 'post', 99, self::PROVIDER, self::MODEL ), 'Unknown object.' );
+		$this->assertNull( $this->repository->get_content_hash( 'post', 2, 'google', self::MODEL ), 'Other provider.' );
 
-		$this->assertCount( 1, $nomic );
-		$this->assertSame( 2, $nomic[0]->get_dimensions() );
-		$this->assertCount( 1, $mxbai );
-		$this->assertSame( 3, $mxbai[0]->get_dimensions() );
-		$this->assertCount( 1, $gemini );
-		$this->assertSame( 1, $gemini[0]->get_dimensions() );
+		$hashes = $this->repository->get_indexed_hashes( 'post', array( 1, 2, 3, 4, 99 ), self::PROVIDER, self::MODEL );
 
-		// Same model ID under a different provider is a different model.
-		$this->assertSame( array(), $this->repository->get( 'post', 1, 'google', 'nomic-embed-text:latest' ) );
+		ksort( $hashes );
 
-		$this->assertSame( 1, $this->repository->count_objects( 'post', self::PROVIDER, 'nomic-embed-text:latest' ) );
-		$this->assertSame( 0, $this->repository->count_objects( 'post', self::PROVIDER, 'gemini-embedding-001' ) );
-	}
-
-	/**
-	 * Tests that chunks are stored separately and returned in order.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_chunks_are_returned_in_order(): void {
-		$this->repository->save_many(
+		$this->assertSame(
 			array(
-				$this->make_record( 8, array( 0.3 ), self::MODEL, 2 ),
-				$this->make_record( 8, array( 0.1 ), self::MODEL, 0 ),
-				$this->make_record( 8, array( 0.2 ), self::MODEL, 1 ),
-			)
+				1 => 'hash-1',
+				2 => 'hash-2',
+			),
+			$hashes,
+			'The batch probe returns stored hashes keyed by object, for this type and model only.'
 		);
-
-		$records = $this->repository->get( 'post', 8, self::PROVIDER, self::MODEL );
-
-		$this->assertSame( array( 0, 1, 2 ), array_map( static fn( Embedding_Record $r ): int => $r->get_chunk_index(), $records ) );
-		$this->assertSame( 1, $this->repository->count_objects( 'post', self::PROVIDER, self::MODEL ) );
 	}
 
 	/**
-	 * Tests that object types are kept apart.
+	 * Tests coverage counts per subtype.
 	 *
-	 * @since 1.4.0
+	 * @since 1.5.0
 	 */
-	public function test_object_types_are_isolated(): void {
-		$this->repository->save( $this->make_record( 1, array( 0.1 ), self::MODEL, 0, '', 'post' ) );
-		$this->repository->save( $this->make_record( 1, array( 0.2 ), self::MODEL, 0, '', 'term' ) );
+	public function test_count_objects_by_subtype_counts_objects_not_chunks(): void {
+		$this->repository->save( new Embedding_Record( 'post', 1, self::PROVIDER, self::MODEL, array( 0.1 ), 0, '', 0, 'post' ) );
+		$this->repository->save( new Embedding_Record( 'post', 1, self::PROVIDER, self::MODEL, array( 0.1 ), 1, '', 0, 'post' ) );
+		$this->repository->save( new Embedding_Record( 'post', 2, self::PROVIDER, self::MODEL, array( 0.1 ), 0, '', 0, 'post' ) );
+		$this->repository->save( new Embedding_Record( 'post', 3, self::PROVIDER, self::MODEL, array( 0.1 ), 0, '', 0, 'page' ) );
+		$this->repository->save( new Embedding_Record( 'post', 4, self::PROVIDER, 'other-model', array( 0.1 ), 0, '', 0, 'page' ) );
 
-		$this->assertCount( 1, $this->repository->get( 'post', 1, self::PROVIDER, self::MODEL ) );
-		$this->assertCount( 1, $this->repository->get( 'term', 1, self::PROVIDER, self::MODEL ) );
-		$this->assertSame( array( 1 ), $this->repository->get_object_ids( 'term', self::PROVIDER, self::MODEL, 10 ) );
+		$counts = $this->repository->count_objects_by_subtype( 'post', self::PROVIDER, self::MODEL );
+
+		ksort( $counts );
+
+		$this->assertSame(
+			array(
+				'page' => 1,
+				'post' => 2,
+			),
+			$counts
+		);
 	}
 
 	/**
-	 * Tests the content hash lookup.
+	 * Tests the bounded, newest-first object ID lookup and the keyset page of chunk-zero IDs.
 	 *
-	 * @since 1.4.0
+	 * @since 1.5.0
 	 */
-	public function test_get_content_hash(): void {
-		$this->repository->save( $this->make_record( 4, array( 0.1 ), self::MODEL, 0, 'sha-4' ) );
-
-		$this->assertSame( 'sha-4', $this->repository->get_content_hash( 'post', 4, self::PROVIDER, self::MODEL ) );
-		$this->assertNull( $this->repository->get_content_hash( 'post', 99, self::PROVIDER, self::MODEL ) );
-		$this->assertNull( $this->repository->get_content_hash( 'post', 4, 'google', self::MODEL ) );
-	}
-
-	/**
-	 * Tests the bounded, newest-first object ID lookup.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_get_object_ids_is_bounded_and_newest_first(): void {
+	public function test_get_object_ids_pages_one_model(): void {
 		foreach ( array( 10, 30, 20, 40 ) as $id ) {
 			$this->repository->save( $this->make_record( $id ) );
 			$this->repository->save( $this->make_record( $id, array( 0.1, 0.2, 0.3 ), self::MODEL, 1 ) );
 		}
 		$this->repository->save( $this->make_record( 50, array( 0.1 ), 'other-model' ) );
+		$this->repository->save( $this->make_record( 60, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, '', 'term' ) );
 
-		$this->assertSame( array( 40, 30, 20, 10 ), $this->repository->get_object_ids( 'post', self::PROVIDER, self::MODEL, 10 ) );
-		$this->assertSame( array( 40, 30 ), $this->repository->get_object_ids( 'post', self::PROVIDER, self::MODEL, 2 ) );
-		$this->assertSame( array( 20, 10 ), $this->repository->get_object_ids( 'post', self::PROVIDER, self::MODEL, 2, 2 ) );
-		$this->assertSame( array(), $this->repository->get_object_ids( 'post', self::PROVIDER, self::MODEL, 0 ) );
+		$this->assertSame( array( 40, 30, 20, 10 ), $this->repository->get_object_ids( 'post', self::PROVIDER, self::MODEL, 10 ), 'Newest first, one per object.' );
+		$this->assertSame( array( 40, 30 ), $this->repository->get_object_ids( 'post', self::PROVIDER, self::MODEL, 2 ), 'Bounded by the limit.' );
+		$this->assertSame( array( 20, 10 ), $this->repository->get_object_ids( 'post', self::PROVIDER, self::MODEL, 2, 2 ), 'Offset.' );
+		$this->assertSame( array(), $this->repository->get_object_ids( 'post', self::PROVIDER, self::MODEL, 0 ), 'Zero limit.' );
 		$this->assertSame( 4, $this->repository->count_objects( 'post', self::PROVIDER, self::MODEL ) );
+
+		$this->assertSame( array( 10, 20 ), $this->repository->get_object_ids_after( 'post', self::PROVIDER, self::MODEL, 0, 2 ), 'First keyset page.' );
+		$this->assertSame( array( 30, 40 ), $this->repository->get_object_ids_after( 'post', self::PROVIDER, self::MODEL, 20, 2 ), 'Next keyset page.' );
+		$this->assertSame( array(), $this->repository->get_object_ids_after( 'post', self::PROVIDER, self::MODEL, 40, 2 ), 'Exhausted keyset.' );
 	}
 
 	/**
-	 * Tests that iteration yields every record for a model across batches.
+	 * Tests that iteration yields every record for a model across batches, skipping corrupt rows.
+	 *
+	 * A row whose bytes no longer match its dimensions is skipped rather than fatal.
 	 *
 	 * @since 1.4.0
 	 */
-	public function test_iterate_yields_all_records_in_batches(): void {
+	public function test_iterate_yields_all_records_in_batches_and_skips_corrupt_rows(): void {
+		global $wpdb;
+
+		$ids = array();
 		for ( $i = 1; $i <= 7; $i++ ) {
-			$this->repository->save( $this->make_record( $i, array( $i / 10 ) ) );
+			$ids[ $i ] = $this->repository->save( $this->make_record( $i, array( $i / 10 ) ) )->get_id();
 		}
 		$this->repository->save( $this->make_record( 99, array( 0.5 ), 'other-model' ) );
 		$this->repository->save( $this->make_record( 100, array( 0.5 ), self::MODEL, 0, '', 'term' ) );
@@ -404,111 +477,16 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 		$this->assertSame( range( 1, 7 ), array_map( static fn( Embedding_Record $r ): int => $r->get_object_id(), array_slice( $all, 0, 7 ) ) );
 
 		$posts = iterator_to_array( $this->repository->iterate( self::PROVIDER, self::MODEL, 'post', 3 ), false );
-		$this->assertCount( 7, $posts );
+		$this->assertCount( 7, $posts, 'Iteration can be scoped to an object type.' );
 
 		$other = iterator_to_array( $this->repository->iterate( self::PROVIDER, 'other-model' ), false );
 		$this->assertCount( 1, $other );
 		$this->assertSame( 99, $other[0]->get_object_id() );
-	}
 
-	/**
-	 * Tests deleting an object's vectors, optionally scoped to a model.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_delete_for_object(): void {
-		$this->repository->save( $this->make_record( 1, array( 0.1 ), 'model-a' ) );
-		$this->repository->save( $this->make_record( 1, array( 0.2 ), 'model-a', 1 ) );
-		$this->repository->save( $this->make_record( 1, array( 0.3 ), 'model-b' ) );
-		$this->repository->save( $this->make_record( 2, array( 0.4 ), 'model-a' ) );
+		$wpdb->update( $this->schema->get_table_name(), array( 'dimensions' => 5 ), array( 'id' => $ids[1] ), array( '%d' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
 
-		$this->assertSame( 2, $this->repository->delete_for_object( 'post', 1, self::PROVIDER, 'model-a' ) );
-		$this->assertCount( 0, $this->repository->get( 'post', 1, self::PROVIDER, 'model-a' ) );
-		$this->assertCount( 1, $this->repository->get( 'post', 1, self::PROVIDER, 'model-b' ) );
-
-		$this->assertSame( 1, $this->repository->delete_for_object( 'post', 1 ) );
-		$this->assertCount( 0, $this->repository->get( 'post', 1, self::PROVIDER, 'model-b' ) );
-		$this->assertCount( 1, $this->repository->get( 'post', 2, self::PROVIDER, 'model-a' ) );
-	}
-
-	/**
-	 * Tests deleting every vector produced by a model.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_delete_for_model(): void {
-		$this->repository->save( $this->make_record( 1, array( 0.1 ), 'model-a' ) );
-		$this->repository->save( $this->make_record( 2, array( 0.2 ), 'model-a' ) );
-		$this->repository->save( $this->make_record( 3, array( 0.3 ), 'model-b' ) );
-
-		$this->assertSame( 2, $this->repository->delete_for_model( self::PROVIDER, 'model-a' ) );
-		$this->assertSame( 0, $this->repository->count_objects( 'post', self::PROVIDER, 'model-a' ) );
-		$this->assertSame( 1, $this->repository->count_objects( 'post', self::PROVIDER, 'model-b' ) );
-	}
-
-	/**
-	 * Tests that a row whose bytes no longer match its dimensions is skipped rather than fatal.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_corrupt_rows_are_skipped(): void {
-		global $wpdb;
-
-		$saved = $this->repository->save( $this->make_record( 1, array( 0.1, 0.2 ) ) );
-		$this->repository->save( $this->make_record( 2, array( 0.3, 0.4 ) ) );
-
-		$wpdb->update( $this->schema->get_table_name(), array( 'dimensions' => 5 ), array( 'id' => $saved->get_id() ), array( '%d' ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-
-		$this->assertNull( $this->repository->get_by_id( $saved->get_id() ) );
-		$this->assertCount( 1, iterator_to_array( $this->repository->iterate( self::PROVIDER, self::MODEL ), false ) );
-	}
-
-	/**
-	 * Tests that save_many() rejects a batch containing a non-record without writing anything.
-	 *
-	 * Silently skipping bad entries returned a list shorter than the input with no signal, so a
-	 * caller pairing `$records[$i]` with `$saved[$i]` read back the wrong row IDs.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_save_many_rejects_a_batch_containing_a_non_record(): void {
-		$records = array(
-			$this->make_record( 1 ),
-			'not a record',
-			$this->make_record( 2 ),
-		);
-
-		try {
-			$this->repository->save_many( $records );
-			$this->fail( 'Expected an InvalidArgumentException for the invalid entry.' );
-		} catch ( \InvalidArgumentException $e ) {
-			$this->assertStringContainsString( 'index 1', $e->getMessage() );
-		}
-
-		// The batch is validated before anything is written, so the valid entries must not persist.
-		$this->assertSame( array(), $this->repository->get( 'post', 1, self::PROVIDER, self::MODEL ) );
-		$this->assertSame( array(), $this->repository->get( 'post', 2, self::PROVIDER, self::MODEL ) );
-	}
-
-	/**
-	 * Tests that save_many() returns one record per input, aligned by position.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_save_many_returns_a_positionally_aligned_list(): void {
-		$records = array(
-			$this->make_record( 11 ),
-			$this->make_record( 12 ),
-			$this->make_record( 13 ),
-		);
-
-		$saved = $this->repository->save_many( $records );
-
-		$this->assertCount( 3, $saved );
-		$this->assertSame(
-			array( 11, 12, 13 ),
-			array_map( static fn( Embedding_Record $r ): int => $r->get_object_id(), $saved )
-		);
+		$this->assertNull( $this->repository->get_by_id( $ids[1] ), 'A corrupt row reads as missing.' );
+		$this->assertCount( 7, iterator_to_array( $this->repository->iterate( self::PROVIDER, self::MODEL ), false ), 'A corrupt row is skipped by iteration.' );
 	}
 
 	/**
@@ -561,6 +539,124 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that iterate_coarse() is scoped to one model, object type and subtype list, and pages across batches.
+	 *
+	 * @since 1.6.0
+	 */
+	public function test_iterate_coarse_filters_and_pages(): void {
+		$tag_a      = array( 0.5, -0.5, 0.25, -0.25 );
+		$tag_a2     = array( -0.5, 0.5, 0.25, 0.25 );
+		$category_a = array( 0.1, 0.2, 0.3, 0.4 );
+
+		$this->repository->save( new Embedding_Record( 'term', 1, self::PROVIDER, self::MODEL, $tag_a, 0, '', 0, 'post_tag' ) );
+		$this->repository->save( new Embedding_Record( 'term', 2, self::PROVIDER, self::MODEL, $tag_a2, 0, '', 0, 'post_tag' ) );
+		$this->repository->save( new Embedding_Record( 'term', 3, self::PROVIDER, self::MODEL, $category_a, 0, '', 0, 'category' ) );
+		$this->repository->save( new Embedding_Record( 'term', 4, self::PROVIDER, 'other-model', $tag_a, 0, '', 0, 'post_tag' ) );
+		$this->repository->save( new Embedding_Record( 'post', 5, self::PROVIDER, self::MODEL, $tag_a, 0, '', 0, 'post' ) );
+
+		$rows = iterator_to_array( $this->repository->iterate_coarse( self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ) ), false );
+
+		$this->assertCount( 2, $rows );
+		$this->assertSame( array( 1, 2 ), array_column( $rows, 'object_id' ) );
+		$this->assertSame( Vector_Codec::pack_coarse( $tag_a ), $rows[0]['coarse'] );
+		$this->assertSame( Vector_Codec::pack_coarse( $tag_a2 ), $rows[1]['coarse'] );
+
+		$this->assertSame( array(), iterator_to_array( $this->repository->iterate_coarse( self::PROVIDER, self::MODEL, 'term', array() ), false ), 'No subtypes, no rows.' );
+
+		$this->repository->delete_for_model( self::PROVIDER, self::MODEL );
+
+		for ( $i = 1; $i <= 7; $i++ ) {
+			$this->repository->save( new Embedding_Record( 'term', $i, self::PROVIDER, self::MODEL, array( 0.1 * $i, -0.2, 0.3, 0.4 ), 0, '', 0, 'post_tag' ) );
+		}
+
+		$rows = iterator_to_array( $this->repository->iterate_coarse( self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ), 3 ), false );
+
+		$this->assertCount( 7, $rows, 'Paging across batches drops no rows.' );
+		$this->assertCount( 7, array_unique( array_column( $rows, 'id' ) ), 'Paging across batches repeats no rows.' );
+	}
+
+	/**
+	 * Tests deleting an object's vectors, optionally scoped to a model, and every vector of a model.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_delete_for_object_and_model(): void {
+		$this->repository->save( $this->make_record( 1, array( 0.1 ), 'model-a' ) );
+		$this->repository->save( $this->make_record( 1, array( 0.2 ), 'model-a', 1 ) );
+		$this->repository->save( $this->make_record( 1, array( 0.3 ), 'model-b' ) );
+		$this->repository->save( $this->make_record( 2, array( 0.4 ), 'model-a' ) );
+
+		$this->assertSame( 2, $this->repository->delete_for_object( 'post', 1, self::PROVIDER, 'model-a' ), 'Model-scoped delete counts both chunks.' );
+		$this->assertCount( 0, $this->repository->get( 'post', 1, self::PROVIDER, 'model-a' ) );
+		$this->assertCount( 1, $this->repository->get( 'post', 1, self::PROVIDER, 'model-b' ) );
+
+		$this->assertSame( 1, $this->repository->delete_for_object( 'post', 1 ), 'Unscoped delete removes the remaining model.' );
+		$this->assertCount( 0, $this->repository->get( 'post', 1, self::PROVIDER, 'model-b' ) );
+		$this->assertCount( 1, $this->repository->get( 'post', 2, self::PROVIDER, 'model-a' ), 'Other objects are untouched.' );
+
+		$this->repository->save( $this->make_record( 3, array( 0.2 ), 'model-a' ) );
+		$this->repository->save( $this->make_record( 4, array( 0.3 ), 'model-b' ) );
+
+		$this->assertSame( 2, $this->repository->delete_for_model( self::PROVIDER, 'model-a' ) );
+		$this->assertSame( 0, $this->repository->count_objects( 'post', self::PROVIDER, 'model-a' ) );
+		$this->assertSame( 1, $this->repository->count_objects( 'post', self::PROVIDER, 'model-b' ) );
+	}
+
+	/**
+	 * Tests that save_many() validates the whole batch first, then returns aligned records with real row IDs.
+	 *
+	 * Silently skipping bad entries returned a list shorter than the input with no signal, so a
+	 * caller pairing `$records[$i]` with `$saved[$i]` read back the wrong row IDs.
+	 *
+	 * @since 1.4.0
+	 */
+	public function test_save_many(): void {
+		try {
+			$this->repository->save_many(
+				array(
+					$this->make_record( 1 ),
+					'not a record',
+					$this->make_record( 2 ),
+				)
+			);
+			$this->fail( 'Expected an InvalidArgumentException for the invalid entry.' );
+		} catch ( \InvalidArgumentException $e ) {
+			$this->assertStringContainsString( 'index 1', $e->getMessage() );
+		}
+
+		// The batch is validated before anything is written, so the valid entries must not persist.
+		$this->assertSame( array(), $this->repository->get( 'post', 1, self::PROVIDER, self::MODEL ) );
+		$this->assertSame( array(), $this->repository->get( 'post', 2, self::PROVIDER, self::MODEL ) );
+
+		// A batch larger than one statement keeps positional alignment and real row IDs.
+		$records = array();
+
+		for ( $i = 1; $i <= 250; $i++ ) {
+			$records[] = $this->make_record( $i );
+		}
+
+		$saved = $this->repository->save_many( $records );
+
+		$this->assertCount( 250, $saved );
+
+		$ids = array();
+
+		foreach ( $saved as $i => $record ) {
+			$this->assertSame( $i + 1, $record->get_object_id(), "Record at position {$i} is out of alignment." );
+			$this->assertGreaterThan( 0, $record->get_id() );
+
+			$ids[] = $record->get_id();
+		}
+
+		$this->assertCount( 250, array_unique( $ids ), 'Every saved record must carry its own row ID.' );
+
+		$by_id = $this->repository->get_by_id( $saved[249]->get_id() );
+
+		$this->assertNotNull( $by_id );
+		$this->assertSame( 250, $by_id->get_object_id() );
+	}
+
+	/**
 	 * Tests that a read does not suppress the schema upgrade a later write depends on.
 	 *
 	 * The table has to already exist for this to bite: `table_available()` used to set the very
@@ -597,140 +693,16 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that saving stores a coarse code alongside the vector.
+	 * Tests replacing an object's chunks for one model, including through the write-only store.
 	 *
-	 * Populating it on write is the point: deriving it later would mean reading and rewriting every
-	 * row, so the initial backfill would be paid for twice.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_save_stores_a_coarse_code_alongside_the_vector(): void {
-		global $wpdb;
-
-		$vector = array( 0.5, -0.5, 2.0, -2.0, 0.0, -0.1, -9.0, 0.001 );
-		$saved  = $this->repository->save( $this->make_record( 1, $vector ) );
-
-		$table  = $this->schema->get_table_name();
-		$coarse = $wpdb->get_var( $wpdb->prepare( "SELECT embedding_coarse FROM {$table} WHERE id = %d", $saved->get_id() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-		$this->assertSame( bin2hex( Vector_Codec::pack_coarse( $vector ) ), bin2hex( (string) $coarse ) );
-		$this->assertSame( 1, strlen( (string) $coarse ), 'Eight components pack into a single byte.' );
-	}
-
-	/**
-	 * Tests that the stored coarse code survives the column unaltered at realistic dimensions.
-	 *
-	 * A `VARBINARY` column silently truncates an over-long value under a non-strict SQL mode, and a
-	 * truncated code scores as a valid but wrong distance, so the round trip has to be exact.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_coarse_code_round_trips_at_realistic_dimensions(): void {
-		global $wpdb;
-
-		$vector = array();
-		for ( $i = 0; $i < 3072; $i++ ) {
-			$vector[] = sin( $i ) / 10;
-		}
-
-		$saved = $this->repository->save( $this->make_record( 1, $vector, 'gemini-embedding-001', 0, '', 'post', 'google' ) );
-
-		$table  = $this->schema->get_table_name();
-		$coarse = (string) $wpdb->get_var( $wpdb->prepare( "SELECT embedding_coarse FROM {$table} WHERE id = %d", $saved->get_id() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-		$this->assertSame( 384, strlen( $coarse ), '3072 components pack into 384 bytes.' );
-		$this->assertSame( bin2hex( Vector_Codec::pack_coarse( $vector ) ), bin2hex( $coarse ) );
-		$this->assertSame( 0, Vector_Codec::hamming( $coarse, Vector_Codec::pack_coarse( $vector ) ) );
-	}
-
-	/**
-	 * Tests that re-indexing refreshes the coarse code rather than leaving the old one.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_save_refreshes_the_coarse_code_on_reindex(): void {
-		global $wpdb;
-
-		$this->repository->save( $this->make_record( 1, array( 1.0, 1.0, 1.0, 1.0 ) ) );
-		$saved = $this->repository->save( $this->make_record( 1, array( -1.0, -1.0, -1.0, -1.0 ) ) );
-
-		$table  = $this->schema->get_table_name();
-		$coarse = (string) $wpdb->get_var( $wpdb->prepare( "SELECT embedding_coarse FROM {$table} WHERE id = %d", $saved->get_id() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-		$this->assertSame( bin2hex( Vector_Codec::pack_coarse( array( -1.0, -1.0, -1.0, -1.0 ) ) ), bin2hex( $coarse ) );
-	}
-
-	/**
-	 * Tests that the coarse column stays inline in the clustered index.
-	 *
-	 * This is the whole reason the column is a `VARBINARY` and not a BLOB: a first-pass scan that
-	 * reads only this column must never follow an off-page pointer.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_coarse_column_is_a_varbinary(): void {
-		global $wpdb;
-
-		$this->repository->save( $this->make_record( 1 ) );
-
-		$table  = $this->schema->get_table_name();
-		$column = $wpdb->get_row( "SHOW COLUMNS FROM {$table} LIKE 'embedding_coarse'", ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-
-		$this->assertSame( 'varbinary(512)', strtolower( (string) $column['Type'] ) );
-		$this->assertSame( 'YES', (string) $column['Null'], 'Rows written before the coarse path existed have no code.' );
-	}
-
-	/**
-	 * Tests that a large, realistic vector round-trips.
-	 *
-	 * @since 1.4.0
-	 */
-	public function test_large_vector_round_trip(): void {
-		$vector = array();
-		for ( $i = 0; $i < 3072; $i++ ) {
-			$vector[] = sin( $i ) / 10;
-		}
-
-		$this->repository->save( $this->make_record( 1, $vector, 'gemini-embedding-001', 0, '', 'post', 'google' ) );
-
-		$records = $this->repository->get( 'post', 1, 'google', 'gemini-embedding-001' );
-
-		$this->assertCount( 1, $records );
-		$this->assertSame( 3072, $records[0]->get_dimensions() );
-		$this->assertEqualsWithDelta( $vector, $records[0]->get_vector(), 1.0e-6 );
-	}
-
-	/**
-	 * Tests that the batch hash probe returns stored hashes keyed by object, scoped to the model.
+	 * Replacing with fewer chunks must leave no stranded rows, other models must be left alone, an
+	 * empty list deletes, and a replace spanning several upsert batches leaves exactly the new chunks.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_get_indexed_hashes_returns_hashes_for_stored_objects_only(): void {
-		$this->repository->save( $this->make_record( 1, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, 'hash-1' ) );
-		$this->repository->save( $this->make_record( 1, array( 0.1, 0.2, 0.3 ), self::MODEL, 1, 'hash-1' ) );
-		$this->repository->save( $this->make_record( 2, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, 'hash-2' ) );
-		$this->repository->save( $this->make_record( 3, array( 0.1, 0.2, 0.3 ), 'other-model', 0, 'hash-3' ) );
-		$this->repository->save( $this->make_record( 4, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, 'hash-4', 'term' ) );
+	public function test_replace_for_object(): void {
+		$this->repository->save( $this->make_record( 7, array( 0.1, 0.2, 0.3 ), 'other-model', 3, 'other' ) );
 
-		$hashes = $this->repository->get_indexed_hashes( 'post', array( 1, 2, 3, 4, 99 ), self::PROVIDER, self::MODEL );
-
-		ksort( $hashes );
-
-		$this->assertSame(
-			array(
-				1 => 'hash-1',
-				2 => 'hash-2',
-			),
-			$hashes
-		);
-	}
-
-	/**
-	 * Tests that replacing an object with fewer chunks leaves no stranded rows.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_replace_for_object_removes_chunks_beyond_the_new_count(): void {
 		$old = array();
 
 		for ( $i = 0; $i < 5; $i++ ) {
@@ -751,7 +723,7 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 		$this->assertSame( array( 0, 1, 2 ), array_map( static fn( Embedding_Record $r ): int => $r->get_chunk_index(), $stored ) );
 		$this->assertSame( array( 'new', 'new', 'new' ), array_map( static fn( Embedding_Record $r ): string => $r->get_content_hash(), $stored ) );
 		$this->assertGreaterThan( 0, $stored[0]->get_id() );
-		$this->assertCount( 3, $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL ) );
+		$this->assertCount( 3, $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL ), 'Chunks beyond the new count are removed.' );
 
 		// The write-only store replaces chunks the same way.
 		$this->repository->store_for_object( 'post', 7, self::PROVIDER, self::MODEL, array( $this->make_record( 7, array( 0.7, 0.8, 0.9 ), self::MODEL, 0, 'stored' ) ) );
@@ -760,39 +732,43 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $stored );
 		$this->assertSame( 'stored', $stored[0]->get_content_hash() );
-	}
-
-	/**
-	 * Tests that replacing touches only the named model.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_replace_for_object_leaves_other_models_alone(): void {
-		$this->repository->save( $this->make_record( 7, array( 0.1, 0.2, 0.3 ), 'other-model', 3, 'other' ) );
-
-		$this->repository->replace_for_object( 'post', 7, self::PROVIDER, self::MODEL, array( $this->make_record( 7 ) ) );
-
-		$this->assertCount( 1, $this->repository->get( 'post', 7, self::PROVIDER, 'other-model' ) );
-	}
-
-	/**
-	 * Tests that replacing with an empty list deletes the object's vectors for that model.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_replace_for_object_with_no_records_deletes(): void {
-		$this->repository->save( $this->make_record( 7 ) );
+		$this->assertCount( 1, $this->repository->get( 'post', 7, self::PROVIDER, 'other-model' ), 'Replacing touches only the named model.' );
 
 		$this->assertSame( array(), $this->repository->replace_for_object( 'post', 7, self::PROVIDER, self::MODEL, array() ) );
-		$this->assertSame( array(), $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL ) );
+		$this->assertSame( array(), $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL ), 'Replacing with no records deletes.' );
+
+		// Across several upsert batches.
+		$old = array();
+
+		for ( $i = 0; $i < 150; $i++ ) {
+			$old[] = $this->make_record( 9, array( 0.1, 0.2 ), self::MODEL, $i, 'old' );
+		}
+
+		$this->repository->replace_for_object( 'post', 9, self::PROVIDER, self::MODEL, $old );
+
+		$this->assertCount( 150, $this->repository->get( 'post', 9, self::PROVIDER, self::MODEL ) );
+
+		$new = array();
+
+		for ( $i = 0; $i < 120; $i++ ) {
+			$new[] = $this->make_record( 9, array( 0.3, 0.4 ), self::MODEL, $i, 'new' );
+		}
+
+		$this->repository->replace_for_object( 'post', 9, self::PROVIDER, self::MODEL, $new );
+
+		$stored = $this->repository->get( 'post', 9, self::PROVIDER, self::MODEL );
+
+		$this->assertCount( 120, $stored );
+		$this->assertSame( range( 0, 119 ), array_map( static fn( Embedding_Record $r ): int => $r->get_chunk_index(), $stored ) );
+		$this->assertSame( array( 'new' ), array_values( array_unique( array_map( static fn( Embedding_Record $r ): string => $r->get_content_hash(), $stored ) ) ) );
 	}
 
 	/**
-	 * Tests that a record for another object is rejected before anything is written.
+	 * Tests that a foreign record or out-of-order chunks are rejected before anything is written.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_replace_for_object_rejects_a_foreign_record(): void {
+	public function test_replace_for_object_rejects_invalid_records(): void {
 		$this->repository->save( $this->make_record( 7, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, 'seeded' ) );
 
 		try {
@@ -802,20 +778,7 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'different object', $e->getMessage() );
 		}
 
-		$stored = $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL );
-
-		$this->assertCount( 1, $stored );
-		$this->assertSame( 'seeded', $stored[0]->get_content_hash() );
-		$this->assertSame( array(), $this->repository->get( 'post', 8, self::PROVIDER, self::MODEL ) );
-	}
-
-	/**
-	 * Tests that chunk indexes must run 0..n-1 in order.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_replace_for_object_rejects_out_of_order_chunks(): void {
-		$this->repository->save( $this->make_record( 7, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, 'seeded' ) );
+		$this->assertSame( array(), $this->repository->get( 'post', 8, self::PROVIDER, self::MODEL ), 'The foreign record is not written.' );
 
 		try {
 			$this->repository->replace_for_object(
@@ -832,178 +795,9 @@ class Embedding_RepositoryTest extends WP_UnitTestCase {
 
 		$stored = $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL );
 
-		$this->assertCount( 1, $stored );
+		$this->assertCount( 1, $stored, 'The seeded row survives both rejected replaces.' );
 		$this->assertSame( 'seeded', $stored[0]->get_content_hash() );
 		$this->assertSame( 0, $stored[0]->get_chunk_index() );
-	}
-
-	/**
-	 * Tests that a replace spanning several upsert batches leaves exactly the new chunks.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_replace_for_object_across_batches_replaces_every_chunk(): void {
-		$old = array();
-
-		for ( $i = 0; $i < 150; $i++ ) {
-			$old[] = $this->make_record( 7, array( 0.1, 0.2 ), self::MODEL, $i, 'old' );
-		}
-
-		$this->repository->replace_for_object( 'post', 7, self::PROVIDER, self::MODEL, $old );
-
-		$this->assertCount( 150, $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL ) );
-
-		$new = array();
-
-		for ( $i = 0; $i < 120; $i++ ) {
-			$new[] = $this->make_record( 7, array( 0.3, 0.4 ), self::MODEL, $i, 'new' );
-		}
-
-		$this->repository->replace_for_object( 'post', 7, self::PROVIDER, self::MODEL, $new );
-
-		$stored = $this->repository->get( 'post', 7, self::PROVIDER, self::MODEL );
-
-		$this->assertCount( 120, $stored );
-		$this->assertSame( range( 0, 119 ), array_map( static fn( Embedding_Record $r ): int => $r->get_chunk_index(), $stored ) );
-		$this->assertSame( array( 'new' ), array_values( array_unique( array_map( static fn( Embedding_Record $r ): string => $r->get_content_hash(), $stored ) ) ) );
-	}
-
-	/**
-	 * Tests coverage counts per subtype.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_count_objects_by_subtype_counts_objects_not_chunks(): void {
-		$this->repository->save( new Embedding_Record( 'post', 1, self::PROVIDER, self::MODEL, array( 0.1 ), 0, '', 0, 'post' ) );
-		$this->repository->save( new Embedding_Record( 'post', 1, self::PROVIDER, self::MODEL, array( 0.1 ), 1, '', 0, 'post' ) );
-		$this->repository->save( new Embedding_Record( 'post', 2, self::PROVIDER, self::MODEL, array( 0.1 ), 0, '', 0, 'post' ) );
-		$this->repository->save( new Embedding_Record( 'post', 3, self::PROVIDER, self::MODEL, array( 0.1 ), 0, '', 0, 'page' ) );
-		$this->repository->save( new Embedding_Record( 'post', 4, self::PROVIDER, 'other-model', array( 0.1 ), 0, '', 0, 'page' ) );
-
-		$counts = $this->repository->count_objects_by_subtype( 'post', self::PROVIDER, self::MODEL );
-
-		ksort( $counts );
-
-		$this->assertSame(
-			array(
-				'page' => 1,
-				'post' => 2,
-			),
-			$counts
-		);
-	}
-
-	/**
-	 * Tests that iterate_coarse() is scoped to one model, object type and subtype list.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_iterate_coarse_filters_by_model_type_and_subtype(): void {
-		$tag_a      = array( 0.5, -0.5, 0.25, -0.25 );
-		$tag_a2     = array( -0.5, 0.5, 0.25, 0.25 );
-		$category_a = array( 0.1, 0.2, 0.3, 0.4 );
-
-		$this->repository->save( new Embedding_Record( 'term', 1, self::PROVIDER, self::MODEL, $tag_a, 0, '', 0, 'post_tag' ) );
-		$this->repository->save( new Embedding_Record( 'term', 2, self::PROVIDER, self::MODEL, $tag_a2, 0, '', 0, 'post_tag' ) );
-		$this->repository->save( new Embedding_Record( 'term', 3, self::PROVIDER, self::MODEL, $category_a, 0, '', 0, 'category' ) );
-		$this->repository->save( new Embedding_Record( 'term', 4, self::PROVIDER, 'other-model', $tag_a, 0, '', 0, 'post_tag' ) );
-		$this->repository->save( new Embedding_Record( 'post', 5, self::PROVIDER, self::MODEL, $tag_a, 0, '', 0, 'post' ) );
-
-		$rows = iterator_to_array( $this->repository->iterate_coarse( self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ) ), false );
-
-		$this->assertCount( 2, $rows );
-		$this->assertSame( array( 1, 2 ), array_column( $rows, 'object_id' ) );
-		$this->assertSame( Vector_Codec::pack_coarse( $tag_a ), $rows[0]['coarse'] );
-		$this->assertSame( Vector_Codec::pack_coarse( $tag_a2 ), $rows[1]['coarse'] );
-
-		$this->assertSame( array(), iterator_to_array( $this->repository->iterate_coarse( self::PROVIDER, self::MODEL, 'term', array() ), false ) );
-	}
-
-	/**
-	 * Tests that iterate_coarse() pages across batches without repeating or dropping rows.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_iterate_coarse_pages_across_batches(): void {
-		for ( $i = 1; $i <= 7; $i++ ) {
-			$this->repository->save( new Embedding_Record( 'term', $i, self::PROVIDER, self::MODEL, array( 0.1 * $i, -0.2, 0.3, 0.4 ), 0, '', 0, 'post_tag' ) );
-		}
-
-		$rows = iterator_to_array( $this->repository->iterate_coarse( self::PROVIDER, self::MODEL, 'term', array( 'post_tag' ), 3 ), false );
-
-		$this->assertCount( 7, $rows );
-		$this->assertCount( 7, array_unique( array_column( $rows, 'id' ) ) );
-	}
-
-	/**
-	 * Tests that a batch larger than one statement keeps positional alignment and real row IDs.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_save_many_batches_and_returns_stored_ids(): void {
-		$records = array();
-
-		for ( $i = 1; $i <= 250; $i++ ) {
-			$records[] = $this->make_record( $i );
-		}
-
-		$saved = $this->repository->save_many( $records );
-
-		$this->assertCount( 250, $saved );
-
-		$ids = array();
-
-		foreach ( $saved as $i => $record ) {
-			$this->assertSame( $i + 1, $record->get_object_id(), "Record at position {$i} is out of alignment." );
-			$this->assertGreaterThan( 0, $record->get_id() );
-
-			$ids[] = $record->get_id();
-		}
-
-		$this->assertCount( 250, array_unique( $ids ), 'Every saved record must carry its own row ID.' );
-
-		$by_id = $this->repository->get_by_id( $saved[249]->get_id() );
-
-		$this->assertNotNull( $by_id );
-		$this->assertSame( 250, $by_id->get_object_id() );
-	}
-
-	/**
-	 * Tests that a batch matching a stored row only up to letter case still reads back its row ID.
-	 *
-	 * The unique key compares under the table's case-insensitive collation, so the upsert updates
-	 * the existing row; the read-back has to match it the same way.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_save_many_reads_back_rows_that_differ_only_in_case(): void {
-		$original = $this->repository->save( $this->make_record( 1, array( 0.1, 0.2, 0.3 ), 'Mixed-Case-Model', 0, 'old', 'post', 'Ollama' ) );
-
-		$saved = $this->repository->save_many(
-			array( $this->make_record( 1, array( 0.4, 0.5, 0.6 ), 'mixed-case-model', 0, 'new', 'post', 'ollama' ) )
-		);
-
-		$this->assertCount( 1, $saved );
-		$this->assertSame( $original->get_id(), $saved[0]->get_id() );
-	}
-
-	/**
-	 * Tests the keyset page of stored object IDs for one model.
-	 *
-	 * @since 1.5.0
-	 */
-	public function test_get_object_ids_after_pages_chunk_zero_ids_for_one_model(): void {
-		foreach ( array( 3, 5, 9 ) as $id ) {
-			$this->repository->save( $this->make_record( $id ) );
-			$this->repository->save( $this->make_record( $id, array( 0.1, 0.2, 0.3 ), self::MODEL, 1 ) );
-		}
-
-		$this->repository->save( $this->make_record( 4, array( 0.1, 0.2, 0.3 ), 'other-model' ) );
-		$this->repository->save( $this->make_record( 6, array( 0.1, 0.2, 0.3 ), self::MODEL, 0, '', 'term' ) );
-
-		$this->assertSame( array( 3, 5 ), $this->repository->get_object_ids_after( 'post', self::PROVIDER, self::MODEL, 0, 2 ) );
-		$this->assertSame( array( 9 ), $this->repository->get_object_ids_after( 'post', self::PROVIDER, self::MODEL, 5, 2 ) );
-		$this->assertSame( array(), $this->repository->get_object_ids_after( 'post', self::PROVIDER, self::MODEL, 9, 2 ) );
 	}
 
 	/**
