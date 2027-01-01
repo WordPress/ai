@@ -15,6 +15,7 @@ use WordPress\AI\Experiments\Title_Generation\Title_Generation as Title_Generati
 
 use function WordPress\AI\get_post_context;
 use function WordPress\AI\normalize_content;
+use function WordPress\AI\sanitize_plain_text;
 
 /**
  * Title generation WordPress Ability.
@@ -139,7 +140,7 @@ class Title_Generation extends Abstract_Ability {
 
 		// Return the title in the format the Ability expects.
 		return array(
-			'title' => sanitize_text_field( trim( $result, ' "\'' ) ),
+			'title' => sanitize_plain_text( trim( $result, ' "\'' ) ),
 		);
 	}
 

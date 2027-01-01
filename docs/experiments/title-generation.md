@@ -340,4 +340,4 @@ When the Editorial Guidelines service is configured, `<site-context>` and `<copy
 - One title per request — no batch endpoint.
 - The `TitleToolbarWrapper` reaches into the editor iframe via DOM querying and a `MutationObserver`. It is resilient to late-loading editors but assumes the standard `editor-canvas` / `wp-block-editor-iframe__iframe` markup; heavily customized editors may need additional selectors.
 - Suggestions are generated in real time and not cached.
-- The output of the ability is sanitized with `sanitize_text_field()` and stripped of surrounding `"`/`'` characters; titles that legitimately need leading/trailing quotes will lose them.
+- The output of the ability is sanitized with `sanitize_plain_text()` (like `sanitize_text_field()`, but keeps percentages such as `%50`) and stripped of surrounding `"`/`'` characters; titles that legitimately need leading/trailing quotes will lose them.

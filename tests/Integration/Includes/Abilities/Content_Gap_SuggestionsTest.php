@@ -516,11 +516,11 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that parse_suggestions() keeps percentages such as "%100" in the outline.
+	 * Test that parse_suggestions() keeps percentages such as "%100" in the title and outline.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_parse_suggestions_keeps_percent_signs_in_outline(): void {
+	public function test_parse_suggestions_keeps_percent_signs(): void {
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'parse_suggestions' );
 		$method->setAccessible( true );
@@ -529,7 +529,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			array(
 				'suggestions' => array(
 					array(
-						'title'   => 'Pamuk tişört rehberi',
+						'title'   => '%100 pamuk tişört rehberi',
 						'outline' => "- Kumaş %100 pamuk\n- %50 indirim",
 					),
 				),
@@ -539,6 +539,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 		$result = $method->invoke( $this->ability, $response, 5 );
 
 		$this->assertCount( 1, $result );
+		$this->assertSame( '%100 pamuk tişört rehberi', $result[0]['title'] );
 		$this->assertSame( "- Kumaş %100 pamuk\n- %50 indirim", $result[0]['outline'] );
 	}
 

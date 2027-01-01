@@ -300,7 +300,7 @@ class Content_Gap_Suggestions extends Abstract_Ability {
 			}
 
 			$suggestions[] = array(
-				'title'   => sanitize_text_field( $suggestion['title'] ),
+				'title'   => sanitize_plain_text( $suggestion['title'] ),
 				'outline' => sanitize_plain_text( $suggestion['outline'], true ),
 			);
 
