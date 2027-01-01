@@ -216,6 +216,17 @@ The same three-state **Content Verification** status is surfaced on two addition
 - **Attachment details** (`upload.php?item=<id>` and the media modal) — rendered via the `attachment_fields_to_edit` filter as a read-only HTML field. `show_in_edit => false` suppresses it on the Edit Media screen to avoid duplicating the meta box.
 - **Edit Media** (`post.php?post=<id>&action=edit`) — rendered in a "Content Verification" side meta box via `add_meta_boxes_attachment`, with a `<p class="description">` paragraph below the badge for each scannable state.
 
+### Edit Media: decoded claims
+
+When `c2pa.decoded` has something to show, the Edit Media meta box adds a "What the file's credentials claim" section below the status. It lists:
+- the claim generator
+- the digital source type
+- the recorded actions, each with its software agent and `when`
+
+Raw values are shown as they appear in the file, and everything read from the file is escaped. The section is omitted for older records, where `decoded` is `null`, and when nothing was decoded.
+
+These are unvalidated claims, so C2PA §15.3 applies (see [Postmeta record](#postmeta-record)). The section always opens with both required warnings: the details have not been validated, and they must not be attributed to whoever signed the credentials. The media modal field is unchanged, since it has little room.
+
 ## Media Library grid view
 
 In the Media Library grid (and every media modal, such as the block editor's image picker), thumbnails of attachments where C2PA data was detected show a small neutral badge (Dashicon `id`) in the top-left corner. Hovering it shows "C2PA Content Credentials detected (not verified)"; the same text is exposed to screen readers via `aria-describedby`, because core uses the item's `aria-label` as its visible caption in media modals.

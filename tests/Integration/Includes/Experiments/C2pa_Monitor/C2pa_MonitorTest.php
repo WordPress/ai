@@ -1119,4 +1119,126 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'original image URL is pre-filled', $out );
 		$this->assertStringNotContainsString( 'download the original image', $out );
 	}
+
+	/**
+	 * Stores a record with `c2pa.decoded` and renders the meta box.
+	 *
+	 * @param array<string, mixed>|null $decoded Decoded claims.
+	 * @param bool                      $present Whether credentials were detected.
+	 * @return string
+	 */
+	private function render_meta_box_with_decoded( ?array $decoded, bool $present = true ): string {
+		$attachment_id = $this->create_image_attachment();
+		$post          = get_post( $attachment_id );
+		$this->assertInstanceOf( \WP_Post::class, $post );
+
+		$record = array(
+			'@context'       => array( 'https://schema.org/' ),
+			'schema_version' => 1,
+			'captured_at'    => '2026-01-01T00:00:00Z',
+			'duration_ms'    => 0,
+			'source'         => array(),
+			'traditional'    => array(),
+			'c2pa'           => array(
+				'present' => $present,
+				'format'  => 'jpeg',
+				'decoded' => $decoded,
+			),
+			'errors'         => array(),
+		);
+		update_post_meta( $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_slash( (string) wp_json_encode( $record ) ) );
+
+		ob_start();
+		$this->feature->render_attachment_meta_box( $post );
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Decoded claims render with both C2PA §15.3 warnings.
+	 */
+	public function test_meta_box_shows_decoded_claims_with_warnings(): void {
+		$out = $this->render_meta_box_with_decoded(
+			array(
+				'manifest_label'      => 'urn:c2pa:active',
+				'claim_generator'     => array(
+					'name'    => 'Example Generator',
+					'version' => '2.1',
+				),
+				'digital_source_type' => 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia',
+				'actions'             => array(
+					array(
+						'action'            => 'c2pa.created',
+						'when'              => '2026-04-22T19:29:58Z',
+						'softwareAgent'     => array(
+							'name'    => 'Example Model',
+							'version' => null,
+						),
+						'digitalSourceType' => null,
+					),
+				),
+			)
+		);
+
+		$this->assertStringContainsString( 'wpai-c2pa-claims', $out );
+		$this->assertStringContainsString( 'have not been validated', $out );
+		$this->assertStringContainsString( 'Do not attribute them to whoever signed the credentials', $out );
+		$this->assertStringContainsString( 'Example Generator 2.1', $out );
+		$this->assertStringContainsString( 'digitalsourcetype/trainedAlgorithmicMedia', $out );
+		$this->assertStringContainsString( '<code>c2pa.created</code>', $out );
+		$this->assertStringContainsString( 'by Example Model', $out );
+		$this->assertStringContainsString( '<time datetime="2026-04-22T19:29:58Z">', $out );
+	}
+
+	/**
+	 * Nothing is added when there is no decoded data or nothing in it to show.
+	 */
+	public function test_meta_box_omits_claims_without_decoded_data(): void {
+		$this->assertStringNotContainsString( 'wpai-c2pa-claims', $this->render_meta_box_with_decoded( null ) );
+
+		$empty = array(
+			'manifest_label'      => null,
+			'claim_generator'     => null,
+			'digital_source_type' => null,
+			'actions'             => array(),
+		);
+		$this->assertStringNotContainsString( 'wpai-c2pa-claims', $this->render_meta_box_with_decoded( $empty ) );
+		$stale = array(
+			'name'    => 'Stale',
+			'version' => null,
+		);
+		$this->assertStringNotContainsString(
+			'wpai-c2pa-claims',
+			$this->render_meta_box_with_decoded( array_merge( $empty, array( 'claim_generator' => $stale ) ), false )
+		);
+	}
+
+	/**
+	 * Values read from the file are escaped.
+	 */
+	public function test_meta_box_escapes_decoded_claims(): void {
+		$out = $this->render_meta_box_with_decoded(
+			array(
+				'manifest_label'      => null,
+				'claim_generator'     => array(
+					'name'    => '<script>alert(1)</script>',
+					'version' => null,
+				),
+				'digital_source_type' => '"><img src=x onerror=alert(2)>',
+				'actions'             => array(
+					array(
+						'action'            => '<b>c2pa.edited</b>',
+						'when'              => '" onmouseover="alert(3)',
+						'softwareAgent'     => null,
+						'digitalSourceType' => null,
+					),
+				),
+			)
+		);
+
+		$this->assertStringNotContainsString( '<script>', $out );
+		$this->assertStringNotContainsString( '<img', $out );
+		$this->assertStringNotContainsString( '<b>', $out );
+		$this->assertStringNotContainsString( '" onmouseover="', $out );
+		$this->assertStringContainsString( '&lt;script&gt;', $out );
+	}
 }
