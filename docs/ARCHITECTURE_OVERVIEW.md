@@ -19,6 +19,7 @@ ai/
 │   ├── Abilities/                    # AI Ability implementations (Excerpt, Image, etc.)
 │   ├── Abstracts/                    # Base implementations (Abstract_Ability, Abstract_Feature)
 │   ├── Contracts/                    # Interfaces (Feature contract)
+│   ├── Decisions/                    # Typed questions answered by an AI model (see DECISIONS.md)
 │   ├── Experiments/                  # Experiment implementations (Abilities_Explorer, etc.)
 │   ├── Features/                     # Feature registration and loading (Loader.php, Registry.php, Feature_Category.php)
 │   ├── Services/                     # Service classes (Guidelines)
