@@ -35,7 +35,7 @@ export interface LogEntry {
 	tokens_output: number | null;
 	tokens_total: number | null;
 	tokens_per_second: number | null;
-	status: 'success' | 'error' | 'timeout' | 'denied';
+	status: 'success' | 'error' | 'timeout' | 'denied' | 'skipped';
 	error_message: string | null;
 	user_id: number | null;
 	context: LogEntryContext | null;

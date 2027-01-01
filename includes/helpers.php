@@ -15,6 +15,7 @@ use WordPress\AI\Embeddings\Sync\Embedding_Sync;
 use WordPress\AI\Experiments\Summarization\Summarization;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
 use WordPress\AI\Logging\Logging_Integration;
+use WordPress\AI\Logging\Request_Source_Detector;
 use WordPress\AI\Services\Guidelines;
 use WordPress\AiClient\AiClient;
 use WordPress\AiClient\Builders\EmbeddingBuilder;
@@ -1070,6 +1071,15 @@ function log_ai_request( array $data ) {
 
 	if ( ! $log_manager instanceof AI_Request_Log_Manager ) {
 		return false;
+	}
+
+	// Rows logged here arrive without a source, so credit the code that called this helper.
+	if ( ! isset( $data['context']['source'] ) ) {
+		$source = ( new Request_Source_Detector() )->detect( true );
+
+		if ( null !== $source ) {
+			$data['context']['source'] = $source;
+		}
 	}
 
 	return $log_manager->log( $data );
