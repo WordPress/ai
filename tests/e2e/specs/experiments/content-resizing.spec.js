@@ -258,4 +258,113 @@ test.describe( 'Content Resizing Experiment', () => {
 		} );
 		expect( errorNotice ).toBeUndefined();
 	} );
+
+	[
+		{
+			outcome: 'succeeds',
+			response: { status: 200, json: 'Cancelled Shorten result' },
+		},
+		{
+			outcome: 'fails',
+			response: {
+				status: 500,
+				json: {
+					code: 'shorten_failed',
+					message: 'Cancelled Shorten error',
+					data: { status: 500 },
+				},
+			},
+		},
+	].forEach( ( { outcome, response } ) => {
+		test( `A cancelled request that ${ outcome } late does not affect the next action`, async ( {
+			admin,
+			editor,
+			page,
+		} ) => {
+			// Hold both responses so the test controls when each one arrives.
+			let releaseShorten;
+			let releaseExpand;
+			const shortenHeld = new Promise( ( resolve ) => {
+				releaseShorten = resolve;
+			} );
+			const expandHeld = new Promise( ( resolve ) => {
+				releaseExpand = resolve;
+			} );
+			const isResizeRequest = ( url ) =>
+				decodeURIComponent( url.toString() ).includes(
+					'/abilities/ai/content-resizing/run'
+				);
+
+			await page.route( isResizeRequest, async ( route ) => {
+				if (
+					route.request().postDataJSON().input.action === 'shorten'
+				) {
+					await shortenHeld;
+					await route.fulfill( response );
+					return;
+				}
+
+				await expandHeld;
+				await route.fulfill( { json: 'Expand result' } );
+			} );
+
+			await admin.createNewPost( {
+				title: 'Content Resizing Cancelled Request Test',
+			} );
+			await editor.insertBlock( {
+				name: 'core/paragraph',
+				attributes: { content: SAMPLE_PARAGRAPH },
+			} );
+			await selectFirstParagraph( editor );
+
+			const modal = page.getByRole( 'dialog', {
+				name: 'Suggested replacement',
+				exact: true,
+			} );
+			const suggestedPanel = modal.getByRole( 'region', {
+				name: 'Suggested content',
+			} );
+
+			// Start Shorten, then close the modal before it responds.
+			const shortenRequest = page.waitForRequest( ( request ) =>
+				isResizeRequest( request.url() )
+			);
+			await page
+				.getByRole( 'button', { name: 'Resize Content' } )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Shorten' } ).click();
+			await shortenRequest;
+			await modal.getByRole( 'button', { name: 'Close' } ).click();
+			await expect( modal ).toBeHidden();
+
+			// Start Expand, then let the cancelled Shorten request respond.
+			await page
+				.getByRole( 'button', { name: 'Resize Content' } )
+				.click();
+			await page.getByRole( 'menuitem', { name: 'Expand' } ).click();
+			await expect( suggestedPanel ).toContainText( 'Generating…' );
+
+			const shortenResponse = page.waitForResponse( ( res ) =>
+				isResizeRequest( res.url() )
+			);
+			releaseShorten();
+			await ( await shortenResponse ).finished();
+			// Give the editor time to act on the response.
+			await page.waitForTimeout( 500 );
+
+			// The modal keeps waiting for Expand, with no error shown.
+			await expect( suggestedPanel ).toContainText( 'Generating…' );
+			const notices = await page.evaluate( () =>
+				window.wp.data.select( 'core/notices' ).getNotices()
+			);
+			expect(
+				notices.some(
+					( notice ) => notice.id === 'ai_content_resizing_error'
+				)
+			).toBe( false );
+
+			releaseExpand();
+			await expect( suggestedPanel ).toContainText( 'Expand result' );
+		} );
+	} );
 } );
