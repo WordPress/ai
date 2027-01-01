@@ -107,39 +107,16 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Slug should be derived from the ability name (strip ai/, hyphens to underscores).
+	 * The slug should be derived from the ability name (strip ai/, hyphens to underscores), and the
+	 * scoped system-instruction filter should apply after the global one, only to its own ability.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_get_ability_slug_derives_from_name(): void {
-		$this->assertSame( 'title_generation', $this->invoke( $this->title, 'get_ability_slug' ) );
-		$this->assertSame( 'meta_description', $this->invoke( $this->meta, 'get_ability_slug' ) );
-	}
+	public function test_scoped_system_instruction_filter(): void {
+		$this->assertSame( 'title_generation', $this->invoke( $this->title, 'get_ability_slug' ), 'Title slug should be derived from the name.' );
+		$this->assertSame( 'meta_description', $this->invoke( $this->meta, 'get_ability_slug' ), 'Meta description slug should be derived from the name.' );
 
-	/**
-	 * The scoped system-instruction filter should modify the instruction.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_scoped_system_instruction_filter_applies(): void {
-		add_filter(
-			'wpai_title_generation_system_instruction',
-			static function ( $instruction ) {
-				return $instruction . ' SENTINEL_SCOPED';
-			}
-		);
-
-		$this->assertStringContainsString( 'SENTINEL_SCOPED', $this->title->get_system_instruction() );
-	}
-
-	/**
-	 * The scoped system-instruction filter should run after the global one.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_scoped_system_instruction_runs_after_global(): void {
 		$order = array();
-
 		add_filter(
 			'wpai_system_instruction',
 			static function ( $instruction ) use ( &$order ) {
@@ -151,39 +128,23 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 			'wpai_title_generation_system_instruction',
 			static function ( $instruction ) use ( &$order ) {
 				$order[] = 'scoped';
-				return $instruction;
+				return $instruction . ' SENTINEL_SCOPED';
 			}
 		);
 
-		$this->title->get_system_instruction();
-
-		$this->assertSame( array( 'global', 'scoped' ), $order );
+		$this->assertStringContainsString( 'SENTINEL_SCOPED', $this->title->get_system_instruction(), 'The scoped filter should modify the instruction.' );
+		$this->assertSame( array( 'global', 'scoped' ), $order, 'The scoped filter should run after the global one.' );
+		$this->assertStringNotContainsString( 'SENTINEL_SCOPED', $this->meta->get_system_instruction(), 'The scoped filter should not affect a different ability.' );
 	}
 
 	/**
-	 * The scoped system-instruction filter should NOT affect a different ability.
+	 * The user-prompt filter should modify the assembled prompt, and the prompt-builder filter should
+	 * fire with the builder, ignoring invalid return values.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_scoped_system_instruction_is_isolated(): void {
-		add_filter(
-			'wpai_title_generation_system_instruction',
-			static function ( $instruction ) {
-				return $instruction . ' TITLE_ONLY';
-			}
-		);
-
-		$this->assertStringNotContainsString( 'TITLE_ONLY', $this->meta->get_system_instruction() );
-	}
-
-	/**
-	 * The user-prompt filter should modify the assembled prompt before it is sent.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_prompt_filter_modifies_prompt(): void {
+	public function test_prompt_and_builder_filters(): void {
 		$captured = null;
-
 		add_filter(
 			'wpai_title_generation_prompt',
 			static function ( $prompt ) use ( &$captured ) {
@@ -200,19 +161,11 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 		}
 
 		$this->assertNotNull( $captured, 'Prompt filter should have been called.' );
-		$this->assertStringContainsString( '<content>Some post content.</content>', (string) $captured );
-		$this->assertStringContainsString( 'SENTINEL_PROMPT', (string) $captured );
-	}
+		$this->assertStringContainsString( '<content>Some post content.</content>', (string) $captured, 'Prompt should contain the content.' );
+		$this->assertStringContainsString( 'SENTINEL_PROMPT', (string) $captured, 'Prompt should contain the filter change.' );
 
-	/**
-	 * The prompt-builder filter should fire and receive the builder.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_prompt_builder_filter_fires(): void {
 		$called  = false;
 		$builder = null;
-
 		add_filter(
 			'wpai_title_generation_prompt_builder',
 			static function ( $prompt_builder ) use ( &$called, &$builder ) {
@@ -230,17 +183,10 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 		}
 
 		$this->assertTrue( $called, 'Prompt builder filter should have been called.' );
-		$this->assertInstanceOf( \WP_AI_Client_Prompt_Builder::class, $builder );
-	}
+		$this->assertInstanceOf( \WP_AI_Client_Prompt_Builder::class, $builder, 'Prompt builder filter should receive the builder.' );
 
-	/**
-	 * Invalid prompt-builder filter return values should be ignored.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_prompt_builder_filter_ignores_invalid_return_value(): void {
+		remove_all_filters( 'wpai_title_generation_prompt_builder' );
 		$called = false;
-
 		add_filter(
 			'wpai_title_generation_prompt_builder',
 			static function () use ( &$called ) {
@@ -251,7 +197,7 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 
 		$result = $this->invoke( $this->title, 'get_prompt_builder', array( '<content>Hi</content>' ) );
 
-		$this->assertTrue( $called, 'Prompt builder filter should have been called.' );
+		$this->assertTrue( $called, 'Invalid prompt builder filter should have been called.' );
 		$this->assertTrue(
 			$result instanceof \WP_AI_Client_Prompt_Builder || is_wp_error( $result ),
 			'Invalid filter returns should fall back to the original builder before support validation.'
@@ -259,11 +205,12 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Prompt-builder filters should receive ability-specific context arguments.
+	 * Prompt-builder filters should receive ability-specific context arguments, and the pre-existing
+	 * meta description prompt filter should keep its richer ($prompt, $content, $title) signature.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_prompt_builder_filter_receives_context_arguments(): void {
+	public function test_filters_receive_context_arguments(): void {
 		$ability       = new Summarization(
 			'ai/summarization',
 			array(
@@ -285,21 +232,12 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 
 		$this->invoke( $ability, 'get_prompt_builder', array( '<content>Summarize me.</content>', 'short' ) );
 
-		$this->assertCount( 3, $received_args );
-		$this->assertInstanceOf( \WP_AI_Client_Prompt_Builder::class, $received_args[0] );
-		$this->assertSame( '<content>Summarize me.</content>', $received_args[1] );
-		$this->assertSame( 'short', $received_args[2] );
-	}
+		$this->assertCount( 3, $received_args, 'Summarization builder filter should receive three arguments.' );
+		$this->assertInstanceOf( \WP_AI_Client_Prompt_Builder::class, $received_args[0], 'First argument should be the builder.' );
+		$this->assertSame( '<content>Summarize me.</content>', $received_args[1], 'Second argument should be the prompt.' );
+		$this->assertSame( 'short', $received_args[2], 'Third argument should be the length.' );
 
-	/**
-	 * Backward compatibility: the pre-existing meta description prompt filter
-	 * should still receive its richer ($prompt, $content, $title) signature.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_existing_meta_description_prompt_filter_signature_preserved(): void {
 		$received_args = array();
-
 		add_filter(
 			'wpai_meta_description_prompt',
 			static function ( $prompt, $content = null, $title = null ) use ( &$received_args ) {
@@ -317,14 +255,14 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 			// Only the filter invocation matters here.
 		}
 
-		$this->assertCount( 3, $received_args );
-		$this->assertStringContainsString( '<content>Body content.</content>', (string) $received_args[0] );
-		$this->assertSame( 'Body content.', $received_args[1] );
-		$this->assertSame( 'A Title', $received_args[2] );
+		$this->assertCount( 3, $received_args, 'Meta description prompt filter should receive three arguments.' );
+		$this->assertStringContainsString( '<content>Body content.</content>', (string) $received_args[0], 'First argument should be the prompt.' );
+		$this->assertSame( 'Body content.', $received_args[1], 'Second argument should be the content.' );
+		$this->assertSame( 'A Title', $received_args[2], 'Third argument should be the title.' );
 	}
 
 	/**
-	 * Both the prompt and prompt-builder filters should fire across every ability.
+	 * Both the prompt and prompt-builder filters should fire across every ability, including Suggest Reply.
 	 *
 	 * Each case drives the ability's generation path far enough to reach the
 	 * apply_filters() calls (the actual provider request fails in the test
@@ -522,15 +460,8 @@ class Prompt_Extension_PointsTest extends WP_UnitTestCase {
 			remove_all_filters( $prompt_hook );
 			remove_all_filters( $builder_hook );
 		}
-	}
 
-	/**
-	 * Suggest Reply assembles its prompt in execute_callback (which needs a real
-	 * comment), so it is covered separately from the data-driven loop above.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_suggest_reply_prompt_and_builder_filters_fire(): void {
+		// Suggest Reply assembles its prompt in execute_callback(), which needs a real comment.
 		$post_id    = self::factory()->post->create( array( 'post_title' => 'A Post' ) );
 		$comment_id = self::factory()->comment->create(
 			array(

@@ -55,113 +55,96 @@ final class Test_Throwing_Gated_Ability extends Abstract_Gated_Ability {
 class Gated_AbilitiesTest extends WP_UnitTestCase {
 
 	/**
-	 * Tests that get_all() returns the default gated ability instances.
+	 * Returns the classes get_all() instantiates while the given wpai_gated_abilities filter is hooked.
+	 *
+	 * @param callable $callback Filter callback.
+	 * @return array<string> The instantiated classes.
+	 */
+	private function get_all_classes_with_filter( callable $callback ): array {
+		add_filter( 'wpai_gated_abilities', $callback );
+		$classes = array_map( 'get_class', Gated_Abilities::get_all() );
+		remove_filter( 'wpai_gated_abilities', $callback );
+
+		return $classes;
+	}
+
+	/**
+	 * Tests that get_all() returns the default gated ability instances, with the expected core-object-exposure need.
 	 *
 	 * @since 1.3.0
 	 */
 	public function test_get_all_returns_default_gated_abilities(): void {
 		$abilities = Gated_Abilities::get_all();
 
-		$this->assertCount( 1, $abilities );
+		$this->assertCount( 1, $abilities, 'There should be one default gated ability.' );
 
-		foreach ( $abilities as $ability ) {
-			$this->assertInstanceOf( Abstract_Gated_Ability::class, $ability );
-		}
-
-		$classes = array_map( 'get_class', $abilities );
-		$this->assertContains( Post_Utilities::class, $classes );
-	}
-
-	/**
-	 * Tests that each gated ability reports the expected core-object-exposure need.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_gated_abilities_report_expected_core_object_exposure(): void {
 		$exposure = array();
-		foreach ( Gated_Abilities::get_all() as $ability ) {
+		foreach ( $abilities as $ability ) {
+			$this->assertInstanceOf( Abstract_Gated_Ability::class, $ability, 'Each ability should be a gated ability.' );
 			$exposure[ get_class( $ability ) ] = $ability->requires_core_object_exposure();
 		}
 
+		$this->assertContains( Post_Utilities::class, array_map( 'get_class', $abilities ), 'Post utilities should be a default gated ability.' );
 		$this->assertFalse( $exposure[ Post_Utilities::class ], 'post utilities do not depend on core-object exposure.' );
 	}
 
 	/**
-	 * Tests that the wpai_gated_abilities filter can add a gated ability.
+	 * Tests that the wpai_gated_abilities filter can add and remove plugin-local gated abilities,
+	 * and that duplicate classes are only instantiated once.
 	 *
-	 * @since 1.3.0
-	 */
-	public function test_filter_can_add_a_gated_ability(): void {
-		$callback = static function ( array $classes ): array {
-			$classes[] = Test_Valid_Gated_Ability::class;
-			return $classes;
-		};
-
-		add_filter( 'wpai_gated_abilities', $callback );
-		$classes = array_map( 'get_class', Gated_Abilities::get_all() );
-		remove_filter( 'wpai_gated_abilities', $callback );
-
-		$this->assertContains( Test_Valid_Gated_Ability::class, $classes );
-		$this->assertCount( 2, $classes );
-	}
-
-	/**
-	 * Tests that the wpai_gated_abilities filter can remove a plugin-local
-	 * gated ability.
-	 *
-	 * The filter can still add and remove plugin-local gated abilities. It can
-	 * no longer remove or replace the core-facing package abilities — there are
+	 * The filter can no longer remove or replace the core-facing package abilities — there are
 	 * no package classes in the registry anymore.
 	 *
 	 * @since 1.3.0
 	 */
-	public function test_filter_can_remove_a_gated_ability(): void {
-		$callback = static function ( array $classes ): array {
-			return array_values(
-				array_filter(
-					$classes,
-					static fn( string $class ): bool => Post_Utilities::class !== $class
-				)
-			);
-		};
+	public function test_filter_can_add_remove_and_dedupe_gated_abilities(): void {
+		$classes = $this->get_all_classes_with_filter(
+			static function ( array $classes ): array {
+				$classes[] = Test_Valid_Gated_Ability::class;
+				return $classes;
+			}
+		);
+		$this->assertContains( Test_Valid_Gated_Ability::class, $classes, 'The filter should add a gated ability.' );
+		$this->assertCount( 2, $classes, 'The added ability should be in addition to the default.' );
 
-		add_filter( 'wpai_gated_abilities', $callback );
-		$classes = array_map( 'get_class', Gated_Abilities::get_all() );
-		remove_filter( 'wpai_gated_abilities', $callback );
+		$classes = $this->get_all_classes_with_filter(
+			static function ( array $classes ): array {
+				return array_values(
+					array_filter(
+						$classes,
+						static fn( string $class ): bool => Post_Utilities::class !== $class
+					)
+				);
+			}
+		);
+		$this->assertNotContains( Post_Utilities::class, $classes, 'The filter should remove a gated ability.' );
+		$this->assertCount( 0, $classes, 'No abilities should remain after removal.' );
 
-		$this->assertNotContains( Post_Utilities::class, $classes );
-		$this->assertCount( 0, $classes );
+		$classes = $this->get_all_classes_with_filter(
+			static function ( array $classes ): array {
+				$classes[] = Post_Utilities::class;
+				return $classes;
+			}
+		);
+		$this->assertCount( 1, $classes, 'Duplicate classes should be instantiated once.' );
+		$this->assertCount( 1, array_keys( $classes, Post_Utilities::class, true ), 'Post utilities should appear once.' );
 	}
 
 	/**
-	 * Tests that duplicate classes are only instantiated once.
+	 * Tests that invalid entries are skipped: non-strings, classes not extending Abstract_Gated_Ability,
+	 * and abilities which fail to instantiate.
+	 *
+	 * @dataProvider data_invalid_entries
 	 *
 	 * @since 1.3.0
-	 */
-	public function test_get_all_dedupes_classes(): void {
-		$callback = static function ( array $classes ): array {
-			$classes[] = Post_Utilities::class;
-			return $classes;
-		};
-
-		add_filter( 'wpai_gated_abilities', $callback );
-		$classes = array_map( 'get_class', Gated_Abilities::get_all() );
-		remove_filter( 'wpai_gated_abilities', $callback );
-
-		$this->assertCount( 1, $classes );
-		$this->assertCount( 1, array_keys( $classes, Post_Utilities::class, true ) );
-	}
-
-	/**
-	 * Tests that non-string entries are skipped.
 	 *
-	 * @since 1.3.0
+	 * @param mixed $entry The invalid entry.
 	 */
-	public function test_get_all_skips_non_string_entries(): void {
+	public function test_get_all_skips_invalid_entries( $entry ): void {
 		$this->setExpectedIncorrectUsage( 'WordPress\AI\Abilities\Gated\Gated_Abilities::get_all' );
 
-		$callback = static function (): array {
-			return array( 123 );
+		$callback = static function () use ( $entry ): array {
+			return array( $entry );
 		};
 
 		add_filter( 'wpai_gated_abilities', $callback );
@@ -172,40 +155,15 @@ class Gated_AbilitiesTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Tests that classes not extending Abstract_Gated_Ability are skipped.
+	 * Data provider for test_get_all_skips_invalid_entries().
 	 *
-	 * @since 1.3.0
+	 * @return array<string, array{0: mixed}>
 	 */
-	public function test_get_all_skips_classes_that_are_not_gated_abilities(): void {
-		$this->setExpectedIncorrectUsage( 'WordPress\AI\Abilities\Gated\Gated_Abilities::get_all' );
-
-		$callback = static function (): array {
-			return array( \stdClass::class );
-		};
-
-		add_filter( 'wpai_gated_abilities', $callback );
-		$abilities = Gated_Abilities::get_all();
-		remove_filter( 'wpai_gated_abilities', $callback );
-
-		$this->assertSame( array(), $abilities );
-	}
-
-	/**
-	 * Tests that abilities which fail to instantiate are skipped.
-	 *
-	 * @since 1.3.0
-	 */
-	public function test_get_all_skips_uninstantiable_abilities(): void {
-		$this->setExpectedIncorrectUsage( 'WordPress\AI\Abilities\Gated\Gated_Abilities::get_all' );
-
-		$callback = static function (): array {
-			return array( Test_Throwing_Gated_Ability::class );
-		};
-
-		add_filter( 'wpai_gated_abilities', $callback );
-		$abilities = Gated_Abilities::get_all();
-		remove_filter( 'wpai_gated_abilities', $callback );
-
-		$this->assertSame( array(), $abilities );
+	public function data_invalid_entries(): array {
+		return array(
+			'non-string entry'     => array( 123 ),
+			'not a gated ability'  => array( \stdClass::class ),
+			'uninstantiable class' => array( Test_Throwing_Gated_Ability::class ),
+		);
 	}
 }
