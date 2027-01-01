@@ -184,24 +184,19 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that guideline_categories() returns site and copy.
+	 * Test the ability's definition and parse_suggestions(): parsing, invalid JSON, limits, incomplete entries, percent signs and non-string fields.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_guideline_categories_returns_site_and_copy(): void {
+	public function test_ability_definition_and_parse_suggestions(): void {
+		// guideline_categories() returns site and copy.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'guideline_categories' );
 		$method->setAccessible( true );
 
 		$this->assertSame( array( 'site', 'copy' ), $method->invoke( $this->ability ) );
-	}
 
-	/**
-	 * Test that input_schema() returns the expected structure.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_input_schema_returns_expected_structure(): void {
+		// input_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'input_schema' );
 		$method->setAccessible( true );
@@ -210,14 +205,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'object', $schema['type'] );
 		$this->assertArrayHasKey( 'limit', $schema['properties'] );
-	}
 
-	/**
-	 * Test that output_schema() returns the expected structure.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_output_schema_returns_expected_structure(): void {
+		// output_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'output_schema' );
 		$method->setAccessible( true );
@@ -226,32 +215,15 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertSame( 'object', $schema['type'] );
 		$this->assertArrayHasKey( 'suggestions', $schema['properties'] );
-	}
 
-	/**
-	 * Test that meta() reports show_in_rest.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_meta_returns_expected_structure(): void {
+		// meta() reports show_in_rest.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'meta' );
 		$method->setAccessible( true );
 
 		$this->assertSame( array( 'show_in_rest' => true ), $method->invoke( $this->ability ) );
-	}
 
-	/**
-	 * Test that suggestions_schema() omits additionalProperties.
-	 *
-	 * Google's Gemini structured-output schema (a restricted OpenAPI subset)
-	 * has no `additionalProperties` field at all - sending it causes a 400
-	 * "Cannot find field" error at the `generation_config.response_schema`
-	 * level. This guards against reintroducing it.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_suggestions_schema_omits_additional_properties(): void {
+		// suggestions_schema() omits additionalProperties.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'suggestions_schema' );
 		$method->setAccessible( true );
@@ -263,14 +235,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 			'additionalProperties',
 			$schema['properties']['suggestions']['items']
 		);
-	}
 
-	/**
-	 * Test that suggestions_schema() returns the expected structure.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_suggestions_schema_returns_expected_structure(): void {
+		// suggestions_schema() returns the expected structure.
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'suggestions_schema' );
 		$method->setAccessible( true );
@@ -284,14 +250,148 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 		$this->assertSame( array( 'title', 'outline' ), $items['required'] );
 		$this->assertArrayHasKey( 'title', $items['properties'] );
 		$this->assertArrayHasKey( 'outline', $items['properties'] );
+
+		// the system instruction loads.
+		$this->assertStringContainsString( 'editorial strategist', $this->ability->get_system_instruction() );
+
+		// parse_suggestions() parses valid JSON and sanitizes fields.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'parse_suggestions' );
+		$method->setAccessible( true );
+
+		$response = '{"suggestions": [{"title": "A Great Title", "outline": "- point one\n- point two"}]}';
+
+		$result = $method->invoke( $this->ability, $response, 5 );
+
+		$this->assertCount( 1, $result );
+		$this->assertSame( 'A Great Title', $result[0]['title'] );
+		$this->assertStringContainsString( 'point one', $result[0]['outline'] );
+
+		// parse_suggestions() returns a WP_Error for invalid JSON.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'parse_suggestions' );
+		$method->setAccessible( true );
+
+		$result = $method->invoke( $this->ability, 'not json', 5 );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'invalid_response', $result->get_error_code() );
+
+		// parse_suggestions() limits results.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'parse_suggestions' );
+		$method->setAccessible( true );
+
+		$response = wp_json_encode(
+			array(
+				'suggestions' => array(
+					array(
+						'title'   => 'One',
+						'outline' => '- a',
+					),
+					array(
+						'title'   => 'Two',
+						'outline' => '- b',
+					),
+					array(
+						'title'   => 'Three',
+						'outline' => '- c',
+					),
+				),
+			)
+		);
+
+		$result = $method->invoke( $this->ability, $response, 2 );
+
+		$this->assertCount( 2, $result );
+
+		// parse_suggestions() skips entries missing required fields.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'parse_suggestions' );
+		$method->setAccessible( true );
+
+		$response = wp_json_encode(
+			array(
+				'suggestions' => array(
+					array( 'title' => 'Missing outline' ),
+					array(
+						'title'   => 'Complete',
+						'outline' => '- a',
+					),
+				),
+			)
+		);
+
+		$result = $method->invoke( $this->ability, $response, 5 );
+
+		$this->assertCount( 1, $result );
+		$this->assertSame( 'Complete', $result[0]['title'] );
+
+		// parse_suggestions() keeps percentages such as "%100" in the outline.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'parse_suggestions' );
+		$method->setAccessible( true );
+
+		$response = wp_json_encode(
+			array(
+				'suggestions' => array(
+					array(
+						'title'   => 'Pamuk tişört rehberi',
+						'outline' => "- Kumaş %100 pamuk\n- %50 indirim",
+					),
+				),
+			)
+		);
+
+		$result = $method->invoke( $this->ability, $response, 5 );
+
+		$this->assertCount( 1, $result );
+		$this->assertSame( "- Kumaş %100 pamuk\n- %50 indirim", $result[0]['outline'] );
+
+		// parse_suggestions() skips entries whose title or outline is not a string.
+		$reflection = new \ReflectionClass( $this->ability );
+		$method     = $reflection->getMethod( 'parse_suggestions' );
+		$method->setAccessible( true );
+
+		$response = wp_json_encode(
+			array(
+				'suggestions' => array(
+					array(
+						'title'   => array( 'Nested title' ),
+						'outline' => '- a',
+					),
+					array(
+						'title'   => 'Nested outline',
+						'outline' => array( '- b' ),
+					),
+					array(
+						'title'   => 'Complete',
+						'outline' => '- c',
+					),
+				),
+			)
+		);
+
+		$result = $method->invoke( $this->ability, $response, 5 );
+
+		$this->assertSame(
+			array(
+				array(
+					'title'   => 'Complete',
+					'outline' => '- c',
+				),
+			),
+			$result
+		);
 	}
 
 	/**
-	 * Test that permission_callback() denies users without manage_options.
+	 * Test that permission_callback() requires manage_options.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_permission_callback_denies_without_manage_options(): void {
+	public function test_permission_callback_requires_manage_options(): void {
+		// permission_callback() denies users without manage_options.
 		$subscriber = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		wp_set_current_user( $subscriber );
 
@@ -303,14 +403,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'insufficient_capabilities', $result->get_error_code() );
-	}
 
-	/**
-	 * Test that permission_callback() allows users with manage_options.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_permission_callback_allows_with_manage_options(): void {
+		// permission_callback() allows users with manage_options.
 		$admin = self::factory()->user->create( array( 'role' => 'administrator' ) );
 		wp_set_current_user( $admin );
 
@@ -419,201 +513,12 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 	}
 
 	/**
-	 * Test that parse_suggestions() parses valid JSON and sanitizes fields.
+	 * Test that generate_suggestions() passes the aggregated patterns to the prompt filter and
+	 * returns a WP_Error without a configured AI provider.
 	 *
 	 * @since 1.6.0
 	 */
-	public function test_parse_suggestions_with_valid_json(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'parse_suggestions' );
-		$method->setAccessible( true );
-
-		$response = '{"suggestions": [{"title": "A Great Title", "outline": "- point one\n- point two"}]}';
-
-		$result = $method->invoke( $this->ability, $response, 5 );
-
-		$this->assertCount( 1, $result );
-		$this->assertSame( 'A Great Title', $result[0]['title'] );
-		$this->assertStringContainsString( 'point one', $result[0]['outline'] );
-	}
-
-	/**
-	 * Test that parse_suggestions() returns a WP_Error for invalid JSON.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_parse_suggestions_with_invalid_json(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'parse_suggestions' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke( $this->ability, 'not json', 5 );
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'invalid_response', $result->get_error_code() );
-	}
-
-	/**
-	 * Test that parse_suggestions() limits results.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_parse_suggestions_limits_results(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'parse_suggestions' );
-		$method->setAccessible( true );
-
-		$response = wp_json_encode(
-			array(
-				'suggestions' => array(
-					array(
-						'title'   => 'One',
-						'outline' => '- a',
-					),
-					array(
-						'title'   => 'Two',
-						'outline' => '- b',
-					),
-					array(
-						'title'   => 'Three',
-						'outline' => '- c',
-					),
-				),
-			)
-		);
-
-		$result = $method->invoke( $this->ability, $response, 2 );
-
-		$this->assertCount( 2, $result );
-	}
-
-	/**
-	 * Test that parse_suggestions() skips entries missing required fields.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_parse_suggestions_skips_incomplete_entries(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'parse_suggestions' );
-		$method->setAccessible( true );
-
-		$response = wp_json_encode(
-			array(
-				'suggestions' => array(
-					array( 'title' => 'Missing outline' ),
-					array(
-						'title'   => 'Complete',
-						'outline' => '- a',
-					),
-				),
-			)
-		);
-
-		$result = $method->invoke( $this->ability, $response, 5 );
-
-		$this->assertCount( 1, $result );
-		$this->assertSame( 'Complete', $result[0]['title'] );
-	}
-
-	/**
-	 * Test that parse_suggestions() keeps percentages such as "%100" in the outline.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_parse_suggestions_keeps_percent_signs_in_outline(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'parse_suggestions' );
-		$method->setAccessible( true );
-
-		$response = wp_json_encode(
-			array(
-				'suggestions' => array(
-					array(
-						'title'   => 'Pamuk tişört rehberi',
-						'outline' => "- Kumaş %100 pamuk\n- %50 indirim",
-					),
-				),
-			)
-		);
-
-		$result = $method->invoke( $this->ability, $response, 5 );
-
-		$this->assertCount( 1, $result );
-		$this->assertSame( "- Kumaş %100 pamuk\n- %50 indirim", $result[0]['outline'] );
-	}
-
-	/**
-	 * Test that parse_suggestions() skips entries whose title or outline is not a string.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_parse_suggestions_skips_non_string_fields(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'parse_suggestions' );
-		$method->setAccessible( true );
-
-		$response = wp_json_encode(
-			array(
-				'suggestions' => array(
-					array(
-						'title'   => array( 'Nested title' ),
-						'outline' => '- a',
-					),
-					array(
-						'title'   => 'Nested outline',
-						'outline' => array( '- b' ),
-					),
-					array(
-						'title'   => 'Complete',
-						'outline' => '- c',
-					),
-				),
-			)
-		);
-
-		$result = $method->invoke( $this->ability, $response, 5 );
-
-		$this->assertSame(
-			array(
-				array(
-					'title'   => 'Complete',
-					'outline' => '- c',
-				),
-			),
-			$result
-		);
-	}
-
-	/**
-	 * Test that generate_suggestions() returns a WP_Error without a configured AI provider.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_generate_suggestions_returns_error_without_ai(): void {
-		$reflection = new \ReflectionClass( $this->ability );
-		$method     = $reflection->getMethod( 'generate_suggestions' );
-		$method->setAccessible( true );
-
-		$result = $method->invoke(
-			$this->ability,
-			array(
-				array(
-					'pattern' => 'vegetable garden',
-					'count'   => 5,
-				),
-			),
-			3
-		);
-
-		$this->assertInstanceOf( WP_Error::class, $result );
-	}
-
-	/**
-	 * Test that the prompt filter receives the aggregated patterns.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_generate_suggestions_passes_patterns_to_prompt_filter(): void {
+	public function test_generate_suggestions_passes_patterns_to_prompt_and_errors_without_ai(): void {
 		$captured = null;
 
 		add_filter(
@@ -627,7 +532,7 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 		$reflection = new \ReflectionClass( $this->ability );
 		$method     = $reflection->getMethod( 'generate_suggestions' );
 		$method->setAccessible( true );
-		$method->invoke(
+		$result = $method->invoke(
 			$this->ability,
 			array(
 				array(
@@ -640,16 +545,8 @@ class Content_Gap_SuggestionsTest extends WP_UnitTestCase {
 
 		remove_all_filters( 'wpai_content_gap_suggestions_prompt' );
 
+		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertStringContainsString( '<search-patterns>', (string) $captured );
 		$this->assertStringContainsString( 'vegetable garden (seen 5 times)', (string) $captured );
-	}
-
-	/**
-	 * Test that the system instruction loads.
-	 *
-	 * @since 1.6.0
-	 */
-	public function test_system_instruction_is_loaded(): void {
-		$this->assertStringContainsString( 'editorial strategist', $this->ability->get_system_instruction() );
 	}
 }
