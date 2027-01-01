@@ -230,7 +230,8 @@ class Revision_Change_Summary extends Abstract_Ability {
 		$seen = array();
 
 		// Check each sentence of the summary too, as it can be up to two sentences.
-		$sentences   = preg_split( '/(?<=[.!?])\s+|(?<=[。！？])/u', $summary, -1, PREG_SPLIT_NO_EMPTY );
+		// The escaped marks are the danda, double danda, Urdu full stop and Arabic question mark.
+		$sentences   = preg_split( '/(?<=[.!?\x{0964}\x{0965}\x{06D4}\x{061F}])\s+|(?<=[。！？])/u', $summary, -1, PREG_SPLIT_NO_EMPTY );
 		$sentences   = false === $sentences ? array() : $sentences;
 		$sentences[] = $summary;
 
