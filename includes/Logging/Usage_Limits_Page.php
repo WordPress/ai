@@ -19,7 +19,8 @@ defined( 'ABSPATH' ) || exit;
  * Renders the AI Usage Limits screen under Tools.
  *
  * Holds every monthly token limit in one place: the site-wide limit that warns
- * administrators, and the limits that block a single plugin, theme, or core.
+ * administrators, and the limits that block a single plugin, theme, core, or the
+ * users in a role.
  * Usage comes from the AI request logs, so the screen is part of AI Request Logging.
  *
  * @since x.x.x
@@ -52,6 +53,11 @@ class Usage_Limits_Page {
 	private Source_Limit_Enforcer $source_limit_enforcer;
 
 	/**
+	 * Per-role monthly token limit enforcer.
+	 */
+	private ?Role_Limit_Enforcer $role_limit_enforcer;
+
+	/**
 	 * Option names of the site-wide limit settings.
 	 *
 	 * @var array{limit: string, threshold: string}
@@ -79,13 +85,15 @@ class Usage_Limits_Page {
 	 * @param \WordPress\AI\Logging\Usage_Limit_Monitor    $usage_limit_monitor   Site-wide monthly token limit monitor.
 	 * @param \WordPress\AI\Logging\Source_Limit_Enforcer  $source_limit_enforcer Per-source limit enforcer.
 	 * @param array{limit: string, threshold: string}      $setting_names         Option names of the site-wide limit and alert threshold.
+	 * @param \WordPress\AI\Logging\Role_Limit_Enforcer|null $role_limit_enforcer Optional per-role limit enforcer.
 	 */
-	public function __construct( AI_Request_Log_Manager $manager, Monthly_Usage $usage, Usage_Limit_Monitor $usage_limit_monitor, Source_Limit_Enforcer $source_limit_enforcer, array $setting_names ) {
+	public function __construct( AI_Request_Log_Manager $manager, Monthly_Usage $usage, Usage_Limit_Monitor $usage_limit_monitor, Source_Limit_Enforcer $source_limit_enforcer, array $setting_names, ?Role_Limit_Enforcer $role_limit_enforcer = null ) {
 		$this->manager               = $manager;
 		$this->usage                 = $usage;
 		$this->usage_limit_monitor   = $usage_limit_monitor;
 		$this->source_limit_enforcer = $source_limit_enforcer;
 		$this->setting_names         = $setting_names;
+		$this->role_limit_enforcer   = $role_limit_enforcer;
 	}
 
 	/**
@@ -97,7 +105,7 @@ class Usage_Limits_Page {
 		$page_hook = Tools_Page::add_page(
 			self::PAGE_SLUG,
 			__( 'AI Usage Limits', 'ai' ),
-			__( 'Set how many tokens AI requests can use each month, for the whole site or for a single plugin or theme.', 'ai' ),
+			__( 'Set how many tokens AI requests can use each month, for the whole site, a single plugin or theme, or each user in a role.', 'ai' ),
 			array( $this, 'render_page' )
 		);
 
@@ -119,6 +127,12 @@ class Usage_Limits_Page {
 		// This screen shows every limit's usage and state, so the usage limit notices would only repeat it.
 		remove_action( 'admin_notices', array( $this->usage_limit_monitor, 'render_admin_notice' ) );
 		remove_action( 'admin_notices', array( $this->source_limit_enforcer, 'render_admin_notice' ) );
+
+		if ( null === $this->role_limit_enforcer ) {
+			return;
+		}
+
+		remove_action( 'admin_notices', array( $this->role_limit_enforcer, 'render_admin_notice' ) );
 	}
 
 	/**
@@ -151,6 +165,7 @@ class Usage_Limits_Page {
 				'routes' => array(
 					'settings'     => 'wp/v2/settings',
 					'sourceLimits' => 'ai/v1/logs/source-limits',
+					'roleLimits'   => 'ai/v1/logs/role-limits',
 				),
 			),
 			'resetsAt'             => Usage_Month::resets_at(),
@@ -158,6 +173,7 @@ class Usage_Limits_Page {
 			'sources'              => $this->get_source_usage(),
 			'sourceLimits'         => $this->source_limit_enforcer->get_statuses( true ),
 			'sourcesSetInCode'     => $this->source_limit_enforcer->get_limits_store()->get_sources_set_in_code(),
+			'roleLimits'           => null !== $this->role_limit_enforcer ? $this->role_limit_enforcer->get_overview( true ) : null,
 			'logsUrl'              => AI_Request_Log_Page::get_url(),
 			'connectorApprovalUrl' => '' !== $approval_url ? $approval_url : null,
 		);

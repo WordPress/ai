@@ -16,6 +16,8 @@ use WordPress\AI\Logging\AI_Request_Log_Page;
 use WordPress\AI\Logging\Logging_Integration;
 use WordPress\AI\Logging\Monthly_Usage;
 use WordPress\AI\Logging\REST\AI_Request_Log_Controller;
+use WordPress\AI\Logging\Role_Limit_Enforcer;
+use WordPress\AI\Logging\Role_Token_Limits;
 use WordPress\AI\Logging\Source_Limit_Enforcer;
 use WordPress\AI\Logging\Source_Token_Limits;
 use WordPress\AI\Logging\Usage_Limit_Monitor;
@@ -59,6 +61,11 @@ class AI_Request_Logging extends Abstract_Feature {
 	private ?Source_Limit_Enforcer $source_limit_enforcer = null;
 
 	/**
+	 * Per-role monthly token limit enforcer.
+	 */
+	private ?Role_Limit_Enforcer $role_limit_enforcer = null;
+
+	/**
 	 * {@inheritDoc}
 	 */
 	public static function get_id(): string {
@@ -91,24 +98,28 @@ class AI_Request_Logging extends Abstract_Feature {
 		$manager->init();
 		Logging_Integration::init( $manager );
 
-		$monitor    = $this->get_usage_limit_monitor();
-		$enforcer   = $this->get_source_limit_enforcer();
-		$controller = new AI_Request_Log_Controller( $manager, $enforcer );
-		$page       = new AI_Request_Log_Page( $manager, $monitor );
-		$limits     = new Usage_Limits_Page(
+		$monitor         = $this->get_usage_limit_monitor();
+		$source_enforcer = $this->get_source_limit_enforcer();
+		$role_enforcer   = $this->get_role_limit_enforcer();
+		$controller      = new AI_Request_Log_Controller( $manager, $source_enforcer, $role_enforcer );
+		$page            = new AI_Request_Log_Page( $manager, $monitor );
+		$limits          = new Usage_Limits_Page(
 			$manager,
 			$this->get_monthly_usage(),
 			$monitor,
-			$enforcer,
+			$source_enforcer,
 			array(
 				'limit'     => static::get_field_option_name( 'monthly_token_limit' ),
 				'threshold' => static::get_field_option_name( 'alert_threshold' ),
-			)
+			),
+			$role_enforcer
 		);
 
 		$this->get_monthly_usage()->register();
 		$monitor->register();
-		$enforcer->register();
+		// The user's own limit runs first, so a user who is over it hears about their limit.
+		$role_enforcer->register();
+		$source_enforcer->register();
 
 		add_action( 'rest_api_init', array( $controller, 'register_routes' ) );
 		add_action( 'admin_menu', array( $page, 'register_menu' ) );
@@ -269,6 +280,22 @@ class AI_Request_Logging extends Abstract_Feature {
 		}
 
 		return $this->source_limit_enforcer;
+	}
+
+	/**
+	 * Lazily instantiate the per-role limit enforcer.
+	 */
+	private function get_role_limit_enforcer(): Role_Limit_Enforcer {
+		if ( null === $this->role_limit_enforcer ) {
+			$this->role_limit_enforcer = new Role_Limit_Enforcer(
+				$this->get_monthly_usage(),
+				$this->get_manager(),
+				new Role_Token_Limits(),
+				$this->get_alert_threshold()
+			);
+		}
+
+		return $this->role_limit_enforcer;
 	}
 
 	/**

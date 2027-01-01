@@ -19,14 +19,14 @@ export interface LimitUsage {
 }
 
 interface LimitCellProps {
-	/** Key the limit is saved under, such as a source key. */
+	/** Key the limit is saved under, such as a source key or a role slug. */
 	limitKey: string;
-	/** Name read out in labels, such as a plugin name. */
+	/** Name read out in labels, such as a plugin or role name. */
 	name: string;
 	/** Current monthly token limit; 0 means none. */
 	limit: number;
-	/** This month's usage against the limit. */
-	usage: LimitUsage;
+	/** This month's usage against the limit. Left out when the limit isn't for a single total, such as a role's. */
+	usage?: LimitUsage;
 	/** Help text under the input. */
 	help: string;
 	/** Whether code sets this limit, so it can't be changed here. */
@@ -107,7 +107,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 					min={ 1 }
 					step={ 1 }
 					label={ sprintf(
-						/* translators: %s: Plugin, theme, or core name. */
+						/* translators: %s: Plugin, theme, core, or role name. */
 						__( 'Monthly token limit for %s', 'ai' ),
 						name
 					) }
@@ -137,7 +137,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 						disabled={ saving }
 						accessibleWhenDisabled
 						aria-label={ sprintf(
-							/* translators: %s: Plugin, theme, or core name. */
+							/* translators: %s: Plugin, theme, core, or role name. */
 							__( 'Remove the monthly token limit for %s', 'ai' ),
 							name
 						) }
@@ -175,7 +175,7 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 				ref={ focusOnMount }
 				onClick={ startEditing }
 				aria-label={ sprintf(
-					/* translators: %s: Plugin, theme, or core name. */
+					/* translators: %s: Plugin, theme, core, or role name. */
 					__( 'Set a monthly token limit for %s', 'ai' ),
 					name
 				) }
@@ -188,26 +188,34 @@ const LimitCell: React.FC< LimitCellProps > = ( {
 	return (
 		<div className="ai-request-logs__source-limit">
 			<span className="ai-request-logs__source-limit-usage">
-				{ sprintf(
-					/* translators: 1: Tokens used this month. 2: Monthly token limit. 3: Percentage of the token limit used. */
-					__( '%1$s / %2$s tokens (%3$s%%)', 'ai' ),
-					formatNumber( usage.used ),
-					formatNumber( limit ),
-					usage.percent.toLocaleString()
-				) }
+				{ usage
+					? sprintf(
+							/* translators: 1: Tokens used this month. 2: Monthly token limit. 3: Percentage of the token limit used. */
+							__( '%1$s / %2$s tokens (%3$s%%)', 'ai' ),
+							formatNumber( usage.used ),
+							formatNumber( limit ),
+							usage.percent.toLocaleString()
+						)
+					: sprintf(
+							/* translators: %s: Monthly token limit. */
+							__( '%s tokens', 'ai' ),
+							formatNumber( limit )
+						) }
 			</span>
-			<span
-				className={ `ai-request-logs__limit-state is-${ usage.state }` }
-			>
-				{ getLimitStateLabel( usage.state ) }
-			</span>
+			{ usage && (
+				<span
+					className={ `ai-request-logs__limit-state is-${ usage.state }` }
+				>
+					{ getLimitStateLabel( usage.state ) }
+				</span>
+			) }
 			{ setInCodeNote || (
 				<Button
 					variant="link"
 					ref={ focusOnMount }
 					onClick={ startEditing }
 					aria-label={ sprintf(
-						/* translators: %s: Plugin, theme, or core name. */
+						/* translators: %s: Plugin, theme, core, or role name. */
 						__( 'Edit the monthly token limit for %s', 'ai' ),
 						name
 					) }

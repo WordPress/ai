@@ -264,12 +264,12 @@ class AI_Request_Log_Manager {
 	}
 
 	/**
-	 * Gets the tokens used since a point in time, in total and by source.
+	 * Gets the tokens used since a point in time, in total, by source, and by user.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param string $since_gmt GMT MySQL datetime (Y-m-d H:i:s) to count from, inclusive.
-	 * @return array{total: int, by_source: array<string, int>} Total tokens, and tokens keyed by source key.
+	 * @return array{total: int, by_source: array<string, int>, by_user: array<int, int>} Total tokens, and tokens keyed by source key and by user ID.
 	 */
 	public function get_token_usage_since( string $since_gmt ): array {
 		return $this->repository->get_token_usage_since( $since_gmt );

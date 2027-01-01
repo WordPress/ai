@@ -346,37 +346,25 @@ class AI_Request_Log_Repository {
 	}
 
 	/**
-	 * Gets the tokens used since a point in time, in total and by source.
+	 * Gets the tokens used since a point in time, in total, by source, and by user.
 	 *
 	 * @since x.x.x
 	 *
 	 * @param string $since_gmt GMT MySQL datetime (Y-m-d H:i:s) to count from, inclusive.
-	 * @return array{total: int, by_source: array<string, int>} Total tokens, and tokens keyed by source key.
-	 *     Requests without a detected source count towards the total only. The breakdown is empty
-	 *     when the `source` column has not been added yet.
+	 * @return array{total: int, by_source: array<string, int>, by_user: array<int, int>} Total tokens, tokens keyed
+	 *     by source key, and tokens keyed by user ID. Requests without a detected source or a logged-in user count
+	 *     towards the total only. The source breakdown is empty when the `source` column has not been added yet.
 	 */
 	public function get_token_usage_since( string $since_gmt ): array {
 		global $wpdb;
 
 		$table_name = $this->schema->get_table_name();
+		$source     = $this->schema->has_source_column() ? 'source' : 'NULL';
 
-		if ( ! $this->schema->has_source_column() ) {
-			$total = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Cached by the caller.
-				$wpdb->prepare(
-					"SELECT COALESCE(SUM(tokens_total), 0) FROM {$table_name} WHERE timestamp >= %s", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
-					$since_gmt
-				)
-			);
-
-			return array(
-				'total'     => (int) $total,
-				'by_source' => array(),
-			);
-		}
-
+		// One grouped query fills every breakdown; there are only as many rows as source and user pairs.
 		$rows = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Cached by the caller.
 			$wpdb->prepare(
-				"SELECT source, COALESCE(SUM(tokens_total), 0) AS tokens FROM {$table_name} WHERE timestamp >= %s GROUP BY source", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
+				"SELECT {$source} AS source, user_id, COALESCE(SUM(tokens_total), 0) AS tokens FROM {$table_name} WHERE timestamp >= %s GROUP BY {$source}, user_id", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared
 				$since_gmt
 			),
 			ARRAY_A
@@ -385,17 +373,24 @@ class AI_Request_Log_Repository {
 		$usage = array(
 			'total'     => 0,
 			'by_source' => array(),
+			'by_user'   => array(),
 		);
 
 		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 			$tokens          = (int) $row['tokens'];
 			$usage['total'] += $tokens;
 
-			if ( ! isset( $row['source'] ) || '' === $row['source'] ) {
+			if ( isset( $row['source'] ) && '' !== $row['source'] ) {
+				$key                        = (string) $row['source'];
+				$usage['by_source'][ $key ] = ( $usage['by_source'][ $key ] ?? 0 ) + $tokens;
+			}
+
+			$user_id = (int) ( $row['user_id'] ?? 0 );
+			if ( $user_id <= 0 ) {
 				continue;
 			}
 
-			$usage['by_source'][ (string) $row['source'] ] = $tokens;
+			$usage['by_user'][ $user_id ] = ( $usage['by_user'][ $user_id ] ?? 0 ) + $tokens;
 		}
 
 		return $usage;

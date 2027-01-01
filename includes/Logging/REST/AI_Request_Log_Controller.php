@@ -15,6 +15,7 @@ use WP_REST_Request;
 use WP_REST_Response;
 use WP_REST_Server;
 use WordPress\AI\Logging\AI_Request_Log_Manager;
+use WordPress\AI\Logging\Role_Limit_Enforcer;
 use WordPress\AI\Logging\Source_Limit_Enforcer;
 use WordPress\AI\Logging\Source_Token_Limits;
 
@@ -47,16 +48,23 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 	private Source_Limit_Enforcer $source_limit_enforcer;
 
 	/**
+	 * Per-role monthly token limit enforcer.
+	 */
+	private ?Role_Limit_Enforcer $role_limit_enforcer;
+
+	/**
 	 * Constructor.
 	 *
-	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager $manager               Log manager.
-	 * @param \WordPress\AI\Logging\Source_Limit_Enforcer  $source_limit_enforcer Per-source limit enforcer.
+	 * @param \WordPress\AI\Logging\AI_Request_Log_Manager   $manager               Log manager.
+	 * @param \WordPress\AI\Logging\Source_Limit_Enforcer    $source_limit_enforcer Per-source limit enforcer.
+	 * @param \WordPress\AI\Logging\Role_Limit_Enforcer|null $role_limit_enforcer   Optional per-role limit enforcer.
 	 */
-	public function __construct( AI_Request_Log_Manager $manager, Source_Limit_Enforcer $source_limit_enforcer ) {
+	public function __construct( AI_Request_Log_Manager $manager, Source_Limit_Enforcer $source_limit_enforcer, ?Role_Limit_Enforcer $role_limit_enforcer = null ) {
 		$this->namespace             = self::API_NAMESPACE;
 		$this->rest_base             = 'logs';
 		$this->manager               = $manager;
 		$this->source_limit_enforcer = $source_limit_enforcer;
+		$this->role_limit_enforcer   = $role_limit_enforcer;
 	}
 
 	/**
@@ -151,6 +159,45 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 			)
 		);
 
+		// GET /ai/v1/logs/role-limits - Each role's monthly token limit per user, and the top users this month.
+		// POST /ai/v1/logs/role-limits - Set or clear one role's limit.
+		if ( null !== $this->role_limit_enforcer ) {
+			$roles = $this->role_limit_enforcer->get_limits_store();
+
+			register_rest_route(
+				self::API_NAMESPACE,
+				'/' . $this->rest_base . '/role-limits',
+				array(
+					array(
+						'methods'             => WP_REST_Server::READABLE,
+						'callback'            => array( $this, 'get_role_limits' ),
+						'permission_callback' => array( $this, 'permissions_check' ),
+					),
+					array(
+						'methods'             => WP_REST_Server::CREATABLE,
+						'callback'            => array( $this, 'update_role_limit' ),
+						'permission_callback' => array( $this, 'permissions_check' ),
+						'args'                => array(
+							'role'  => array(
+								'description'       => __( 'Role slug, such as author.', 'ai' ),
+								'type'              => 'string',
+								'required'          => true,
+								'validate_callback' => static function ( $value ) use ( $roles ): bool {
+									return is_string( $value ) && $roles->is_valid_key( $value );
+								},
+							),
+							'limit' => array(
+								'description' => __( 'Monthly token limit for each user in the role. 0 removes the limit.', 'ai' ),
+								'type'        => 'integer',
+								'minimum'     => 0,
+								'required'    => true,
+							),
+						),
+					),
+				)
+			);
+		}
+
 		// GET /ai/v1/logs/{id} - Get single log entry.
 		register_rest_route(
 			self::API_NAMESPACE,
@@ -206,6 +253,35 @@ class AI_Request_Log_Controller extends WP_REST_Controller {
 		$store->set_limit( $source, $limit );
 
 		return new WP_REST_Response( $this->source_limit_enforcer->get_statuses() );
+	}
+
+	/**
+	 * Gets each role's monthly token limit per user, and the top users this month.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return \WP_REST_Response
+	 */
+	public function get_role_limits(): WP_REST_Response {
+		return new WP_REST_Response( null !== $this->role_limit_enforcer ? $this->role_limit_enforcer->get_overview( true ) : array() );
+	}
+
+	/**
+	 * Sets or clears one role's monthly token limit.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param \WP_REST_Request $request Request.
+	 * @return \WP_REST_Response|\WP_Error
+	 */
+	public function update_role_limit( WP_REST_Request $request ) {
+		if ( null === $this->role_limit_enforcer ) {
+			return new WP_Error( 'rest_no_route', __( 'Role limits are not available.', 'ai' ), array( 'status' => 404 ) );
+		}
+
+		$this->role_limit_enforcer->get_limits_store()->set_limit( (string) $request->get_param( 'role' ), (int) $request->get_param( 'limit' ) );
+
+		return new WP_REST_Response( $this->role_limit_enforcer->get_overview( false ) );
 	}
 
 	/**

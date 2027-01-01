@@ -21,8 +21,10 @@ import { SnackbarNotices, store as noticesStore } from '@wordpress/notices';
 import AiIcon from '../../../routes/ai-home/ai-icon';
 import { getErrorMessage } from '../../utils/errors';
 import SiteLimitCard from './components/SiteLimitCard';
+import RoleLimits from './components/RoleLimits';
 import SourceLimits from './components/SourceLimits';
 import type {
+	RoleLimitsData,
 	SiteLimit,
 	SourceLimitStatus,
 	UsageLimitsSettings,
@@ -61,6 +63,9 @@ const App: React.FC = () => {
 	);
 	const [ sourceLimits, setSourceLimits ] = useState< SourceLimitStatus[] >(
 		settings.sourceLimits
+	);
+	const [ roleLimits, setRoleLimits ] = useState< RoleLimitsData | null >(
+		settings.roleLimits
 	);
 
 	const handleSaveSiteLimit = async (
@@ -103,18 +108,23 @@ const App: React.FC = () => {
 		}
 	};
 
-	const handleSaveSourceLimit = async (
-		source: string,
+	/**
+	 * Saves a source or role limit, applies the response, and reports the result.
+	 *
+	 * @param path  REST route to post to.
+	 * @param data  Request body.
+	 * @param apply Applies the response to the page state.
+	 * @param limit The saved limit; 0 removes it.
+	 * @return Whether the limit was saved.
+	 */
+	const saveLimit = async < T, >(
+		path: string,
+		data: Record< string, string | number >,
+		apply: ( response: T ) => void,
 		limit: number
 	): Promise< boolean > => {
 		try {
-			setSourceLimits(
-				await apiFetch< SourceLimitStatus[] >( {
-					path: settings.rest.routes.sourceLimits,
-					method: 'POST',
-					data: { source, limit },
-				} )
-			);
+			apply( await apiFetch< T >( { path, method: 'POST', data } ) );
 			showNotice(
 				'success',
 				limit > 0
@@ -129,6 +139,22 @@ const App: React.FC = () => {
 			return false;
 		}
 	};
+
+	const handleSaveSourceLimit = ( source: string, limit: number ) =>
+		saveLimit< SourceLimitStatus[] >(
+			settings.rest.routes.sourceLimits,
+			{ source, limit },
+			setSourceLimits,
+			limit
+		);
+
+	const handleSaveRoleLimit = ( role: string, limit: number ) =>
+		saveLimit< RoleLimitsData >(
+			settings.rest.routes.roleLimits,
+			{ role, limit },
+			setRoleLimits,
+			limit
+		);
 
 	return (
 		<Page
@@ -166,6 +192,15 @@ const App: React.FC = () => {
 					connectorApprovalUrl={ settings.connectorApprovalUrl }
 					onSaveLimit={ handleSaveSourceLimit }
 				/>
+
+				{ roleLimits && (
+					<RoleLimits
+						limits={ roleLimits }
+						threshold={ siteLimit.threshold }
+						resetsOn={ resetsOn }
+						onSaveLimit={ handleSaveRoleLimit }
+					/>
+				) }
 
 				<SnackbarNotices
 					className="ai-request-logs__snackbars"

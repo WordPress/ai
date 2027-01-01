@@ -63,6 +63,7 @@ class Monthly_UsageTest extends WP_UnitTestCase {
 		remove_action( 'wpai_request_logged', array( $this->usage, 'handle_request_logged' ), 5 );
 		Monthly_Usage::flush();
 		delete_option( 'wpai_request_logs_schema_version' );
+		wp_set_current_user( 0 );
 
 		parent::tearDown();
 	}
@@ -233,6 +234,7 @@ class Monthly_UsageTest extends WP_UnitTestCase {
 				'month'     => wp_date( 'Y-m' ),
 				'total'     => 99999,
 				'by_source' => array(),
+				'by_user'   => array(),
 				'expires'   => time() - 1,
 			)
 		);
@@ -250,11 +252,64 @@ class Monthly_UsageTest extends WP_UnitTestCase {
 				'month'     => '1999-01',
 				'total'     => 99999,
 				'by_source' => array(),
+				'by_user'   => array(),
 				'expires'   => time() + 60,
 			)
 		);
 		$this->log_tokens( 10 );
 
 		$this->assertSame( 10, $this->usage->get_total() );
+	}
+
+	/**
+	 * The same count also covers each logged-in user; requests without a user count towards the total only.
+	 */
+	public function test_usage_by_user(): void {
+		$alice = self::factory()->user->create();
+		$bob   = self::factory()->user->create();
+
+		wp_set_current_user( $alice );
+		$this->log_tokens( 100, 'alpha' );
+		$this->log_tokens( 40, 'beta' );
+		wp_set_current_user( $bob );
+		$this->log_tokens( 30, 'alpha' );
+		wp_set_current_user( 0 );
+		$this->log_tokens( 5 );
+
+		$this->assertSame( 175, $this->usage->get_total( true ) );
+		$this->assertSame(
+			array(
+				$alice => 140,
+				$bob   => 30,
+			),
+			$this->usage->get_by_user()
+		);
+
+		$this->usage->register();
+		wp_set_current_user( $bob );
+		$this->log_tokens( 20 );
+
+		$this->assertSame( 50, $this->usage->get_by_user()[ $bob ] );
+	}
+
+	/**
+	 * A cache written before per-user counts existed is recounted, not read as empty.
+	 */
+	public function test_recounts_cache_without_user_breakdown(): void {
+		$user = self::factory()->user->create();
+		wp_set_current_user( $user );
+		$this->log_tokens( 70 );
+
+		set_transient(
+			Monthly_Usage::TRANSIENT,
+			array(
+				'month'     => \WordPress\AI\Logging\Usage_Month::key(),
+				'total'     => 70,
+				'by_source' => array(),
+				'expires'   => time() + 60,
+			)
+		);
+
+		$this->assertSame( array( $user => 70 ), $this->usage->get_by_user() );
 	}
 }
