@@ -147,7 +147,7 @@ The `SEO_Integration` utility class detects active SEO plugins and resolves the 
 | The SEO Framework | `the-seo-framework` | `_genesis_description` |
 | None (fallback) | — | `wpai_meta_description` |
 
-When no SEO plugin is active, the experiment registers the fallback `wpai_meta_description` meta key for REST-enabled post types so it can be read and written through the WordPress data layer.
+When no SEO plugin is active, the experiment registers the fallback `wpai_meta_description` meta key for REST-enabled post types so it can be read and written through the WordPress data layer. On post types without `custom-fields` support, where core does not save `meta` over REST, it is also registered as a top-level REST field of the same name.
 
 ## Using the Ability via REST API
 
