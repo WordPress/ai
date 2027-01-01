@@ -114,7 +114,6 @@ class Embeddings_Command {
 
 		if ( empty( $pieces ) ) {
 			WP_CLI::error( 'No content to embed.' );
-			return;
 		}
 
 		if ( $dry_run ) {
@@ -156,7 +155,6 @@ class Embeddings_Command {
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( sprintf( 'Error generating embeddings: %s', $result->get_error_message() ) );
-			return;
 		}
 
 		$embeddings = $result->getEmbeddings();
@@ -177,7 +175,6 @@ class Embeddings_Command {
 				$stored = $this->save_embeddings( $post_id, $content_hash, $result );
 			} catch ( \InvalidArgumentException | \RuntimeException $e ) {
 				WP_CLI::error( sprintf( 'Generated the embeddings but could not store them: %s', $e->getMessage() ) );
-				return;
 			}
 
 			WP_CLI::log( sprintf( 'Stored %d row(s) for post %d:', count( $stored ), $post_id ) );
@@ -261,7 +258,6 @@ class Embeddings_Command {
 
 		if ( $pairs_limit < 1 ) {
 			WP_CLI::error( '--pairs must be a positive integer.' );
-			return;
 		}
 
 		[ $provider, $model ] = $this->resolve_stored_model( $post_a, $post_b );
@@ -285,7 +281,6 @@ class Embeddings_Command {
 					implode( '/', $dimensions_b )
 				)
 			);
-			return;
 		}
 
 		WP_CLI::log( sprintf( 'Provider: %s / Model: %s', $provider, $model ) );
@@ -306,7 +301,6 @@ class Embeddings_Command {
 				$score = $this->score_pair( $centroid_a, $centroid_b, $one );
 			} catch ( \InvalidArgumentException $e ) {
 				WP_CLI::error( sprintf( 'Could not compare the vectors: %s', $e->getMessage() ) );
-				return;
 			}
 
 			WP_CLI::log(
@@ -453,7 +447,6 @@ class Embeddings_Command {
 				$ranked = Vector_Ranker::rank( $vector_a, $vectors_b, $metric );
 			} catch ( \InvalidArgumentException $e ) {
 				WP_CLI::error( sprintf( 'Could not compare the chunk vectors: %s', $e->getMessage() ) );
-				return;
 			}
 
 			foreach ( $ranked as $index_b => $score ) {
@@ -607,14 +600,12 @@ class Embeddings_Command {
 
 		if ( '' === $raw || ! ctype_digit( $raw ) || 0 === (int) $raw ) {
 			WP_CLI::error( sprintf( 'Argument %d must be a positive post ID; got "%s".', $position + 1, $raw ) );
-			return 0; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		$post_id = (int) $raw;
 
 		if ( ! get_post( $post_id ) instanceof \WP_Post ) {
 			WP_CLI::error( sprintf( 'Post %d not found.', $post_id ) );
-			return 0; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		return $post_id;
@@ -648,7 +639,6 @@ class Embeddings_Command {
 					implode( ', ', $allowed )
 				)
 			);
-			return ''; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		return $metric;
@@ -684,7 +674,6 @@ class Embeddings_Command {
 					$post_b
 				)
 			);
-			return array( '', '' ); // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		if ( count( $shared ) > 1 ) {
@@ -695,7 +684,6 @@ class Embeddings_Command {
 			}
 
 			WP_CLI::error( 'Posts have more than one model in common. Embed both with the same model, then compare.' );
-			return array( '', '' ); // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		WP_CLI::log(
@@ -728,7 +716,6 @@ class Embeddings_Command {
 				'No embeddings have been stored yet: the embeddings table does not exist. Run '
 				. '`wp ai embeddings generate --post-id=<id> --provider=<provider> --model=<model>` first.'
 			);
-			return array(); // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		$table = $schema->get_table_name();
@@ -834,7 +821,6 @@ class Embeddings_Command {
 					$provider
 				)
 			);
-			return array(); // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		$vectors = array();
@@ -868,7 +854,6 @@ class Embeddings_Command {
 					implode( ', ', self::ALLOWED_PROVIDERS )
 				)
 			);
-			return ''; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		if ( ! in_array( $provider, self::ALLOWED_PROVIDERS, true ) ) {
@@ -879,7 +864,6 @@ class Embeddings_Command {
 					implode( ', ', self::ALLOWED_PROVIDERS )
 				)
 			);
-			return ''; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		return $provider;
@@ -904,7 +888,6 @@ class Embeddings_Command {
 				'A --model is required. Embedding vectors are only comparable to other vectors from '
 				. 'the same model, so no model is selected automatically.'
 			);
-			return ''; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		return $model;
@@ -929,12 +912,10 @@ class Embeddings_Command {
 
 		if ( $has_text && $has_post ) {
 			WP_CLI::error( 'Provide either positional text or --post-id, not both.' );
-			return ''; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		if ( ! $has_text && ! $has_post ) {
 			WP_CLI::error( 'Provide positional text or --post-id.' );
-			return ''; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		if ( $has_post ) {
@@ -942,7 +923,6 @@ class Embeddings_Command {
 
 			if ( ! $post instanceof \WP_Post ) {
 				WP_CLI::error( sprintf( 'Post %d not found.', $post_id ) );
-				return ''; // WP_CLI::error() exits, but this satisfies static analysis.
 			}
 
 			$text = normalize_content( (string) $post->post_content );
@@ -951,7 +931,6 @@ class Embeddings_Command {
 		$text = trim( $text );
 		if ( '' === $text ) {
 			WP_CLI::error( 'Resolved content is empty.' );
-			return ''; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		return $text;
