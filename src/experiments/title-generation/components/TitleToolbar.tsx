@@ -10,6 +10,7 @@ import {
 	Flex,
 	FlexItem,
 	Modal,
+	Notice,
 	TextareaControl,
 	ToolbarGroup,
 	ToolbarButton,
@@ -59,6 +60,10 @@ export default function TitleToolbar( {
 	const [ isRegenerating, setIsRegenerating ] = useState< boolean >( false );
 	const [ isOpen, setOpen ] = useState< boolean >( false );
 	const [ generatedTitle, setGeneratedTitle ] = useState< string >( '' );
+	const [ regenerationError, setRegenerationError ] =
+		useState< string >( '' );
+	const [ errorAnnouncement, setErrorAnnouncement ] =
+		useState< string >( '' );
 
 	const generateButtonRef = useRef< HTMLButtonElement | null >( null );
 	const textAreaRef = useRef< HTMLTextAreaElement | null >( null );
@@ -75,6 +80,22 @@ export default function TitleToolbar( {
 			}
 		};
 	}, [] );
+
+	useEffect( () => {
+		setErrorAnnouncement( '' );
+
+		if ( ! isOpen || ! regenerationError ) {
+			return;
+		}
+
+		// Populate the dialog's alert after its empty live region has mounted.
+		// The editor's global announcement regions are hidden by the modal.
+		const animationFrame = requestAnimationFrame( () => {
+			setErrorAnnouncement( regenerationError );
+		} );
+
+		return () => cancelAnimationFrame( animationFrame );
+	}, [ isOpen, regenerationError ] );
 
 	const openModal = () => setOpen( true );
 
@@ -97,6 +118,7 @@ export default function TitleToolbar( {
 	const closeModal = () => {
 		setOpen( false );
 		setGeneratedTitle( '' );
+		setRegenerationError( '' );
 		restoreFocus();
 	};
 
@@ -140,6 +162,7 @@ export default function TitleToolbar( {
 		}
 
 		setIsGenerating( true );
+		setRegenerationError( '' );
 		dispatch( noticesStore ).removeNotice( NOTICE_ID );
 
 		try {
@@ -167,6 +190,7 @@ export default function TitleToolbar( {
 	 */
 	const handleRegenerate = async () => {
 		setIsRegenerating( true );
+		setRegenerationError( '' );
 		dispatch( noticesStore ).removeNotice( NOTICE_ID );
 
 		try {
@@ -183,10 +207,7 @@ export default function TitleToolbar( {
 					? error
 					: ( error?.message ??
 						__( 'Failed to generate title.', 'ai' ) );
-			dispatch( noticesStore ).createErrorNotice( message, {
-				id: NOTICE_ID,
-				isDismissible: true,
-			} );
+			setRegenerationError( message );
 		} finally {
 			setIsRegenerating( false );
 		}
@@ -252,6 +273,22 @@ export default function TitleToolbar( {
 							'ai'
 						) }
 					</p>
+					<div
+						className="screen-reader-text"
+						role="alert"
+						aria-atomic="true"
+					>
+						{ errorAnnouncement }
+					</div>
+					{ regenerationError && (
+						<Notice
+							status="error"
+							isDismissible={ false }
+							spokenMessage=""
+						>
+							{ regenerationError }
+						</Notice>
+					) }
 					<TextareaControl
 						rows={ 2 }
 						label={ __( 'Generated title', 'ai' ) }
