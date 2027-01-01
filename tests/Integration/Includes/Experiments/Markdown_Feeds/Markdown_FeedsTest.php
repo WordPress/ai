@@ -20,7 +20,7 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	/**
 	 * Experiment under test.
 	 *
-	 * @var Markdown_Feeds
+	 * @var \WordPress\AI\Experiments\Markdown_Feeds\Markdown_Feeds
 	 */
 	private $experiment;
 
@@ -182,6 +182,56 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '# Comments for ' . get_bloginfo( 'name' ), $site_comments_feed );
 		$this->assertStringContainsString( 'Switch comment.', $site_comments_feed );
 		$this->assertStringNotContainsString( 'Switch body.', $site_comments_feed );
+	}
+
+	/**
+	 * Tests that adjacent feed pages are sent as added Link headers before the feed callback runs.
+	 *
+	 * Core skips the callback for HEAD requests. Comment feeds and other feed formats get no headers.
+	 */
+	public function test_pagination_link_headers_are_sent_before_the_feed_callback(): void {
+		update_option( 'posts_per_rss', 1 );
+		$post_ids = self::factory()->post->create_many( 3 );
+		self::factory()->comment->create_many( 3, array( 'comment_post_ID' => $post_ids[0] ) );
+
+		$feeds = new class() extends Markdown_Feeds {
+			/**
+			 * Link headers sent, with whether each replaces earlier ones.
+			 *
+			 * @var array<string, bool>
+			 */
+			public $links = array();
+
+			/**
+			 * Records Link headers, which cannot be sent from a test.
+			 */
+			protected function send_header( string $header, bool $replace = true ): void {
+				if ( 0 !== strpos( $header, 'Link:' ) ) {
+					return;
+				}
+
+				$this->links[ $header ] = $replace;
+			}
+		};
+
+		$this->go_to( '/?feed=markdown&paged=2' );
+		$feeds->handle_template_redirect();
+
+		$this->assertSame(
+			array(
+				'Link: <' . home_url( '/?feed=markdown&paged=1' ) . '>; rel="prev"' => false,
+				'Link: <' . home_url( '/?feed=markdown&paged=3' ) . '>; rel="next"' => false,
+			),
+			$feeds->links
+		);
+
+		foreach ( array( '/?feed=markdown&withcomments=1', '/?feed=rss2&paged=2' ) as $url ) {
+			$feeds->links = array();
+			$this->go_to( $url );
+			$feeds->handle_template_redirect();
+
+			$this->assertSame( array(), $feeds->links, $url );
+		}
 	}
 
 	/**
