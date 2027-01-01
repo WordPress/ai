@@ -476,7 +476,7 @@ function get_preferred_speech_models(): array {
 	$preferred_models = array(
 		array(
 			'openai',
-			'gpt-4o-mini-tts',
+			'gpt-realtime-2.1-mini',
 		),
 	);
 

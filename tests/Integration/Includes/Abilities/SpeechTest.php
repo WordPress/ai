@@ -11,6 +11,7 @@ use ReflectionClass;
 use WP_Error;
 use WP_UnitTestCase;
 use WordPress\AI\Abilities\Speech\Generate_Speech;
+use WordPress\AI\Experiments\Text_To_Speech\Audio_Combiner;
 use WordPress\AI\Tests\Integration\Includes\Experiments\Text_To_Speech\Fake_Speech_Provider;
 
 /**
@@ -158,13 +159,13 @@ class SpeechTest extends WP_UnitTestCase {
 
 	/**
 	 * Test that multi-chunk generation is refused before any request when the
-	 * provider cannot output MP3.
+	 * provider cannot output either MP3 or WAV.
 	 *
 	 * @since 1.5.0
 	 */
-	public function test_generate_multi_chunk_requires_mp3_provider(): void {
+	public function test_generate_multi_chunk_requires_joinable_output(): void {
 		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
-		Fake_Speech_Provider::install( array( 'audio/wav' ) );
+		Fake_Speech_Provider::install( array( 'audio/ogg' ) );
 		add_filter(
 			'wpai_tts_max_chunk_length',
 			static function () {
@@ -193,5 +194,70 @@ class SpeechTest extends WP_UnitTestCase {
 		$result = $this->invoke( $this->generate_ability, 'permission_callback', array( 'text' => 'Hi.' ) );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
+	}
+
+	/**
+	 * Exercise both successful assembly and a malformed second response.
+	 *
+	 * @dataProvider wav_responses
+	 * @since x.x.x
+	 *
+	 * @param bool $truncate Whether to truncate the second chunk.
+	 */
+	public function test_generate_wav_chunks( bool $truncate ): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'administrator' ) ) );
+		remove_all_filters( 'wpai_tts_pre_generate_chunk' );
+		add_filter(
+			'wpai_tts_max_chunk_length',
+			static function () {
+				return 25;
+			}
+		);
+		Fake_Speech_Provider::install( array( 'audio/wav' ) );
+		update_option(
+			'wpai_feature_text-to-speech_field_developer',
+			array(
+				'provider' => Fake_Speech_Provider::ID,
+				'model'    => 'fake-tts',
+			)
+		);
+		$samples = array( "A\x00", "B\x00" );
+		add_filter(
+			'wpai_tts_pre_generate_chunk',
+			static function ( $pre, $text, $voice, $mime_type ) use ( &$samples, $truncate ) {
+				$wav = Audio_Combiner::wav_header( 2 ) . array_shift( $samples );
+				return array(
+					'data'      => base64_encode( $truncate && empty( $samples ) ? substr( $wav, 0, -1 ) : $wav ),
+					'mime_type' => $mime_type,
+				);
+			},
+			10,
+			4
+		);
+		try {
+			$result = $this->invoke(
+				$this->generate_ability,
+				'execute_callback',
+				array( 'text' => 'First sentence here. Second one here.' )
+			);
+		} finally {
+			Fake_Speech_Provider::uninstall();
+		}
+		$this->assertSame( array(), $samples );
+		if ( $truncate ) {
+			$this->assertWPError( $result );
+			$this->assertSame( 'invalid_wav', $result->get_error_code() );
+			return;
+		}
+		$this->assertIsArray( $result );
+		$this->assertSame( 'audio/wav', $result['audio']['mime_type'] );
+		$this->assertSame( base64_encode( Audio_Combiner::wav_header( 4 ) . "A\x00B\x00" ), $result['audio']['data'] );
+	}
+
+	/**
+	 * @return array[]
+	 */
+	public static function wav_responses(): array {
+		return array( array( false ), array( true ) );
 	}
 }

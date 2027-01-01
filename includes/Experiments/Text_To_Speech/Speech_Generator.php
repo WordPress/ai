@@ -49,7 +49,7 @@ class Speech_Generator {
 	 * @param string $voice     The voice to use, or empty string for the provider
 	 *                          default.
 	 * @param string $mime_type The audio MIME type to request, such as
-	 *                          'audio/mpeg' when chunks must be joined, or empty
+	 *                          'audio/mpeg' or 'audio/wav' for joining, or empty
 	 *                          string for the provider default.
 	 * @return array{data: string, mime_type: string, provider_metadata: array<string, mixed>, model_metadata: array<string, mixed>}|\WP_Error
 	 *         Base64 audio data plus metadata, or a WP_Error.
@@ -135,6 +135,46 @@ class Speech_Generator {
 			return $this->maybe_voice_required_error( $t->getMessage() )
 				?? new WP_Error( 'tts_failed', $t->getMessage() );
 		}
+	}
+
+	/**
+	 * Select a single output format for the entire multi-part job.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string $voice The requested voice.
+	 * @return string|\WP_Error MIME type, or the preflight error.
+	 */
+	public function get_joinable_mime_type( string $voice ) {
+		// Requesting MP3 first could silently select an older model instead
+		// of the WAV-only model used to resolve the voice.
+		if ( ( new Voice_Resolver() )->requires_wav() ) {
+			$wav = $this->check_support( $voice, Audio_Combiner::WAV_TYPE );
+			return true === $wav ? Audio_Combiner::WAV_TYPE : $wav;
+		}
+
+		$support = $this->check_support( $voice, Audio_Combiner::MIME_TYPE );
+		if ( true === $support ) {
+			return Audio_Combiner::MIME_TYPE;
+		}
+
+		if ( 'tts_mp3_unsupported' !== $support->get_error_code() ) {
+			return $support;
+		}
+
+		$wav = $this->check_support( $voice, Audio_Combiner::WAV_TYPE );
+		if ( true === $wav ) {
+			return Audio_Combiner::WAV_TYPE;
+		}
+
+		if ( 'unsupported_model' !== $wav->get_error_code() ) {
+			return $wav;
+		}
+
+		return new WP_Error(
+			'tts_mp3_unsupported',
+			esc_html__( 'Long posts require MP3 or 24 kHz mono 16-bit PCM WAV output. Connect a compatible provider or shorten the post.', 'ai' )
+		);
 	}
 
 	/**
@@ -234,7 +274,7 @@ class Speech_Generator {
 		if ( Audio_Combiner::MIME_TYPE === $mime_type ) {
 			return new WP_Error(
 				'tts_mp3_unsupported',
-				esc_html__( 'This post is long enough that its audio is generated in several parts, which can only be joined as MP3, and the connected provider cannot produce MP3 audio. Connect a provider that supports MP3 output, or shorten the post.', 'ai' )
+				esc_html__( 'This post is long enough that its audio is generated in several parts, and the connected provider cannot produce the requested MP3 audio.', 'ai' )
 			);
 		}
 

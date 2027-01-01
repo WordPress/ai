@@ -97,6 +97,28 @@ class Voice_Resolver {
 	}
 
 	/**
+	 * Check the selected model before a MIME constraint can change model selection.
+	 *
+	 * @since x.x.x
+	 *
+	 * @return bool Whether WAV is the model's only declared output format.
+	 */
+	public function requires_wav(): bool {
+		$model = $this->resolve_model();
+		if ( ! $model ) {
+			return false;
+		}
+
+		foreach ( $model['metadata']->getSupportedOptions() as $option ) {
+			if ( $option->getName()->isOutputMimeType() ) {
+				return array( Audio_Combiner::WAV_TYPE ) === $option->getSupportedValues();
+			}
+		}
+
+		return false;
+	}
+
+	/**
 	 * Returns the default voice to use when none is configured.
 	 *
 	 * @since 1.5.0

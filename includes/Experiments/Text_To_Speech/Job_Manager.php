@@ -259,13 +259,10 @@ class Job_Manager {
 			$voice = ( new Voice_Resolver() )->get_default_voice();
 		}
 
-		// Chunks can only be joined as MP3.
-		if ( count( $chunks ) > 1 ) {
-			$support = ( new Speech_Generator() )->check_support( $voice, Audio_Combiner::MIME_TYPE );
-
-			if ( is_wp_error( $support ) ) {
-				return $support;
-			}
+		// Freeze the requested format so connector changes cannot switch formats mid-job.
+		$mime_type = count( $chunks ) > 1 ? ( new Speech_Generator() )->get_joinable_mime_type( $voice ) : '';
+		if ( is_wp_error( $mime_type ) ) {
+			return $mime_type;
 		}
 
 		$job = array(
@@ -273,7 +270,7 @@ class Job_Manager {
 			'next'      => 0,
 			'total'     => count( $chunks ),
 			'temp_file' => $temp_file,
-			'mime_type' => '',
+			'mime_type' => $mime_type,
 			'voice'     => $voice,
 			'user_id'   => $user_id,
 			'token'     => wp_generate_password( 20, false ),
@@ -347,10 +344,12 @@ class Job_Manager {
 			return false;
 		}
 
-		$result = ( new Speech_Generator() )->generate_chunk(
+		// Older queued jobs left the format empty until the first MP3 arrived.
+		$requested = $total > 1 ? ( ! empty( $job['mime_type'] ) ? $job['mime_type'] : Audio_Combiner::MIME_TYPE ) : '';
+		$result    = ( new Speech_Generator() )->generate_chunk(
 			(string) $job['chunks'][ $index ],
 			(string) $job['voice'],
-			$total > 1 ? Audio_Combiner::MIME_TYPE : ''
+			$requested
 		);
 
 		// The provider call can be slow. If the job was expired, restarted, or
@@ -381,12 +380,14 @@ class Job_Manager {
 			return false;
 		}
 
-		if ( $total > 1 && Audio_Combiner::MIME_TYPE !== $job['mime_type'] ) {
-			$this->fail_job( $post_id, $job, esc_html__( 'Combining audio chunks requires MP3 output, which the provider did not return.', 'ai' ) );
+		if ( $total > 1 && $requested !== $job['mime_type'] ) {
+			$this->fail_job( $post_id, $job, esc_html__( 'The provider did not return the requested audio format.', 'ai' ) );
 			return false;
 		}
 
-		$appended = Audio_Combiner::append_chunk( (string) $job['temp_file'], $bytes, $is_first, $is_last );
+		$appended = Audio_Combiner::WAV_TYPE === $requested
+			? Audio_Combiner::append_wav_chunk( (string) $job['temp_file'], $bytes, $is_first )
+			: Audio_Combiner::append_chunk( (string) $job['temp_file'], $bytes, $is_first, $is_last );
 
 		if ( is_wp_error( $appended ) ) {
 			$this->fail_job( $post_id, $job, $appended->get_error_message() );
@@ -606,7 +607,7 @@ class Job_Manager {
 		$extension = wp_get_default_extension_for_mime_type( $mime_type );
 
 		if ( ! $extension ) {
-			$extension = 'mp3';
+			$extension = Audio_Combiner::WAV_TYPE === $mime_type ? 'wav' : 'mp3';
 		}
 
 		/**
