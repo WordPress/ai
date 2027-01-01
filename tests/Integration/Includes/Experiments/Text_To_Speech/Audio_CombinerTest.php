@@ -152,6 +152,8 @@ class Audio_CombinerTest extends WP_UnitTestCase {
 
 		try {
 			$this->assertTrue( Audio_Combiner::append_wav_chunk( $file, $wav, true ) );
+			$this->assertWPError( Audio_Combiner::append_wav_chunk( $file, substr( $wav, 0, -1 ), false ) );
+			$this->assertStringEqualsFile( $file, $wav );
 			$this->assertTrue( Audio_Combiner::append_wav_chunk( $file, $wav, false ) );
 			$this->assertTrue( Audio_Combiner::append_wav_chunk( $file, $wav, false ) );
 			$this->assertStringEqualsFile(
@@ -177,5 +179,21 @@ class Audio_CombinerTest extends WP_UnitTestCase {
 		$this->assertWPError( Audio_Combiner::wav_payload( substr_replace( $wav, pack( 'V', 4 ), 40, 4 ) ) );
 		$this->assertWPError( Audio_Combiner::wav_header( 0 ) );
 		$this->assertWPError( Audio_Combiner::wav_header( 3 ) );
+	}
+
+	/**
+	 * Refuse to append to a partial file left without a valid header.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_append_wav_chunk_rejects_empty_previous_file(): void {
+		$file = wp_tempnam( 'wpai-wav' );
+		$wav  = Audio_Combiner::wav_header( 2 ) . "A\x00";
+		try {
+			$this->assertWPError( Audio_Combiner::append_wav_chunk( $file, $wav, false ) );
+			$this->assertStringEqualsFile( $file, '' );
+		} finally {
+			wp_delete_file( $file );
+		}
 	}
 }
