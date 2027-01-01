@@ -5,7 +5,7 @@
 /**
  * WordPress dependencies
  */
-import { useEffect } from '@wordpress/element';
+import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
 import { Modal, Button, TextareaControl, Notice } from '@wordpress/components';
 
@@ -18,6 +18,7 @@ import type { MetaDescriptionSuggestion } from '../types';
 
 interface MetaDescriptionModalProps {
 	isGenerating: boolean;
+	generationError: string;
 	suggestion: MetaDescriptionSuggestion | null;
 	editableText: string;
 	canApply: boolean;
@@ -65,6 +66,7 @@ function CopyButton( {
  *
  * @param props                      Component props.
  * @param props.isGenerating         Whether generation is in progress.
+ * @param props.generationError      Error from the latest generation request.
  * @param props.suggestion           The generated suggestion.
  * @param props.editableText         The current editable text value.
  * @param props.canApply             Whether the description field is available.
@@ -77,6 +79,7 @@ function CopyButton( {
  */
 export default function MetaDescriptionModal( {
 	isGenerating,
+	generationError,
 	suggestion,
 	editableText,
 	canApply,
@@ -87,6 +90,23 @@ export default function MetaDescriptionModal( {
 	onApply,
 	onClose,
 }: MetaDescriptionModalProps ): React.JSX.Element {
+	const [ announcements, setAnnouncements ] = useState( {
+		error: '',
+		warning: '',
+	} );
+
+	useEffect( () => {
+		setAnnouncements( { error: '', warning: '' } );
+		const frame = window.requestAnimationFrame( () => {
+			setAnnouncements( {
+				error: generationError,
+				warning: isContentTooShort ? tooShortLabel : '',
+			} );
+		} );
+
+		return () => window.cancelAnimationFrame( frame );
+	}, [ generationError, isContentTooShort, tooShortLabel ] );
+
 	// Populate the textarea when a new suggestion arrives.
 	useEffect( () => {
 		if ( suggestion?.text ) {
@@ -111,8 +131,37 @@ export default function MetaDescriptionModal( {
 			focusOnMount="firstContentElement"
 		>
 			<div className="ai-meta-description-modal__content">
+				<div
+					className="screen-reader-text"
+					role="alert"
+					aria-atomic="true"
+				>
+					{ announcements.error }
+				</div>
+				<div
+					className="screen-reader-text"
+					role="status"
+					aria-atomic="true"
+				>
+					{ announcements.warning }
+				</div>
+
+				{ generationError && (
+					<Notice
+						status="error"
+						isDismissible={ false }
+						spokenMessage=""
+					>
+						{ generationError }
+					</Notice>
+				) }
+
 				{ isContentTooShort && (
-					<Notice status="warning" isDismissible={ false }>
+					<Notice
+						status="warning"
+						isDismissible={ false }
+						spokenMessage=""
+					>
 						{ tooShortLabel }
 					</Notice>
 				) }

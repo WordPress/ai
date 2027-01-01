@@ -42,6 +42,7 @@ const getLocalized = (): MetaDescriptionData | undefined =>
 
 interface UseMetaDescriptionReturn {
 	isGenerating: boolean;
+	generationError: string;
 	suggestion: MetaDescriptionSuggestion | null;
 	currentDescription: string;
 	metaKey: string;
@@ -79,9 +80,10 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 		! adapter.externalDescription || externalDescription !== undefined;
 
 	const { editPost } = useDispatch( editorStore );
-	const { removeNotice, createErrorNotice } = dispatch( noticesStore );
+	const { removeNotice } = dispatch( noticesStore );
 
 	const [ isGenerating, setIsGenerating ] = useState( false );
+	const [ generationError, setGenerationError ] = useState( '' );
 	const [ suggestion, setSuggestion ] =
 		useState< MetaDescriptionSuggestion | null >( null );
 
@@ -126,6 +128,8 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 	);
 
 	const cancelGeneration = useCallback( () => {
+		setGenerationError( '' );
+
 		if ( ! abortControllerRef.current ) {
 			return;
 		}
@@ -150,6 +154,7 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 		const currentRequestId = ++requestIdRef.current;
 
 		setIsGenerating( true );
+		setGenerationError( '' );
 		setSuggestion( null );
 
 		// Clear any existing notices.
@@ -176,9 +181,8 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 			if ( response?.description ) {
 				setSuggestion( response.description );
 			} else {
-				createErrorNotice(
-					__( 'No meta description suggestion was generated.', 'ai' ),
-					{ id: NOTICE_ID, isDismissible: true }
+				setGenerationError(
+					__( 'No meta description suggestion was generated.', 'ai' )
 				);
 			}
 		} catch ( error: any ) {
@@ -192,10 +196,7 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 					: ( error?.message ??
 						__( 'Failed to generate meta description.', 'ai' ) );
 
-			createErrorNotice( message, {
-				id: NOTICE_ID,
-				isDismissible: true,
-			} );
+			setGenerationError( message );
 		} finally {
 			if ( abortControllerRef.current === controller ) {
 				abortControllerRef.current = null;
@@ -205,7 +206,7 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 				setIsGenerating( false );
 			}
 		}
-	}, [ content, title, postId, removeNotice, createErrorNotice ] );
+	}, [ content, title, postId, removeNotice ] );
 
 	useEffect( () => {
 		return () => {
@@ -230,6 +231,7 @@ export function useMetaDescription(): UseMetaDescriptionReturn {
 
 	return {
 		isGenerating,
+		generationError,
 		suggestion,
 		currentDescription: externalDescription ?? currentDescription,
 		metaKey,
