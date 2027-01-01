@@ -41,6 +41,7 @@ The handler is wrapped in a `try / catch ( Throwable )` boundary and writes a re
 - `Format_Detector`: walks containers and returns a location descriptor (segments + total length) without reading payload bytes.
 - `Manifest_Reader`: streams the located bytes into a hash context and buffer, producing an immutable `Raw_Manifest` value object.
 - `Sidecar_Writer`: persists the bytes and ensures the sidecar directory + hardening files exist.
+- `Claim_Labels`: plain-language labels for IPTC digital source types and standard C2PA actions, used by the Edit Media display.
 - `Manifest_Decoder`: builds `c2pa.decoded` from the active manifest using `Jumbf_Reader` (walks the `LBox`/`TBox` superbox tree) and `Cbor_Decoder` (minimal, bounded RFC 8949 decoder for claims and assertions). Failures are appended to the record's `errors` array; it never throws.
 - `Record`: normalizes the structured payload and persists it as JSON-encoded postmeta at `_wpai_monitor_record`.
 
@@ -215,6 +216,17 @@ The same three-state **Content Verification** status is surfaced on two addition
 
 - **Attachment details** (`upload.php?item=<id>` and the media modal) — rendered via the `attachment_fields_to_edit` filter as a read-only HTML field. `show_in_edit => false` suppresses it on the Edit Media screen to avoid duplicating the meta box.
 - **Edit Media** (`post.php?post=<id>&action=edit`) — rendered in a "Content Verification" side meta box via `add_meta_boxes_attachment`, with a `<p class="description">` paragraph below the badge for each scannable state.
+
+### Edit Media: decoded claims
+
+When `c2pa.decoded` has something to show, the Edit Media meta box adds a "What the file's credentials claim" section below the status. It lists:
+- the claim generator
+- the digital source type
+- the recorded actions, each with its software agent and `when`
+
+Recognised values get a short plain-language label from `Claim_Labels`, with the raw value kept beside it. This covers IPTC digital source types (the `http` and `https` forms) and the standard `c2pa.*` actions. For example, `compositeWithTrainedAlgorithmicMedia` is shown as "Edited with generative AI" and `algorithmicallyEnhanced` as "Algorithmically enhanced". The labels describe what the file claims, never a verdict, and contain no publication-specific rules. Custom actions and unknown values are shown raw. Everything read from the file is escaped. The section is omitted for older records, where `decoded` is `null`, and when nothing was decoded.
+
+These are unvalidated claims, so C2PA §15.3 applies (see [Postmeta record](#postmeta-record)). The section always opens with both required warnings: the details have not been validated, and they must not be attributed to whoever signed the credentials. The media modal field is unchanged, since it has little room.
 
 ## Media Library grid view
 
