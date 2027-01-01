@@ -79,6 +79,9 @@ export default function ContentResizingToolbar( {
 
 	const acceptButtonRef = useRef< HTMLButtonElement | null >( null );
 
+	// Identifies the latest request, so responses to cancelled ones are ignored.
+	const requestRef = useRef( 0 );
+
 	// Keep the modal scrolled to the action buttons when it opens or updates.
 	useLayoutEffect( () => {
 		if ( ! isModalOpen ) {
@@ -137,6 +140,8 @@ export default function ContentResizingToolbar( {
 				}
 			}
 
+			const currentRequest = ++requestRef.current;
+
 			setIsLoading( true );
 			setLastAction( action );
 			setSuggestedContent( null );
@@ -155,8 +160,17 @@ export default function ContentResizingToolbar( {
 					'ai/content-resizing',
 					params
 				);
+
+				if ( currentRequest !== requestRef.current ) {
+					return;
+				}
+
 				setSuggestedContent( result );
 			} catch ( error: unknown ) {
+				if ( currentRequest !== requestRef.current ) {
+					return;
+				}
+
 				// REST and ability errors are plain `{ code, message }` objects, not `Error`s,
 				// so read the message from either; it explains an exceeded token limit.
 				const message = getErrorMessage(
@@ -169,7 +183,9 @@ export default function ContentResizingToolbar( {
 				} );
 				setIsModalOpen( false );
 			} finally {
-				setIsLoading( false );
+				if ( currentRequest === requestRef.current ) {
+					setIsLoading( false );
+				}
 			}
 		},
 		[ blockContent, noticesDispatch, postId ]
@@ -188,6 +204,9 @@ export default function ContentResizingToolbar( {
 	}, [ blockEditorDispatch, clientId, suggestedContent ] );
 
 	const closeModal = useCallback( () => {
+		// Ignore the response to any request still in flight.
+		requestRef.current += 1;
+		setIsLoading( false );
 		setSuggestedContent( null );
 		setLastAction( null );
 		setIsModalOpen( false );
