@@ -88,12 +88,10 @@ class Alt_Text_Command {
 		$ability = wp_get_ability( 'ai/alt-text-generation' );
 		if ( ! $ability ) {
 			WP_CLI::error( 'The ai/alt-text-generation ability is not registered. Make sure the Alt Text Generation experiment is enabled in Settings > AI.' );
-			return; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		if ( ! has_ai_credentials() ) {
 			WP_CLI::error( 'No AI credentials found. Configure a provider in Settings > Connectors.' );
-			return; // WP_CLI::error() exits, but this satisfies static analysis.
 		}
 
 		$batch_size = max( 1, (int) Utils\get_flag_value( $assoc_args, 'batch-size', 20 ) );
