@@ -515,6 +515,69 @@ class Markdown_FeedsTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Tests that an archive of a post type registered before the feed gets Markdown feed rules.
+	 */
+	public function test_post_type_archive_feed_rules_include_markdown(): void {
+		$this->set_feed_registered( false );
+		$this->set_permalink_structure( '/%postname%/' );
+		register_post_type(
+			'example_job',
+			array(
+				'public'      => true,
+				'has_archive' => 'example-jobs',
+				'rewrite'     => array( 'slug' => 'example-job' ),
+			)
+		);
+		// phpcs:ignore WordPressVIPMinimum.Functions.RestrictedFunctions.flush_rewrite_rules_flush_rewrite_rules -- Simulate a rewrite flush that runs before the feed is registered.
+		flush_rewrite_rules( false );
+
+		$this->assertArrayHasKey( 'example-jobs/feed/(feed|rdf|rss|rss2|atom)/?$', get_option( 'rewrite_rules' ) );
+
+		// The root rules list markdown, but the archive rules do not.
+		$this->set_feed_registered( true );
+		$is_missing = ( function () {
+			return $this->is_feed_missing_from_rewrite_rules();
+		} )->call( $this->experiment );
+		$this->assertTrue( $is_missing );
+
+		// Registering the feature (init priority 15) adds the full archive rules.
+		$this->experiment->register();
+		$this->experiment->maybe_flush_rewrite_rules();
+
+		$rules = get_option( 'rewrite_rules' );
+		$this->assertSame( 'index.php?post_type=example_job&feed=$matches[1]', $rules['example-jobs/feed/(feed|rdf|rss|rss2|atom|markdown)/?$'] );
+		$this->assertSame( 'index.php?post_type=example_job&feed=$matches[1]', $rules['example-jobs/(feed|rdf|rss|rss2|atom|markdown)/?$'] );
+
+		unregister_post_type( 'example_job' );
+	}
+
+	/**
+	 * Tests that registering the feature adds archive feed rules with markdown for existing post types.
+	 */
+	public function test_register_adds_archive_feed_rules_for_existing_post_types(): void {
+		global $wp_rewrite;
+
+		$this->set_feed_registered( false );
+		register_post_type(
+			'example_job',
+			array(
+				'public'      => true,
+				'has_archive' => true,
+				'rewrite'     => array(
+					'slug'       => 'example-job',
+					'with_front' => false,
+				),
+			)
+		);
+
+		$this->experiment->register();
+		$this->assertContains( Markdown_Feeds::FEED_NAME, $wp_rewrite->feeds );
+		$this->assertArrayHasKey( 'example-job/feed/(feed|rdf|rss|rss2|atom|markdown)/?$', $wp_rewrite->extra_rules_top );
+
+		unregister_post_type( 'example_job' );
+	}
+
+	/**
 	 * Tests that rules which already list the feed are not rebuilt.
 	 */
 	public function test_rules_listing_the_feed_are_not_rebuilt(): void {
