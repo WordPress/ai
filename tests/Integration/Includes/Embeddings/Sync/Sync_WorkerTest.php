@@ -957,7 +957,9 @@ class Sync_WorkerTest extends WP_UnitTestCase {
 		// The first request spends the budget.
 		$this->deadline_passed = true;
 
-		$this->worker()->run( 1 );
+		$stats = $this->worker()->run( 1 );
+
+		$this->assertSame( 1, $stats['backfill'], 'A batch cut short reports the objects settled before the cut.' );
 
 		$state = $this->backfills->get( $key );
 		$this->assertCount( 1, $this->client->calls, 'Only the first request is sent once the budget is spent.' );
