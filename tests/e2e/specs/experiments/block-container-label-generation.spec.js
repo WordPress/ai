@@ -267,6 +267,116 @@ test.describe( 'Block Container Label Generation Experiment', () => {
 		await expect( renamedRow ).toBeVisible();
 	} );
 
+	test( 'Shows label generation errors inside the Rename modal and allows retrying', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await enableExperiment(
+			admin,
+			page,
+			'Block Container Label Generation'
+		);
+		await admin.createNewPost();
+		await insertGroupWithParagraph( editor, LONG_TEXT );
+
+		const errorMessage = 'Label generation is temporarily unavailable.';
+		let requests = 0;
+		let resumeRetry;
+		const retryResponse = new Promise( ( resolve ) => {
+			resumeRetry = resolve;
+		} );
+
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'/abilities/ai/block-container-label-generation/run'
+				),
+			async ( route ) => {
+				requests++;
+				if ( requests === 1 ) {
+					await route.fulfill( {
+						status: 503,
+						json: {
+							code: 'provider_unavailable',
+							message: errorMessage,
+							data: { status: 503 },
+						},
+					} );
+					return;
+				}
+
+				await retryResponse;
+				await route.fulfill( { json: 'A recovered block label' } );
+			}
+		);
+
+		const groupBlock = editor.canvas.getByRole( 'document', {
+			name: 'Block: Group',
+			exact: true,
+		} );
+		await editor.selectBlocks( groupBlock );
+		await editor.clickBlockOptionsMenuItem( 'Rename' );
+
+		const modal = page.getByRole( 'dialog', { name: 'Rename' } );
+		const nameInput = modal.getByRole( 'textbox', { name: 'Name' } );
+		const generateButton = modal.getByRole( 'button', {
+			name: 'Generate label',
+			exact: true,
+		} );
+		const error = modal
+			.locator( '.components-notice' )
+			.getByText( errorMessage );
+		const announcement = modal.getByRole( 'alert' );
+
+		await nameInput.fill( 'My edited label' );
+		await generateButton.click();
+		await expect( error ).toBeVisible();
+		await expect( announcement ).toHaveText( errorMessage );
+		await expect( nameInput ).toHaveValue( 'My edited label' );
+		await expect( generateButton ).toBeEnabled();
+		expect(
+			await page.evaluate( () =>
+				window.wp.data
+					.select( 'core/notices' )
+					.getNotices()
+					.some(
+						( notice ) =>
+							notice.id ===
+							'ai-block-container-label-generation-notice'
+					)
+			)
+		).toBe( false );
+
+		try {
+			await generateButton.click();
+			await expect(
+				modal.getByRole( 'button', {
+					name: 'Generating…',
+					exact: true,
+				} )
+			).toBeVisible();
+			await expect( error ).toHaveCount( 0 );
+			await expect( announcement ).toBeEmpty();
+			await expect( nameInput ).toHaveValue( 'My edited label' );
+		} finally {
+			resumeRetry();
+		}
+
+		await expect( nameInput ).toHaveValue( 'A recovered block label' );
+		await expect( nameInput ).toBeFocused();
+		await modal
+			.getByRole( 'button', { name: 'Save', exact: true } )
+			.click();
+		await expect( modal ).not.toBeVisible();
+		await openListView( page );
+		await expect(
+			page
+				.getByRole( 'treegrid', { name: 'Block navigation structure' } )
+				.getByText( 'A recovered block label', { exact: true } )
+		).toBeVisible();
+	} );
+
 	test( 'Generate button in Rename modal is disabled when block content is too short', async ( {
 		admin,
 		editor,

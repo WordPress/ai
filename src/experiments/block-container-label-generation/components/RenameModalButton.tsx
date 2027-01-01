@@ -5,11 +5,11 @@
 /**
  * WordPress dependencies
  */
-import { Button } from '@wordpress/components';
+import { Button, Notice } from '@wordpress/components';
 import { dispatch, useSelect } from '@wordpress/data';
 import { store as blockEditorStore } from '@wordpress/block-editor';
 import { store as editorStore } from '@wordpress/editor';
-import { useState } from '@wordpress/element';
+import { createPortal, useEffect, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { store as noticesStore } from '@wordpress/notices';
 
@@ -30,6 +30,7 @@ import { BLOCK_CONTAINER_LABEL_GENERATION_NOTICE_ID } from '../constants';
 import type { Block } from '../types';
 
 interface RenameModalButtonProps {
+	noticeContainer: HTMLElement;
 	inputElement?: HTMLInputElement | null;
 	formElement?: HTMLFormElement | null;
 	clientId?: string | null;
@@ -38,13 +39,15 @@ interface RenameModalButtonProps {
 /**
  * Renders the "Generate label" button for the block Rename modal.
  *
- * @param {RenameModalButtonProps} props                Component props.
- * @param {HTMLInputElement}       [props.inputElement] Target input element to populate.
- * @param {HTMLFormElement}        [props.formElement]  Parent form element containing the input.
- * @param {string}                 [props.clientId]     The client ID of the block being renamed.
+ * @param {RenameModalButtonProps} props                 Component props.
+ * @param {HTMLElement}            props.noticeContainer Container for feedback above the Name field.
+ * @param {HTMLInputElement}       [props.inputElement]  Target input element to populate.
+ * @param {HTMLFormElement}        [props.formElement]   Parent form element containing the input.
+ * @param {string}                 [props.clientId]      The client ID of the block being renamed.
  * @return {React.JSX.Element|null} The button component.
  */
 export default function RenameModalButton( {
+	noticeContainer,
 	inputElement,
 	formElement,
 	clientId,
@@ -66,6 +69,22 @@ export default function RenameModalButton( {
 
 	const [ isGenerating, setIsGenerating ] = useState< boolean >( false );
 	const [ hasGenerated, setHasGenerated ] = useState< boolean >( false );
+	const [ errorMessage, setErrorMessage ] = useState( '' );
+	const [ errorAnnouncement, setErrorAnnouncement ] = useState( '' );
+
+	useEffect( () => {
+		setErrorAnnouncement( '' );
+		if ( ! errorMessage ) {
+			return;
+		}
+
+		// Announce inside the dialog because the global live regions are hidden.
+		const animationFrame = requestAnimationFrame( () => {
+			setErrorAnnouncement( errorMessage );
+		} );
+
+		return () => cancelAnimationFrame( animationFrame );
+	}, [ errorMessage ] );
 
 	if ( ! getSettings().enabled ) {
 		return null;
@@ -123,6 +142,7 @@ export default function RenameModalButton( {
 		}
 
 		setIsGenerating( true );
+		setErrorMessage( '' );
 		dispatch( noticesStore ).removeNotice(
 			BLOCK_CONTAINER_LABEL_GENERATION_NOTICE_ID
 		);
@@ -157,31 +177,51 @@ export default function RenameModalButton( {
 				error,
 				__( 'Failed to generate block label.', 'ai' )
 			);
-			dispatch( noticesStore ).createErrorNotice( message, {
-				id: BLOCK_CONTAINER_LABEL_GENERATION_NOTICE_ID,
-				isDismissible: true,
-			} );
+			setErrorMessage( message );
 		} finally {
 			setIsGenerating( false );
 		}
 	};
 
 	return (
-		<Button
-			type="button"
-			variant="secondary"
-			onClick={ handleGenerate }
-			disabled={ isDisabled }
-			isBusy={ isGenerating }
-			accessibleWhenDisabled
-			{ ...( isContentTooShort && {
-				label: buttonTooltip,
-				showTooltip: true,
-			} ) }
-			__next40pxDefaultSize
-			className="ai-block-container-label-generation-rename-button"
-		>
-			{ buttonLabel }
-		</Button>
+		<>
+			{ createPortal(
+				<>
+					<div
+						className="screen-reader-text"
+						role="alert"
+						aria-atomic="true"
+					>
+						{ errorAnnouncement }
+					</div>
+					{ errorMessage && (
+						<Notice
+							status="error"
+							isDismissible={ false }
+							spokenMessage=""
+						>
+							{ errorMessage }
+						</Notice>
+					) }
+				</>,
+				noticeContainer
+			) }
+			<Button
+				type="button"
+				variant="secondary"
+				onClick={ handleGenerate }
+				disabled={ isDisabled }
+				isBusy={ isGenerating }
+				accessibleWhenDisabled
+				{ ...( isContentTooShort && {
+					label: buttonTooltip,
+					showTooltip: true,
+				} ) }
+				__next40pxDefaultSize
+				className="ai-block-container-label-generation-rename-button"
+			>
+				{ buttonLabel }
+			</Button>
+		</>
 	);
 }
