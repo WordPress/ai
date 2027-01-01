@@ -144,7 +144,10 @@ export function useTableCaption( clientId: string, isSelected: boolean ) {
 		}
 
 		updateBlockAttributes( clientId, {
-			caption: escapeEditableHTML( proposal.text.trim() ),
+			caption: escapeEditableHTML( proposal.text.trim() ).replace(
+				/\r\n?|\n/g,
+				'<br>'
+			),
 		} );
 		setProposal( null );
 		setError( '' );

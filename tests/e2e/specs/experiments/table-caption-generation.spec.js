@@ -155,7 +155,8 @@ test.describe( 'Table Caption Generation Experiment', () => {
 		} );
 		await preview.fill( '   ' );
 		await expect( apply ).toBeDisabled();
-		const edited = 'Hosting plans & prices with <basic> storage options.';
+		const edited =
+			'Hosting plans & prices\n\nIncludes <basic> storage.\nBilled monthly.';
 		await preview.fill( edited );
 		await editor.selectBlocks(
 			editor.canvas.locator( '[data-type="core/paragraph"]' ).last()
@@ -173,7 +174,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 				exact: true,
 			} )
 		).toBeFocused();
-		await expect( caption ).toHaveText( edited );
+		await expect( caption ).toHaveJSProperty( 'innerText', edited );
 		await expect( table.locator( 'table' ) ).toHaveJSProperty(
 			'innerHTML',
 			markup
@@ -184,7 +185,7 @@ test.describe( 'Table Caption Generation Experiment', () => {
 			() => ! window.wp.data.select( 'core/editor' ).isEditedPostDirty()
 		);
 		await page.reload();
-		await expect( caption ).toHaveText( edited );
+		await expect( caption ).toHaveJSProperty( 'innerText', edited );
 		await expect( table.locator( 'table' ) ).toHaveJSProperty(
 			'innerHTML',
 			markup
