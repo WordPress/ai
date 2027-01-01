@@ -220,6 +220,105 @@ test.describe( 'Image Generation Feature', () => {
 		await expect( imageItem.locator( 'img' ) ).toBeVisible();
 	} );
 
+	test( 'Announces image generation errors inside the dialog and clears them on retry', async ( {
+		admin,
+		editor,
+		page,
+	} ) => {
+		await enableExperiment( admin, page, 'Image Generation and Editing' );
+		await admin.createNewPost( {
+			title: 'Image Generation Error Announcement Test',
+		} );
+		await editor.insertBlock( { name: 'core/image' } );
+
+		const errorMessage = 'Image generation is temporarily unavailable.';
+		const prompt = 'A community garden in spring';
+		let requests = 0;
+		let resumeRetry;
+		const retryResponse = new Promise( ( resolve ) => {
+			resumeRetry = resolve;
+		} );
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'/abilities/ai/image-generation/run'
+				),
+			async ( route ) => {
+				requests++;
+				if ( requests === 2 ) {
+					await retryResponse;
+				}
+				await route.fulfill( {
+					status: 503,
+					json: {
+						code: 'provider_unavailable',
+						message: errorMessage,
+						data: { status: 503 },
+					},
+				} );
+			}
+		);
+
+		const openButton = editor.canvas
+			.getByRole( 'document', { name: 'Block: Image' } )
+			.getByRole( 'button', { name: 'Generate Image', exact: true } );
+		await openButton.click();
+		const dialog = page.getByRole( 'dialog', {
+			name: 'Generate Image',
+			exact: true,
+		} );
+		const promptInput = dialog.getByRole( 'textbox', {
+			name: 'Prompt',
+			exact: true,
+		} );
+		const generateButton = dialog.getByRole( 'button', {
+			name: 'Generate',
+			exact: true,
+		} );
+		const notice = dialog
+			.locator( '.components-notice' )
+			.getByText( errorMessage, { exact: true } );
+		const announcement = dialog.getByRole( 'alert' );
+
+		await promptInput.fill( prompt );
+		await generateButton.click();
+		await expect( notice ).toBeVisible();
+		await expect( announcement ).toHaveText( errorMessage );
+		expect(
+			await announcement.evaluate(
+				( element ) => !! element.closest( '[aria-hidden="true"]' )
+			)
+		).toBe( false );
+		await expect( promptInput ).toHaveValue( prompt );
+
+		try {
+			await generateButton.click();
+			await expect( dialog.getByRole( 'status' ) ).toContainText(
+				'Generating…'
+			);
+			await expect( notice ).toHaveCount( 0 );
+			await expect( announcement ).toBeEmpty();
+		} finally {
+			resumeRetry();
+		}
+
+		// The same error must be announced again after another failed attempt.
+		await expect( notice ).toBeVisible();
+		await expect( announcement ).toHaveText( errorMessage );
+		await expect( promptInput ).toHaveValue( prompt );
+		await dialog
+			.getByRole( 'button', { name: 'Close', exact: true } )
+			.click();
+		await expect( dialog ).not.toBeVisible();
+		await openButton.click();
+		await expect( promptInput ).toBeVisible();
+		await expect( announcement ).toBeEmpty();
+		await expect( dialog.locator( '.components-notice' ) ).toHaveCount( 0 );
+		await dialog
+			.getByRole( 'button', { name: 'Close', exact: true } )
+			.click();
+	} );
+
 	test( 'Can generate an image using the toolbar button', async ( {
 		admin,
 		editor,
