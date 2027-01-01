@@ -205,6 +205,20 @@ export function useContentClassification( taxonomy: string ): {
 	);
 
 	const handleGenerate = useCallback( async () => {
+		const settings = getSettings();
+		const latestContent = select( editorStore ).getEditedPostContent();
+
+		if (
+			isGenerating ||
+			! hasMinimumContent(
+				latestContent || '',
+				settings.minContentLength
+			) ||
+			( settings.method === 'embeddings' && ! settings.embeddingsReady )
+		) {
+			return;
+		}
+
 		if ( ! ensureProvider( NOTICE_ID ) ) {
 			return;
 		}
@@ -212,7 +226,6 @@ export function useContentClassification( taxonomy: string ): {
 		generationCounts[ taxonomy ] =
 			( generationCounts[ taxonomy ] || 0 ) + 1;
 
-		const settings = getSettings();
 		setIsGenerating( true );
 		setSuggestions( [] );
 
@@ -220,8 +233,6 @@ export function useContentClassification( taxonomy: string ): {
 		removeNotice( NOTICE_ID );
 
 		try {
-			const latestContent = select( editorStore ).getEditedPostContent();
-
 			// Generate suggestions.
 			const result = await generateSuggestions(
 				postId,
@@ -249,7 +260,7 @@ export function useContentClassification( taxonomy: string ): {
 		} finally {
 			setIsGenerating( false );
 		}
-	}, [ postId, taxonomy, removeNotice, createErrorNotice ] );
+	}, [ postId, taxonomy, isGenerating, removeNotice, createErrorNotice ] );
 
 	// Remove a suggestion from the list.
 	const removeSuggestionFromList = ( suggestion: TagSuggestion ) => {
