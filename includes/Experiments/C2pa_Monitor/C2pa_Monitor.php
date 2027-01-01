@@ -201,6 +201,15 @@ class C2pa_Monitor extends Abstract_Feature {
 			// so undo both to line the label up with the first line of the value.
 			. '.compat-field-wpai_c2pa th.label span.alignleft{float:none;display:inline}'
 			. '.compat-field-wpai_c2pa th.label br.clear{display:none}'
+			// Decoded claims in the Edit Media meta box.
+			. '.wpai-c2pa-claims dl,.wpai-c2pa-claims dd{margin:0}'
+			. '.wpai-c2pa-claims dt{font-weight:600;margin-top:8px}'
+			. '.wpai-c2pa-claims ol{margin:4px 0 0 1.5em}'
+			. '.wpai-c2pa-claims code{font-size:12px;overflow-wrap:anywhere}'
+			. '.wpai-c2pa-raw{color:#646970}'
+			. '.wpai-c2pa-claims dd>.wpai-c2pa-raw{display:block}'
+			. '.wpai-c2pa-identity{margin:4px 0 0}'
+			. '.wpai-c2pa-identity li{margin-bottom:8px}'
 		);
 	}
 
@@ -482,7 +491,8 @@ class C2pa_Monitor extends Abstract_Feature {
 	 * Renders the Content Credentials meta box on the Edit Media screen.
 	 *
 	 * Outputs the status badge without the CSS tooltip (which is reserved for
-	 * the compact list table column), followed by a visible help text paragraph.
+	 * the compact list table column), a visible help text paragraph, and the
+	 * decoded claims when there are any.
 	 *
 	 * @since 1.5.0
 	 *
@@ -494,12 +504,275 @@ class C2pa_Monitor extends Abstract_Feature {
 		echo '<p>' . $this->get_status_html( $post->ID, false ) . '</p>';
 
 		$help = $this->get_status_help_text( $post->ID );
-		if ( '' === $help ) {
-			return;
+		if ( '' !== $help ) {
+			// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_status_help_text() uses esc_html__().
+			echo '<p class="description">' . $help . '</p>';
 		}
 
-		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_status_help_text() uses esc_html__().
-		echo '<p class="description">' . $help . '</p>';
+		// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_decoded_claims_html() escapes every value.
+		echo self::get_decoded_claims_html( $post->ID );
+	}
+
+	/**
+	 * Returns the decoded claims of an attachment as a definition list.
+	 *
+	 * The values are unvalidated, so both warnings required by C2PA §15.3 are
+	 * always shown with them.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param int $post_id The attachment post ID.
+	 * @return string HTML fragment (already escaped), or '' when nothing was decoded.
+	 */
+	private static function get_decoded_claims_html( int $post_id ): string {
+		$record = Record::load( $post_id );
+		$c2pa   = is_array( $record['c2pa'] ?? null ) ? $record['c2pa'] : array();
+		if ( empty( $c2pa['present'] ) || ! is_array( $c2pa['decoded'] ?? null ) ) {
+			return '';
+		}
+		$decoded = $c2pa['decoded'];
+
+		$rows      = '';
+		$generator = self::format_agent( $decoded['claim_generator'] ?? null );
+		if ( '' !== $generator ) {
+			$rows .= '<dt>' . esc_html__( 'Generator', 'ai' ) . '</dt><dd>' . esc_html( $generator ) . '</dd>';
+		}
+
+		$source = $decoded['digital_source_type'] ?? null;
+		if ( is_string( $source ) && '' !== $source ) {
+			$rows .= '<dt>' . esc_html__( 'Source type', 'ai' ) . '</dt><dd>' . self::labelled_value( Claim_Labels::source_type_label( $source ), $source ) . '</dd>';
+		}
+
+		$items   = '';
+		$actions = is_array( $decoded['actions'] ?? null ) ? $decoded['actions'] : array();
+		foreach ( $actions as $action ) {
+			if ( ! is_array( $action ) || ! is_string( $action['action'] ?? null ) ) {
+				continue;
+			}
+
+			$parts = array( self::labelled_value( Claim_Labels::action_label( $action['action'] ), $action['action'] ) );
+
+			$agent = self::format_agent( $action['softwareAgent'] ?? null );
+			if ( '' !== $agent ) {
+				/* translators: %s: Software name and version, e.g. "Photoshop 26.0". */
+				$parts[] = esc_html( sprintf( __( 'by %s', 'ai' ), $agent ) );
+			}
+
+			$action_source = $action['digitalSourceType'] ?? null;
+			if ( is_string( $action_source ) && '' !== $action_source ) {
+				$parts[] = self::labelled_value( Claim_Labels::source_type_label( $action_source ), $action_source );
+			}
+
+			if ( is_string( $action['when'] ?? null ) && '' !== $action['when'] ) {
+				$parts[] = '<time datetime="' . esc_attr( $action['when'] ) . '">' . esc_html( $action['when'] ) . '</time>';
+			}
+
+			$items .= '<li>' . implode( ' · ', $parts ) . '</li>';
+		}
+		if ( '' !== $items ) {
+			$rows .= '<dt>' . esc_html__( 'Recorded actions', 'ai' ) . '</dt><dd><ol>' . $items . '</ol></dd>';
+		}
+
+		$identity = self::get_identity_html( $decoded['identity'] ?? null );
+		if ( '' === $rows && '' === $identity ) {
+			return '';
+		}
+
+		return '<div class="wpai-c2pa-claims">'
+			. '<h4>' . esc_html__( 'What the file’s credentials claim', 'ai' ) . '</h4>'
+			. '<p class="description">' . esc_html__( 'These details have not been validated.', 'ai' ) . '</p>'
+			. '<p class="description">' . esc_html__( 'Do not attribute them to whoever signed the credentials.', 'ai' ) . '</p>'
+			. ( '' !== $rows ? '<dl>' . $rows . '</dl>' : '' )
+			. $identity
+			. '</div>';
+	}
+
+	/**
+	 * Returns the decoded CAWG identity assertions as a separate group.
+	 *
+	 * Plain text only, with no logo or trust styling, because the identities
+	 * have not been validated (CAWG identity assertion, "Display of named actor logo").
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $identities Decoded `c2pa.decoded.identity` list.
+	 * @return string HTML fragment (already escaped), or '' when there is nothing to show.
+	 */
+	private static function get_identity_html( $identities ): string {
+		if ( ! is_array( $identities ) ) {
+			return '';
+		}
+
+		$items = '';
+		foreach ( $identities as $identity ) {
+			if ( ! is_array( $identity ) ) {
+				continue;
+			}
+
+			$lines = array();
+
+			$roles = array();
+			foreach ( is_array( $identity['role'] ?? null ) ? $identity['role'] : array() as $role ) {
+				if ( ! is_string( $role ) ) {
+					continue;
+				}
+
+				$roles[] = Claim_Labels::role_label( $role ) ?? $role;
+			}
+			if ( array() !== $roles ) {
+				/* translators: %s: Comma-separated roles, e.g. "Creator, Editor". */
+				$lines[] = esc_html( sprintf( __( 'Role: %s', 'ai' ), implode( ', ', $roles ) ) );
+			}
+
+			$verified = is_array( $identity['verified_identities'] ?? null ) ? $identity['verified_identities'] : array();
+			foreach ( $verified as $entry ) {
+				$line = is_array( $entry ) ? self::format_verified_identity( $entry ) : '';
+				if ( '' === $line ) {
+					continue;
+				}
+
+				$lines[] = esc_html( $line );
+			}
+
+			$issuer = self::first_string( $identity['credential_issuer']['name'] ?? null, $identity['credential_issuer']['id'] ?? null );
+			if ( '' !== $issuer ) {
+				/* translators: %s: Name or identifier of the service that issued the identity credential. */
+				$lines[] = esc_html( sprintf( __( 'Identity credential issued by %s', 'ai' ), $issuer ) );
+			}
+
+			$subject = self::format_certificate_name( $identity['certificate']['subject'] ?? null );
+			if ( '' !== $subject ) {
+				/* translators: %s: Organization and/or name from the signing certificate. */
+				$lines[] = esc_html( sprintf( __( 'Certificate holder: %s', 'ai' ), $subject ) );
+			}
+			$cert_issuer = self::format_certificate_name( $identity['certificate']['issuer'] ?? null );
+			if ( '' !== $cert_issuer ) {
+				/* translators: %s: Organization and/or name of the certificate authority. */
+				$lines[] = esc_html( sprintf( __( 'Certificate issued by %s', 'ai' ), $cert_issuer ) );
+			}
+
+			if ( array() === $lines || ( array() !== $roles && 1 === count( $lines ) ) ) {
+				$sig_type = is_string( $identity['sig_type'] ?? null ) ? $identity['sig_type'] : '';
+				$lines[]  = esc_html__( 'The identity details could not be read.', 'ai' )
+					. ( '' !== $sig_type ? ' <code>' . esc_html( $sig_type ) . '</code>' : '' );
+			}
+
+			$items .= '<li>' . implode( '<br>', $lines ) . '</li>';
+		}
+
+		if ( '' === $items ) {
+			return '';
+		}
+
+		return '<h4>' . esc_html__( 'Claimed creator (not validated)', 'ai' ) . '</h4>'
+			. '<ul class="wpai-c2pa-identity">' . $items . '</ul>';
+	}
+
+	/**
+	 * Formats one decoded verified identity as plain text.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param array<int|string, mixed> $entry Decoded verified identity.
+	 * @return string Plain text, or '' when it names no one.
+	 */
+	private static function format_verified_identity( array $entry ): string {
+		$provider = self::first_string( $entry['provider']['name'] ?? null, $entry['provider']['id'] ?? null );
+		$who      = self::first_string( $entry['name'] ?? null, $entry['username'] ?? null, $entry['uri'] ?? null );
+		if ( '' === $who ) {
+			$who      = $provider;
+			$provider = '';
+		}
+		if ( '' === $who ) {
+			return '';
+		}
+
+		$username = is_string( $entry['username'] ?? null ) ? $entry['username'] : '';
+		if ( '' !== $username && $username !== $who ) {
+			$who .= ' (@' . $username . ')';
+		}
+
+		$type  = is_string( $entry['type'] ?? null ) ? $entry['type'] : '';
+		$label = '' !== $type ? ( Claim_Labels::identity_type_label( $type ) ?? $type ) : '';
+		$text  = '' !== $label ? $label . ': ' . $who : $who;
+
+		/* translators: 1: Identity, e.g. "Social media account: Jane Doe". 2: Service the credential names as its provider. */
+		return '' !== $provider ? sprintf( __( '%1$s, via %2$s', 'ai' ), $text, $provider ) : $text;
+	}
+
+	/**
+	 * Formats a decoded certificate name as "Organization (Common name)".
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $name Decoded `{ common_name, organization }`.
+	 * @return string Plain text, or '' when neither is present.
+	 */
+	private static function format_certificate_name( $name ): string {
+		if ( ! is_array( $name ) ) {
+			return '';
+		}
+
+		$organization = self::first_string( $name['organization'] ?? null );
+		$common_name  = self::first_string( $name['common_name'] ?? null );
+		if ( '' !== $organization && '' !== $common_name && $organization !== $common_name ) {
+			return $organization . ' (' . $common_name . ')';
+		}
+
+		return '' !== $organization ? $organization : $common_name;
+	}
+
+	/**
+	 * Returns the first non-empty string among $values, or ''.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed ...$values Candidate values.
+	 * @return string
+	 */
+	private static function first_string( ...$values ): string {
+		foreach ( $values as $value ) {
+			if ( is_string( $value ) && '' !== $value ) {
+				return $value;
+			}
+		}
+
+		return '';
+	}
+
+	/**
+	 * Returns a plain-language label followed by the raw value, or the raw value alone.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param string|null $label Translated label, or null when the value has none.
+	 * @param string      $raw   Raw value read from the file.
+	 * @return string HTML fragment (already escaped).
+	 */
+	private static function labelled_value( ?string $label, string $raw ): string {
+		$code = '<code>' . esc_html( $raw ) . '</code>';
+		if ( null === $label ) {
+			return $code;
+		}
+
+		return esc_html( $label ) . ' <span class="wpai-c2pa-raw">' . $code . '</span>';
+	}
+
+	/**
+	 * Formats a decoded `{ name, version }` generator or software agent.
+	 *
+	 * @since x.x.x
+	 *
+	 * @param mixed $agent Decoded agent.
+	 * @return string Plain text, or '' when there is no name.
+	 */
+	private static function format_agent( $agent ): string {
+		if ( ! is_array( $agent ) || ! is_string( $agent['name'] ?? null ) || '' === $agent['name'] ) {
+			return '';
+		}
+
+		$version = $agent['version'] ?? null;
+		return is_string( $version ) && '' !== $version ? $agent['name'] . ' ' . $version : $agent['name'];
 	}
 
 	/**

@@ -194,6 +194,7 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		$this->assertSame( 'make_test_images/0.22.0 c2pa-rs/0.22.0', $decoded['claim_generator']['name'] );
 		$this->assertNull( $decoded['digital_source_type'] );
 		$this->assertSame( array( 'c2pa.opened', 'c2pa.color_adjustments' ), array_column( $decoded['actions'], 'action' ) );
+		$this->assertSame( array(), $decoded['identity'] );
 	}
 
 	/**
@@ -1118,5 +1119,253 @@ class C2pa_MonitorTest extends WP_UnitTestCase {
 		remove_filter( 'wpai_c2pa_public_verify_url', $filter );
 		$this->assertStringContainsString( 'original image URL is pre-filled', $out );
 		$this->assertStringNotContainsString( 'download the original image', $out );
+	}
+
+	/**
+	 * Stores a record with `c2pa.decoded` and renders the meta box.
+	 *
+	 * @param array<string, mixed>|null $decoded Decoded claims.
+	 * @param bool                      $present Whether credentials were detected.
+	 * @return string
+	 */
+	private function render_meta_box_with_decoded( ?array $decoded, bool $present = true ): string {
+		$attachment_id = $this->create_image_attachment();
+		$post          = get_post( $attachment_id );
+		$this->assertInstanceOf( \WP_Post::class, $post );
+
+		$record = array(
+			'@context'       => array( 'https://schema.org/' ),
+			'schema_version' => 1,
+			'captured_at'    => '2026-01-01T00:00:00Z',
+			'duration_ms'    => 0,
+			'source'         => array(),
+			'traditional'    => array(),
+			'c2pa'           => array(
+				'present' => $present,
+				'format'  => 'jpeg',
+				'decoded' => $decoded,
+			),
+			'errors'         => array(),
+		);
+		update_post_meta( $attachment_id, C2pa_Monitor::POSTMETA_KEY, wp_slash( (string) wp_json_encode( $record ) ) );
+
+		ob_start();
+		$this->feature->render_attachment_meta_box( $post );
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Decoded claims render with both C2PA §15.3 warnings.
+	 */
+	public function test_meta_box_shows_decoded_claims_with_warnings(): void {
+		$out = $this->render_meta_box_with_decoded(
+			array(
+				'manifest_label'      => 'urn:c2pa:active',
+				'claim_generator'     => array(
+					'name'    => 'Example Generator',
+					'version' => '2.1',
+				),
+				'digital_source_type' => 'http://cv.iptc.org/newscodes/digitalsourcetype/trainedAlgorithmicMedia',
+				'actions'             => array(
+					array(
+						'action'            => 'c2pa.created',
+						'when'              => '2026-04-22T19:29:58Z',
+						'softwareAgent'     => array(
+							'name'    => 'Example Model',
+							'version' => null,
+						),
+						'digitalSourceType' => null,
+					),
+				),
+			)
+		);
+
+		$this->assertStringContainsString( 'wpai-c2pa-claims', $out );
+		$this->assertStringContainsString( 'have not been validated', $out );
+		$this->assertStringContainsString( 'Do not attribute them to whoever signed the credentials', $out );
+		$this->assertStringContainsString( 'Example Generator 2.1', $out );
+		$this->assertStringContainsString( 'Created with generative AI', $out );
+		$this->assertStringContainsString( 'digitalsourcetype/trainedAlgorithmicMedia', $out );
+		$this->assertStringContainsString( 'Created <span class="wpai-c2pa-raw"><code>c2pa.created</code></span>', $out );
+		$this->assertStringContainsString( 'by Example Model', $out );
+		$this->assertStringContainsString( '<time datetime="2026-04-22T19:29:58Z">', $out );
+	}
+
+	/**
+	 * Nothing is added when there is no decoded data or nothing in it to show.
+	 */
+	public function test_meta_box_omits_claims_without_decoded_data(): void {
+		$this->assertStringNotContainsString( 'wpai-c2pa-claims', $this->render_meta_box_with_decoded( null ) );
+
+		$empty = array(
+			'manifest_label'      => null,
+			'claim_generator'     => null,
+			'digital_source_type' => null,
+			'actions'             => array(),
+		);
+		$this->assertStringNotContainsString( 'wpai-c2pa-claims', $this->render_meta_box_with_decoded( $empty ) );
+		$stale = array(
+			'name'    => 'Stale',
+			'version' => null,
+		);
+		$this->assertStringNotContainsString(
+			'wpai-c2pa-claims',
+			$this->render_meta_box_with_decoded( array_merge( $empty, array( 'claim_generator' => $stale ) ), false )
+		);
+	}
+
+	/**
+	 * Values read from the file are escaped.
+	 */
+	public function test_meta_box_escapes_decoded_claims(): void {
+		$out = $this->render_meta_box_with_decoded(
+			array(
+				'manifest_label'      => null,
+				'claim_generator'     => array(
+					'name'    => '<script>alert(1)</script>',
+					'version' => null,
+				),
+				'digital_source_type' => '"><img src=x onerror=alert(2)>',
+				'actions'             => array(
+					array(
+						'action'            => '<b>c2pa.edited</b>',
+						'when'              => '" onmouseover="alert(3)',
+						'softwareAgent'     => null,
+						'digitalSourceType' => null,
+					),
+				),
+			)
+		);
+
+		$this->assertStringNotContainsString( '<script>', $out );
+		$this->assertStringNotContainsString( '<img', $out );
+		$this->assertStringNotContainsString( '<b>', $out );
+		$this->assertStringNotContainsString( '" onmouseover="', $out );
+		$this->assertStringContainsString( '&lt;script&gt;', $out );
+	}
+
+	/**
+	 * Unrecognised values are shown raw; an action's own source type is labelled.
+	 */
+	public function test_meta_box_labels_fall_back_to_raw_values(): void {
+		$out = $this->render_meta_box_with_decoded(
+			array(
+				'manifest_label'      => null,
+				'claim_generator'     => null,
+				'digital_source_type' => 'https://example.com/custom-source',
+				'actions'             => array(
+					array(
+						'action'            => 'com.example.retouch',
+						'when'              => null,
+						'softwareAgent'     => null,
+						'digitalSourceType' => null,
+					),
+					array(
+						'action'            => 'c2pa.edited',
+						'when'              => null,
+						'softwareAgent'     => null,
+						'digitalSourceType' => 'http://cv.iptc.org/newscodes/digitalsourcetype/compositeWithTrainedAlgorithmicMedia',
+					),
+				),
+			)
+		);
+
+		$this->assertStringContainsString( '<dd><code>https://example.com/custom-source</code></dd>', $out );
+		$this->assertStringContainsString( '<li><code>com.example.retouch</code></li>', $out );
+		$this->assertStringContainsString( 'Edited with generative AI', $out );
+	}
+	/**
+	 * Claimed identities render as a separate plain-text group, even without other claims.
+	 */
+	public function test_meta_box_shows_claimed_identities_as_plain_text(): void {
+		$out = $this->render_meta_box_with_decoded(
+			array(
+				'manifest_label'      => null,
+				'claim_generator'     => null,
+				'digital_source_type' => null,
+				'actions'             => array(),
+				'identity'            => array(
+					array(
+						'label'                 => 'cawg.identity',
+						'sig_type'              => 'cawg.identity_claims_aggregation',
+						'role'                  => array( 'cawg.creator', 'com.example.lighting' ),
+						'referenced_assertions' => array(),
+						'credential_issuer'     => array(
+							'id'   => 'did:web:aggregator.example',
+							'name' => null,
+						),
+						'verified_identities'   => array(
+							array(
+								'type'        => 'cawg.social_media',
+								'name'        => 'Jane <b>Photographer</b>',
+								'username'    => 'janephoto',
+								'uri'         => 'https://social.example/janephoto',
+								'provider'    => array(
+									'id'   => 'https://social.example',
+									'name' => 'Example Social',
+								),
+								'verified_at' => null,
+							),
+							array(
+								'type'        => 'cawg.affiliation',
+								'name'        => null,
+								'username'    => null,
+								'uri'         => null,
+								'provider'    => array(
+									'id'   => 'https://news.example',
+									'name' => 'Example News',
+								),
+								'verified_at' => null,
+							),
+						),
+						'certificate'           => null,
+					),
+					array(
+						'label'                 => 'cawg.identity__1',
+						'sig_type'              => 'cawg.x509.cose',
+						'role'                  => array(),
+						'referenced_assertions' => array(),
+						'credential_issuer'     => null,
+						'verified_identities'   => array(),
+						'certificate'           => array(
+							'subject' => array(
+								'common_name'  => 'Jane Photographer',
+								'organization' => 'Example News',
+							),
+							'issuer'  => array(
+								'common_name'  => 'Example CA',
+								'organization' => null,
+							),
+						),
+					),
+					array(
+						'label'                 => 'cawg.identity__2',
+						'sig_type'              => 'cawg.x509.cose',
+						'role'                  => array( 'cawg.editor' ),
+						'referenced_assertions' => array(),
+						'credential_issuer'     => null,
+						'verified_identities'   => array(),
+						'certificate'           => null,
+					),
+				),
+			)
+		);
+
+		$this->assertStringContainsString( 'have not been validated', $out );
+		$this->assertStringNotContainsString( '<dl>', $out );
+		$this->assertStringContainsString( 'Claimed creator (not validated)', $out );
+		$this->assertStringContainsString( 'Role: Creator, com.example.lighting', $out );
+		$this->assertStringContainsString( 'Social media account: Jane &lt;b&gt;Photographer&lt;/b&gt; (@janephoto), via Example Social', $out );
+		$this->assertStringContainsString( 'Affiliation: Example News', $out );
+		$this->assertStringContainsString( 'Identity credential issued by did:web:aggregator.example', $out );
+		$this->assertStringContainsString( 'Certificate holder: Example News (Jane Photographer)', $out );
+		$this->assertStringContainsString( 'Certificate issued by Example CA', $out );
+		$this->assertStringContainsString( 'The identity details could not be read. <code>cawg.x509.cose</code>', $out );
+
+		// No links, images or other trust styling.
+		$identity_html = substr( $out, (int) strpos( $out, 'Claimed creator' ) );
+		$this->assertStringNotContainsString( '<a ', $identity_html );
+		$this->assertStringNotContainsString( '<img', $identity_html );
+		$this->assertStringNotContainsString( '<b>', $identity_html );
 	}
 }
