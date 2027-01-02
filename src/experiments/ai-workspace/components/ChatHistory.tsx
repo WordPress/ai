@@ -16,6 +16,8 @@ import {
 	Spinner,
 	TextControl,
 } from '@wordpress/components';
+import { useInstanceId } from '@wordpress/compose';
+import { dateI18n, getSettings, humanTimeDiff } from '@wordpress/date';
 import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import { __, sprintf } from '@wordpress/i18n';
 import { moreVertical, plus as plusIcon } from '@wordpress/icons';
@@ -24,7 +26,7 @@ import { addQueryArgs } from '@wordpress/url';
 /**
  * Internal dependencies
  */
-import { toChatList } from '../utils/chat';
+import { toChatList, toChatSummary } from '../utils/chat';
 import { restFetch } from '../utils/rest';
 import type { ChatSummary, RestData } from '../types';
 
@@ -85,6 +87,7 @@ async function request(
  * @param props           Component props.
  * @param props.chat      The chat.
  * @param props.isCurrent Whether it is the chat on screen.
+ * @param props.now       Current time for relative date labels, in milliseconds.
  * @param props.onOpen    Opens the chat.
  * @param props.onRename  Saves a new name.
  * @param props.onArchive Archives or restores the chat.
@@ -94,6 +97,7 @@ async function request(
 function ChatRow( {
 	chat,
 	isCurrent,
+	now,
 	onOpen,
 	onRename,
 	onArchive,
@@ -101,6 +105,7 @@ function ChatRow( {
 }: {
 	chat: ChatSummary;
 	isCurrent: boolean;
+	now: number;
 	onOpen: () => void;
 	onRename: ( name: string ) => void;
 	onArchive: () => void;
@@ -110,6 +115,13 @@ function ChatRow( {
 	const [ name, setName ] = useState( chat.name );
 	const field = useRef< HTMLInputElement | null >( null );
 	const shouldFocusOpenButton = useRef( false );
+	const updatedId = useInstanceId( ChatRow, 'ai-workspace-space-updated' );
+	const updated = new Date( chat.updated * 1000 );
+	const hasUpdated = chat.updated > 0 && ! Number.isNaN( updated.getTime() );
+	const { formats } = getSettings();
+	const fullDate = hasUpdated
+		? dateI18n( `${ formats.date } ${ formats.time }`, updated )
+		: '';
 
 	const focusOpenButton = ( node: HTMLButtonElement | null ): void => {
 		if ( shouldFocusOpenButton.current && node ) {
@@ -171,17 +183,42 @@ function ChatRow( {
 
 	return (
 		<li className="ai-workspace__history-row" data-chat-id={ chat.id }>
-			<Button
-				__next40pxDefaultSize
-				ref={ focusOpenButton }
-				className="ai-workspace__history-open"
-				variant="tertiary"
-				isPressed={ isCurrent }
-				aria-current={ isCurrent ? 'true' : undefined }
-				onClick={ onOpen }
-			>
-				{ chat.name }
-			</Button>
+			<div className="ai-workspace__history-details">
+				<Button
+					__next40pxDefaultSize
+					ref={ focusOpenButton }
+					className="ai-workspace__history-open"
+					variant="tertiary"
+					isPressed={ isCurrent }
+					aria-current={ isCurrent ? 'true' : undefined }
+					aria-label={ chat.name }
+					aria-describedby={ hasUpdated ? updatedId : undefined }
+					onClick={ onOpen }
+				>
+					<span className="ai-workspace__history-name">
+						{ chat.name }
+					</span>
+					{ hasUpdated && (
+						<time
+							id={ updatedId }
+							className="ai-workspace__history-updated"
+							dateTime={ updated.toISOString() }
+							title={ fullDate }
+							aria-label={ sprintf(
+								/* translators: %s: Full date and time when the Space was last updated. */
+								__( 'Last updated %s', 'ai' ),
+								fullDate
+							) }
+						>
+							{ sprintf(
+								/* translators: %s: Relative time, such as "2 hours ago". */
+								__( 'Last updated %s', 'ai' ),
+								humanTimeDiff( updated, now )
+							) }
+						</time>
+					) }
+				</Button>
+			</div>
 			<DropdownMenu
 				icon={ moreVertical }
 				label={ sprintf(
@@ -263,6 +300,12 @@ export default function ChatHistory( {
 	const [ notice, setNotice ] = useState( '' );
 	const [ deleting, setDeleting ] = useState< ChatSummary | null >( null );
 	const [ attempt, setAttempt ] = useState( 0 );
+	const [ now, setNow ] = useState( Date.now );
+
+	useEffect( () => {
+		const interval = setInterval( () => setNow( Date.now() ), 60000 );
+		return () => clearInterval( interval );
+	}, [] );
 	// The row to focus once a removed row is gone; null focuses "New space".
 	const [ focusAfter, setFocusAfter ] = useState< string | null | undefined >(
 		undefined
@@ -352,12 +395,9 @@ export default function ChatHistory( {
 					name,
 				}
 			);
-			const saved =
-				ok && payload && typeof payload === 'object'
-					? ( payload as Record< string, unknown > )[ 'name' ] // eslint-disable-line dot-notation
-					: null;
+			const saved = ok ? toChatSummary( payload ) : null;
 
-			if ( typeof saved !== 'string' ) {
+			if ( ! saved ) {
 				setNotice( __( 'The space could not be renamed.', 'ai' ) );
 				return;
 			}
@@ -365,7 +405,9 @@ export default function ChatHistory( {
 			setNotice( '' );
 			setChats( ( current ) =>
 				current.map( ( item ) =>
-					item.id === chat.id ? { ...item, name: saved } : item
+					item.id === chat.id
+						? { ...item, name: saved.name, updated: saved.updated }
+						: item
 				)
 			);
 		},
@@ -453,6 +495,7 @@ export default function ChatHistory( {
 						key={ chat.id }
 						chat={ chat }
 						isCurrent={ chat.id === currentId }
+						now={ now }
 						onOpen={ () => onOpen( chat.id ) }
 						onRename={ ( name ) => {
 							void rename( chat, name );
