@@ -135,6 +135,97 @@ test.describe( 'AI Workspace chat history', () => {
 		await expect( turns ).toHaveCount( 3, { timeout: 30000 } );
 	} );
 
+	test( 'shows last-updated dates for active and archived Spaces and refreshes after rename', async ( {
+		admin,
+		page,
+	} ) => {
+		const now = new Date( '2027-01-02T12:00:00Z' );
+		await page.clock.setFixedTime( now );
+		const nowSeconds = now.getTime() / 1000;
+		const chat = {
+			id: 'qa-updated-space',
+			name: 'Newsletter plan',
+			archived: false,
+			created: nowSeconds - 3 * 86400,
+			updated: nowSeconds - 2 * 3600,
+		};
+		const initialDate = new Date( chat.updated * 1000 ).toISOString();
+
+		await page.route(
+			( url ) =>
+				decodeURIComponent( url.href ).includes(
+					'/ai/v1/workspace/conversations'
+				),
+			async ( route ) => {
+				const request = route.request();
+				if ( request.method() === 'POST' ) {
+					chat.name = request.postDataJSON().name;
+					chat.updated = nowSeconds;
+					await route.fulfill( { json: chat } );
+					return;
+				}
+
+				const archived =
+					new URL( request.url() ).searchParams.get( 'archived' ) ===
+					'1';
+				await route.fulfill( {
+					json: {
+						conversations: [
+							{
+								...chat,
+								archived,
+								updated: archived ? chat.created : chat.updated,
+							},
+						],
+						total: 1,
+					},
+				} );
+			}
+		);
+
+		await admin.visitAdminPage( WORKSPACE_PAGE );
+		const panel = await openSpacesPanel( page );
+		// The fixture contains one Space, so this locator also follows its rename.
+		const date = panel.locator( 'time' );
+		await expect( date ).toHaveText( 'Last updated 2 hours ago' );
+		await expect( date ).toHaveAttribute( 'datetime', initialDate );
+		const fullDate = await page.evaluate( ( timestamp ) => {
+			const { formats } = window.wp.date.getSettings();
+			return window.wp.date.dateI18n(
+				`${ formats.date } ${ formats.time }`,
+				timestamp
+			);
+		}, initialDate );
+		await expect( date ).toHaveAttribute( 'title', fullDate );
+		await expect( date ).toHaveAttribute(
+			'aria-label',
+			`Last updated ${ fullDate }`
+		);
+
+		await panel
+			.getByRole( 'button', { name: 'Actions for “Newsletter plan”' } )
+			.click();
+		await page
+			.getByRole( 'menuitem', { name: 'Rename', exact: true } )
+			.click();
+		const field = panel.getByRole( 'textbox', { name: 'Space name' } );
+		await field.fill( 'Launch plan' );
+		await field.press( 'Enter' );
+		await expect( date ).toHaveAttribute( 'datetime', now.toISOString() );
+		await expect(
+			panel.getByRole( 'button', { name: 'Launch plan', exact: true } )
+		).toBeFocused();
+
+		await panel
+			.getByRole( 'button', { name: 'Archived', exact: true } )
+			.click();
+		await expect( date ).toHaveText( 'Last updated 3 days ago' );
+		await expect( date ).toHaveAttribute(
+			'datetime',
+			new Date( chat.created * 1000 ).toISOString()
+		);
+	} );
+
 	test( 'renames a chat, and the name survives a reload', async ( {
 		admin,
 		page,
