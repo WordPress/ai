@@ -195,9 +195,19 @@ class Alt_Text_Generation extends Abstract_Ability {
 			);
 		}
 
+		$alt_text = sanitize_plain_text( $result );
+
+		// Only the decorative token means empty alt text; any other blank answer would erase existing alt text.
+		if ( '' === $alt_text ) {
+			return new WP_Error(
+				'no_results',
+				esc_html__( 'No alt text was generated.', 'ai' )
+			);
+		}
+
 		// Return the alt text in the format the Ability expects.
 		return array(
-			'alt_text'      => sanitize_plain_text( $result ),
+			'alt_text'      => $alt_text,
 			'is_decorative' => false,
 		);
 	}

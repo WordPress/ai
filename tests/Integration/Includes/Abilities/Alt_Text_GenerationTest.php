@@ -476,6 +476,23 @@ class Alt_Text_GenerationTest extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Test that execute_callback() returns an error for a blank answer without the decorative token.
+	 *
+	 * @since x.x.x
+	 */
+	public function test_execute_callback_returns_error_for_blank_alt_text(): void {
+		// The model answered with markup only, so nothing is left after sanitizing.
+		$ability = new Testable_Alt_Text_Generation( '<br>' );
+		$method  = new \ReflectionMethod( $ability, 'execute_callback' );
+		$method->setAccessible( true );
+
+		$result = $method->invoke( $ability, array( 'image_url' => 'https://example.com/image.png' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'no_results', $result->get_error_code() );
+	}
+
+	/**
 	 * Test that execute_callback() sanitizes image_url before resolving the image reference.
 	 *
 	 * @since 1.0.2
